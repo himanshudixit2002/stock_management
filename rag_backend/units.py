@@ -15,10 +15,7 @@ one Settings shows.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, List, Optional
-
-_COUNT_RE = re.compile(r"\b(\d{1,6})\s*([a-z]+)\b")
-
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 def same_label(a: Any, b: Any) -> bool:
     """Hand-typed labels — units, brands, sizes — compared as people mean them."""
@@ -32,14 +29,66 @@ def names_unit(word: str, unit: str) -> bool:
     return bool(u) and w in {u, u + "s", u + "es"}
 
 
-def packs_said(text: str, pack_unit: str) -> Optional[int]:
-    """How many packs `text` names — 2 for "add 2 boxes of tiles" — or None."""
-    if not pack_unit:
+# Weights in grams, and what is poured in millilitres.
+_MEASURES = {word: (kind, size) for kind, size, words in (
+    ("weight", 1000.0, "kg kgs kilo kilos kilogram kilograms"), ("weight", 1.0, "g gm gms gram grams"), ("weight", 100000.0, "quintal quintals qtl kuntal"), ("weight", 1000000.0, "ton tons tonne tonnes"),
+    ("volume", 1000.0, "l lt ltr ltrs litre litres liter liters"), ("volume", 1.0, "ml mls"),
+) for word in words.split()}
+_SIZE = re.compile(rf"(\d+(?:\.\d+)?)\s*({'|'.join(sorted(_MEASURES, key=len, reverse=True))})\b")
+
+
+def measure(unit: str) -> Optional[Tuple[str, float]]:
+    """("weight", 1000) for "kilo". None for what is counted in pieces."""
+    return _MEASURES.get(str(unit or "").strip().lower())
+
+
+def pieces(amount: float, unit: str, base_unit: str, name: str) -> Optional[float]:
+    """How many of a product [amount] [unit] are, or None when that is not known.
+
+    500 gram of what is counted in kilos is half of one, and 10 kg of "Atta 5kg" are two bags."""
+    said, own = measure(unit), measure(base_unit)
+    if said is None:
         return None
-    for number, word in _COUNT_RE.findall((text or "").lower()):
-        if names_unit(word, pack_unit):
-            return int(number)
-    return None
+    if own is None:
+        sizes = _SIZE.findall(name.lower())
+        if not sizes:
+            return None
+        kind, scale = _MEASURES[sizes[-1][1]]
+        own = (kind, scale * float(sizes[-1][0]))
+    return round(amount * said[1] / own[1], 6) if own[0] == said[0] and own[1] else None
+
+
+# Words for the same pack. A patta is a strip; a peti and a carton are what suppliers send.
+_SAME = [frozenset(words.split()) for words in (
+    "strip strips patta patte patti", "box boxes dabba dabbe", "carton cartons ctn peti petiyan case cases crate crates outer outers",
+    "packet packets pkt pack packs paket pouch pouches", "bottle bottles botal shishi", "bag bags bori boriyan sack sacks katta katte", "bundle bundles gaddi",
+)]
+
+# One of these is one piece, unless the shop says otherwise.
+SINGLES = frozenset(
+    "pc pcs piece pieces pis nag nos no number unit units item items cheez packet packets pkt pack packs paket pouch pouches bottle bottles botal shishi jar jars tin tins tube tubes "
+    "sachet sachets can cans roll rolls bar bars strip strips patta patte patti card cards tablet tablets tab tabs capsule capsules goli cup cups glass dibba dibbe dibbi dibiya".split()
+)
+_BAGS = _SAME[5]
+
+
+def one_is_one(unit: str, name: str) -> bool:
+    """Whether one [unit] of a product is one of it: a packet always, a bag of "Cement 50kg" too."""
+    if unit in SINGLES:
+        return True
+    sizes = _SIZE.findall(name.lower())
+    return unit in _BAGS and bool(sizes) and _MEASURES[sizes[-1][1]][0] == "weight" and _MEASURES[sizes[-1][1]][1] * float(sizes[-1][0]) >= 5000
+
+
+def known(word: str) -> bool:
+    """Whether [word] is something goods are counted in."""
+    return word in SINGLES or word in _MEASURES or any(word in group for group in _SAME) or word in {"tray", "trays", "dozen", "darjan", "set", "sets", "pair", "pairs", "jodi", "ream"}
+
+
+def same_pack(word: str, unit: str) -> bool:
+    """Whether [word] is what the shop calls [unit]: "patte" is strip, "boxes" is box."""
+    w, u = str(word or "").strip().lower(), str(unit or "").strip().lower()
+    return bool(w and u) and (names_unit(w, u) or names_unit(u, w) or any(w in group and u in group for group in _SAME))
 
 
 def breakdown(quantity: int, base_unit: str, pack_unit: str, units_per_pack: int) -> str:

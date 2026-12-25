@@ -18,6 +18,7 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../orders/widgets/order_kit.dart';
 import 'quotation_list_screen.dart' show QuotationCard;
 
@@ -161,6 +162,10 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     final day = AppDates.day;
     final until = quotation.validUntil;
     final order = quotation.convertedSalesOrderId;
+    // A column only for what at least one of the goods has.
+    final less = quotation.lines.any((l) => l.discountPercent > 0);
+    final taxed = quotation.lines.any((l) => l.taxRate > 0);
+    String percent(double value) => value > 0 ? '${plainNumber(value)}%' : '–';
 
     return OrderPage(
       icon: Icons.request_quote_rounded,
@@ -212,6 +217,29 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
               ].join(', '),
               amount: Money.withSymbol(symbol, line.total),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          const OrderColumn('How many', width: 96),
+          const OrderColumn('Price of 1', width: 96),
+          if (less) const OrderColumn('Discount', width: 72),
+          if (taxed) const OrderColumn('Tax', width: 56),
+          const OrderColumn('Amount', width: 116),
+        ],
+        rows: [
+          for (final line in quotation.lines)
+            [
+              OrderName(line.productName),
+              FigureCell(amountOf(line.quantity, line.unit)),
+              FigureCell(
+                Money.withSymbol(symbol, line.unitPrice),
+                strong: false,
+              ),
+              if (less)
+                FigureCell(percent(line.discountPercent), strong: false),
+              if (taxed) FigureCell(percent(line.taxRate), strong: false),
+              FigureCell(Money.withSymbol(symbol, line.total)),
+            ],
         ],
         sums: [
           if (quotation.totalTax > 0)

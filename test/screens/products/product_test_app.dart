@@ -6,6 +6,7 @@ import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/category_model.dart';
 import 'package:stock_management/models/product_model.dart';
+import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/models/vendor_model.dart';
@@ -14,6 +15,7 @@ import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/favorites_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
+import 'package:stock_management/providers/purchase_order_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
@@ -168,11 +170,28 @@ class TestStock extends StockProvider {
   int streams = 0;
   String? failWith;
 
+  /// The history of the shop is still being read.
+  bool reading = false;
+
+  /// Its oldest part was not read.
+  bool cut = false;
+
+  void change(void Function() how) {
+    how();
+    notifyListeners();
+  }
+
+  @override
+  bool get isLoading => reading;
+  @override
+  bool get transactionsTruncated => cut;
+
   @override
   String? get errorMessage => failWith;
 
   @override
-  List<StockTransactionModel> get recentTransactions => history;
+  List<StockTransactionModel> get allTransactions =>
+      reading ? const [] : history;
 
   @override
   Stream<List<StockTransactionModel>> getProductTransactions(String id) {
@@ -240,8 +259,11 @@ class TestStock extends StockProvider {
 }
 
 class _Workspace extends SettingsProvider {
-  _Workspace(this.places);
+  _Workspace(this.places, this.usualLimit);
   final List<String> places;
+  final int usualLimit;
+  @override
+  int get lowStockDefault => usualLimit;
   @override
   String get companyId => 'c1';
   @override
@@ -261,24 +283,44 @@ class _Categories extends CategoryProvider {
 }
 
 class _Vendors extends VendorProvider {
+  _Vendors(this.suppliers);
+  final List<VendorModel> suppliers;
   @override
-  List<VendorModel> get activeVendors => const [];
+  List<VendorModel> get vendors => suppliers;
+  @override
+  List<VendorModel> get activeVendors => suppliers;
+}
+
+class _Buying extends PurchaseOrderProvider {
+  _Buying(this.buying);
+  final List<PurchaseOrderModel> buying;
+  @override
+  List<PurchaseOrderModel> get orders => buying;
 }
 
 /// Product screens on a pretend shop.
 class ProductTestApp {
   ProductTestApp({
     List<ProductModel>? items,
+    TestProducts? products,
     List<StockTransactionModel> history = const [],
     this.places = const ['Main'],
+    this.suppliers = const [],
+    this.buying = const [],
+    this.usualLimit = 10,
     UserModel? user,
-  }) : products = TestProducts(items ?? shopProducts()),
+  }) : products = products ?? TestProducts(items ?? shopProducts()),
        stock = TestStock(history),
        user = user ?? testOwner();
 
   final TestProducts products;
   final TestStock stock;
   final List<String> places;
+  final List<VendorModel> suppliers;
+  final List<PurchaseOrderModel> buying;
+
+  /// The low stock limit a new product gets.
+  final int usualLimit;
   final UserModel user;
 
   /// Routes opened, with what was handed over.
@@ -299,17 +341,24 @@ class ProductTestApp {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       MultiProvider(
+        // A new tree for every page shown in the same test.
+        key: UniqueKey(),
         providers: [
           ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(user)),
           ChangeNotifierProvider<ProductProvider>.value(value: products),
           ChangeNotifierProvider<StockProvider>.value(value: stock),
           ChangeNotifierProvider<SettingsProvider>(
-            create: (_) => _Workspace(places),
+            create: (_) => _Workspace(places, usualLimit),
           ),
           ChangeNotifierProvider<CategoryProvider>(
             create: (_) => _Categories(),
           ),
-          ChangeNotifierProvider<VendorProvider>(create: (_) => _Vendors()),
+          ChangeNotifierProvider<VendorProvider>(
+            create: (_) => _Vendors(suppliers),
+          ),
+          ChangeNotifierProvider<PurchaseOrderProvider>(
+            create: (_) => _Buying(buying),
+          ),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ],

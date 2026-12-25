@@ -10,15 +10,18 @@ import '../../providers/auth_provider.dart';
 import '../../providers/requisition_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../orders/widgets/order_kit.dart';
 
 /// Requests to buy, and the approval queue over them.
@@ -34,6 +37,13 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
   /// queue is the default view for anyone who can approve, because that is the
   /// job this screen exists to unblock.
   bool _queueOnly = false;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -70,7 +80,20 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
           false,
     );
     final pending = provider.pendingApproval;
-    final rows = _queueOnly ? pending : provider.requisitions;
+    // Only a computer has the search, so only there it may leave something out.
+    final typed = Desk.of(context) ? _search.text : '';
+    final rows = [
+      for (final r in _queueOnly ? pending : provider.requisitions)
+        if (orderFound(typed, [
+          RequisitionCard.titleOf(r),
+          r.referenceNumber,
+          r.requestedByName,
+          r.vendorName,
+          r.department,
+          for (final line in r.lines) line.productName,
+        ]))
+          r,
+    ];
     final symbol = Money.symbolOf(context);
 
     return AppScreenScaffold(
@@ -107,8 +130,13 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
               message: provider.errorMessage!,
               onDismiss: provider.clearError,
             ),
-          OrderChips(
-            children: [
+          OrderListTools(
+            search: OrderSearch(
+              controller: _search,
+              hint: 'Search request, product or person',
+              onChanged: (_) => setState(() {}),
+            ),
+            chips: [
               ChoiceChip(
                 label: Text('To approve (${pending.length})'),
                 selected: _queueOnly,
@@ -122,29 +150,127 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
             ],
           ),
           Expanded(
-            child: rows.isEmpty
-                ? const EmptyStateWidget(
-                    icon: Icons.assignment_turned_in_rounded,
-                    title: 'Nothing to approve',
-                    subtitle: 'No request is waiting for an answer.',
-                  )
-                : RecordList(
-                    count: rows.length,
-                    top: 4,
-                    card: (_, i) => RequisitionCard(
-                      requisition: rows[i],
-                      symbol: symbol,
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.requisitionDetail,
-                        extra: rows[i],
-                      ),
+            child: OrderRecords<RequisitionModel>(
+              records: rows,
+              columns: _columns(symbol),
+              idOf: (r) => r.id,
+              onOpen: _open,
+              card: (_, r) => RequisitionCard(
+                requisition: r,
+                symbol: symbol,
+                onTap: () => _open(r),
+              ),
+              nothing: typed.isEmpty
+                  ? const EmptyStateWidget(
+                      icon: Icons.assignment_turned_in_rounded,
+                      title: 'Nothing to approve',
+                      subtitle: 'No request is waiting for an answer.',
+                    )
+                  : const EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'Nothing found',
+                      subtitle: 'Try other words, or tap All.',
                     ),
-                  ),
+            ),
           ),
         ],
       ),
     );
   }
+
+  void _open(RequisitionModel requisition) => openRecord(
+    context,
+    AppRoutes.requisitionDetail,
+    arguments: requisition,
+    id: requisition.id,
+  );
+
+  List<RecordColumn<RequisitionModel>> _columns(String symbol) => [
+    RecordColumn(
+      'Request',
+      flex: 3,
+      by: (r) => RequisitionCard.titleOf(r).toLowerCase(),
+      cell: (context, r) => NameCell(
+        RequisitionCard.titleOf(r),
+        picture: RequisitionCard.pictureOf(r, size: 36),
+        line: [
+          if (r.referenceNumber.isNotEmpty) r.referenceNumber,
+          if (!Records.roomFor(context, 860) && r.requestedByName.isNotEmpty)
+            'asked by ${r.requestedByName}',
+        ].join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Asked by',
+      width: 130,
+      from: 860,
+      by: (r) => r.requestedByName.toLowerCase(),
+      cell: (_, r) => TextCell(r.requestedByName),
+    ),
+    RecordColumn(
+      'Supplier',
+      from: 1300,
+      by: (r) => r.vendorName.isEmpty ? null : r.vendorName.toLowerCase(),
+      cell: (_, r) => TextCell(r.vendorName),
+    ),
+    RecordColumn(
+      'Urgent',
+      width: 100,
+      from: 980,
+      by: (r) => -r.urgency.index,
+      cell: (context, r) => TextCell(
+        r.urgencyLabel,
+        color: r.urgency.index > RequisitionUrgency.normal.index
+            ? RequisitionCard.urgencyColor(context, r.urgency)
+            : null,
+        strong: r.urgency.index > RequisitionUrgency.normal.index,
+      ),
+    ),
+    RecordColumn(
+      'Needed by',
+      width: 100,
+      from: 600,
+      by: (r) => r.neededBy,
+      cell: (context, r) => TextCell(
+        r.neededBy == null ? '' : AppDates.day.format(r.neededBy!),
+        color:
+            r.status == RequisitionStatus.submitted &&
+                r.neededBy != null &&
+                AppDates.daysUntil(r.neededBy!) < 0
+            ? AppTheme.danger(context)
+            : null,
+      ),
+    ),
+    RecordColumn(
+      'State',
+      width: 142,
+      by: (r) => r.status.index,
+      // Late is one that waits too long for its answer.
+      cell: (context, r) {
+        final badges = RequisitionCard.badgesOf(context, r);
+        return r.isStale() ? badges.last : badges.first;
+      },
+    ),
+    RecordColumn(
+      'Units',
+      width: 64,
+      end: true,
+      from: 1100,
+      by: (r) => r.totalQuantity,
+      cell: (_, r) => FigureCell('${r.totalQuantity}', strong: false),
+    ),
+    RecordColumn(
+      'About',
+      width: 104,
+      end: true,
+      by: (r) => r.estimatedTotal > 0 ? r.estimatedTotal : null,
+      cell: (_, r) => FigureCell(
+        r.estimatedTotal > 0
+            ? Money.withSymbol(symbol, r.estimatedTotal)
+            : null,
+      ),
+    ),
+  ];
 }
 
 /// One requisition, summarised.
@@ -170,15 +296,13 @@ class RequisitionCard extends StatelessWidget {
         RequisitionStatus.cancelled => AppTheme.textTer(context),
       };
 
-  static Color _urgencyColor(
-    BuildContext context,
-    RequisitionUrgency urgency,
-  ) => switch (urgency) {
-    RequisitionUrgency.low => AppTheme.textTer(context),
-    RequisitionUrgency.normal => AppTheme.info(context),
-    RequisitionUrgency.high => AppTheme.warning(context),
-    RequisitionUrgency.critical => AppTheme.danger(context),
-  };
+  static Color urgencyColor(BuildContext context, RequisitionUrgency urgency) =>
+      switch (urgency) {
+        RequisitionUrgency.low => AppTheme.textTer(context),
+        RequisitionUrgency.normal => AppTheme.info(context),
+        RequisitionUrgency.high => AppTheme.warning(context),
+        RequisitionUrgency.critical => AppTheme.danger(context),
+      };
 
   static String titleOf(RequisitionModel requisition) =>
       requisition.title.isEmpty ? 'Untitled request' : requisition.title;
@@ -207,7 +331,7 @@ class RequisitionCard extends StatelessWidget {
     if (requisition.urgency != RequisitionUrgency.normal)
       StatusBadge(
         requisition.urgencyLabel,
-        color: _urgencyColor(context, requisition.urgency),
+        color: urgencyColor(context, requisition.urgency),
       ),
     if (requisition.isStale())
       StatusBadge('Late', color: AppTheme.danger(context)),

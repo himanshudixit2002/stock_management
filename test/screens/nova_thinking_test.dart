@@ -209,7 +209,6 @@ void main() {
         'type': 'done',
         'response': const RagResponse(
           'Two are low.',
-          null,
           answeredBy: 'deterministic',
           latencyMs: 9,
           trace: [
@@ -244,7 +243,7 @@ void main() {
       yield {'type': 'delta', 'content': long};
       yield {
         'type': 'done',
-        'response': RagResponse(long, null, responseKind: 'prose'),
+        'response': RagResponse(long, responseKind: 'prose'),
       };
     }
 

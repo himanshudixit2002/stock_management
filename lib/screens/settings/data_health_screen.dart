@@ -12,15 +12,18 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/data_health_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/brand/toy_elephant.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
+import 'settings_page_shell.dart';
 
 /// Admin diagnostic: scans workspace data for the inconsistencies that stock
 /// and billing bugs can leave behind, and says what to do about each.
@@ -63,6 +66,8 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
         title: 'Data Health',
         subtitle: 'Do all your numbers match?',
         iconColor: AppTheme.infoColor,
+        maxWidth: settingsWidth,
+        constrainWidth: !Desk.of(context),
         isLoading: !ready,
         shimmerLayout: ShimmerLayout.detail,
         actions: [
@@ -107,45 +112,40 @@ class _Results extends StatelessWidget {
         .length;
 
     final horizontal = Responsive.horizontalPadding(context);
-    // Settings-page width and padding, not edge to edge at a fixed 16 px.
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
+    final found = [
+      _Summary(
+        total: findings.length,
+        critical: critical,
+        scanned: products.length,
+      ),
+      for (final finding in findings) ...[
+        const SizedBox(height: 10),
+        _FindingCard(finding: finding),
+      ],
+    ];
+    final checked = [
+      Text('What was checked', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 10),
+      GlassPanel(
+        useContentVariant: true,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(
           children: [
-            _Summary(
-              total: findings.length,
-              critical: critical,
-              scanned: products.length,
-            ),
-            for (final finding in findings) ...[
-              const SizedBox(height: 10),
-              _FindingCard(finding: finding),
+            for (final (i, check) in checks.indexed) ...[
+              // From where the words begin, past the tick.
+              if (i > 0) const Divider(indent: 34),
+              _CheckRow(check: check),
             ],
-            const SizedBox(height: 22),
-            Text(
-              'What was checked',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 10),
-            GlassPanel(
-              useContentVariant: true,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(
-                children: [
-                  for (final (i, check) in checks.indexed) ...[
-                    // From where the words begin, past the tick.
-                    if (i > 0) const Divider(indent: 34),
-                    _CheckRow(check: check),
-                  ],
-                ],
-              ),
-            ),
           ],
         ),
       ),
+    ];
+    return FormSides(
+      maxWidth: settingsWidth,
+      padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
+      main: found,
+      side: checked,
+      narrow: [...found, const SizedBox(height: 22), ...checked],
     );
   }
 }

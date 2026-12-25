@@ -5,24 +5,31 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
+import '../../models/batch_model.dart';
 import '../../providers/batch_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../inventory/widgets/panel_table.dart';
 import 'batch_card.dart';
 
 class ExpiryAlertsScreen extends StatelessWidget {
   const ExpiryAlertsScreen({super.key});
 
   /// Room left and right, so that a card can be read across on a big screen.
-  static double _side(BuildContext context) => math.max(
-    Responsive.horizontalPadding(context),
-    (MediaQuery.sizeOf(context).width - 860) / 2,
-  );
+  static double _side(BuildContext context) => Desk.of(context)
+      ? Responsive.horizontalPadding(context)
+      : math.max(
+          Responsive.horizontalPadding(context),
+          (MediaQuery.sizeOf(context).width - 860) / 2,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -35,11 +42,12 @@ class ExpiryAlertsScreen extends StatelessWidget {
 
   Widget _buildContent(BuildContext context) {
     final wide = Responsive.isWide(context);
+    final desk = Desk.of(context);
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
       child: DefaultTabController(
         length: 3,
-        child: Scaffold(
+        child: PageScaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             title: const AppBarTitleRow(
@@ -51,11 +59,14 @@ class ExpiryAlertsScreen extends StatelessWidget {
               // On a wide screen they would stand a hand's width apart.
               isScrollable: wide,
               tabAlignment: wide ? TabAlignment.start : null,
-              padding: wide
+              // The head of a page on a computer has its room already.
+              padding: wide && !desk
                   ? EdgeInsets.symmetric(horizontal: _side(context) - 16)
                   : null,
               // On a small phone with big letters "30 days" lost its end.
-              labelPadding: wide
+              labelPadding: desk
+                  ? const EdgeInsets.only(right: 28)
+                  : wide
                   ? null
                   : const EdgeInsets.symmetric(horizontal: 4),
               tabs: const [
@@ -65,12 +76,14 @@ class ExpiryAlertsScreen extends StatelessWidget {
               ],
             ),
           ),
-          body: const TabBarView(
-            children: [
-              _ExpiryTab(days: 7),
-              _ExpiryTab(days: 30),
-              _ExpiryTab(days: 90),
-            ],
+          body: const DeskBody(
+            child: TabBarView(
+              children: [
+                _ExpiryTab(days: 7),
+                _ExpiryTab(days: 30),
+                _ExpiryTab(days: 90),
+              ],
+            ),
           ),
         ),
       ),
@@ -127,20 +140,29 @@ class _ExpiryTab extends StatelessWidget {
         load();
         await Future<void>.delayed(const Duration(milliseconds: 400));
       },
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, 12, side, 24),
-        itemCount: combined.length + 1,
-        itemBuilder: (context, index) => AnimatedListItem(
-          index: index,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: index == 0 ? 12 : 8),
-            child: index == 0
-                ? _summary(context, expired.length, expiring.length)
-                : BatchCard(batch: combined[index - 1]),
-          ),
-        ),
-      ),
+      child: Desk.of(context)
+          ? Records<BatchModel>(
+              top: 12,
+              head: _summary(context, expired.length, expiring.length),
+              records: combined,
+              idOf: (batch) => batch.id,
+              columns: batchColumns(context, combined),
+              card: (_, batch) => BatchCard(batch: batch),
+            )
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(side, 12, side, 24),
+              itemCount: combined.length + 1,
+              itemBuilder: (context, index) => AnimatedListItem(
+                index: index,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: index == 0 ? 12 : 8),
+                  child: index == 0
+                      ? _summary(context, expired.length, expiring.length)
+                      : BatchCard(batch: combined[index - 1]),
+                ),
+              ),
+            ),
     );
   }
 

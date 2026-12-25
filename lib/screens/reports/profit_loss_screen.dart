@@ -11,6 +11,7 @@ import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/product_look.dart';
 import '../../utils/tax_name.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../pos/widgets/pos_ui.dart';
 import 'report_data.dart';
@@ -47,8 +48,50 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
     final book = watchReports(context);
     final report = book.report;
     final symbol = Money.symbolOf(context);
+    final question = [
+      if (GstQuestion.isOpen(context, report)) GstQuestion(report: report),
+    ];
+    final notices = [
+      if (report.salesWithoutCost > 0.5)
+        PosNotice(
+          '${reportMoney(symbol, report.salesWithoutCost)} of these sales '
+          'has no buying price saved, so your real profit is lower than '
+          'this.',
+          tone: PosTone.warning,
+          actionLabel: 'Add buying prices',
+          onAction: () => Navigator.pushNamed(context, AppRoutes.productTidy),
+        ),
+      if (report.oldLines > 0)
+        PosNotice(
+          report.oldLines == 1
+              ? '1 old sale did not save what the goods cost, so it is not '
+                    'in this profit.'
+              : '${report.oldLines} old sales did not save what the goods '
+                    'cost, so they are not in this profit.',
+        ),
+      if (!book.expensesCounted)
+        const PosNotice(
+          'Shop expenses are not in this. Ask the owner if you need to '
+          'see them.',
+        ),
+    ];
+    final nothing = report.isEmpty && report.expenses.count == 0;
+    // Three beside each other on a big screen, two on a laptop.
+    final page = MediaQuery.sizeOf(context).width;
+    final across = !ReportPage.onDesk(context) || page < 860
+        ? 1
+        : page < 1400
+        ? 2
+        : 3;
+    final sum = [_kept(context, book, symbol), _steps(context, book, symbol)];
+    final chart = [if (!report.isEmpty) _days(context, report, symbol)];
+    final from = [if (!report.isEmpty) _from(context, report, symbol)];
+    final expenses = [
+      if (book.expensesCounted) _expenses(context, report, symbol),
+    ];
     return ReportPage(
       title: 'Profit & Loss',
+      maxWidth: across == 1 ? 860 : ReportPage.widest,
       actions: [
         const HideAmountsButton(),
         IconButton(
@@ -58,43 +101,30 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
         ),
       ],
       children: [
-        if (report.isEmpty && report.expenses.count == 0)
+        if (nothing)
           const ReportCard(
             child: NothingHere(
               text: 'Nothing was sold in these days.\nChoose other days above.',
             ),
           )
-        else ...[
-          if (GstQuestion.isOpen(context, report)) GstQuestion(report: report),
-          _kept(context, book, symbol),
-          _steps(context, book, symbol),
-          if (report.salesWithoutCost > 0.5)
-            PosNotice(
-              '${reportMoney(symbol, report.salesWithoutCost)} of these sales '
-              'has no buying price saved, so your real profit is lower than '
-              'this.',
-              tone: PosTone.warning,
-              actionLabel: 'Add buying prices',
-              onAction: () =>
-                  Navigator.pushNamed(context, AppRoutes.productTidy),
-            ),
-          if (report.oldLines > 0)
-            PosNotice(
-              report.oldLines == 1
-                  ? '1 old sale did not save what the goods cost, so it is not '
-                        'in this profit.'
-                  : '${report.oldLines} old sales did not save what the goods '
-                        'cost, so they are not in this profit.',
-            ),
-          if (!book.expensesCounted)
-            const PosNotice(
-              'Shop expenses are not in this. Ask the owner if you need to '
-              'see them.',
-            ),
-          if (!report.isEmpty) _days(context, report, symbol),
-          if (!report.isEmpty) _from(context, report, symbol),
-          if (book.expensesCounted) _expenses(context, report, symbol),
-        ],
+        else if (across == 1) ...[
+          ...question,
+          ...sum,
+          ...notices,
+          ...chart,
+          ...from,
+          ...expenses,
+        ] else
+          // The sum on the left, and beside it when and with what it was earned.
+          ReportColumns([
+            [...sum, ...notices],
+            if (across == 2)
+              [...question, ...chart, ...from, ...expenses]
+            else ...[
+              [...question, ...chart, ...expenses],
+              from,
+            ],
+          ]),
       ],
     );
   }
@@ -241,7 +271,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       title: 'Earned on goods, over time',
       child: BarStrip(
         symbol: symbol,
-        height: 84,
+        height: ReportPage.onDesk(context) ? 140 : 84,
         strong: best,
         resting: '${report.points[best].name} was the best',
         bars: [
@@ -288,10 +318,11 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       hint: '${p.count} pieces, sold ${reportMoney(symbol, p.sold)}',
       onTap: products[p.id] == null
           ? null
-          : () => Navigator.pushNamed(
+          : () => openRecord(
               context,
               AppRoutes.productDetail,
               arguments: products[p.id],
+              id: p.id,
             ),
     );
     return ReportCard(

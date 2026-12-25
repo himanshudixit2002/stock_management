@@ -7,6 +7,8 @@ import '../../config/theme.dart';
 import '../../models/vendor_model.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/dialogs.dart';
@@ -206,53 +208,77 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
             _formKey.currentState?.clearError();
           }
         },
-        child: Scaffold(
+        child: PageScaffold(
+          maxWidth: FormSides.widest,
           backgroundColor: AppTheme.bg(context),
           appBar: AppBar(
             title: Text(_isEditing ? 'Edit Supplier' : 'Add Supplier'),
           ),
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.formMaxWidth(context),
-              ),
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: _submitted
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _whoSection(),
-                      _addressSection(),
-                      _buyingSection(),
-                      _moreSection(),
-                      const SizedBox(height: 8),
-                      ShimmerButton(
-                        label: _saving
-                            ? 'Saving…'
-                            : _isEditing
-                            ? 'Save Changes'
-                            : 'Add Supplier',
-                        icon: _saving ? null : Icons.check_rounded,
-                        onPressed: _saving ? null : _save,
+          body: FormSides.fitsIn(context)
+              ? _twoHalves()
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.formMaxWidth(context),
+                    ),
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: _submitted
+                            ? AutovalidateMode.onUserInteraction
+                            : AutovalidateMode.disabled,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _whoSection(),
+                            _addressSection(),
+                            _buyingSection(),
+                            _moreSection(),
+                            const SizedBox(height: 8),
+                            _saveButton(),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );
   }
+
+  Widget _saveButton() => ShimmerButton(
+    label: _saving
+        ? 'Saving…'
+        : _isEditing
+        ? 'Save Changes'
+        : 'Add Supplier',
+    icon: _saving ? null : Icons.check_rounded,
+    onPressed: _saving ? null : _save,
+  );
+
+  /// Each half in one piece: a field that scrolled out of a list would not be
+  /// looked at when it is saved.
+  Widget _twoHalves() => Form(
+    key: _formKey,
+    autovalidateMode: _submitted
+        ? AutovalidateMode.onUserInteraction
+        : AutovalidateMode.disabled,
+    child: FormSides(
+      main: [
+        Column(children: [_whoSection(), _addressSection()]),
+      ],
+      side: [
+        _saveButton(),
+        const SizedBox(height: 18),
+        Column(children: [_buyingSection(), _moreSection()]),
+      ],
+    ),
+  );
 
   Widget _whoSection() => FormSection(
     title: 'Who',
@@ -261,6 +287,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       _row([
         TextFormField(
           controller: _nameCtrl,
+          // On a phone the keyboard would jump up over the page.
+          autofocus: !_isEditing && FormSides.fitsIn(context),
           decoration: const InputDecoration(labelText: 'Name *'),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,

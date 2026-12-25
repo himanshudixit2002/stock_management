@@ -7,23 +7,27 @@ import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
+import '../../models/sales_order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../services/customer_sales.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
-import '../../widgets/scroll_to_top_button.dart';
+import '../../widgets/show_sheet.dart';
 
 enum _CustomerSort {
   nameAsc('Name, A to Z'),
@@ -45,6 +49,9 @@ enum _StatusFilter {
   const _StatusFilter(this.label);
   final String label;
 }
+
+/// What a customer still has to pay, and the day of their last bill or order.
+typedef _Standing = ({double due, DateTime? last});
 
 class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({super.key});
@@ -85,10 +92,45 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         : CustomerSales.fromOrders(context.watch<SalesOrderProvider>().orders);
   }
 
+  /// The same sums as on the page of a customer, for all of them in one go.
+  Map<String, _Standing> _standingOf(BuildContext context, bool billingOn) {
+    final all = <String, _Standing>{};
+    void add(String id, double due, DateTime? day) {
+      final (due: owed, :last) = all[id] ?? (due: 0, last: null);
+      all[id] = (
+        due: owed + due,
+        last: day != null && (last == null || day.isAfter(last)) ? day : last,
+      );
+    }
+
+    if (billingOn) {
+      for (final bill in context.watch<BillingProvider>().invoices) {
+        if (!bill.isSales) continue;
+        final counts = !bill.isDraft && !bill.isCancelled;
+        add(
+          bill.customerId,
+          bill.outstanding,
+          counts ? bill.invoiceDate : null,
+        );
+      }
+    } else {
+      for (final order in context.watch<SalesOrderProvider>().orders) {
+        if (order.status == SOStatus.draft ||
+            order.status == SOStatus.cancelled) {
+          continue;
+        }
+        add(order.customerId, 0, order.createdAt);
+      }
+    }
+    return all;
+  }
+
   List<CustomerModel> _applyFiltersAndSort(
     List<CustomerModel> customers,
     Map<String, CustomerSales> sales,
   ) {
+    // A computer sorts with the headings of the table.
+    final sort = Desk.of(context) ? _CustomerSort.nameAsc : _sort;
     CustomerSales of(CustomerModel c) => sales[c.id] ?? CustomerSales.none;
     var result = customers.where((c) {
       if (_searchQuery.isNotEmpty) {
@@ -111,7 +153,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     }).toList();
 
     result.sort(
-      (a, b) => switch (_sort) {
+      (a, b) => switch (sort) {
         _CustomerSort.nameAsc => a.name.toLowerCase().compareTo(
           b.name.toLowerCase(),
         ),
@@ -132,7 +174,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     var tempStatus = _statusFilter;
     var tempHasOrders = _hasOrdersOnly;
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -152,16 +194,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppTheme.dividerC(context),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+                    Center(child: const SheetHandle(width: 36)),
                     const SizedBox(height: 16),
                     Row(
                       children: [
@@ -256,36 +289,60 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final nothingYet =
         filtered.isEmpty && _searchQuery.isEmpty && !_hasActiveFilters;
     final side = Responsive.horizontalPadding(context);
+    final desk = Desk.of(context);
+    final search = TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: 'Search by name or phone',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              )
+            : null,
+        isDense: desk,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      onChanged: (v) => setState(() => _searchQuery = v),
+    );
 
     return AppScreenScaffold(
       icon: Icons.people_rounded,
       title: 'Customers (${allCustomers.length})',
-      actions: [
-        PopupMenuButton<_CustomerSort>(
-          icon: const Icon(Icons.swap_vert_rounded),
-          tooltip: 'Sort',
-          onSelected: (v) => setState(() => _sort = v),
-          itemBuilder: (_) => [
-            _sortMenuItem(_CustomerSort.nameAsc),
-            _sortMenuItem(_CustomerSort.nameDesc),
-            const PopupMenuDivider(),
-            _sortMenuItem(_CustomerSort.ordersHigh),
-            _sortMenuItem(_CustomerSort.ordersLow),
-            const PopupMenuDivider(),
-            _sortMenuItem(_CustomerSort.spentHigh),
-            _sortMenuItem(_CustomerSort.spentLow),
-          ],
-        ),
-        IconButton(
-          icon: Badge(
-            isLabelVisible: _hasActiveFilters,
-            smallSize: 8,
-            child: const Icon(Icons.tune_rounded),
-          ),
-          tooltip: 'Filter',
-          onPressed: _showFilterSheet,
-        ),
-      ],
+      // On a computer the headings sort, and the choices stand over the table.
+      actions: desk
+          ? null
+          : [
+              PopupMenuButton<_CustomerSort>(
+                icon: const Icon(Icons.swap_vert_rounded),
+                tooltip: 'Sort',
+                onSelected: (v) => setState(() => _sort = v),
+                itemBuilder: (_) => [
+                  _sortMenuItem(_CustomerSort.nameAsc),
+                  _sortMenuItem(_CustomerSort.nameDesc),
+                  const PopupMenuDivider(),
+                  _sortMenuItem(_CustomerSort.ordersHigh),
+                  _sortMenuItem(_CustomerSort.ordersLow),
+                  const PopupMenuDivider(),
+                  _sortMenuItem(_CustomerSort.spentHigh),
+                  _sortMenuItem(_CustomerSort.spentLow),
+                ],
+              ),
+              IconButton(
+                icon: Badge(
+                  isLabelVisible: _hasActiveFilters,
+                  smallSize: 8,
+                  child: const Icon(Icons.tune_rounded),
+                ),
+                tooltip: 'Filter',
+                onPressed: _showFilterSheet,
+              ),
+            ],
       body: Column(
         children: [
           if (customerProvider.errorMessage != null)
@@ -302,29 +359,14 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search by name or phone',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-              onChanged: (v) => setState(() => _searchQuery = v),
+          if (desk) ...[
+            if (loading || !nothingYet) _tools(search),
+          ] else
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+              child: search,
             ),
-          ),
-          if (_hasActiveFilters || _sort != _CustomerSort.nameAsc)
+          if (!desk && (_hasActiveFilters || _sort != _CustomerSort.nameAsc))
             _ActiveFilterChips(
               statusFilter: _statusFilter,
               hasOrdersOnly: _hasOrdersOnly,
@@ -364,14 +406,19 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                             .companyId,
                       );
                     },
-                    child: RecordList(
+                    child: Records<CustomerModel>(
                       controller: _scrollController,
-                      count: filtered.length,
-                      card: (context, i) => _buildCustomerCard(
+                      records: filtered,
+                      idOf: (customer) => customer.id,
+                      onOpen: (customer) => _open(context, customer),
+                      columns: desk
+                          ? _columns(context, sales, symbol, billingOn)
+                          : const [],
+                      card: (context, customer) => _buildCustomerCard(
                         context,
-                        filtered[i],
+                        customer,
                         symbol,
-                        sales[filtered[i].id] ??
+                        sales[customer.id] ??
                             (sales.isEmpty ? null : CustomerSales.none),
                         what,
                       ),
@@ -380,21 +427,139 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          ScrollToTopButton(controller: _scrollController),
-          const SizedBox(height: 8),
-          if (canAdd && (loading || !nothingYet))
-            FloatingActionButton.extended(
+      toTop: _scrollController,
+      floatingActionButton: canAdd && (loading || !nothingYet)
+          ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addCustomer),
               icon: const Icon(Icons.person_add_rounded),
               label: const Text('Add Customer'),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
+  }
+
+  static void _open(BuildContext context, CustomerModel customer) => openRecord(
+    context,
+    AppRoutes.customerDetail,
+    arguments: customer.id,
+    id: customer.id,
+  );
+
+  /// What the sheet with the filters has, in one line beside the search.
+  Widget _tools(Widget search) => ListTools(
+    search: search,
+    chips: [
+      for (final status in _StatusFilter.values)
+        ChoiceChip(
+          label: Text(status.label),
+          selected: _statusFilter == status,
+          onSelected: (_) => setState(() => _statusFilter = status),
+        ),
+      FilterChip(
+        label: const Text('Only those who bought'),
+        selected: _hasOrdersOnly,
+        onSelected: (on) => setState(() => _hasOrdersOnly = on),
+      ),
+    ],
+  );
+
+  /// The shop's name, when it is not the same as the name of the person.
+  static String _companyOf(CustomerModel customer) {
+    final company = customer.company.trim();
+    return company.toLowerCase() == customer.name.trim().toLowerCase()
+        ? ''
+        : company;
+  }
+
+  List<RecordColumn<CustomerModel>> _columns(
+    BuildContext context,
+    Map<String, CustomerSales> sales,
+    String symbol,
+    bool billingOn,
+  ) {
+    // Whoever may not see bills gets the names and the numbers to call.
+    final standing = sales.isEmpty
+        ? const <String, _Standing>{}
+        : _standingOf(context, billingOn);
+    CustomerSales of(CustomerModel c) => sales[c.id] ?? CustomerSales.none;
+    double due(CustomerModel c) => standing[c.id]?.due ?? 0;
+    DateTime? last(CustomerModel c) => standing[c.id]?.last;
+    String money(double amount) =>
+        Money.withSymbol(symbol, amount, decimals: 0);
+    return [
+      RecordColumn(
+        'Customer',
+        flex: 3,
+        by: (c) => c.name.trim().toLowerCase(),
+        cell: (context, c) => NameCell(
+          c.name.trim().isEmpty ? 'No name' : c.name,
+          picture: LetterBlock(c.name, size: 36),
+          line: [
+            if (!c.isActive) 'Not active',
+            if (!Records.roomFor(context, 700)) c.phone,
+            _companyOf(c),
+          ].where((s) => s.isNotEmpty).join(', '),
+        ),
+      ),
+      RecordColumn(
+        'Phone',
+        width: 112,
+        from: 700,
+        by: (c) => c.phone.isEmpty ? null : c.phone,
+        cell: (_, c) => TextCell(c.phone),
+      ),
+      RecordColumn(
+        'Address',
+        from: 1240,
+        by: (c) => c.address.trim().isEmpty ? null : c.address.toLowerCase(),
+        cell: (_, c) => TextCell(c.address.replaceAll('\n', ', ')),
+      ),
+      if (sales.isNotEmpty) ...[
+        RecordColumn(
+          billingOn ? 'Last bill' : 'Last order',
+          width: 100,
+          from: 900,
+          by: last,
+          cell: (_, c) => TextCell(switch (last(c)) {
+            null => '',
+            final day => AppDates.day.format(day),
+          }),
+        ),
+        RecordColumn(
+          billingOn ? 'Bills' : 'Orders',
+          width: 60,
+          end: true,
+          from: 760,
+          by: (c) => of(c).times,
+          cell: (_, c) => FigureCell(
+            of(c).times == 0 ? null : '${of(c).times}',
+            strong: false,
+          ),
+        ),
+        RecordColumn(
+          'Bought so far',
+          width: 112,
+          end: true,
+          from: billingOn ? 600 : 0,
+          by: (c) => of(c).bought,
+          cell: (_, c) => FigureCell(
+            of(c).bought > 0 ? money(of(c).bought) : null,
+            strong: !billingOn,
+          ),
+        ),
+        if (billingOn)
+          RecordColumn(
+            'Left to pay',
+            width: 112,
+            end: true,
+            by: due,
+            cell: (context, c) => FigureCell(
+              due(c) > 0 ? money(due(c)) : null,
+              color: AppTheme.danger(context),
+            ),
+          ),
+      ],
+    ];
   }
 
   Widget _buildCustomerCard(
@@ -430,7 +595,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       },
       onTap: () {
         HapticFeedback.lightImpact();
-        context.pushAppRoute(AppRoutes.customerDetail, extra: customer.id);
+        _open(context, customer);
       },
     );
   }

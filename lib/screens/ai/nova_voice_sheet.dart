@@ -6,15 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/motion.dart';
-import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/chat_message.dart';
 import '../../models/nova_step.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
-import '../../services/ai_agent_service.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 import '../../services/rag_api_service.dart';
@@ -40,15 +37,14 @@ typedef VoiceAskStream =
       String? actionId,
     });
 
-typedef QuickVoiceCommandHandler =
-    Future<Map<String, dynamic>?> Function(String speechText);
-
 /// Full-focus conversational voice stage for Nova.
 ///
 /// Supports both **hold-to-talk** and **tap-to-talk** on the orb and the dock
-/// mic, streams answers from the RAG backend (or executes direct stock commands
-/// in permission-gated Quick Cmd mode), and hands off cleanly into
+/// mic, streams answers from the RAG backend, and hands off cleanly into
 /// [AiChatScreen].
+///
+/// Whatever is said goes the same way as in the chat, so nothing is changed
+/// before a card was shown and answered.
 ///
 /// An answer is one or two sentences, shown and spoken word for word the same,
 /// with its table or chart below. The full text is for the chat.
@@ -63,9 +59,7 @@ class NovaVoiceSheet extends StatefulWidget {
     this.voiceService,
     this.disposeVoice = false,
     this.askStream,
-    this.quickCommandHandler,
     this.contextBuilder,
-    this.canUseQuickCommand,
     this.seedMessages = const [],
   });
 
@@ -86,9 +80,7 @@ class NovaVoiceSheet extends StatefulWidget {
   /// Whether [voiceService] was handed over along with the question.
   final bool disposeVoice;
   final VoiceAskStream? askStream;
-  final QuickVoiceCommandHandler? quickCommandHandler;
   final Future<String> Function(BuildContext context)? contextBuilder;
-  final bool? canUseQuickCommand;
   final List<ChatMessage> seedMessages;
 
   @override
@@ -109,7 +101,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   String? _errorText;
   bool _isThinking = false;
   bool _autoSpeak = true;
-  bool _quickCmdMode = false;
   bool _holding = false;
   bool _isCancelling = false;
 
@@ -139,23 +130,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   bool _prevSpeaking = false;
   bool _prevAudible = false;
   String? _prevVoiceError;
-
-  bool _resolveQuickCmdAllowed({bool listen = false}) {
-    final override = widget.canUseQuickCommand;
-    if (override != null) return override;
-    try {
-      if (listen) {
-        return context.select<AuthProvider, bool>(
-          (a) =>
-              a.currentUser?.hasPermission(AppPermissions.adjustStock) ?? false,
-        );
-      }
-      final user = context.read<AuthProvider>().currentUser;
-      return user?.hasPermission(AppPermissions.adjustStock) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
 
   /// Something is wrong, as opposed to merely not heard.
   bool get _alarming =>
@@ -189,7 +163,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (_voice.error != null) return _voice.error!;
     // The breath between her question and the mic opening for the reply.
     if (_replyTimer?.isActive ?? false) return '';
-    if (_quickCmdMode) return 'Quick work · say add, remove or count';
     return 'Hold anywhere to talk';
   }
 
@@ -330,7 +303,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _replyTimer?.cancel();
     // A breath, so the tail of her own voice is not the first thing heard.
     _replyTimer = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted || _busy || _voice.isSpeaking || _quickCmdMode) return;
+      if (!mounted || _busy || _voice.isSpeaking) return;
       unawaited(_beginListening(hold: false, openedByNova: true));
     });
   }
@@ -484,8 +457,29 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
 
   void _dropCard(ChatMessage card) {
     setState(() => _settle(card));
-    unawaited(RagApiService.actionDone());
+    unawaited(RagApiService.actionDone().then(_goOn));
     _report(const NovaOutcome('Cancelled. Nothing was changed.'));
+  }
+
+  /// The card for the other thing that was asked for in the same breath.
+  void _goOn(RagResponse? next) {
+    if (next == null || !mounted || _isThinking) return;
+    final reply = next.toMessage();
+    setState(() {
+      _shown++;
+      _turns.add(reply);
+      _awaitingReply = reply.expectsReply;
+    });
+    _announce(spokenAnswer(reply));
+    if (_autoSpeak) {
+      unawaited(
+        _voice.speak(
+          spokenAnswer(reply),
+          messageId: reply.id,
+          speech: reply.speech,
+        ),
+      );
+    }
   }
 
   Future<void> _carryOut(ChatMessage card) async {
@@ -499,9 +493,10 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     setState(() {
       _isThinking = false;
       _statusLine = '';
-      if (outcome.ok || outcome.wroteSome) _settle(card);
+      if (!outcome.changedNothing) _settle(card);
     });
     _report(outcome);
+    _goOn(outcome.next);
   }
 
   /// Shows a card the app made itself, and asks about it aloud.
@@ -545,7 +540,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     });
     if (outcome.ok) _triggerHappyMoment();
     _announce(outcome.message.replaceAll('*', ''));
-    if (_autoSpeak) {
+    if (_autoSpeak && outcome.next == null) {
       unawaited(_voice.speak(outcome.message, messageId: reply.id));
     }
   }
@@ -559,16 +554,10 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (trimmed.isEmpty || _isThinking) return;
     _awaitingReply = false;
     _replyTimer?.cancel();
-    if (!_quickCmdMode && actionId == null && _handleHere(trimmed)) return;
+    if (actionId == null && _handleHere(trimmed)) return;
 
     final gen = ++_generationId;
     _completeActive();
-
-    final useQuickCmd =
-        _quickCmdMode && actionId == null && _resolveQuickCmdAllowed();
-    if (_quickCmdMode && !useQuickCmd && actionId == null) {
-      setState(() => _quickCmdMode = false);
-    }
 
     HapticFeedback.lightImpact();
     _answering = false;
@@ -594,11 +583,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       _isThinking = true;
       _turns.add(ChatMessage(text: trimmed, role: ChatRole.user));
     });
-
-    if (useQuickCmd) {
-      await _runQuickCommand(trimmed, gen);
-      return;
-    }
 
     final history = _historyPayload();
     final ctx = await _buildContext();
@@ -682,34 +666,12 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     final streamed = buffer.toString().trim();
 
     if (res != null) {
-      final reply = ChatMessage(
-        text: res.text,
-        role: ChatRole.assistant,
-        status: res.failed ? ChatStatus.failed : ChatStatus.complete,
-        actionPayload: res.actionPayload,
-        statsPayload: res.statsPayload,
-        itemsPayload: res.items,
-        clarificationOptions: res.clarificationOptions,
-        pendingAction: res.pendingAction,
-        responseKind: res.responseKind,
-        answeredBy: res.answeredBy,
-        suggestions: res.suggestions,
-        nudge: res.nudge,
-        visual: res.visual,
-        trace: (res.trace != null && res.trace!.isNotEmpty)
-            ? res.trace
-            : (_statusLine.trim().isNotEmpty
-                  ? [
-                      {'step': _statusLine.trim(), 'kind': 'status'},
-                    ]
-                  : null),
-        sections: res.sections,
-        evidence: res.evidence,
-        actions: res.actions,
-        latencyMs: res.latencyMs,
-        intent: res.intent,
-        speech: res.speech,
-        expectsReply: res.expectsReply,
+      final reply = res.toMessage(
+        steps: _statusLine.trim().isEmpty
+            ? null
+            : [
+                {'step': _statusLine.trim(), 'kind': 'status'},
+              ],
       );
       setState(() {
         if (!res.failed) _resolvePreviousPreviews();
@@ -766,43 +728,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       });
       _announce(msg);
     }
-  }
-
-  Future<void> _runQuickCommand(String spoken, int gen) async {
-    Map<String, dynamic>? result;
-    try {
-      final handler =
-          widget.quickCommandHandler ?? AiAgentService.processVoiceCommand;
-      result = await handler(spoken);
-    } catch (e) {
-      debugPrint('NovaVoiceSheet: quick command failed: $e');
-      result = null;
-    }
-    if (!mounted || gen != _generationId) return;
-
-    final text =
-        result?['audio_response_text']?.toString() ??
-        'Could not connect. Try again, or use Ask AI.';
-    final ok = result?['status'] == 'success';
-    final reply = ChatMessage(
-      text: text,
-      role: ChatRole.assistant,
-      status: ok ? ChatStatus.complete : ChatStatus.failed,
-      responseKind: ok ? 'executed' : 'error',
-    );
-    setState(() {
-      _arrive();
-      _turns.add(reply);
-      _isThinking = false;
-      _statusLine = '';
-      _errorText = ok ? null : text;
-    });
-    if (ok) {
-      _triggerHappyMoment();
-      _refreshAnalytics();
-    }
-    _announce(text);
-    if (_autoSpeak) unawaited(_voice.speak(text, messageId: reply.id));
   }
 
   /// The first of the current answer. What follows of it joins in place.
@@ -886,10 +811,6 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final showQuickToggle = _resolveQuickCmdAllowed(listen: true);
-    if (!showQuickToggle && _quickCmdMode) {
-      _quickCmdMode = false;
-    }
     final still = reduceMotion(context);
 
     return NovaStage(
@@ -899,24 +820,17 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: showQuickToggle
-                  ? _ModeTogglePill(
-                      quickCmd: _quickCmdMode,
-                      onChanged: (v) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _quickCmdMode = v);
-                      },
-                    )
-                  : Semantics(
-                      header: true,
-                      child: Text(
-                        'Nova',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Nova',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
           ),
           _EarToggle(onChanged: () => setState(() {})),
@@ -1006,10 +920,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       listening: _voice.isListening,
       speaking: _voice.isAudible,
       soundLevel: _voice.soundLevel,
-      hint: _quickCmdMode
-          ? 'This changes stock right away.\nTry: “Add 20 units of Fresh '
-                'Apples” or “Remove 5 milk, damaged”'
-          : fresh && !_isThinking
+      hint: fresh && !_isThinking
           ? 'Boliye: “Kya khatam ho raha hai?” ya “20 Maggi add karo”'
           : '',
     );
@@ -1317,97 +1228,6 @@ class _VoiceDockMic extends StatelessWidget {
                   color: isListening ? AppTheme.cream : AppTheme.toyInk,
                   size: 30,
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeTogglePill extends StatelessWidget {
-  const _ModeTogglePill({required this.quickCmd, required this.onChanged});
-
-  final bool quickCmd;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.primary(context);
-    final warning = AppTheme.warning(context);
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppTheme.well(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _Choice(
-              label: 'Ask',
-              selected: !quickCmd,
-              color: accent,
-              selectedText: Theme.of(context).colorScheme.onPrimary,
-              onTap: () => onChanged(false),
-            ),
-            const SizedBox(width: 2),
-            _Choice(
-              label: 'Do it',
-              selected: quickCmd,
-              color: warning,
-              selectedText: AppTheme.onWarning(context),
-              onTap: () => onChanged(true),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.selected,
-    required this.color,
-    required this.selectedText,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Color color;
-  final Color selectedText;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? color : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 38, minWidth: 72),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Text(
-              label,
-              maxLines: 1,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: selected ? selectedText : AppTheme.textSec(context),
-                fontWeight: FontWeight.w700,
               ),
             ),
           ),

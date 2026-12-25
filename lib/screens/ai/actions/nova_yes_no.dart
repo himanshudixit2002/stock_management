@@ -62,6 +62,28 @@ const _alongNo = {
   'चाहिए', 'अरे', 'करना',
 };
 
+/// A thumb down beside "ok", and a line that asks: "sahi hai?"
+final _notAYes = RegExp(r'[?？👎❌✖🚫🙅✋]', unicode: true);
+final _noSign = RegExp(
+  r'^[\s\uFE0F\u{1F3FB}-\u{1F3FF}]*[👎❌✖🚫🙅][\s\uFE0F\u{1F3FB}-\u{1F3FF}]*$',
+  unicode: true,
+);
+
+/// These may only say that somebody has listened. "Accha" is said to every
+/// answer.
+const _maybeAYes = {
+  'ok',
+  'okay',
+  'right',
+  'correct',
+  'perfect',
+  'done',
+  'sahi',
+  'theek',
+  'thik', //
+  'accha', 'acha', 'achha', 'सही', 'ठीक', 'ओके', 'अच्छा', 'डन',
+};
+
 List<String> _words(String said) => said
     .toLowerCase()
     .replaceAll(RegExp(r"['’]"), '')
@@ -75,8 +97,10 @@ bool _startsWithNa(List<String> words) =>
     const {'na', 'naa', 'ना'}.contains(words.firstOrNull);
 
 bool novaSaidNo(String said) {
+  if (_noSign.hasMatch(said)) return true;
   final words = _words(said);
   return words.isNotEmpty &&
+      !said.contains(RegExp('[?？]')) &&
       words.length <= 7 &&
       (words.any(_no.contains) || _startsWithNa(words)) &&
       words.every(
@@ -88,18 +112,26 @@ bool novaSaidNo(String said) {
       );
 }
 
+/// Whether a yes is one of those that people also say to an answer. It counts
+/// for the card that was shown last, and for no older one.
+bool novaSaidMaybe(String said) {
+  final words = _words(said);
+  return novaSaidYes(said) &&
+      words.every((w) => _maybeAYes.contains(w) || _along.contains(w)) &&
+      !_doIt.hasMatch(words.join(' '));
+}
+
+final _doIt = RegExp(r'(^| )(kar do|do it|go ahead|कर दो)( |$)');
+
 bool novaSaidYes(String said) {
   final words = _words(said);
   if (words.isEmpty ||
+      _notAYes.hasMatch(said) ||
       words.length > 7 ||
       words.any(_no.contains) ||
       _startsWithNa(words)) {
     return false;
   }
-  final yes =
-      words.any(_yes.contains) ||
-      RegExp(
-        r'(^| )(kar do|do it|go ahead|कर दो)( |$)',
-      ).hasMatch(words.join(' '));
+  final yes = words.any(_yes.contains) || _doIt.hasMatch(words.join(' '));
   return yes && words.every((w) => _yes.contains(w) || _along.contains(w));
 }

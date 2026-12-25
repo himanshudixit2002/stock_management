@@ -26,10 +26,8 @@ import os
 import re
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 import language
-import llm as llm_factory
+import model
 from spoken_numbers import spoken_numbers
 
 _VOCAB_PATH = os.path.join(os.path.dirname(__file__), "setup_vocab.json")
@@ -156,17 +154,10 @@ Rules:
 
 
 async def _ask_model(system: str, user: str) -> str:
-    client = llm_factory.get_llm(llm_factory.AGENT, temperature=0.0)
-    if client is None:
-        raise SetupError("ai_unavailable", "The assistant is not available right now.", 503)
-    response = await client.ainvoke([SystemMessage(content=system), HumanMessage(content=user)])
-    llm_factory.usage.record(llm_factory.AGENT, response)
-    content = getattr(response, "content", "")
-    if isinstance(content, list):
-        content = "".join(
-            part if isinstance(part, str) else str(part.get("text", "")) for part in content
-        )
-    return str(content)
+    try:
+        return await model.ask_async("setup", system, [{"text": user}], max_tokens=2048)
+    except model.ModelError as exc:
+        raise SetupError("ai_unavailable", "The assistant is not available right now.", 503) from exc
 
 
 def parse_reply(text: str) -> Dict[str, Any]:
@@ -506,7 +497,11 @@ def clean(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
     said = _Said(source)
     raw = _without_twice(raw)
     business_type = raw.get("business_type")
-    if business_type not in BUSINESS_TYPES:
+    if isinstance(business_type, list) and business_type:
+        business_type = business_type[0]
+    if isinstance(business_type, dict):
+        business_type = business_type.get("id")
+    if not isinstance(business_type, str) or business_type not in BUSINESS_TYPES:
         business_type = "other"
 
     details = _details(raw.get("details"), said)

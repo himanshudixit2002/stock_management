@@ -114,7 +114,7 @@ The website had promised "Sell one thing. See what happens".
 | Forms | Two to four short sections with a name that is a question or a thing ("What came in", "How many"), and the button in marigold |
 | What Nova noticed | Was "Nova AI, 9 signals" with four boxes of counts. Now a list of things to look at, the worst first |
 | Nova's first page | The elephant on its own ground and five questions, not ten |
-| Computers | Lists of records stand two or three side by side, forms and reports stay as wide as a hand can follow |
+| Computers | Since 25 December a menu that stays, tables, and records beside their list: see [the app on a computer](2026-12-25-desktop-design.md) |
 | The platform console | The same cards and words, for the people who run the platform: "company" and "stop", not "workspace" and "suspend" |
 | Night | 700 fixed colours became ones that know about the night. Before, most were under 3 to 1 on a night card |
 
@@ -157,7 +157,7 @@ The website had promised "Sell one thing. See what happens".
   its old name goes to the search words.
 - Messages say what to do, in short words, without "please": "Choose a location.",
   "Not enough stock at Main Store. Only 4 pcs are free there."
-- A list of records is a `RecordList`, not a `ListView` with columns of its own.
+- A list of records is `Records`: cards on a phone, a table on a computer.
 - The room at the sides of a page in `AppScreenScaffold` comes from
   `Responsive.sideInPage`, never from the width of the window: the page stops at
   1600, and on a 2560 screen the list between two such sides was gone. Look at new

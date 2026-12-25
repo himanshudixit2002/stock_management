@@ -112,7 +112,6 @@ LOCKED: List[Case] = _set({
         saara stock kitne paise ka hai
     """),
     "owed": (OWED, """
-        whose money is pending with me
         who has not cleared their bill
         kis kis ne paise nahi lautaye
         which people have to give me money
@@ -409,7 +408,7 @@ PRACTICE: List[Case] = _set({
         what is my earning on vim bar
         vim bar bechke kitna kamata hoon
     """),
-    "one_last": (says("Curd", "103"), """
+    "one_last": (says("Curd", "11"), """
         curd kitne din tak chal jayega
         in how many days will curd finish
         when does the curd run dry

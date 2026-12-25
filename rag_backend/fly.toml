@@ -15,13 +15,11 @@ kill_timeout = "30s"
 
 [env]
   PORT = "8080"
-  ROUTER_MODEL = "gemini-3.5-flash-lite"
   AGENT_MODEL = "gemini-3.5-flash-lite"
   HEAVY_MODEL = "gemini-3.5-flash"
   GCP_PROJECT = "stockmanagement-27af8"
   GCP_LOCATION = "asia-south1"
   FACTS_TTL_SECONDS = "45"
-  FACTS_WINDOW_DAYS = "90"
 
 [http_service]
   internal_port = 8080
@@ -43,9 +41,6 @@ kill_timeout = "30s"
     timeout = "5s"
     path = "/health"
 
-# Cloud Run currently allocates 1 GiB for this image (LangChain + Firebase
-# Admin). shared-cpu-1x with 1gb matches that envelope; 512mb is too tight
-# once the graph and Firestore client are both warm.
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "512mb"

@@ -106,8 +106,15 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
                 onTap: widget.onLeadingTap,
                 borderRadius: BorderRadius.circular(22),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                  child: Center(widthFactor: 1, heightFactor: 1, child: leadingIcon),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: leadingIcon,
+                  ),
                 ),
               ),
             )

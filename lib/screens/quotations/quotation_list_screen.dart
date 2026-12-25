@@ -10,16 +10,19 @@ import '../../providers/auth_provider.dart';
 import '../../providers/quotation_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../orders/widgets/order_kit.dart';
 
 /// The sales pipeline: everything offered, and what came of it.
@@ -32,6 +35,13 @@ class QuotationListScreen extends StatefulWidget {
 
 class _QuotationListScreenState extends State<QuotationListScreen> {
   QuotationStatus? _filter;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -63,14 +73,29 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
           false,
     );
 
-    final quotations = _filter == null
-        ? provider.quotations
-        : provider.quotations
-              .where((q) => q.effectiveStatus == _filter)
-              .toList();
+    final desk = Desk.of(context);
+    // Only a computer has the search, so only there it may leave something out.
+    final typed = desk ? _search.text : '';
+    final quotations = [
+      for (final q in provider.quotations)
+        if (_filter == null || q.effectiveStatus == _filter)
+          if (orderFound(typed, [
+            QuotationCard.nameOf(q),
+            q.quoteNumber,
+            q.customerPhone,
+            for (final line in q.lines) line.productName,
+          ]))
+            q,
+    ];
     final side = Responsive.horizontalPadding(context);
     final soon = provider.expiringSoon.length;
     final late = provider.lapsed.length;
+    final ending = [
+      if (soon > 0)
+        '${howMany(soon, 'quote')} '
+            '${soon == 1 ? 'ends' : 'end'} within a week.',
+      if (late > 0) '${howMany(late, 'quote')} ended without an answer.',
+    ].join(' ');
 
     return AppScreenScaffold(
       icon: Icons.request_quote_rounded,
@@ -103,38 +128,39 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
               message: provider.errorMessage!,
               onDismiss: provider.clearError,
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: MetricCard(
-                    label: 'Open quotes',
-                    value: Money.compactWithSymbol(
-                      symbol,
-                      provider.pipelineValue,
+          if (!desk)
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Open quotes',
+                      value: Money.compactWithSymbol(
+                        symbol,
+                        provider.pipelineValue,
+                      ),
+                      icon: Icons.request_quote_rounded,
+                      color: AppTheme.indigoColor,
+                      dense: true,
+                      index: 0,
                     ),
-                    icon: Icons.request_quote_rounded,
-                    color: AppTheme.indigoColor,
-                    dense: true,
-                    index: 0,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MetricCard(
-                    label: 'Said yes',
-                    value: '${(provider.winRate * 100).round()}%',
-                    icon: Icons.thumb_up_rounded,
-                    color: AppTheme.successColor,
-                    dense: true,
-                    index: 1,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MetricCard(
+                      label: 'Said yes',
+                      value: '${(provider.winRate * 100).round()}%',
+                      icon: Icons.thumb_up_rounded,
+                      color: AppTheme.successColor,
+                      dense: true,
+                      index: 1,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (soon + late > 0)
+          if (!desk && ending.isNotEmpty)
             Padding(
               padding: EdgeInsets.fromLTRB(side, 6, side, 2),
               child: GlassPanel(
@@ -153,13 +179,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        [
-                          if (soon > 0)
-                            '${howMany(soon, 'quote')} '
-                                '${soon == 1 ? 'ends' : 'end'} within a week.',
-                          if (late > 0)
-                            '${howMany(late, 'quote')} ended without an answer.',
-                        ].join(' '),
+                        ending,
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.4,
@@ -172,8 +192,13 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                 ),
               ),
             ),
-          OrderChips(
-            children: [
+          OrderListTools(
+            search: OrderSearch(
+              controller: _search,
+              hint: 'Search name, number or product',
+              onChanged: (_) => setState(() {}),
+            ),
+            chips: [
               FilterChip(
                 label: const Text('All'),
                 selected: _filter == null,
@@ -190,29 +215,132 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
             ],
           ),
           Expanded(
-            child: quotations.isEmpty
-                ? const EmptyStateWidget(
-                    icon: Icons.request_quote_rounded,
-                    title: 'Nothing here',
-                    subtitle: 'No quote is in this state now. Tap All.',
-                  )
-                : RecordList(
-                    count: quotations.length,
-                    top: 4,
-                    card: (_, i) => QuotationCard(
-                      quotation: quotations[i],
-                      symbol: symbol,
-                      onTap: () => context.pushAppRoute(
-                        AppRoutes.quotationDetail,
-                        extra: quotations[i].id,
-                      ),
+            child: OrderRecords<QuotationModel>(
+              records: quotations,
+              columns: _columns(symbol),
+              idOf: (q) => q.id,
+              onOpen: _open,
+              card: (_, q) => QuotationCard(
+                quotation: q,
+                symbol: symbol,
+                onTap: () => _open(q),
+              ),
+              figures: OrderFigures([
+                (
+                  'Open quotes',
+                  Money.withSymbol(symbol, provider.pipelineValue),
+                  null,
+                ),
+                (
+                  'Said yes',
+                  '${(provider.winRate * 100).round()}%',
+                  AppTheme.success(context),
+                ),
+              ], note: ending),
+              nothing: typed.isEmpty
+                  ? const EmptyStateWidget(
+                      icon: Icons.request_quote_rounded,
+                      title: 'Nothing here',
+                      subtitle: 'No quote is in this state now. Tap All.',
+                    )
+                  : const EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'Nothing found',
+                      subtitle: 'Try other words, or tap All.',
                     ),
-                  ),
+            ),
           ),
         ],
       ),
     );
   }
+
+  void _open(QuotationModel quotation) => openRecord(
+    context,
+    AppRoutes.quotationDetail,
+    arguments: quotation.id,
+    id: quotation.id,
+  );
+
+  List<RecordColumn<QuotationModel>> _columns(String symbol) => [
+    RecordColumn(
+      'Customer',
+      flex: 3,
+      by: (q) => QuotationCard.nameOf(q).toLowerCase(),
+      cell: (context, q) => NameCell(
+        QuotationCard.nameOf(q),
+        picture: LetterBlock(QuotationCard.nameOf(q), size: 36),
+        line: Records.roomFor(context, 740) ? null : q.quoteNumber,
+      ),
+    ),
+    RecordColumn(
+      'Number',
+      width: 104,
+      from: 740,
+      by: (q) => q.quoteNumber,
+      cell: (_, q) => TextCell(q.quoteNumber),
+    ),
+    RecordColumn(
+      'Phone',
+      width: 110,
+      from: 1250,
+      cell: (_, q) => TextCell(q.customerPhone),
+    ),
+    RecordColumn(
+      'Made on',
+      width: 100,
+      from: 900,
+      by: (q) => q.createdAt,
+      cell: (_, q) => TextCell(AppDates.day.format(q.createdAt)),
+    ),
+    RecordColumn(
+      'Valid until',
+      width: 104,
+      from: 600,
+      by: (q) => q.validUntil,
+      // While the customer may still answer, how long that is.
+      cell: (context, q) => QuotationCard.isPressing(q)
+          ? TextCell(
+              QuotationCard.timeLeftOf(q)!,
+              color: AppTheme.warning(context),
+              strong: true,
+            )
+          : TextCell(
+              q.validUntil == null ? '' : AppDates.day.format(q.validUntil!),
+            ),
+    ),
+    RecordColumn(
+      'Made by',
+      width: 130,
+      from: 1400,
+      by: (q) => q.createdByName.toLowerCase(),
+      cell: (_, q) => TextCell(q.createdByName),
+    ),
+    RecordColumn(
+      'State',
+      width: 100,
+      by: (q) => q.effectiveStatus.index,
+      cell: (context, q) => StatusBadge(
+        q.statusLabel,
+        color: QuotationCard.statusColor(context, q.effectiveStatus),
+      ),
+    ),
+    RecordColumn(
+      'Items',
+      width: 56,
+      end: true,
+      from: 1040,
+      by: (q) => q.lines.length,
+      cell: (_, q) => FigureCell('${q.lines.length}', strong: false),
+    ),
+    RecordColumn(
+      'Amount',
+      width: 112,
+      end: true,
+      by: (q) => q.grandTotal,
+      cell: (_, q) => FigureCell(Money.withSymbol(symbol, q.grandTotal)),
+    ),
+  ];
 }
 
 /// One quotation, summarised.
@@ -242,7 +370,7 @@ class QuotationCard extends StatelessWidget {
       quotation.customerName.isEmpty ? 'No customer' : quotation.customerName;
 
   /// How long the offer still stands. Only while the customer may answer it.
-  String? get _timeLeft {
+  static String? timeLeftOf(QuotationModel quotation) {
     final until = quotation.validUntil;
     if (until == null || quotation.status != QuotationStatus.sent) return null;
     if (quotation.hasLapsed) return 'Ended ${shortDate(until)}';
@@ -253,6 +381,12 @@ class QuotationCard extends StatelessWidget {
       _ => 'Until ${shortDate(until)}',
     };
   }
+
+  /// Whether it ends within a week, or ended without an answer.
+  static bool isPressing(QuotationModel quotation) =>
+      quotation.status == QuotationStatus.sent &&
+      quotation.validUntil != null &&
+      (quotation.hasLapsed || (quotation.daysToExpiry ?? 0) <= 7);
 
   @override
   Widget build(BuildContext context) => RecordCard(
@@ -270,7 +404,7 @@ class QuotationCard extends StatelessWidget {
       ),
     ],
     amount: Money.short(symbol, quotation.grandTotal),
-    note: _timeLeft,
+    note: timeLeftOf(quotation),
     noteColor: quotation.hasLapsed ? AppTheme.warning(context) : null,
     onTap: onTap,
   );

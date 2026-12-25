@@ -6,6 +6,7 @@ import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/notification_engine.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/notification_routing.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -23,9 +24,13 @@ import '../../providers/purchase_order_provider.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/glass_panel.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart';
 import '../search/panel_sliver.dart';
+import '../settings/settings_page_shell.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -35,6 +40,9 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  /// As wide as the other lists.
+  static const double _width = 1600;
+
   String? _typeFilter;
   bool _unreadOnly = false;
 
@@ -186,6 +194,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       subtitle: provider.unreadCount > 0
           ? '${provider.unreadCount} not read yet'
           : null,
+      maxWidth: _width,
+      constrainWidth: !Desk.of(context),
       isLoading: provider.isLoading,
       shimmerLayout: ShimmerLayout.listTile,
       isEmpty: all.isEmpty,
@@ -207,51 +217,182 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               Navigator.pushNamed(context, AppRoutes.notificationSettings),
         ),
         if (provider.unreadCount > 0)
-          // An icon: the words left the page's own title no room on a phone.
-          IconButton(
-            tooltip: 'Mark all read',
-            icon: const Icon(Icons.done_all_rounded, size: 22),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              provider.markAllRead();
-            },
-          ),
-      ],
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: RefreshIndicator(
-            color: AppTheme.primary(context),
-            onRefresh: _refresh,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Filters(
-                  types: provider.presentTypes,
-                  selectedType: _typeFilter,
-                  unreadOnly: _unreadOnly,
-                  unreadByType: provider.unreadByType,
-                  onTypeChanged: (t) => setState(() => _typeFilter = t),
-                  onUnreadChanged: (v) => setState(() => _unreadOnly = v),
-                ),
-                Expanded(
-                  child: visible.isEmpty
-                      ? _FilteredEmpty(
-                          onClear: () => setState(() {
-                            _typeFilter = null;
-                            _unreadOnly = false;
-                          }),
-                        )
-                      : _buildList(visible, provider, isAdmin),
-                ),
-              ],
+          if (Desk.of(context))
+            TextButton.icon(
+              onPressed: provider.markAllRead,
+              icon: const Icon(Icons.done_all_rounded, size: 20),
+              label: const Text('Mark all read'),
+            )
+          else
+            // An icon: the words left the page's own title no room on a phone.
+            IconButton(
+              tooltip: 'Mark all read',
+              icon: const Icon(Icons.done_all_rounded, size: 22),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                provider.markAllRead();
+              },
             ),
+      ],
+      body: PageWidth(
+        width: _width,
+        child: RefreshIndicator(
+          color: AppTheme.primary(context),
+          onRefresh: _refresh,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Filters(
+                types: provider.presentTypes,
+                selectedType: _typeFilter,
+                unreadOnly: _unreadOnly,
+                unreadByType: provider.unreadByType,
+                onTypeChanged: (t) => setState(() => _typeFilter = t),
+                onUnreadChanged: (v) => setState(() => _unreadOnly = v),
+              ),
+              Expanded(
+                child: visible.isEmpty
+                    ? _FilteredEmpty(
+                        onClear: () => setState(() {
+                          _typeFilter = null;
+                          _unreadOnly = false;
+                        }),
+                      )
+                    : Desk.of(context)
+                    ? _buildTable(visible, provider, isAdmin)
+                    : _buildList(visible, provider, isAdmin),
+              ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  /// The product an alert is about, when that is known.
+  ProductModel? Function(AppNotificationModel) _productOf() {
+    final products = {for (final p in _products()) p.id: p};
+    final batches = {for (final b in _batches()) b.id: b.productId};
+    return (n) => switch (n.entityType) {
+      'product' => products[n.entityId],
+      'batch' => products[batches[n.entityId]],
+      _ => null,
+    };
+  }
+
+  /// One line for each alert, with what it is about beside it.
+  Widget _buildTable(
+    List<AppNotificationModel> visible,
+    NotificationProvider provider,
+    bool isAdmin,
+  ) {
+    final productOf = _productOf();
+    // Beside an open record there is room for the button but not for its words.
+    final words = MediaQuery.sizeOf(context).width >= 900;
+    final letters = MediaQuery.textScalerOf(context).scale(1);
+    return Records<AppNotificationModel>(
+      records: visible,
+      idOf: (n) => n.id,
+      onOpen: (n) => _openBeside(n, provider),
+      groupOf: (n) => _dayBucket(n.timestamp),
+      top: 4,
+      rowHeight: 58,
+      card: (_, n) => _buildCard(n, provider, productOf(n), isAdmin),
+      columns: [
+        RecordColumn(
+          'What',
+          flex: 5,
+          cell: (_, n) => _AlertCell(
+            notification: n,
+            product: productOf(n),
+            icon: typeIcon(n.type),
+            color: typeColor(n),
+            isOpening: _openingId == n.id,
+          ),
+        ),
+        RecordColumn(
+          'Kind',
+          width: 164,
+          from: 960,
+          by: (n) => AlertType.label(n.type).toLowerCase(),
+          cell: (_, n) => TextCell(AlertType.label(n.type)),
+        ),
+        RecordColumn(
+          'When',
+          width: 108,
+          by: (n) => n.timestamp,
+          cell: (_, n) => TextCell(relativeTime(n.timestamp)),
+        ),
+        RecordColumn(
+          '',
+          // Words grow with the letters, pictures do not.
+          width: (words ? 158 : 48 / letters) + (isAdmin ? 40 / letters : 0),
+          end: true,
+          cell: (context, n) => Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (_canShare(n))
+                if (words)
+                  Flexible(
+                    child: _ShareButton(n, onPressed: () => _shareNudge(n)),
+                  )
+                else
+                  IconButton(
+                    tooltip: _ShareButton.wordsFor(n),
+                    icon: const Icon(Icons.chat_rounded, size: 20),
+                    onPressed: () => _shareNudge(n),
+                  ),
+              // On a phone one wipes the alert away.
+              if (isAdmin)
+                SizedBox(
+                  width: 40,
+                  child: PopupMenuButton<VoidCallback>(
+                    tooltip: 'More',
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 20,
+                      color: AppTheme.iconMute(context),
+                    ),
+                    onSelected: (run) => run(),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: () => provider.delete(n.id),
+                        child: Text(
+                          'Delete',
+                          style: TextStyle(color: AppTheme.danger(context)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The record an alert is about opens beside the alerts, so that one can go
+  /// through them. A list it leads to opens as a page.
+  Future<void> _openBeside(
+    AppNotificationModel n,
+    NotificationProvider provider,
+  ) async {
+    final (route, argument) = switch (n.entityType) {
+      _ when n.entityId.isEmpty => (null, null),
+      'invoice' => (AppRoutes.invoiceDetail, n.entityId),
+      'purchase_order' => (AppRoutes.purchaseOrderDetail, n.entityId),
+      'sales_order' => (AppRoutes.salesOrderDetail, n.entityId),
+      'product' => switch (_productOf()(n)) {
+        // Not among those that are loaded. It has to be looked up.
+        null => (null, null),
+        final product => (AppRoutes.productDetail, product),
+      },
+      _ => (null, null),
+    };
+    if (route == null) return _handleTap(n, provider);
+    if (!n.isRead) provider.markRead(n.id);
+    openRecord(context, route, arguments: argument, id: n.id);
   }
 
   Widget _buildList(
@@ -259,8 +400,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     NotificationProvider provider,
     bool isAdmin,
   ) {
-    final products = {for (final p in _products()) p.id: p};
-    final batches = {for (final b in _batches()) b.id: b.productId};
+    final productOf = _productOf();
     // Newest first, so the days come out in order too.
     final days = <String, List<AppNotificationModel>>{};
     for (final n in visible) {
@@ -286,11 +426,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               row: (i) => _buildRow(
                 alerts[i],
                 provider,
-                product: switch (alerts[i].entityType) {
-                  'product' => products[alerts[i].entityId],
-                  'batch' => products[batches[alerts[i].entityId]],
-                  _ => null,
-                },
+                product: productOf(alerts[i]),
                 canDelete: isAdmin,
               ),
             ),
@@ -300,6 +436,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ],
     );
   }
+
+  /// An alert by itself, in a page too narrow for a table.
+  Widget _buildCard(
+    AppNotificationModel n,
+    NotificationProvider provider,
+    ProductModel? product,
+    bool isAdmin,
+  ) => GlassPanel(
+    useContentVariant: true,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      child: Material(
+        type: MaterialType.transparency,
+        child: _buildRow(n, provider, product: product, canDelete: isAdmin),
+      ),
+    ),
+  );
 
   Widget _buildRow(
     AppNotificationModel n,
@@ -315,7 +468,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     relativeTime: relativeTime(n.timestamp),
     canDelete: canDelete,
     isOpening: _openingId == n.id,
-    onTap: () => _handleTap(n, provider),
+    onTap: () =>
+        Desk.of(context) ? _openBeside(n, provider) : _handleTap(n, provider),
     onShare: _canShare(n) ? () => _shareNudge(n) : null,
     onDelete: () async {
       HapticFeedback.mediumImpact();
@@ -458,6 +612,7 @@ class _Filters extends StatelessWidget {
           ),
       ],
     ];
+    if (Desk.of(context)) return ListTools(chips: chips);
     if (!Responsive.isMobile(context)) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: side),
@@ -526,23 +681,6 @@ class _AlertRow extends StatelessWidget {
     this.onShare,
   });
 
-  /// "Salted Peanuts 200g (SP-2406) has expired" is about Salted Peanuts 200g.
-  static final _verdict = RegExp(
-    r'( \([^)]*\))? (is out of stock|is running low|has expired|expires soon)$',
-  );
-
-  Widget get _picture {
-    if (product case final product?) return ProductAvatar.of(product);
-    final n = notification;
-    final aboutOne = n.entityType == 'product' || n.entityType == 'batch';
-    if (aboutOne && n.entityId.isNotEmpty) {
-      return ProductAvatar(
-        look: ProductLook.named(n.title.replaceFirst(_verdict, '')),
-      );
-    }
-    return ToyBlock(icon: icon, color: color, size: 44);
-  }
-
   @override
   Widget build(BuildContext context) {
     // Rules restrict deletes to admins. Offering the swipe to everyone made the
@@ -585,7 +723,12 @@ class _AlertRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _picture,
+            _AlertPicture(
+              notification: notification,
+              product: product,
+              icon: icon,
+              color: color,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -617,60 +760,193 @@ class _AlertRow extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(relativeTime, style: quiet),
-                        TextButton(
-                          onPressed: onShare,
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            textStyle: const TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          child: Text(
-                            notification.type == AlertType.invoiceOverdue
-                                ? 'Write on WhatsApp'
-                                : 'Order on WhatsApp',
-                          ),
-                        ),
+                        _ShareButton(notification, onPressed: onShare),
                       ],
                     ),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            SizedBox(
-              width: 14,
-              height: 20,
-              child: Center(
-                child: isOpening
-                    ? SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: accent,
-                        ),
-                      )
-                    : isUnread
-                    ? Semantics(
-                        label: 'Not read yet',
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ),
+            _AlertMark(unread: isUnread, isOpening: isOpening, color: accent),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A dot while nobody has read it, a circle while what it is about is looked up.
+class _AlertMark extends StatelessWidget {
+  const _AlertMark({
+    required this.unread,
+    required this.isOpening,
+    required this.color,
+  });
+
+  final bool unread;
+  final bool isOpening;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 14,
+    height: 20,
+    child: Center(
+      child: isOpening
+          ? SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            )
+          : unread
+          ? Semantics(
+              label: 'Not read yet',
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+            )
+          : null,
+    ),
+  );
+}
+
+/// The product an alert is about, or the kind of alert.
+class _AlertPicture extends StatelessWidget {
+  const _AlertPicture({
+    required this.notification,
+    required this.product,
+    required this.icon,
+    required this.color,
+    this.size = 44,
+  });
+
+  final AppNotificationModel notification;
+  final ProductModel? product;
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  /// "Salted Peanuts 200g (SP-2406) has expired" is about Salted Peanuts 200g.
+  static final _verdict = RegExp(
+    r'( \([^)]*\))? (is out of stock|is running low|has expired|expires soon)$',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (product case final product?) {
+      return ProductAvatar.of(product, size: size);
+    }
+    final n = notification;
+    final aboutOne = n.entityType == 'product' || n.entityType == 'batch';
+    if (aboutOne && n.entityId.isNotEmpty) {
+      return ProductAvatar(
+        look: ProductLook.named(n.title.replaceFirst(_verdict, '')),
+        size: size,
+      );
+    }
+    return ToyBlock(icon: icon, color: color, size: size);
+  }
+}
+
+/// What can be done about an alert at once.
+class _ShareButton extends StatelessWidget {
+  const _ShareButton(this.notification, {required this.onPressed});
+
+  final AppNotificationModel notification;
+  final VoidCallback? onPressed;
+
+  static String wordsFor(AppNotificationModel n) =>
+      n.type == AlertType.invoiceOverdue
+      ? 'Write on WhatsApp'
+      : 'Order on WhatsApp';
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(
+        fontFamily: AppTheme.fontFamily,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    child: Text(wordsFor(notification)),
+  );
+}
+
+/// An alert in the table. Its words have two lines: what is wrong comes after
+/// the name, and a long name would leave no room for it in one.
+class _AlertCell extends StatelessWidget {
+  const _AlertCell({
+    required this.notification,
+    required this.product,
+    required this.icon,
+    required this.color,
+    required this.isOpening,
+  });
+
+  final AppNotificationModel notification;
+  final ProductModel? product;
+  final IconData icon;
+  final Color color;
+  final bool isOpening;
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = !notification.isRead;
+    return Row(
+      children: [
+        _AlertMark(
+          unread: unread,
+          isOpening: isOpening,
+          color: AppTheme.adaptiveAccent(context, color),
+        ),
+        const SizedBox(width: 8),
+        _AlertPicture(
+          notification: notification,
+          product: product,
+          icon: icon,
+          color: color,
+          size: 36,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                notification.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: unread ? FontWeight.w600 : FontWeight.w500,
+                  color: unread
+                      ? AppTheme.textPri(context)
+                      : AppTheme.textSec(context),
+                ),
+              ),
+              if (notification.message.isNotEmpty)
+                Text(
+                  notification.message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: AppTheme.textTer(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

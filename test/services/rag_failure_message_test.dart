@@ -77,14 +77,13 @@ void main() {
 
   group('RagResponse', () {
     test('an ordinary answer is not marked failed', () {
-      const response = RagResponse('You have 12 units left.', null);
+      const response = RagResponse('You have 12 units left.');
       expect(response.failed, isFalse);
     });
 
     test('a failure carries the flag the chat screen renders on', () {
       final response = RagResponse(
         RagApiService.failureMessageFor(500),
-        null,
         failed: true,
       );
       expect(response.failed, isTrue);

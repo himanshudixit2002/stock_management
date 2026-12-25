@@ -9,6 +9,7 @@ import '../../services/nova_voice_service.dart';
 import '../../services/rag_api_service.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/deferred_screen_loader.dart';
+import '../../widgets/desk/desk_nav.dart';
 import 'ai_chat_screen.dart' deferred as ai_chat;
 import 'nova_voice_sheet.dart' deferred as nova_voice;
 import 'widgets/hold_to_talk.dart';
@@ -28,17 +29,26 @@ Future<void> openAskAi(
   String? initialPrompt,
 }) {
   HapticFeedback.lightImpact();
+  Widget chat(BuildContext _) => DeferredLibraryLoader(
+    loadLibrary: ai_chat.loadLibrary,
+    builder: (_) => ai_chat.AiChatScreen(
+      initialMessages: initialMessages,
+      initialPrompt: initialPrompt,
+    ),
+  );
+  // On a computer she sits beside the page, and one can work on and ask.
+  final desk = DeskNav.instance;
+  if (desk.hasRoomForNova) {
+    desk.showNova(
+      chat,
+      fresh: initialMessages.isNotEmpty || initialPrompt != null,
+    );
+    return Future.value();
+  }
   return Navigator.push(
     context,
     PageRouteBuilder(
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          DeferredLibraryLoader(
-            loadLibrary: ai_chat.loadLibrary,
-            builder: (_) => ai_chat.AiChatScreen(
-              initialMessages: initialMessages,
-              initialPrompt: initialPrompt,
-            ),
-          ),
+      pageBuilder: (context, animation, secondaryAnimation) => chat(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (reduceMotion(context)) return child;
         return FadeTransition(

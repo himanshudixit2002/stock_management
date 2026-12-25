@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import '../widgets/animations.dart';
+import 'desk.dart';
 
 /// Rounded corner radius shared by all app dialogs (Playful Professional spec).
 const double _kDialogRadius = 20;
@@ -165,6 +166,13 @@ Widget _snackContent(IconData icon, String message, Color fg) {
 RoundedRectangleBorder get _snackShape =>
     RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
 
+/// A few words need no bar across the whole page of a computer. Null is as wide
+/// as the page.
+double? _snackWidth(BuildContext context) =>
+    context.getInheritedWidgetOfExactType<DeskScope>()?.menu ?? false
+    ? 460
+    : null;
+
 void showErrorSnackBar(
   BuildContext context,
   String message, {
@@ -176,6 +184,7 @@ void showErrorSnackBar(
       content: _snackContent(Icons.error_outline_rounded, message, cs.onError),
       backgroundColor: cs.error,
       behavior: SnackBarBehavior.floating,
+      width: _snackWidth(context),
       shape: _snackShape,
       action: onRetry != null
           ? SnackBarAction(
@@ -196,6 +205,7 @@ void showSuccessSnackBar(BuildContext context, String message) {
       content: _snackContent(Icons.check_circle_rounded, message, ink),
       backgroundColor: AppTheme.success(context),
       behavior: SnackBarBehavior.floating,
+      width: _snackWidth(context),
       shape: _snackShape,
     ),
   );
@@ -217,6 +227,7 @@ void showInfoSnackBar(
       backgroundColor: cs.inverseSurface,
       duration: duration,
       behavior: SnackBarBehavior.floating,
+      width: _snackWidth(context),
       shape: _snackShape,
     ),
   );
@@ -234,7 +245,10 @@ void showUndoSnackBar(
       elevation: 0,
       backgroundColor: Colors.transparent,
       padding: EdgeInsets.zero,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      margin: _snackWidth(context) == null
+          ? const EdgeInsets.fromLTRB(16, 0, 16, 20)
+          : null,
+      width: _snackWidth(context),
       clipBehavior: Clip.antiAlias,
       duration: const Duration(seconds: 5),
       behavior: SnackBarBehavior.floating,

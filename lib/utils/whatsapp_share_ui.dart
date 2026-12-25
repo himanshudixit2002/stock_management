@@ -12,7 +12,9 @@ import '../providers/customer_provider.dart';
 import '../providers/vendor_provider.dart';
 import '../services/billing_pdf_service.dart';
 import 'dialogs.dart';
+import 'shop_plan.dart';
 import 'whatsapp_share.dart';
+import '../widgets/show_sheet.dart';
 
 const _languagePrefKey = 'whatsapp_share_language';
 
@@ -24,7 +26,7 @@ Future<WhatsAppShareLanguage?> chooseWhatsAppLanguage(
   final saved = prefs.getString(_languagePrefKey);
   if (!context.mounted) return null;
 
-  final picked = await showModalBottomSheet<WhatsAppShareLanguage>(
+  final picked = await showSheet<WhatsAppShareLanguage>(
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
@@ -244,9 +246,12 @@ Future<void> shareLowStockNudgeOnWhatsApp(
   final resolvedPhone = phone.isNotEmpty
       ? phone
       : vendorPhoneForProduct(context, products.first);
+  final lines = [
+    for (final p in products) productPlan(context, p, listen: false),
+  ];
   return _runShare(context, (language) async {
     final message = WhatsAppShare.buildLowStockNudgeMessages(
-      products: products,
+      lines: lines,
       bs: bs,
       language: language,
     );

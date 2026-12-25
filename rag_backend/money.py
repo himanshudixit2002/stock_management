@@ -39,6 +39,19 @@ def _is_rupee(shown: str) -> bool:
     return not shown or DEFAULT_SYMBOL in shown or shown.upper().replace(".", "") in _RUPEE_SPELLINGS
 
 
+def grouped(value: int) -> str:
+    """A count with its commas: 1,20,000 where rupees are used, 120,000 elsewhere."""
+    size = abs(int(value))
+    figure = _LAKHS.sub(",", f"{size}.00")[:-3] if _is_rupee(_symbol.get()) else f"{size:,}"
+    return f"{'-' if value < 0 else ''}{figure}"
+
+
+def rupees(value: float) -> str:
+    """An amount as people say it: no paise when there are none."""
+    text = money(value)
+    return text[:-3] if text.endswith(".00") else text
+
+
 def money(value: float) -> str:
     """₹3,28,381.20 for rupees, $328,381.20 for anything else, as on the app's cards."""
     shown = _symbol.get()

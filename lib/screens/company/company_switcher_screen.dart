@@ -13,9 +13,11 @@ import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
+import '../settings/settings_page_shell.dart';
 
 class CompanySwitcherScreen extends StatefulWidget {
   const CompanySwitcherScreen({super.key});
@@ -306,12 +308,100 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final memberships = user?.companyMemberships ?? [];
     final activeId = user?.companyId ?? '';
     final side = Responsive.horizontalPadding(context);
+    final mine = [
+      if (activeId.isEmpty && user != null)
+        _buildNoWorkspaceBanner(
+          context,
+          auth,
+          hasOtherWorkspaces: memberships.isNotEmpty,
+        ),
+      if (activeId.isNotEmpty || memberships.isNotEmpty) ...[
+        SectionHeader(
+          title: memberships.length > 1 || activeId.isEmpty
+              ? 'Your companies'
+              : 'Your company',
+        ),
+        const SizedBox(height: 4),
+      ],
+      // A workspace-less account has no current company to show.
+      if (memberships.isEmpty && user != null && activeId.isNotEmpty)
+        AnimatedListItem(
+          index: 0,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _buildCompanyCard(
+              context,
+              companyId: user.companyId,
+              name: companyName,
+              role: user.role,
+              isActive: true,
+              isCreator: _creatorCompanyIds.contains(user.companyId),
+              permanentCode: _joinCodes[user.companyId],
+              onTap: null,
+              onLeave: null,
+            ),
+          ),
+        ),
+      ...memberships.asMap().entries.map(
+        (entry) => AnimatedListItem(
+          index: entry.key,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _buildCompanyCard(
+              context,
+              companyId: entry.value.companyId,
+              name: entry.value.companyName,
+              role: entry.value.role,
+              isActive: entry.value.companyId == activeId,
+              isCreator: _creatorCompanyIds.contains(entry.value.companyId),
+              permanentCode: _joinCodes[entry.value.companyId],
+              onTap: entry.value.companyId == activeId
+                  ? null
+                  : () => _switchCompany(context, entry.value),
+              // Not for a workspace you created: you own it,
+              // and leaving would strand it.
+              onLeave:
+                  entry.value.companyId == activeId ||
+                      _creatorCompanyIds.contains(entry.value.companyId)
+                  ? null
+                  : () => _confirmLeave(context, entry.value),
+            ),
+          ),
+        ),
+      ),
+    ];
+    final more = [
+      const SectionHeader(
+        title: 'More than one company?',
+        subtitle: 'One account is enough for all of them.',
+      ),
+      const SizedBox(height: 4),
+      RowPanel(
+        children: [
+          AppListRow(
+            icon: Icons.add_business_rounded,
+            accent: AppTheme.successColor,
+            title: 'Create New Company',
+            subtitle: 'It gets its own stock, bills and staff',
+            onTap: () => _showCreateCompanyDialog(context),
+          ),
+          AppListRow(
+            icon: Icons.group_add_rounded,
+            accent: AppTheme.infoColor,
+            title: 'Join Another Company',
+            subtitle: 'With a code from the people there',
+            onTap: () => _showJoinCompanyDialog(context),
+          ),
+        ],
+      ),
+    ];
 
     return AppScreenScaffold(
       icon: Icons.business_rounded,
       iconColor: AppTheme.indigoColor,
       title: 'Company',
       constrainWidth: false,
+      maxWidth: settingsWidth,
       actions: [
         IconButton(
           icon: const Icon(Icons.refresh_rounded),
@@ -327,114 +417,19 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
       ],
       body: Stack(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.formMaxWidth(context),
-              ),
-              child: RefreshIndicator(
-                color: AppTheme.primary(context),
-                onRefresh: _loadSwitcherMeta,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(side, 4, side, 32),
-                  children: [
-                    if (activeId.isEmpty && user != null)
-                      _buildNoWorkspaceBanner(
-                        context,
-                        auth,
-                        hasOtherWorkspaces: memberships.isNotEmpty,
-                      ),
-                    if (activeId.isNotEmpty || memberships.isNotEmpty) ...[
-                      SectionHeader(
-                        title: memberships.length > 1 || activeId.isEmpty
-                            ? 'Your companies'
-                            : 'Your company',
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    // A workspace-less account has no current company to show.
-                    if (memberships.isEmpty &&
-                        user != null &&
-                        activeId.isNotEmpty)
-                      AnimatedListItem(
-                        index: 0,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _buildCompanyCard(
-                            context,
-                            companyId: user.companyId,
-                            name: companyName,
-                            role: user.role,
-                            isActive: true,
-                            isCreator: _creatorCompanyIds.contains(
-                              user.companyId,
-                            ),
-                            permanentCode: _joinCodes[user.companyId],
-                            onTap: null,
-                            onLeave: null,
-                          ),
-                        ),
-                      ),
-                    ...memberships.asMap().entries.map(
-                      (entry) => AnimatedListItem(
-                        index: entry.key,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _buildCompanyCard(
-                            context,
-                            companyId: entry.value.companyId,
-                            name: entry.value.companyName,
-                            role: entry.value.role,
-                            isActive: entry.value.companyId == activeId,
-                            isCreator: _creatorCompanyIds.contains(
-                              entry.value.companyId,
-                            ),
-                            permanentCode: _joinCodes[entry.value.companyId],
-                            onTap: entry.value.companyId == activeId
-                                ? null
-                                : () => _switchCompany(context, entry.value),
-                            // Not for a workspace you created: you own it,
-                            // and leaving would strand it.
-                            onLeave:
-                                entry.value.companyId == activeId ||
-                                    _creatorCompanyIds.contains(
-                                      entry.value.companyId,
-                                    )
-                                ? null
-                                : () => _confirmLeave(context, entry.value),
-                          ),
-                        ),
-                      ),
+          RefreshIndicator(
+            color: AppTheme.primary(context),
+            onRefresh: _loadSwitcherMeta,
+            child: FormSides.fitsIn(context)
+                ? FormSides(maxWidth: settingsWidth, main: mine, side: more)
+                : PageWidth(
+                    width: Responsive.formMaxWidth(context),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(side, 4, side, 32),
+                      children: [...mine, const SizedBox(height: 16), ...more],
                     ),
-                    const SizedBox(height: 16),
-                    const SectionHeader(
-                      title: 'More than one company?',
-                      subtitle: 'One account is enough for all of them.',
-                    ),
-                    const SizedBox(height: 4),
-                    RowPanel(
-                      children: [
-                        AppListRow(
-                          icon: Icons.add_business_rounded,
-                          accent: AppTheme.successColor,
-                          title: 'Create New Company',
-                          subtitle: 'It gets its own stock, bills and staff',
-                          onTap: () => _showCreateCompanyDialog(context),
-                        ),
-                        AppListRow(
-                          icon: Icons.group_add_rounded,
-                          accent: AppTheme.infoColor,
-                          title: 'Join Another Company',
-                          subtitle: 'With a code from the people there',
-                          onTap: () => _showJoinCompanyDialog(context),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
           if (_isSwitching || auth.isLoading)
             Positioned.fill(

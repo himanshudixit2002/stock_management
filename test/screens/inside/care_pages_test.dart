@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/batch_model.dart';
 import 'package:stock_management/models/category_model.dart';
+import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/serial_model.dart';
 import 'package:stock_management/models/service_job_model.dart';
 import 'package:stock_management/models/stock_take_model.dart';
@@ -829,6 +830,58 @@ void main() {
     expect(shop.orders.single.vendorId, 'v');
     expect(shop.orders.single.items.single.quantity, 50);
     expect(shop.opened.single, (AppRoutes.purchaseOrderDetail, 'po-1'));
+  });
+
+  testWidgets('Buy again does not wait for the limit, nor buy twice', (
+    tester,
+  ) async {
+    List<StockTransactionModel> everyDay(String id, int pieces) => [
+      for (var ago = 1; ago <= 60; ago++)
+        StockTransactionModel(
+          id: '$id$ago',
+          productId: id,
+          type: TransactionType.stockOut,
+          quantity: pieces,
+          userId: 'u1',
+          date: dayFromNow(-ago),
+        ),
+    ];
+    final shop = CareShop()
+      ..products = [
+        product('nuts', 'Salted Peanuts 200g', left: 60),
+        product('soap', 'Neem Soap 100g', left: 60),
+        product('mixer', 'Mixer Grinder 500W', left: 3),
+      ]
+      ..sold = [...everyDay('nuts', 20), ...everyDay('soap', 20)];
+    shop.orders.add(
+      PurchaseOrderModel(
+        id: 'o',
+        vendorId: 'v',
+        status: POStatus.sent,
+        items: [POItem(productId: 'soap', quantity: 500)],
+        expectedDate: _now,
+        createdAt: _now,
+        updatedAt: _now,
+      ),
+    );
+    await shop.pump(tester, const ReorderSuggestionsScreen());
+    // Sixty are far above the limit of ten, and gone in three days. The mixer
+    // is under it, but nobody wants one.
+    expect(find.text('1 item to buy'), findsOneWidget);
+    expect(find.text('60 left. Sells about 20 a day.'), findsOneWidget);
+    expect(find.text('Lasts 3 days'), findsOneWidget);
+    expect(find.text('Neem Soap 100g'), findsNothing, reason: 'on its way');
+    expect(
+      find.text('Going by what you sold, and how long the supplier takes.'),
+      findsOneWidget,
+    );
+
+    shop.products = [shop.products.last];
+    await shop.pump(tester, const ReorderSuggestionsScreen());
+    expect(
+      find.text('What you have will last until the supplier can come.'),
+      findsOneWidget,
+    );
   });
 
   group('Serial numbers', () {

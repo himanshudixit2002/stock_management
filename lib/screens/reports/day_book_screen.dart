@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/invoice_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
@@ -18,8 +20,11 @@ import '../../services/file_helper.dart' as file_helper;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
 import '../../utils/whatsapp_share.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/records.dart';
 import 'report_data.dart';
 import 'widgets/report_kit.dart';
 
@@ -147,9 +152,62 @@ class _DayBookScreenState extends State<DayBookScreen> {
       for (final a in report.accounts)
         if (a.inflow > 0 || a.outflow > 0) a,
     ];
+    final desk = ReportPage.onDesk(context);
+    final sums = TileGrid(
+      minWidth: 104,
+      tiles: [
+        FigureTile(
+          icon: Icons.south_west_rounded,
+          label: 'In',
+          value: reportMoney(symbol, report.totalInflow),
+          color: AppTheme.success(context),
+        ),
+        FigureTile(
+          icon: Icons.north_east_rounded,
+          label: 'Out',
+          value: reportMoney(symbol, report.totalOutflow),
+          color: report.totalOutflow > 0 ? AppTheme.danger(context) : null,
+        ),
+        FigureTile(
+          icon: Icons.account_balance_wallet_rounded,
+          label: 'Left',
+          value: reportMoney(symbol, left),
+        ),
+      ],
+    );
+    final paid = [
+      if (accounts.isNotEmpty)
+        ReportCard(
+          title: 'By how it was paid',
+          child: Column(
+            children: [
+              for (final a in accounts) _Account(account: a, symbol: symbol),
+            ],
+          ),
+        ),
+    ];
+    final empty = ReportCard(
+      child: NothingHere(
+        icon: Icons.menu_book_rounded,
+        text: _isToday
+            ? 'No money in or out yet today.\nPayments and expenses show '
+                  'here by themselves.'
+            : 'No money in or out on this day.',
+        actionLabel: _isToday ? 'See yesterday' : 'Back to today',
+        onAction: _isToday
+            ? () => _shift(-1)
+            : () => setState(() => _date = _dayOf(DateTime.now())),
+      ),
+    );
     return ReportPage(
       title: 'Day book',
       showDays: false,
+      maxWidth: desk ? ReportPage.widest : 860,
+      side: [...paid, _calendar(context)],
+      table: desk
+          ? (context, foot) =>
+                _table(context, report, symbol, sums, empty, foot)
+          : null,
       actions: [
         const HideAmountsButton(),
         if (report.entries.isNotEmpty) ...[
@@ -167,51 +225,10 @@ class _DayBookScreenState extends State<DayBookScreen> {
       ],
       children: [
         _day(context),
-        TileGrid(
-          minWidth: 104,
-          tiles: [
-            FigureTile(
-              icon: Icons.south_west_rounded,
-              label: 'In',
-              value: reportMoney(symbol, report.totalInflow),
-              color: AppTheme.success(context),
-            ),
-            FigureTile(
-              icon: Icons.north_east_rounded,
-              label: 'Out',
-              value: reportMoney(symbol, report.totalOutflow),
-              color: report.totalOutflow > 0 ? AppTheme.danger(context) : null,
-            ),
-            FigureTile(
-              icon: Icons.account_balance_wallet_rounded,
-              label: 'Left',
-              value: reportMoney(symbol, left),
-            ),
-          ],
-        ),
-        if (accounts.isNotEmpty)
-          ReportCard(
-            title: 'By how it was paid',
-            child: Column(
-              children: [
-                for (final a in accounts) _Account(account: a, symbol: symbol),
-              ],
-            ),
-          ),
+        sums,
+        ...paid,
         if (report.entries.isEmpty)
-          ReportCard(
-            child: NothingHere(
-              icon: Icons.menu_book_rounded,
-              text: _isToday
-                  ? 'No money in or out yet today.\nPayments and expenses show '
-                        'here by themselves.'
-                  : 'No money in or out on this day.',
-              actionLabel: _isToday ? 'See yesterday' : 'Back to today',
-              onAction: _isToday
-                  ? () => _shift(-1)
-                  : () => setState(() => _date = _dayOf(DateTime.now())),
-            ),
-          )
+          empty
         else
           ReportCard(
             title: report.entries.length == 1
@@ -231,6 +248,177 @@ class _DayBookScreenState extends State<DayBookScreen> {
       ],
     );
   }
+
+  /// The entries in columns, under what came in, went out and is left.
+  Widget _table(
+    BuildContext context,
+    DayBookReport report,
+    String symbol,
+    Widget sums,
+    Widget empty,
+    Widget? foot,
+  ) {
+    final bills = !FeatureVisibility.watch(context).allowsId('invoices')
+        ? const <int, InvoiceModel>{}
+        : _bills(report, context.watch<BillingProvider>().invoices);
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [_day(context), sums],
+    );
+    if (report.entries.isEmpty) {
+      final room = Responsive.horizontalPadding(context);
+      return ListView(
+        padding: EdgeInsets.fromLTRB(room, 4, room, 24),
+        children: [head, const SizedBox(height: 12), empty, ?foot],
+      );
+    }
+    void open(int i) {
+      if (bills[i] case final bill?) {
+        openRecord(
+          context,
+          AppRoutes.invoiceDetail,
+          arguments: bill.id,
+          id: '$i',
+        );
+      }
+    }
+
+    return Records<(int, DayBookEntry)>(
+      records: [...report.entries.indexed],
+      idOf: (r) => '${r.$1}',
+      onOpen: bills.isEmpty ? null : (r) => open(r.$1),
+      head: head,
+      foot: foot,
+      top: 4,
+      card: (_, r) => ReportCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: _Entry(entry: r.$2, symbol: symbol),
+      ),
+      columns: [
+        RecordColumn(
+          'What',
+          flex: 3,
+          by: (r) => r.$2.title.toLowerCase(),
+          cell: (context, r) => NameCell(
+            r.$2.title,
+            line: [
+              if (!Records.roomFor(context, 640))
+                DayBookService.accountLabel(r.$2.account),
+              r.$2.subtitle.trim(),
+            ].where((w) => w.isNotEmpty).join(', '),
+          ),
+        ),
+        RecordColumn(
+          'Time',
+          width: 72,
+          by: (r) => r.$2.timestamp,
+          cell: (_, r) => TextCell(AppDates.time.format(r.$2.timestamp)),
+        ),
+        RecordColumn(
+          'How',
+          width: 92,
+          from: 640,
+          by: (r) => DayBookService.accountLabel(r.$2.account),
+          cell: (context, r) {
+            final name = paymentName(r.$2.account);
+            return Row(
+              spacing: 8,
+              children: [
+                Icon(
+                  paymentIcon(name),
+                  size: 18,
+                  color: paymentColor(context, name),
+                ),
+                Expanded(
+                  child: TextCell(DayBookService.accountLabel(r.$2.account)),
+                ),
+              ],
+            );
+          },
+        ),
+        RecordColumn(
+          'In',
+          width: 96,
+          end: true,
+          by: (r) => r.$2.inflow > 0 ? r.$2.inflow : null,
+          cell: (context, r) => FigureCell(
+            r.$2.inflow > 0 ? exactMoney(symbol, r.$2.inflow) : null,
+            color: AppTheme.success(context),
+          ),
+        ),
+        RecordColumn(
+          'Out',
+          width: 96,
+          end: true,
+          by: (r) => r.$2.inflow > 0 ? null : r.$2.outflow,
+          cell: (context, r) => FigureCell(
+            r.$2.inflow > 0 ? null : exactMoney(symbol, r.$2.outflow),
+            color: AppTheme.danger(context),
+          ),
+        ),
+        if (bills.isNotEmpty)
+          RecordColumn(
+            '',
+            width: 20,
+            cell: (context, r) => bills[r.$1] == null
+                ? const SizedBox.shrink()
+                : Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppTheme.textTer(context),
+                  ),
+          ),
+      ],
+    );
+  }
+
+  /// The bill behind each entry that is a payment of one.
+  static Map<int, InvoiceModel> _bills(
+    DayBookReport report,
+    List<InvoiceModel> invoices,
+  ) {
+    final paid = <DateTime, List<InvoiceModel>>{};
+    for (final i in invoices) {
+      for (final p in i.payments) {
+        if (_dayOf(p.date) == _dayOf(report.date)) (paid[p.date] ??= []).add(i);
+      }
+    }
+    return {
+      for (final (at, e) in report.entries.indexed)
+        if (e.kind == DayBookEntryKind.saleReceipt ||
+            e.kind == DayBookEntryKind.purchasePayment)
+          at: ?paid[e.timestamp]
+              ?.where((i) => e.title.endsWith(' ${i.invoiceNumber}'))
+              .firstOrNull,
+    };
+  }
+
+  /// Any day with one click. On a phone it opens over the page.
+  Widget _calendar(BuildContext context) => ReportCard(
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: Theme(
+      data: Theme.of(context).copyWith(
+        datePickerTheme: DatePickerTheme.of(context).copyWith(
+          // The app's colour for today is the one of the chosen day's ground, so
+          // today could not be read while it was chosen.
+          todayForegroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Theme.of(context).colorScheme.onPrimary
+                : AppTheme.primary(context),
+          ),
+        ),
+      ),
+      child: CalendarDatePicker(
+        // It only looks at the day it is given once.
+        key: ValueKey(_date),
+        initialDate: _date,
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now(),
+        onDateChanged: (day) => setState(() => _date = _dayOf(day)),
+      ),
+    ),
+  );
 
   Widget _day(BuildContext context) => ReportCard(
     padding: const EdgeInsets.all(4),

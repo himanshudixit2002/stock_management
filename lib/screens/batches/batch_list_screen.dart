@@ -12,9 +12,13 @@ import '../../widgets/animated_list_item.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart';
 import '../../config/routes.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../config/app_navigation.dart';
+import '../inventory/widgets/panel_table.dart';
 import 'batch_card.dart';
 
 enum _BatchFilter { all, active, expiringSoon, expired, recalled }
@@ -65,17 +69,28 @@ class _BatchListScreenState extends State<BatchListScreen> {
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<BatchProvider>();
     final batches = provider.batches.where(_shows).toList();
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - 860) / 2,
-    );
+    final desk = Desk.of(context);
+    final side = desk
+        ? Responsive.horizontalPadding(context)
+        : math.max(
+            Responsive.horizontalPadding(context),
+            (MediaQuery.sizeOf(context).width - 860) / 2,
+          );
+    final chips = [
+      for (final f in _BatchFilter.values)
+        FilterChip(
+          label: Text(_label(f)),
+          selected: _filter == f,
+          onSelected: (_) => setState(() => _filter = f),
+        ),
+    ];
     void add() => context.pushAppRoute(AppRoutes.addBatch);
     final noneYet = provider.batches.isEmpty && !provider.isLoading;
     final error = noneYet ? provider.errorMessage : null;
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
+      child: PageScaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const AppBarTitleRow(
@@ -109,60 +124,74 @@ class _BatchListScreenState extends State<BatchListScreen> {
                 buttonText: 'Add batch',
                 onButtonPressed: add,
               )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: side,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        for (final f in _BatchFilter.values)
-                          FilterChip(
-                            label: Text(_label(f)),
-                            selected: _filter == f,
-                            onSelected: (_) => setState(() => _filter = f),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: provider.isLoading
-                        ? Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: side - 16,
-                            ),
-                            child: const ShimmerLoading(
-                              layout: ShimmerLayout.listTile,
-                            ),
-                          )
-                        : batches.isEmpty
-                        ? const EmptyStateWidget(
-                            icon: Icons.layers_rounded,
-                            title: 'Nothing here',
-                            subtitle: 'Tap "All" to see every batch.',
-                          )
-                        : RefreshIndicator(
-                            color: AppTheme.primary(context),
-                            onRefresh: () async => _load(),
-                            child: ListView.builder(
-                              padding: EdgeInsets.fromLTRB(side, 4, side, 88),
-                              itemCount: batches.length,
-                              itemBuilder: (context, index) => AnimatedListItem(
-                                index: index,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: BatchCard(batch: batches[index]),
-                                ),
+            : DeskBody(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (desk)
+                      ListTools(chips: chips)
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: side,
+                          vertical: 8,
+                        ),
+                        child: Row(spacing: 8, children: chips),
+                      ),
+                    Expanded(
+                      child: provider.isLoading
+                          ? Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: side - 16,
                               ),
+                              child: const ShimmerLoading(
+                                layout: ShimmerLayout.listTile,
+                              ),
+                            )
+                          : batches.isEmpty
+                          ? const EmptyStateWidget(
+                              icon: Icons.layers_rounded,
+                              title: 'Nothing here',
+                              subtitle: 'Tap "All" to see every batch.',
+                            )
+                          : RefreshIndicator(
+                              color: AppTheme.primary(context),
+                              onRefresh: () async => _load(),
+                              child: desk
+                                  ? Records<BatchModel>(
+                                      top: 4,
+                                      records: batches,
+                                      idOf: (batch) => batch.id,
+                                      columns: batchColumns(context, batches),
+                                      card: (_, batch) =>
+                                          BatchCard(batch: batch),
+                                    )
+                                  : ListView.builder(
+                                      padding: EdgeInsets.fromLTRB(
+                                        side,
+                                        4,
+                                        side,
+                                        88,
+                                      ),
+                                      itemCount: batches.length,
+                                      itemBuilder: (context, index) =>
+                                          AnimatedListItem(
+                                            index: index,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 8,
+                                              ),
+                                              child: BatchCard(
+                                                batch: batches[index],
+                                              ),
+                                            ),
+                                          ),
+                                    ),
                             ),
-                          ),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
       ),
     );

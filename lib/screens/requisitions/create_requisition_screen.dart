@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/product_model.dart';
 import '../../models/requisition_model.dart';
 import '../../models/vendor_model.dart';
 import '../../providers/auth_provider.dart';
@@ -18,9 +19,13 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import '../orders/widgets/order_kit.dart';
 
@@ -47,6 +52,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
   String _vendorName = '';
   DateTime? _neededBy;
   List<RequisitionLine> _lines = [];
+  final _cursor = OrderCursor();
 
   bool get _isEditing => widget.requisition != null;
 
@@ -73,26 +79,33 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
     _reference.dispose();
     _department.dispose();
     _justification.dispose();
+    _cursor.dispose();
     super.dispose();
   }
 
+  static List<PickerItem> _choices(List<VendorModel> vendors) => [
+    for (final vendor in vendors)
+      PickerItem(
+        value: vendor.id,
+        label: vendor.name,
+        subtitle: vendor.phone,
+        leading: LetterBlock(vendor.name, size: 36),
+      ),
+  ];
+
   Future<void> _pickVendor() async {
-    final vendors = context.read<VendorProvider>().vendors;
     final selected = await showSearchablePicker(
       context: context,
       title: 'Suggested supplier',
       selectedValue: _vendorId.isEmpty ? null : _vendorId,
-      items: [
-        for (final VendorModel vendor in vendors)
-          PickerItem(
-            value: vendor.id,
-            label: vendor.name,
-            subtitle: vendor.phone,
-            leading: LetterBlock(vendor.name, size: 36),
-          ),
-      ],
+      items: _choices(context.read<VendorProvider>().vendors),
     );
     if (selected == null || !mounted) return;
+    _setVendor(selected);
+  }
+
+  void _setVendor(String selected) {
+    final vendors = context.read<VendorProvider>().vendors;
     final vendor = vendors.where((v) => v.id == selected).firstOrNull;
     setState(() {
       _vendorId = vendor?.id ?? '';
@@ -112,20 +125,40 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
       showInfoSnackBar(context, '${picked.name} is already on this request.');
       return;
     }
-    setState(() {
-      _lines = [
-        ..._lines,
-        RequisitionLine(
-          productId: picked.id,
-          productName: picked.name,
-          unit: picked.unit,
-          quantity: 1,
-          // Seeded from the product's cost so the approver sees a number
-          // without the requester having to look one up.
-          estimatedUnitCost: picked.costPrice,
-        ),
-      ];
-    });
+    _add(picked);
+  }
+
+  void _add(ProductModel picked) => setState(() {
+    _lines = [
+      ..._lines,
+      RequisitionLine(
+        productId: picked.id,
+        productName: picked.name,
+        unit: picked.unit,
+        quantity: 1,
+        // Seeded from the product's cost so the approver sees a number
+        // without the requester having to look one up.
+        estimatedUnitCost: picked.costPrice,
+      ),
+    ];
+  });
+
+  void _setLine(int at, RequisitionLine line) =>
+      setState(() => _lines = [..._lines]..[at] = line);
+
+  void _takeLine(int at) => setState(() => _lines = [..._lines]..removeAt(at));
+
+  /// Found by typing on a computer: a new line with one of it, or one more where
+  /// it is on the request already. Then the cursor stands in how many.
+  void _put(ProductModel product) {
+    var at = _lines.indexWhere((l) => l.productId == product.id);
+    if (at == -1) {
+      _add(product);
+      at = _lines.length - 1;
+    } else {
+      _setLine(at, _lines[at].copyWith(quantity: _lines[at].quantity + 1));
+    }
+    _cursor.toMany(at);
   }
 
   Future<void> _pickNeededBy() async {
@@ -217,144 +250,292 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
     final estimate = _lines.fold(0.0, (acc, l) => acc + l.estimatedTotal);
     final side = Responsive.horizontalPadding(context);
 
+    String? titleNeeded(String? value) =>
+        (value ?? '').trim().isEmpty ? 'Give the request a title' : null;
+    final urgency = DropdownButtonFormField<RequisitionUrgency>(
+      initialValue: _urgency,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'How urgent is it?'),
+      items: [
+        for (final urgency in RequisitionUrgency.values)
+          DropdownMenuItem(
+            value: urgency,
+            child: Text(RequisitionModel.urgencyLabelOf(urgency)),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) setState(() => _urgency = value);
+      },
+    );
+    final date = OrderDateField(
+      label: _neededBy == null ? 'Needed by (optional)' : 'Needed by',
+      date: _neededBy,
+      onTap: _pickNeededBy,
+      onClear: () => setState(() => _neededBy = null),
+    );
+    void noVendor() => setState(() {
+      _vendorId = '';
+      _vendorName = '';
+    });
+    final send = ShimmerButton(
+      onPressed: busy ? null : () => _save(submit: true),
+      icon: Icons.send_rounded,
+      label: busy ? 'Saving…' : 'Send for approval',
+    );
+    final draft = OutlinedButton.icon(
+      onPressed: busy ? null : () => _save(submit: false),
+      icon: const Icon(Icons.save_outlined),
+      label: const Text('Save draft'),
+    );
+
     return AppScreenScaffold(
       icon: Icons.assignment_rounded,
       title: _isEditing ? 'Edit request' : 'New request',
-      subtitle: estimate > 0
+      // On a computer it stands over the button.
+      subtitle: estimate > 0 && !FormSides.fitsIn(context)
           ? 'About ${Money.withSymbol(symbol, estimate)}'
           : null,
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ResponsiveBody(
-          useFormWidth: true,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              FormSection(
-                title: 'What is it about?',
-                icon: Icons.assignment_rounded,
-                index: 0,
-                children: [
-                  CustomTextField(
-                    controller: _title,
-                    label: 'Title',
-                    hint: 'e.g. Packaging for the festive run',
-                    validator: (value) => (value ?? '').trim().isEmpty
-                        ? 'Give the request a title'
-                        : null,
-                  ),
-                  DropdownButtonFormField<RequisitionUrgency>(
-                    initialValue: _urgency,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'How urgent is it?',
+        child: FormSides(
+          sideWidth: orderSideWidth(context),
+          main: orderApart([
+            OrderPanel(
+              children: [
+                OrderFieldRow(
+                  flex: const [5, 3],
+                  children: [
+                    TextFormField(
+                      controller: _title,
+                      autofocus: !_isEditing,
+                      decoration: const InputDecoration(
+                        labelText: 'Title',
+                        hintText: 'e.g. Packaging for the festive run',
+                      ),
+                      validator: titleNeeded,
+                      onFieldSubmitted: (_) => _cursor.toGoods(),
                     ),
-                    items: [
-                      for (final urgency in RequisitionUrgency.values)
-                        DropdownMenuItem(
-                          value: urgency,
-                          child: Text(RequisitionModel.urgencyLabelOf(urgency)),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _urgency = value);
-                    },
+                    urgency,
+                  ],
+                ),
+              ],
+            ),
+            OrderPanel(title: 'Items', children: [_buildTable(symbol)]),
+            OrderPanel(
+              title: 'Why you need it',
+              children: [
+                TextField(
+                  controller: _justification,
+                  decoration: const InputDecoration(
+                    hintText: 'What should the approver know?',
                   ),
-                  OrderDateField(
-                    label: _neededBy == null
-                        ? 'Needed by (optional)'
-                        : 'Needed by',
-                    date: _neededBy,
-                    onTap: _pickNeededBy,
-                    onClear: () => setState(() => _neededBy = null),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ]),
+          side: orderApart([
+            GlassPanel(
+              useContentVariant: true,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: Column(
+                children: [
+                  OrderSum(
+                    'In all',
+                    howMany(
+                      _lines.fold(0, (sum, l) => sum + l.quantity),
+                      'unit',
+                    ),
                   ),
-                  OrderPickField(
-                    label: 'Supplier (optional)',
-                    icon: Icons.local_shipping_rounded,
-                    name: _vendorName,
-                    hint: 'Where to buy it from',
-                    onTap: _pickVendor,
-                    onClear: () => setState(() {
-                      _vendorId = '';
-                      _vendorName = '';
-                    }),
-                  ),
-                  ResponsiveFormRow(
-                    // As between the other fields of the section.
-                    stackedSpacing: AppTheme.spacingMD,
-                    children: [
-                      CustomTextField(
-                        controller: _reference,
-                        label: 'Reference (optional)',
-                        hint: 'Your own number for it',
-                      ),
-                      CustomTextField(
-                        controller: _department,
-                        label: 'Department (optional)',
-                      ),
-                    ],
+                  OrderSum(
+                    'About',
+                    Money.withSymbol(symbol, estimate),
+                    strong: true,
                   ),
                 ],
               ),
-              FormSection(
-                title: 'Items',
-                icon: Icons.inventory_2_rounded,
-                index: 1,
-                children: [
-                  for (var i = 0; i < _lines.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _RequisitionLineEditor(
-                      key: ValueKey('${_lines[i].productId}-$i'),
-                      line: _lines[i],
-                      symbol: symbol,
-                      onChanged: (line) => setState(() {
-                        final next = [..._lines];
-                        next[i] = line;
-                        _lines = next;
-                      }),
-                      onRemove: () => setState(() {
-                        final next = [..._lines]..removeAt(i);
-                        _lines = next;
-                      }),
+            ),
+            send,
+            draft,
+            OrderPanel(
+              title: 'When and from whom',
+              children: [
+                date,
+                OrderFindField(
+                  label: 'Supplier (optional)',
+                  icon: Icons.local_shipping_rounded,
+                  hint: 'Where to buy it from',
+                  items: _choices(context.watch<VendorProvider>().vendors),
+                  selected: _vendorId,
+                  name: _vendorName,
+                  onPicked: _setVendor,
+                  onClear: noVendor,
+                ),
+                TextField(
+                  controller: _reference,
+                  decoration: const InputDecoration(
+                    labelText: 'Reference (optional)',
+                    hintText: 'Your own number for it',
+                  ),
+                ),
+                TextField(
+                  controller: _department,
+                  decoration: const InputDecoration(
+                    labelText: 'Department (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ]),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          narrow: [
+            FormSection(
+              title: 'What is it about?',
+              icon: Icons.assignment_rounded,
+              index: 0,
+              children: [
+                CustomTextField(
+                  controller: _title,
+                  label: 'Title',
+                  hint: 'e.g. Packaging for the festive run',
+                  validator: titleNeeded,
+                ),
+                urgency,
+                date,
+                OrderPickField(
+                  label: 'Supplier (optional)',
+                  icon: Icons.local_shipping_rounded,
+                  name: _vendorName,
+                  hint: 'Where to buy it from',
+                  onTap: _pickVendor,
+                  onClear: noVendor,
+                ),
+                ResponsiveFormRow(
+                  // As between the other fields of the section.
+                  stackedSpacing: AppTheme.spacingMD,
+                  children: [
+                    CustomTextField(
+                      controller: _reference,
+                      label: 'Reference (optional)',
+                      hint: 'Your own number for it',
+                    ),
+                    CustomTextField(
+                      controller: _department,
+                      label: 'Department (optional)',
                     ),
                   ],
-                  OutlinedButton.icon(
-                    onPressed: _addLine,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _lines.isEmpty ? 'Add a product' : 'Add another product',
-                    ),
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Items',
+              icon: Icons.inventory_2_rounded,
+              index: 1,
+              children: [
+                for (var i = 0; i < _lines.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _RequisitionLineEditor(
+                    key: ValueKey('${_lines[i].productId}-$i'),
+                    line: _lines[i],
+                    symbol: symbol,
+                    onChanged: (line) => _setLine(i, line),
+                    onRemove: () => _takeLine(i),
                   ),
                 ],
-              ),
-              FormSection(
-                title: 'Why you need it',
-                subtitle: 'What should the approver know?',
-                icon: Icons.chat_rounded,
-                index: 2,
-                children: [
-                  CustomTextField(
-                    controller: _justification,
-                    label: 'Why this is needed',
-                    maxLines: 3,
+                OutlinedButton.icon(
+                  onPressed: _addLine,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(
+                    _lines.isEmpty ? 'Add a product' : 'Add another product',
                   ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                onPressed: busy ? null : () => _save(submit: true),
-                icon: Icons.send_rounded,
-                label: busy ? 'Saving…' : 'Send for approval',
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: busy ? null : () => _save(submit: false),
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save draft'),
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Why you need it',
+              subtitle: 'What should the approver know?',
+              icon: Icons.chat_rounded,
+              index: 2,
+              children: [
+                CustomTextField(
+                  controller: _justification,
+                  label: 'Why this is needed',
+                  maxLines: 3,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            send,
+            const SizedBox(height: 12),
+            draft,
+          ],
         ),
+      ),
+    );
+  }
+
+  /// The goods as a table: a product by its name or its code, how many, Enter,
+  /// and the next one.
+  Widget _buildTable(String symbol) {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    final byId = {for (final p in products) p.id: p};
+    final packed = _lines.any((l) => byId[l.productId]?.hasPackUnit ?? false);
+    return OrderTable(
+      columns: [
+        const OrderColumn.name(),
+        OrderCountFields.column(packed: packed),
+        const OrderColumn('Cost of 1', width: 104),
+        const OrderColumn('About', width: 108, from: 480),
+      ],
+      count: _lines.length,
+      keyOf: (i) => ValueKey('${_lines[i].productId}-$i'),
+      onRemove: _takeLine,
+      cells: (context, i) {
+        final line = _lines[i];
+        final product = byId[line.productId];
+        return [
+          GoodsName(
+            line.productName,
+            line: product == null
+                ? null
+                : '${product.formatQuantity(product.quantity)} in stock',
+            lineColor: product == null
+                ? null
+                : AppTheme.stockColorFor(
+                    context,
+                    product.quantity,
+                    threshold: product.lowStockThreshold,
+                  ),
+          ),
+          OrderCountCell(
+            quantity: line.quantity,
+            product: product,
+            unit: line.unit,
+            besidePacks: packed,
+            focusNode: _cursor.many(i),
+            onChanged: (many) => _setLine(i, line.copyWith(quantity: many)),
+            onDone: _cursor.toGoods,
+          ),
+          OrderNumberCell(
+            label: 'Cost of one, about',
+            value: line.estimatedUnitCost,
+            onChanged: (cost) =>
+                _setLine(i, line.copyWith(estimatedUnitCost: cost)),
+            onDone: _cursor.toGoods,
+          ),
+          FigureCell(
+            line.estimatedTotal > 0
+                ? Money.withSymbol(symbol, line.estimatedTotal)
+                : null,
+          ),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _cursor.goods,
+        products: products,
+        showPrice: false,
+        onPicked: _put,
       ),
     );
   }

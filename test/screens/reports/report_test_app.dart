@@ -9,6 +9,7 @@ import 'package:stock_management/models/expense_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/price_history_model.dart';
 import 'package:stock_management/models/product_model.dart';
+import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
@@ -120,6 +121,10 @@ class _Vendors extends VendorProvider {
 }
 
 class _Orders extends PurchaseOrderProvider {
+  _Orders(this.list);
+  final List<PurchaseOrderModel> list;
+  @override
+  List<PurchaseOrderModel> get orders => list;
   @override
   void initialize({required String companyId}) {}
 }
@@ -316,6 +321,7 @@ class ReportShop {
   late List<StockTransactionModel> stock;
   late List<ExpenseModel> expenses;
   late List<PriceHistoryModel> prices;
+  List<PurchaseOrderModel> orders = [];
   final opened = <(String, Object?)>[];
   late TestBillSettings settings;
 
@@ -377,7 +383,7 @@ class ReportShop {
           ),
           ChangeNotifierProvider<VendorProvider>(create: (_) => _Vendors()),
           ChangeNotifierProvider<PurchaseOrderProvider>(
-            create: (_) => _Orders(),
+            create: (_) => _Orders(orders),
           ),
           ChangeNotifierProvider<RegisterSessionProvider>(
             create: (_) => _Tills(),

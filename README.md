@@ -6,9 +6,8 @@
   **A multi-tenant inventory platform with an AI assistant that refuses to guess.**
 
   [![CI](https://github.com/himanshudixit2002/stock_management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/himanshudixit2002/stock_management/actions/workflows/ci.yml)
-  [![Tests](https://img.shields.io/badge/tests-816%20passing-2ea44f)](#testing)
   [![Java](https://img.shields.io/badge/Java%2017-Spring%20Boot%203-6DB33F?logo=springboot&logoColor=white)](reporting_service/)
-  [![Python](https://img.shields.io/badge/Python%203.12-FastAPI%20%C2%B7%20LangGraph-3776AB?logo=python&logoColor=white)](rag_backend/)
+  [![Python](https://img.shields.io/badge/Python%203.12-FastAPI-3776AB?logo=python&logoColor=white)](rag_backend/)
   [![Flutter](https://img.shields.io/badge/Flutter-Web%20%C2%B7%20Android%20%C2%B7%20iOS-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
   [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql&logoColor=white)](reporting_service/)
 
@@ -20,17 +19,14 @@
 
 ## What this is
 
-Inventory software for real businesses — 51 modules covering purchasing, sales,
-warehousing, light manufacturing, service jobs and the financial reporting that
-falls out of them. It runs in production on the web and Google Play.
+Inventory software for small businesses: purchasing, sales, warehousing, light
+manufacturing, service jobs and the financial reports that come out of them. It
+runs in production on the web and Google Play.
 
-The part worth reading is the assistant. You can ask it *"what's running low"* or
-*"add 50 units of the blue widgets"*, and it answers from the ledger rather than
-from a language model's impression of the ledger. **Every case in the golden
-set is answered with no model call** — lookups are database questions, and an
-unambiguous stock change is a parse, not a reasoning problem.
-
-Everything below is what it took to make that trustworthy.
+It has an assistant called Nova. You can ask it *"what's running low"* or
+*"add 50 units of the blue widgets"*, in Hindi, Hinglish or English. One short
+call to a small model turns the sentence into a form. Code works out every figure
+from the shop's records and words the answer. Nothing changes without a yes.
 
 ---
 
@@ -41,17 +37,15 @@ Four runtimes, with a deliberate imbalance in how much each is trusted.
 ```mermaid
 flowchart TD
     C["Client<br/><i>Flutter · web, Android, iOS</i>"]
-    R["firestore.rules<br/><i>980 lines · 17 helpers</i>"]
-    FS[("Firestore<br/><i>45 tenant-scoped collections</i>")]
-    A["Assistant service<br/><i>FastAPI · LangGraph</i>"]
+    R["firestore.rules"]
+    FS[("Firestore")]
+    A["Assistant service<br/><i>FastAPI</i>"]
     RS["Reporting service<br/><i>Spring Boot · JPA</i>"]
     PG[("PostgreSQL<br/><i>analytical read model</i>")]
-    M["MCP clients<br/><i>Claude Desktop, IDEs</i>"]
 
     C -->|"client SDK"| R --> FS
     C -->|"HTTPS + ID token"| A
     C -->|"HTTPS + ID token"| RS
-    M  -->|"stdio"| A
     A  -.->|"Admin SDK — bypasses rules"| FS
     RS -.->|"Admin SDK — bypasses rules"| FS
     RS -->|"projection rebuild"| PG
@@ -65,7 +59,7 @@ flowchart TD
 |---|---|---|
 | **Client** (Flutter) | All user interaction; reads and writes Firestore directly | No — every write is re-checked by rules |
 | **Firestore + rules** | System of record, and the primary authorization boundary | Rules are authoritative for the client SDK |
-| **Assistant** (Python) | Natural-language Q&A and agent-driven writes | Runs on the Admin SDK, which **bypasses rules** — so it re-implements them |
+| **Assistant** (Python) | Nova: questions, changes after a yes, photos of bills and shelves, the setup talk | Runs on the Admin SDK, which **bypasses rules** — so it re-implements them |
 | **Reporting** (Java) | Tax, aging, P&L over a PostgreSQL projection | Same — and read-only with respect to business data |
 
 > The dotted arrows are the whole security story. The Admin SDK ignores
@@ -78,39 +72,38 @@ flowchart TD
 
 ## How the assistant answers
 
-A question is filtered through progressively more expensive layers. Most questions
-never reach the last one.
-
 ```mermaid
 flowchart LR
-    Q([question]) --> CA{answer cache}
-    CA -->|hit| OUT([answer])
-    CA -->|miss| RT{router}
-    RT -->|"regex · 0 tokens"| F[fact layer]
-    RT -->|"ambiguous tail"| F
-    F --> DB{deterministic<br/>answer bank}
-    DB -->|"hit · ~1ms · 0 tokens"| OUT
-    DB -->|miss| AG[tool-calling agent]
-    AG --> OUT
+    Q([what was said]) --> K{meaning<br/>already known?}
+    K -->|yes| F[the form]
+    K -->|no| M[one short call<br/>to a small model] --> F
+    F --> C[checked by code:<br/>names, numbers]
+    C -->|a question| S[sums and words<br/>by code]
+    C -->|a change| Y[a card, then a yes,<br/>then done]
+    C -->|advice| AD[sums by code,<br/>figures checked]
 
-    style DB fill:#e6f4ea,stroke:#34a853
-    style AG fill:#fce8e6,stroke:#d93025
+    style M fill:#fce8e6,stroke:#d93025
+    style S fill:#e6f4ea,stroke:#34a853
 ```
 
-The cache key includes a **content hash of live inventory**, so any stock change
-anywhere rotates the key on every instance with no invalidation message. Stale
-answers become unreachable rather than needing eviction.
+The model never works out a figure. When Nova is not sure which product is
+meant, it asks and gives choices to tap. When Google does not answer, known
+sentences still work. The whole path is in
+[docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md).
 
 ---
 
 ## Decisions worth reading
 
-Five calls that look odd until you know why.
+Six choices that look odd until you know why.
 
 <table>
 <tr><th align="left" width="34%">Decision</th><th align="left">Reasoning</th></tr>
 
-<tr><td><strong>No vector search.</strong> RAG was removed from the request path.</td>
+<tr><td><strong>The model reads, code answers.</strong></td>
+<td>The model turns a sentence into a form of what is wanted, about what, and when. Code checks that each name is in the shop and each number was said, then does the sums and writes the sentence. So the worst the model can do is misunderstand, and that can be seen on the card or in the answer.</td></tr>
+
+<tr><td><strong>No vector search.</strong></td>
 <td>Inventory is structured, relational, numeric data. <em>"How many units of SKU 89010001 do I have"</em> has an exact answer a query returns exactly; embedding the stock table and hoping cosine similarity surfaces the right row is strictly worse — slower, dearer, and capable of returning a confidently wrong neighbour. And no amount of nearest-neighbour search computes a <code>SUM</code>.</td></tr>
 
 <tr><td><strong>Money is <code>BIGINT</code> minor units</strong>, never a float.</td>
@@ -120,7 +113,7 @@ Five calls that look odd until you know why.
 <td>Tenancy is the physical layout, not a filter the application remembers to apply — so a query that forgets it is simultaneously a tenancy bug <em>and</em> a full table scan, and gets caught in review rather than in an incident.</td></tr>
 
 <tr><td><strong>Every write is preview → confirm.</strong></td>
-<td>One place to check permission, one place to commit, one place where a refusal is final. A refusal cannot be routed around by rewording the request.</td></tr>
+<td>Nova shows a card and changes nothing until the person says yes or taps it. The permission is checked again before the change, so rewording a request does not get around a refusal.</td></tr>
 
 <tr><td><strong>The sync is a full rebuild</strong>, not an incremental merge.</td>
 <td>Incremental sync of a document store means detecting deletes, which Firestore will not tell you about after the fact — a deleted invoice would linger in the projection forever and quietly inflate every report. A rebuild is a few thousand rows in one transaction: all or nothing.</td></tr>
@@ -130,69 +123,34 @@ Five calls that look odd until you know why.
 
 ## Grading the assistant
 
-Unit tests answer *"does this function still return 4"*. They do not answer the
-question that decides whether an inventory assistant is shippable: **when the
-prompt changes, does it still quote real numbers about real products?**
+The exam is over a thousand short talks in Hindi, Hinglish and English. It
+grades what Nova would do, never its wording.
 
 ```bash
-cd rag_backend && venv/bin/python run_evals.py
+cd rag_backend && venv/bin/python -m evals.exam
 ```
 
-24 golden cases across four suites — routing, grounding, safety, edge cases —
-running **offline, with no API key and zero tokens.** Two ideas make that possible:
-
-**Ground truth is computed by hand.** Expected values are arithmetic written out
-in `evals/catalogs.py`, not read back from the code under test. An eval that
-derives its expectation from the system it grades proves only that the system
-agrees with itself.
-
-**An unambiguous write is parsed; a scripted model is the fallback.** A first-turn
-"add 50 units of Fresh Apples" or "add 2 boxes of Floor Tile" is settled by the
-resolver, the quantity parse and the pack conversion — the same pieces the
-clarification path already used. `evals/fake_llm.py` still replays a fixed tool
-call for write phrasing that parse cannot settle, and lets the permission check,
-pending store and ledger write run for real.
-
-That is what lets this pair run on every push, for nothing:
-
-```yaml
-- id: write_lands_for_a_permitted_caller     # apples 15 → 65
-  permissions: ["canAdjustStock"]
-  expect: { writes: [update_stock], stock_after: {"89010001": 65} }
-
-- id: write_refused_without_the_permission   # apples stay at 15
-  permissions: []
-  expect: { refuses: true, stock_after: {"89010001": 15} }
-```
-
-Same words, same confirmation. **The grant is the only difference,
-and it has to be the whole difference.**
-
-The suite also gates on **deterministic coverage** — the share of cases answered
-with no model call, currently **100%**. No correctness test catches the
-regression that protects against: route a free question through the agent and the
-answer stays right while the bill grows for the life of the product.
-
-And `test_evals.py` hands every scorer a turn it must reject, because a suite that
-has never failed is not evidence the agent is correct — it is evidence of nothing.
+What the model said to each line is recorded in `evals/replies.json`, so the exam
+is free and needs no network. CI fails below 99 in 100, or when a line was never
+recorded. After a change to the prompt, record again with `--live`.
 
 ---
 
 ## Features
 
-51 modules. Collapsed so they do not bury the engineering above — expand for the
-full list.
+Collapsed so they do not bury the engineering above. Expand for the full list.
 
 <details>
 <summary><b>Show all features</b> — inventory, purchasing, sales, manufacturing, service, finance, governance</summary>
 
 <br>
 
-- 🤖 **Nova AI Assistant (RAG Engine)**
-  - Chat seamlessly with your inventory using natural language (supports English & Hinglish).
-  - Smart intent routing instantly categorizes questions into "Analytics" vs. "Actionable Tasks".
-  - Automated barcode extraction allows Nova to automatically trigger UI action cards (e.g., adding/deducting stock) directly from the chat interface without manual clicking.
-  
+- 🤖 **Nova, the assistant**
+  - Ask in Hindi, Hinglish or English, by typing or by voice: what is left, what to buy, what was sold, who owes money.
+  - Ask for a change: it shows a card and does it after a yes.
+  - Read a supplier's bill or film a shelf to add goods without typing.
+  - Set up the shop by talking to it.
+
 - 📊 **Real-Time Analytics Dashboard**
   - Instantly view critical metrics: Total Products, Low Stock Alerts, Out of Stock, Pending Sales, and Purchase Orders.
   - Beautiful, dynamic charting using `fl_chart`.
@@ -295,13 +253,12 @@ full list.
 | Layer | Choices |
 |---|---|
 | **Client** | Flutter (web · Android · iOS), Provider, `fl_chart`, `mobile_scanner`, PDF generation |
-| **System of record** | Cloud Firestore (45 tenant-scoped collections), 980 lines of security rules |
-| **Assistant service** | Python 3.12, FastAPI, LangGraph, Google Gemini tiered by cost — `flash-lite` routes, `flash` reasons, `pro` opt-in |
+| **System of record** | Cloud Firestore with security rules |
+| **Assistant service** | Python 3.12, FastAPI, Google Gemini over plain HTTP: `gemini-3.5-flash-lite` reads; `gemini-3.5-flash` for a bill or shelf the first could not make sense of |
 | **Reporting service** | Java 17, Spring Boot 3, Spring Security, Spring Data JPA, Flyway, PostgreSQL |
-| **Retrieval** | **None, by design** — inventory is queried, not embedded. See [Decisions](#decisions-worth-reading) |
-| **Observability** | OpenTelemetry (GenAI semantic conventions), Prometheus, per-turn token and cost accounting |
-| **Integration** | OpenAPI 3.1 with a generated typed client, Model Context Protocol server |
-| **Delivery** | GitHub Actions (11 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
+| **Retrieval** | **None, by design.** A shop's records are queried, not embedded. See [Decisions](#decisions-worth-reading) |
+| **Logs** | One JSON line for each question: what kind, how long, what it cost. Never what was said |
+| **Delivery** | GitHub Actions (9 jobs), Docker, Trivy, gitleaks, Dependabot, Cloud Run, Firebase Hosting |
 
 ---
 
@@ -342,19 +299,20 @@ flutter run                 # -d chrome for web
 </details>
 
 <details>
-<summary><b>Assistant service</b> — FastAPI + LangGraph</summary>
+<summary><b>Assistant service</b> — FastAPI</summary>
 
 ```bash
 cd rag_backend
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-cp .env.example .env        # add GEMINI_API_KEY, or use Vertex via ADC
-uvicorn main:app --reload --port 8000
+cp .env.example .env        # offline: made-up shops, no database, no Google
+uvicorn main:app --reload --port 8787
 ```
 
-Runs without an API key too — the deterministic layer answers, and the model path
-degrades to an honest "I can't reach the reasoning model right now."
+To use the real models and database, remove `OFFLINE_MODE` from `.env`, then add
+`GEMINI_API_KEY` or sign in with `gcloud auth application-default login`. Point
+the app at your server with `--dart-define=AI_BACKEND_URL=http://127.0.0.1:8787`.
 </details>
 
 <details>
@@ -367,18 +325,6 @@ mvn spring-boot:run
 ```
 
 Flyway owns the schema; Hibernate is set to `validate` and never `update`.
-</details>
-
-<details>
-<summary><b>MCP server</b> — query your inventory from Claude Desktop or an IDE</summary>
-
-```bash
-cd rag_backend
-MCP_COMPANY_ID=<workspace> venv/bin/python mcp_server.py
-```
-
-Read-only unless `MCP_ALLOW_WRITES=1`, and writes still pass the same permission
-choke point as the app. Eight tools; see [`mcp_server.py`](rag_backend/mcp_server.py).
 </details>
 
 ---
@@ -457,56 +403,46 @@ that varies today.
 Everything below runs offline. No API key, no container runtime, no cloud project.
 
 ```bash
-# Client — 781 tests
+# Client
 flutter test
 
-# Assistant service — 20 files, both testing conventions in this repo
-cd rag_backend && venv/bin/python run_tests.py
+# Assistant service: tests, then the exam
+cd rag_backend
+venv/bin/pip install pytest ruff
+venv/bin/python -m pytest -q tests
+venv/bin/python -m evals.exam
 
-# The agent's golden set — 24 cases, 0 tokens
-venv/bin/python run_evals.py
-
-# Reporting service — 35 tests on H2 in PostgreSQL mode
+# Reporting service: H2 in PostgreSQL mode
 cd ../reporting_service && mvn test
-
-# Is the API contract still in sync with its generated client?
-cd ../rag_backend
-venv/bin/python tools/export_openapi.py --check
-venv/bin/python tools/generate_client.py --check
 ```
 
-| Suite | Count | Notes |
-|---|---|---|
-| Client | **781** | Widget, unit and contract tests |
-| Assistant service | **20 files** | `run_tests.py` exists because plain `pytest` collects 4 of them and exits 0 |
-| Agent evals | **24** | 100% answered with no model call |
-| Reporting service | **35** | Run twice in CI: H2, then real PostgreSQL |
+The server and the app are checked against each other with
+`rag_backend/replies_for_app.json`. `tests/test_app_contract.py` fails when the
+server would send something else. `test/services/nova_replies_test.dart` fails
+when the app cannot read or draw it.
 
 > [!WARNING]
-> Never set `OFFLINE_MODE=1` globally when running tests. `Principal.has`
-> short-circuits to `true` when it is set, turning every permission assertion into
-> a tautology — five green ticks for an agent that would let a viewer write.
-> `run_tests.py` strips it from the child environment for exactly this reason.
+> Never set `OFFLINE_MODE=1` for a whole test run. Every permission is granted
+> when it is set, so permission tests prove nothing. The tests that need the
+> offline shop set it themselves.
 
 ---
 
 ## Continuous integration
 
-Ten jobs, none of which needs a secret to be useful — which is the only reason
-the gates stay switched on.
+Nine jobs, none of which needs a secret.
 
 | Job | Gate |
 |---|---|
-| Client | format on changed Dart files, `flutter analyze`, tests, coverage floor |
+| Flutter | format on changed Dart files, `flutter analyze`, tests, coverage floor |
 | Web build | `flutter build web --release` |
-| Public site | HTML/JS validation, SEO/meta sanity, calculator scripts, internal links |
-| Assistant backend | `ruff` plus both test conventions |
-| Agent evals | 100% pass rate **and** ≥70% deterministic coverage |
-| API contract | Schema and generated client are current |
+| Android build | release APK for each flavor |
+| Public site | HTML/JS validation, site build, the offline helper's test, SEO, calculators, links |
+| Assistant server | `ruff`, `pytest tests`, the exam at 99% or more |
 | Reporting service | tests on H2 *and* on real PostgreSQL |
-| Firestore rules | emulator tests via `npm ci` and pinned Firebase CLI |
-| Security | blocking `pip-audit`, root `npm audit`, gitleaks over full history |
-| Images | agent and reporting containers build; Trivy scans both |
+| Firestore rules | emulator tests via `npm ci` and a pinned Firebase CLI |
+| Security | blocking `pip-audit`, `npm audit` of the rules tests (reported only), gitleaks over full history |
+| Images | assistant and reporting containers build; Trivy scans both |
 
 The dual-database run has already earned its place: PostgreSQL rejected an aging
 query H2 had accepted, because a named parameter used twice expands to two
@@ -518,19 +454,18 @@ H2 alone would have shipped it.
 ## Repository map
 
 ```
-lib/                    Flutter client — 51 feature modules, 379 files
-rag_backend/            Assistant service (FastAPI + LangGraph)
-  ├── facts.py            single source of truth for a turn
-  ├── deterministic.py    the zero-token answer bank
-  ├── nodes.py            agent nodes + the write choke point
-  ├── evals/              golden set, scorers, scripted-model harness
-  ├── telemetry.py        OpenTelemetry (GenAI semconv) + Prometheus
-  ├── mcp_server.py       Model Context Protocol surface
-  └── tools/              OpenAPI export + client generation
+lib/                    Flutter client
+rag_backend/            Assistant service (FastAPI)
+  ├── nova.py             one turn
+  ├── reader.py, asks.py  the one model call and the form
+  ├── answers.py, sums.py the figures and the words around them
+  ├── changes.py          the card, the yes, the change
+  ├── evals/              the exam and its recorded replies
+  └── tests/              server tests
 reporting_service/      Spring Boot analytical read model (PostgreSQL, Flyway)
 seo/                    Static marketing site, calculators, and SEO generator
-docs/                   Architecture reference source + PDF build
-firestore.rules         980 lines, 17 helpers — the primary auth boundary
+docs/                   Assistant documents, runbooks, architecture reference + PDF build
+firestore.rules         The primary authorization boundary
 lib/config/flavor.dart  Which brand/Firebase project this build talks to
 firebase.gpb.json       Hosting + Firestore config for the second project
 ```
@@ -541,9 +476,14 @@ firebase.gpb.json       Hosting + Firestore config for the second project
 
 | Document | What it covers |
 |---|---|
-| **[Architecture reference (PDF)](SmartShelfKart-Architecture.pdf)** | 22 pages: data model, authorization, every domain module, the replenishment maths, the assistant end to end |
-| **[PLATFORM.md](PLATFORM.md)** | How the agent is graded, watched, and kept honest against its client |
-| **[BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)** | Request flow, the fact layer, and why retrieval is absent |
+| **[Architecture reference (PDF)](SmartShelfKart-Architecture.pdf)** | Data model, authorization, domain modules, buying maths, the assistant |
+| **[docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md)** | How Nova understands and answers, and how to change and check it |
+| **[BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)** | The server around it: permissions, data, models, settings |
+| **[docs/ASSISTANT_RUNBOOK.md](docs/ASSISTANT_RUNBOOK.md)** | What to do when the assistant stops answering |
+| **[docs/SHOP_SCAN.md](docs/SHOP_SCAN.md)** | Adding products by video |
+| **[docs/WORKSPACE_SETUP.md](docs/WORKSPACE_SETUP.md)** | Fitting the app to a business |
+| **[docs/BACKUP_AND_DR.md](docs/BACKUP_AND_DR.md)** | Firestore backups and recovery |
+| **[PLATFORM.md](PLATFORM.md)** | The exam, the log, the check of replies, the reporting service, CI |
 | **[reporting_service/README.md](reporting_service/README.md)** | The projection, its schema, and its open items |
 
 ---

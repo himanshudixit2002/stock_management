@@ -64,8 +64,8 @@ class ProductProvider extends ChangeNotifier {
   String? _selectedVendorId;
   String _sortBy = ProductSort.name;
 
-  /// How much of each product went out lately, for [ProductSort.sellsMost].
-  Map<String, int> _soldLately = const {};
+  /// How many of each product sell in a day, for [ProductSort.sellsMost].
+  Map<String, double> _perDay = const {};
   DateTime? _filterStartDate;
   DateTime? _filterEndDate;
 
@@ -775,8 +775,8 @@ class ProductProvider extends ChangeNotifier {
       case ProductSort.newest:
         list.sort(_then((a, b) => b.createdAt.compareTo(a.createdAt)));
       case ProductSort.sellsMost:
-        int sold(ProductModel p) => _soldLately[p.id] ?? 0;
-        list.sort(_then((a, b) => sold(b) - sold(a)));
+        double sells(ProductModel p) => _perDay[p.id] ?? 0;
+        list.sort(_then((a, b) => sells(b).compareTo(sells(a))));
       default:
         list.sort(_byName);
     }
@@ -847,11 +847,11 @@ class ProductProvider extends ChangeNotifier {
     return map;
   }
 
-  /// [soldLately] is only read for [ProductSort.sellsMost].
-  void sortProducts(String sortBy, {Map<String, int> soldLately = const {}}) {
+  /// [perDay] is only read for [ProductSort.sellsMost].
+  void sortProducts(String sortBy, {Map<String, double> perDay = const {}}) {
     if (_sortBy == sortBy && sortBy != ProductSort.sellsMost) return;
     _sortBy = sortBy;
-    _soldLately = soldLately;
+    _perDay = perDay;
     _applyFilters();
     notifyListeners();
   }

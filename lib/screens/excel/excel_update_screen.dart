@@ -15,7 +15,9 @@ import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../config/permissions.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
@@ -466,8 +468,8 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
         MediaQuery.sizeOf(context).width <
         MediaQuery.textScalerOf(context).scale(420);
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       appBar: AppBar(
         title: const FittedBox(
           fit: BoxFit.scaleDown,
@@ -492,109 +494,109 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _onPullRefreshCatalog,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_error != null) ...[
-                      PosNotice(
-                        _error!,
-                        tone: PosTone.danger,
-                        actionLabel: 'OK',
-                        onAction: () => setState(() => _error = null),
+          child: FormSides.fitsIn(context)
+              ? _buildDesk(context)
+              : SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
                       ),
-                      const SizedBox(height: 14),
-                    ],
-                    if (_currentStep == 1) _buildStart(),
-                    if (_currentStep == 2) _buildReading(),
-                    if (_currentStep == 3) _buildReview(),
-                  ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_error != null) ...[
+                            _errorNotice(),
+                            const SizedBox(height: 14),
+                          ],
+                          if (_currentStep == 1) _buildStart(),
+                          if (_currentStep == 2) _buildReading(),
+                          if (_currentStep == 3) _buildReview(),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildStart() {
-    final products = context.watch<ProductProvider>().analyticsProducts.length;
-    final getFile = _isExporting ? null : _downloadForUpdate;
-    final getLabel = _isExporting ? 'Making the file…' : 'Get the file';
+  Widget _buildStart() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [_howItWorks(), const SizedBox(height: 20), ..._startButtons()],
+  );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GlassPanel(
-          useContentVariant: true,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Change many products at once',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              _Step(
-                '1',
-                'Get the file',
-                products == 0
-                    ? 'It has all your products in it.'
-                    : 'It has your ${_count(products, 'product')} in it.',
-              ),
-              const SizedBox(height: 16),
-              const _Step(
-                '2',
-                'Change it in Excel or Google Sheets',
-                'Names, categories, prices, stock. Leave the first column, ID, '
-                    'as it is.',
-              ),
-              const SizedBox(height: 16),
-              const _Step(
-                '3',
-                'Save it and choose it here',
-                'You see every change before it goes into the app.',
-              ),
-            ],
+  Widget _howItWorks() {
+    final products = context.watch<ProductProvider>().analyticsProducts.length;
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Change many products at once',
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-        ),
-        const SizedBox(height: 20),
-        if (_hasFile) ...[
-          ShimmerButton(
-            label: 'Choose the changed file',
-            icon: Icons.upload_file_rounded,
-            onPressed: _pickAndParse,
+          const SizedBox(height: 16),
+          _Step(
+            '1',
+            'Get the file',
+            products == 0
+                ? 'It has all your products in it.'
+                : 'It has your ${_count(products, 'product')} in it.',
           ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: getFile,
-            icon: const Icon(Icons.download_rounded, size: 20),
-            label: Text(_isExporting ? getLabel : 'Get the file again'),
+          const SizedBox(height: 16),
+          const _Step(
+            '2',
+            'Change it in Excel or Google Sheets',
+            'Names, categories, prices, stock. Leave the first column, ID, '
+                'as it is.',
           ),
-        ] else ...[
-          ShimmerButton(
-            label: getLabel,
-            icon: _isExporting ? null : Icons.download_rounded,
-            onPressed: getFile,
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _pickAndParse,
-            icon: const Icon(Icons.upload_file_rounded, size: 20),
-            label: const Text('I have the changed file'),
+          const SizedBox(height: 16),
+          const _Step(
+            '3',
+            'Save it and choose it here',
+            'You see every change before it goes into the app.',
           ),
         ],
-      ],
+      ),
     );
+  }
+
+  List<Widget> _startButtons() {
+    final getFile = _isExporting ? null : _downloadForUpdate;
+    final getLabel = _isExporting ? 'Making the file…' : 'Get the file';
+    return [
+      if (_hasFile) ...[
+        ShimmerButton(
+          label: 'Choose the changed file',
+          icon: Icons.upload_file_rounded,
+          onPressed: _pickAndParse,
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: getFile,
+          icon: const Icon(Icons.download_rounded, size: 20),
+          label: Text(_isExporting ? getLabel : 'Get the file again'),
+        ),
+      ] else ...[
+        ShimmerButton(
+          label: getLabel,
+          icon: _isExporting ? null : Icons.download_rounded,
+          onPressed: getFile,
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _pickAndParse,
+          icon: const Icon(Icons.upload_file_rounded, size: 20),
+          label: const Text('I have the changed file'),
+        ),
+      ],
+    ];
   }
 
   Widget _buildReading() => GlassPanel(
@@ -627,98 +629,191 @@ class _ExcelUpdateScreenState extends State<ExcelUpdateScreen> {
     ),
   );
 
+  static const _nothingChanged = EmptyStateWidget(
+    icon: Icons.check_rounded,
+    title: 'Nothing has changed',
+    subtitle: 'The file says the same as the app.',
+  );
+
+  bool get _isTheSame =>
+      _modifiedCount == 0 && _newCount == 0 && _errorCount == 0;
+
+  List<ProductUpdateDiff> _withStatus(UpdateStatus status) => [
+    for (final diff in _diffs ?? const <ProductUpdateDiff>[])
+      if (diff.status == status) diff,
+  ];
+
   Widget _buildReview() {
-    final diffs = _diffs;
-    if (diffs == null) return const SizedBox.shrink();
-
-    if (_modifiedCount == 0 && _newCount == 0 && _errorCount == 0) {
-      return const EmptyStateWidget(
-        icon: Icons.check_rounded,
-        title: 'Nothing has changed',
-        subtitle: 'The file says the same as the app.',
-      );
-    }
-
-    final toSave = [
-      if (_modifiedCount > 0) _count(_modifiedCount, 'change'),
-      if (_newCount > 0) '$_newCount new',
-    ].join(' and ');
-
-    List<ProductUpdateDiff> withStatus(UpdateStatus status) => [
-      for (final diff in diffs)
-        if (diff.status == status) diff,
-    ];
+    if (_diffs == null) return const SizedBox.shrink();
+    if (_isTheSame) return _nothingChanged;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Counts([
-          MetricCard(
-            label: 'Changed',
-            value: '$_modifiedCount',
-            icon: Icons.edit_rounded,
-            color: AppTheme.primaryColor,
-            dense: true,
-          ),
-          MetricCard(
-            label: 'New',
-            value: '$_newCount',
-            icon: Icons.add_rounded,
-            color: AppTheme.successColor,
-            dense: true,
-            index: 1,
-          ),
-          if (_errorCount > 0)
-            MetricCard(
-              label: 'Wrong',
-              value: '$_errorCount',
-              icon: Icons.warning_amber_rounded,
-              color: AppTheme.dangerColor,
-              dense: true,
-              index: 2,
-            ),
-        ]),
-        if (_unchangedCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '${_count(_unchangedCount, 'product')} '
-              '${_unchangedCount == 1 ? 'is' : 'are'} the same as before.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ),
+        ..._summary(),
         if (_errorCount > 0)
           ..._list(
             'These rows have a mistake',
-            withStatus(UpdateStatus.error),
+            _withStatus(UpdateStatus.error),
             _ErrorCard.new,
           ),
         if (_modifiedCount > 0)
           ..._list(
             'What changes',
-            withStatus(UpdateStatus.modified),
+            _withStatus(UpdateStatus.modified),
             _ModifiedProductCard.new,
           ),
         if (_newCount > 0)
           ..._list(
             'New products',
-            withStatus(UpdateStatus.newProduct),
+            _withStatus(UpdateStatus.newProduct),
             _NewProductCard.new,
           ),
         const SizedBox(height: 20),
-        if (_modifiedCount > 0 || _newCount > 0) ...[
-          ShimmerButton(
-            label: _isApplying ? 'Saving…' : 'Save $toSave',
-            icon: _isApplying ? null : Icons.check_rounded,
-            onPressed: _isApplying ? null : _applyChanges,
-          ),
+        ..._saveButtons(),
+      ],
+    );
+  }
+
+  List<Widget> _summary() => [
+    _Counts([
+      MetricCard(
+        label: 'Changed',
+        value: '$_modifiedCount',
+        icon: Icons.edit_rounded,
+        color: AppTheme.primaryColor,
+        dense: true,
+      ),
+      MetricCard(
+        label: 'New',
+        value: '$_newCount',
+        icon: Icons.add_rounded,
+        color: AppTheme.successColor,
+        dense: true,
+        index: 1,
+      ),
+      if (_errorCount > 0)
+        MetricCard(
+          label: 'Wrong',
+          value: '$_errorCount',
+          icon: Icons.warning_amber_rounded,
+          color: AppTheme.dangerColor,
+          dense: true,
+          index: 2,
+        ),
+    ]),
+    if (_unchangedCount > 0)
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          '${_count(_unchangedCount, 'product')} '
+          '${_unchangedCount == 1 ? 'is' : 'are'} the same as before.',
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+        ),
+      ),
+  ];
+
+  List<Widget> _saveButtons() => [
+    if (_modifiedCount > 0 || _newCount > 0) ...[
+      ShimmerButton(
+        label: _isApplying ? 'Saving…' : 'Save ${_toSave()}',
+        icon: _isApplying ? null : Icons.check_rounded,
+        onPressed: _isApplying ? null : _applyChanges,
+      ),
+      const SizedBox(height: 10),
+      // While it saves there is nothing to take back any more.
+      OutlinedButton(
+        onPressed: _isApplying ? null : _reset,
+        child: const Text('Cancel'),
+      ),
+    ],
+  ];
+
+  String _toSave() => [
+    if (_modifiedCount > 0) _count(_modifiedCount, 'change'),
+    if (_newCount > 0) '$_newCount new',
+  ].join(' and ');
+
+  Widget _errorNotice() => PosNotice(
+    _error!,
+    tone: PosTone.danger,
+    actionLabel: 'OK',
+    onAction: () => setState(() => _error = null),
+  );
+
+  /// On a computer what changes is a table with the old and the new beside each
+  /// other, and the button stays beside it, however many there are.
+  Widget _buildDesk(BuildContext context) {
+    final error = [
+      if (_error != null) ...[_errorNotice(), const SizedBox(height: 14)],
+    ];
+    if (_currentStep == 1) {
+      return FormSides(
+        main: [_howItWorks()],
+        side: [...error, ..._startButtons()],
+      );
+    }
+    if (_currentStep == 2) {
+      return FormSides(main: [_buildReading()], side: error);
+    }
+    if (_isTheSame) return ListView(children: [...error, _nothingChanged]);
+    List<Widget> table(
+      String title,
+      UpdateStatus status,
+      Widget Function(ProductUpdateDiff diff) says,
+    ) {
+      final diffs = _withStatus(status);
+      return [
+        if (diffs.isNotEmpty) ...[
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 10),
-          // While it saves there is nothing to take back any more.
-          OutlinedButton(
-            onPressed: _isApplying ? null : _reset,
-            child: const Text('Cancel'),
-          ),
+          for (final (i, diff) in diffs.indexed)
+            _DiffRow(
+              diff,
+              first: i == 0,
+              last: i == diffs.length - 1,
+              child: says(diff),
+            ),
+          const SizedBox(height: 22),
         ],
+      ];
+    }
+
+    return FormSides(
+      main: [
+        ...table(
+          'These rows have a mistake',
+          UpdateStatus.error,
+          (diff) => Text(
+            diff.errorMessage ?? '',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.danger(context)),
+          ),
+        ),
+        ...table(
+          'What changes',
+          UpdateStatus.modified,
+          (diff) => Column(
+            children: [
+              for (final change in diff.fieldChanges) _ChangeLine(change),
+            ],
+          ),
+        ),
+        ...table(
+          'New products',
+          UpdateStatus.newProduct,
+          (diff) => Text(
+            _NewProductCard.factsOf(diff),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          ),
+        ),
+      ],
+      side: [
+        ...error,
+        ..._summary(),
+        const SizedBox(height: 16),
+        ..._saveButtons(),
       ],
     );
   }
@@ -847,6 +942,131 @@ class _ModifiedProductCardState extends State<_ModifiedProductCard> {
   }
 }
 
+/// One product of the file on a computer: its name, and beside it what the file
+/// says about it.
+class _DiffRow extends StatelessWidget {
+  const _DiffRow(
+    this.diff, {
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+
+  final ProductUpdateDiff diff;
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = diff.productName.isNotEmpty
+        ? diff.productName
+        : diff.parsedData['name']?.toString() ?? '';
+    final edge = BorderSide(color: AppTheme.dividerC(context));
+    const corner = Radius.circular(AppTheme.radiusLG);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        // One line between two rows, not one from each.
+        border: Border(
+          left: edge,
+          right: edge,
+          top: first ? edge : edge.copyWith(style: BorderStyle.none),
+          bottom: edge,
+        ),
+        borderRadius: BorderRadius.vertical(
+          top: first ? corner : Radius.zero,
+          bottom: last ? corner : Radius.zero,
+        ),
+      ),
+      child: Row(
+        spacing: 14,
+        children: [
+          Expanded(
+            flex: 4,
+            child: Row(
+              children: [
+                ProductAvatar(
+                  look: ProductLook.named(
+                    name.isEmpty ? 'Unknown product' : name,
+                  ),
+                  size: 36,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    name.isEmpty ? 'Unknown product' : name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(flex: 6, child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the app has now and what it will have, on one line.
+class _ChangeLine extends StatelessWidget {
+  const _ChangeLine(this.change);
+
+  final FieldChange change;
+
+  @override
+  Widget build(BuildContext context) {
+    Text words(String text, TextStyle style) => Text(
+      text.isEmpty ? 'Empty' : text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final quiet = TextStyle(fontSize: 13.5, color: AppTheme.textTer(context));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          SizedBox(width: 110, child: Text(change.field, style: quiet)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: words(
+              change.oldValue,
+              quiet.copyWith(decoration: TextDecoration.lineThrough),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              size: 16,
+              color: AppTheme.iconMute(context),
+            ),
+          ),
+          Expanded(
+            child: words(
+              change.newValue,
+              TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPri(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One column of the file: what the app has now, and what it will have.
 class _ChangeRow extends StatelessWidget {
   const _ChangeRow(this.change);
@@ -914,13 +1134,14 @@ class _NewProductCard extends StatelessWidget {
         ),
       ),
       title: name,
-      subtitle: [
-        data['category'],
-        data['company'],
-        data['size'],
-      ].where((v) => v != null && v.toString().isNotEmpty).join(', '),
+      subtitle: factsOf(diff),
     );
   }
+
+  static String factsOf(ProductUpdateDiff diff) => [
+    for (final field in const ['category', 'company', 'size'])
+      diff.parsedData[field],
+  ].where((v) => v != null && v.toString().isNotEmpty).join(', ');
 }
 
 class _ErrorCard extends StatelessWidget {

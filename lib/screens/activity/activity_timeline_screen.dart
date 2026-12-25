@@ -4,14 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/stock_transaction_model.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -104,6 +109,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     return AppScreenScaffold(
       icon: Icons.timeline_rounded,
       title: 'Activity Timeline',
+      maxWidth: Desk.of(context) ? 1440 : null,
       isLoading: isLoading && allTx.isEmpty,
       shimmerLayout: ShimmerLayout.listTile,
       isEmpty: !isLoading && allTx.isEmpty,
@@ -115,18 +121,116 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
       body: RefreshIndicator(
         color: AppTheme.primary(context),
         onRefresh: _onRefresh,
-        child: LayoutBuilder(
-          builder: (context, box) => _buildTimeline(
-            allTx,
-            // Across a whole laptop the name and its figure stand too far apart
-            // to be read together.
-            math.max(
-              Responsive.horizontalPadding(context),
-              (box.maxWidth - 760) / 2,
+        child: Desk.of(context)
+            ? _table(context, allTx)
+            : LayoutBuilder(
+                builder: (context, box) => _buildTimeline(
+                  allTx,
+                  // Across a whole laptop the name and its figure stand too far apart
+                  // to be read together.
+                  math.max(
+                    Responsive.horizontalPadding(context),
+                    (box.maxWidth - 760) / 2,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  /// Every change in one line, with what a tap shows on a phone.
+  Widget _table(BuildContext context, List<StockTransactionModel> changes) {
+    final sees =
+        context.watch<AuthProvider>().currentUser?.hasPermission(
+          AppPermissions.viewProducts,
+        ) ??
+        false;
+    final products = context.watch<ProductProvider>();
+    return Records<StockTransactionModel>(
+      records: [...changes]..sort((a, b) => b.date.compareTo(a.date)),
+      idOf: (t) => t.id,
+      groupOf: (t) => dayHeading(t.date),
+      top: 4,
+      onOpen: !sees
+          ? null
+          : (t) {
+              if (products.productById(t.productId) case final product?) {
+                openRecord(
+                  context,
+                  AppRoutes.productDetail,
+                  arguments: product,
+                  id: t.id,
+                );
+              }
+            },
+      card: (_, t) => _ChangeCard(key: ValueKey(t.id), change: t),
+      columns: [
+        RecordColumn(
+          'Product',
+          flex: 3,
+          by: (t) => t.productTitle.toLowerCase(),
+          cell: (context, t) => NameCell(
+            t.productTitle,
+            picture: ProductAvatar(
+              look: lookOf(context, t.productId, t.productName),
+              size: 36,
+            ),
+            line: [
+              if (!Records.roomFor(context, 700)) t.location,
+              if (!Records.roomFor(context, 900)) t.plainReason,
+            ].where((w) => w.isNotEmpty).join(', '),
+          ),
+        ),
+        RecordColumn(
+          'What happened',
+          width: 130,
+          by: (t) => t.happened,
+          cell: (_, t) =>
+              TextCell(t.happened[0].toUpperCase() + t.happened.substring(1)),
+        ),
+        RecordColumn(
+          'How many',
+          width: 72,
+          end: true,
+          by: (t) => t.signedEffect ?? t.quantity,
+          cell: (context, t) => FigureCell(t.figure, color: t.color(context)),
+        ),
+        RecordColumn(
+          'Where',
+          width: 120,
+          from: 700,
+          by: (t) => t.location.toLowerCase(),
+          cell: (_, t) => TextCell(t.location),
+        ),
+        RecordColumn(
+          'Why',
+          flex: 2,
+          from: 900,
+          by: (t) => t.plainReason.toLowerCase(),
+          cell: (context, t) => Tooltip(
+            message: t.plainReason,
+            child: TextCell(
+              [
+                t.plainReason,
+                t.vendorName,
+              ].where((w) => w.isNotEmpty).join(', '),
             ),
           ),
         ),
-      ),
+        RecordColumn(
+          'Who',
+          width: 120,
+          from: 600,
+          by: (t) => t.userName.toLowerCase(),
+          cell: (_, t) => TextCell(t.userName),
+        ),
+        RecordColumn(
+          'When',
+          width: 116,
+          by: (t) => t.date,
+          cell: (_, t) => TextCell(AppDates.of('d MMM, h:mm a').format(t.date)),
+        ),
+      ],
     );
   }
 
@@ -185,7 +289,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
 
 /// One change. A tap shows the rest of what is known about it.
 class _ChangeCard extends StatefulWidget {
-  const _ChangeCard({required this.change});
+  const _ChangeCard({super.key, required this.change});
 
   final StockTransactionModel change;
 

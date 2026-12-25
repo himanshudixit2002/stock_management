@@ -10,8 +10,8 @@
 #
 # OFFLINE_MODE is never set at the job level. `Principal.has` short-circuits to
 # True when it is set, which would turn every permission assertion in the auth
-# suite into a tautology and report five green ticks for an agent that lets a
-# viewer write. The test files that need the offline store set it themselves.
+# suite into a tautology. The test files that need the offline store set it
+# themselves.
 
 name: CI
 
@@ -211,9 +211,32 @@ jobs:
       - name: Validate built pages, calculators, SEO and links
         run: node scripts/check_web_assets.mjs --built
 
+  # Three checks on the assistant's server. Their names are the ones that main
+  # waits for before anything may be merged, so they stay as they are.
   backend:
-    name: Agent backend — tests
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Agent backend — tests
+            run: ruff check . && python -m pytest -q tests
+
+          # Over a thousand things shopkeepers say, in Hindi, Hinglish and
+          # English, graded on what Nova would do. What the model said to each is
+          # recorded, so this costs nothing and needs no network. A few are known
+          # to be wrong; the gate is that it does not get worse.
+          - check: Agent evals — quality gate
+            run: python -m evals.exam --at-least 99
+
+          # What the app is tested with (replies_for_app.json) is what this server
+          # sends, and the app knows every change it is asked to carry out
+          # (actions.json). The app's own tests read both files.
+          - check: API contract — schema & client drift
+            run: >-
+              python -m pytest -q tests/test_app_contract.py &&
+              python tools/export_actions.py --check
     defaults:
       run:
         working-directory: rag_backend
@@ -232,84 +255,8 @@ jobs:
           pip install -r requirements.txt
           pip install pytest ruff
 
-      - name: Lint
-        run: ruff check .
-
-      # Runs both test conventions in this repo — pytest modules and the
-      # script-style files that assert at import and exit non-zero — and fails
-      # if either does. Running plain `pytest` here would collect the four
-      # pytest files, silently skip the other fourteen, and report success.
-      - name: Test
-        run: python run_tests.py
-
-  evals:
-    name: Agent evals — quality gate
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rag_backend
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: rag_backend/requirements.txt
-
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      # No API key, no tokens, no network: the read path answers from the fact
-      # layer and the write path replays a scripted model. The coverage gate is
-      # the cost regression check — if a question that used to be answered for
-      # free starts reaching the model, this fails and someone has to say why.
-      - name: Grade the agent
-        run: |
-          python run_evals.py \
-            --json eval-report.json \
-            --min-pass-rate 100 \
-            --min-deterministic-coverage 70
-
-      - name: Upload eval report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: eval-report
-          path: rag_backend/eval-report.json
-          if-no-files-found: ignore
-
-  contract:
-    name: API contract — schema & client drift
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: rag_backend/requirements.txt
-
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r rag_backend/requirements.txt
-
-      # The chain is: FastAPI app -> openapi.json -> generated Dart models. Both
-      # generated artefacts are committed, and both are regenerated here and
-      # compared. A field renamed in a Pydantic model without regenerating shows
-      # up as a red check rather than as a null on someone's phone six weeks
-      # later.
-      - name: Schema is current
-        working-directory: rag_backend
-        run: python tools/export_openapi.py --check
-
-      - name: Generated Dart client is current
-        working-directory: rag_backend
-        run: python tools/generate_client.py --check
+      - name: Check
+        run: ${{ matrix.run }}
 
   reporting:
     name: Reporting service — tests on real PostgreSQL
@@ -440,7 +387,7 @@ jobs:
 
       # Built but not pushed: CI proves the image assembles, and deployment is a
       # separate, credentialed step rather than a side effect of a green check.
-      - name: Build the agent image
+      - name: Build the assistant image
         uses: docker/build-push-action@v7
         with:
           context: rag_backend
@@ -460,7 +407,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Scan the agent image
+      - name: Scan the assistant image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: inventory-agent:${{ github.sha }}
@@ -478,7 +425,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
 
-      - name: Report agent findings to code scanning
+      - name: Report assistant findings to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:

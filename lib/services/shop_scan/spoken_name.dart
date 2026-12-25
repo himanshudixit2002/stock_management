@@ -49,7 +49,7 @@ const String _known =
     'Moong Chana Masoor Urad Rajma Besan Maida Sooji Poha Chawal Aata Doodh '
     'Bread Rusk Toast Cake Egg Gutkha Supari Beedi Cigarette Khaini';
 
-/// The same list as `rag_backend/known_brands.json`.
+/// Words that stand on packs in every shop, so spelt as they are there.
 Iterable<String> get knownBrands => _known.split(' ').toSet();
 
 final List<(String, String)> _bySound = [

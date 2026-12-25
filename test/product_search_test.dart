@@ -174,4 +174,55 @@ void main() {
       expect(r.map((e) => e.product.id).toList(), ['1']);
     });
   });
+
+  group('as a shopkeeper asks', () {
+    List<String> ids(List<ProductModel> list, String typed) => [
+      for (final r in searchProductsRanked(list, typed)) r.product.id,
+    ];
+
+    test('some of the words is said to be only that', () {
+      final list = [_product(id: 'a', name: 'Amul Butter 500g')];
+      final r = searchProductsRanked(list, 'amul cheese');
+      expect(r.single.matchHint, 'Some words');
+      expect(searchProductsRanked(list, 'mother cheese'), isEmpty);
+    });
+
+    test('a finished product comes after one in stock', () {
+      final list = [
+        _product(id: 'gone', name: 'Soap A', quantity: 0),
+        _product(id: 'here', name: 'Soap Neem'),
+      ];
+      expect(ids(list, 'soap'), ['here', 'gone']);
+    });
+
+    test('a list changed in place is read again', () {
+      final list = [_product(id: 'a', name: 'Sugar')];
+      expect(ids(list, 'salt'), isEmpty);
+      list[0] = _product(id: 'a', name: 'Salt');
+      expect(ids(list, 'salt'), ['a']);
+      list.add(_product(id: 'b', name: 'Salt Rock'));
+      expect(ids(list, 'salt'), ['a', 'b']);
+    });
+
+    test('names in any script, and half a kilo', () {
+      final list = [
+        _product(id: 'hi', name: 'चीनी 1kg'),
+        _product(id: 'ta', name: 'அரிசி 5kg'),
+        _product(id: 'half', name: 'Besan 500g'),
+      ];
+      expect(ids(list, 'cheeni'), ['hi']);
+      expect(ids(list, 'अरहर'), isEmpty);
+      expect(ids(list, 'அரிசி'), ['ta']);
+      expect(ids(list, 'besan ½ kg'), ['half']);
+    });
+
+    test('the scanner finds words, but never guesses at a code', () {
+      final list = [
+        _product(id: 'a', name: 'Maggi Noodles', barcode: '8901058000290'),
+      ];
+      expect(productsMatchingBarcodeOrName(list, 'meggi'), hasLength(1));
+      expect(productsMatchingBarcodeOrName(list, '8901058000291'), isEmpty);
+      expect(productsMatchingBarcodeOrName(list, '58000290'), isEmpty);
+    });
+  });
 }

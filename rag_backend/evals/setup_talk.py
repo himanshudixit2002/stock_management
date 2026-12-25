@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Tuple
 # The other checks in this folder run without a model. This one is about it.
 os.environ.pop("OFFLINE_MODE", None)
 
-import llm  # noqa: E402
+import model  # noqa: E402
 import workspace_setup  # noqa: E402
 
 LINES = os.path.join(os.path.dirname(__file__), "setup_talk_lines.json")
@@ -91,8 +91,8 @@ async def run(lines: List[Dict[str, Any]], times: int) -> int:
                 print(f'          Nova: {got["reply"]}')
             if line.get("reply"):
                 print(f'          must: {line["reply"]}')
-    used = llm.usage.snapshot()
-    print(f"\n{marks} of {len(jobs)}; {used['total_input_tokens']} tokens in, {used['total_output_tokens']} out, by {llm.active_provider()}")
+    used = model.usage.totals()
+    print(f"\n{marks} of {len(jobs)}; {used['input_tokens']} tokens in, {used['output_tokens']} out")
     return 1 if marks.get("opposite", 0) * 50 > len(jobs) or marks.get("right", 0) * 100 < 88 * len(jobs) else 0
 
 

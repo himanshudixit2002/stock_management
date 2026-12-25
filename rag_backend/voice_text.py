@@ -5,51 +5,35 @@ that comes out as English words nobody has ever said. Hindi voices read Hindi
 script, and read the English names in between with the right accent, so the
 Hindi half of a sentence is put back into its own script before it is spoken.
 
-Every Hindi word Nova's own lines use has to be in ``HINDI``; a test walks the
-conversations and fails on one that is not.
+Every Hindi word Nova's own lines use has to be in ``hindi_words.txt``; a test reads
+the code and fails on one that is not. What the model writes itself is mostly there too:
+the file has the few hundred words such sentences are made of.
 """
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Dict, List, Optional
 
 MAX_SENTENCES = 3
 MAX_CHARS = 220
 
-HINDI: Dict[str, str] = {}
-for _line in """
-hai है|hain हैं|ho हो|hoon हूँ|hun हूँ|hoga होगा|hogi होगी|honge होंगे|tha था|the थे|thi थी|ka का|ki की|ke के|ko को|se से|mein में|me में
-pe पे|par पर|ne ने|tak तक|aur और|ya या|toh तो|bhi भी|hi ही|na ना|nahi नहीं|haan हाँ|ji जी|kya क्या|kaun कौन|kaunsa कौनसा|kaunsi कौनसी|kitna कितना
-kitne कितने|kitni कितनी|kaise कैसे|kahan कहाँ|kab कब|kyun क्यों|jab जब|ab अब|abhi अभी|aaj आज|kal कल|phir फिर|pehle पहले|baad बाद|sab सब|saari सारी|saara सारा
-kuch कुछ|koi कोई|kisi किसी|kisne किसने|ek एक|do दो|dono दोनों|yeh ये|woh वो|isse इससे|isliye इसलिए|inka इनका|inmein इनमें से|mera मेरा|meri मेरी|main मैं|hum हम
-aap आप|aapka आपका|aapki आपकी|aapke आपके|aapko आपको|apna अपना|apni अपनी|apne अपने|har हर|kul कुल|bas बस|sirf सिर्फ़|thoda थोड़ा|zyada ज़्यादा|kam कम|bahut बहुत
-kareeb करीब|yaani यानी|sabse सबसे|saaf साफ़|theek ठीक|sahi सही|achha अच्छा|accha अच्छा|badhiya बढ़िया|mast मस्त|ekdum एकदम|shabash शाबाश|wah वाह|baat बात|arre अरे
-suniye सुनिए|dhyan ध्यान|dijiye दीजिए|lijiye लीजिए|kijiye कीजिए|boliye बोलिए|poochiye पूछिए|pooch पूछ|inme इनमें|dhanda धंधा|badhaun बढ़ाऊं|bik बिक|deta देता|dilao दिलाओ|haal हाल|jaldi जल्दी|kisse किससे|lene लेने|mere मेरे|nikalo निकालो|nuksaan नुकसान|saare सारे|aaiye आइए|chaliye चलिए|lagaiye लगाइए|mangwaiye मंगवाइए|dekhein देखें
-karun करूँ|karo करो|kar कर|karna करना|karni करनी|karne करने|bikte बिकते|barabar बराबर|doosra दूसरा|kamai कमाई|pakka पक्का|mujhe मुझे|dekhna देखना|sun सुन|hote होते|karke करके|karti करती|deti देती|doon दूँ|doongi दूँगी|di दी|diya दिया|dete देते|dena देना|lena लेना|loon लूँ|len लें|lein लें|liya लिया|lete लेते
-bana बना|bhej भेज|dila दिला|yaad याद|daal डाल|nikaalun निकालूँ|mangwa मंगवा|mangwani मंगवानी|mangwana मंगवाना|mangwane मंगवाने|bata बता|sakti सकती|sakte सकते|sakta सकता
-jayega जाएगा|jayegi जाएगी|jaye जाए|jaiye जाइए|jaisa जैसा|jaise जैसे|gaya गया|gaye गए|gayi गई|aayi आई|aaya आया|aata आता|jaata जाता|hue हुए|hua हुआ|hui हुई|rehne रहने|bijli बिजली|diye दिए|kiraya किराया|chai चाय|petrol पेट्रोल|doodh दूध|mile मिले|kharcha ख़र्चा|kharab ख़राब|udhaar उधार|kisko किसको|dilana दिलाना|badalna बदलना|badal बदल|rakhni रखनी|rakhna रखना|rakhein रखें|khol खोल|chalu चालू|band बंद|kis किस|likh लिख|bhejun भेजूँ|bol बोल|banwaiye बनवाइए|neeche नीचे|update अपडेट|liye लिए|mangwao मंगवाओ|mangao मंगाओ|dikhaati दिखाती|raha रहा|rahi रही|rahe रहे
-khatam ख़त्म|bacha बचा|bache बचे|bachi बची|bachte बचते|baki बाक़ी|bharpoor भरपूर|bhari भरी|khaali ख़ाली|naya नया|cheez चीज़|cheezein चीज़ें|dukaan दुकान|dukan दुकान|saman सामान|maal माल
-bikta बिकता|bikti बिकती|bika बिका|bike बिके|bikri बिक्री|bech बेच|kharid ख़रीद|laagat लागत|paisa पैसा|paise पैसे|rupaye रुपये|fansa फँसा|khulega खुलेगा|hisaab हिसाब|logon लोगों|naam नाम|jagah जगह
-din दिन|mahine महीने|ghante घंटे|roz रोज़|zaroorat ज़रूरत|chahein चाहें|chahiye चाहिए|chuka चुका|chuke चुके|mila मिला|mil मिल|milte मिलते|kahin कहीं|andar अंदर|neeche नीचे|upar ऊपर
-awaaz आवाज़|samajh समझ|samjhaati समझाती|pakad पकड़|paayi पाई|baar बार|saathi साथी|bina बिना|badla बदला|badalti बदलती|dekhti देखती|rakhti रखती|nazar नज़र|chhod छोड़|waisa वैसा|kaam काम
-khushi ख़ुशी|hamesha हमेशा|namaste नमस्ते|haazir हाज़िर|yahan यहाँ|yakeen यक़ीन|gappe गप्पे|chalti चलती|chalega चलेगा|padta पड़ता|padi पड़ी|pada पड़ा|likha लिखा|likhi लिखी|likhte लिखते|rakha रखा
-mehenga महँगा|sasta सस्ता|wala वाला|wale वाले|wali वाली|dete देते|daalte डालते|dekhe देखे|dekh देख|aise ऐसे|aisa ऐसा|kaunsi कौनसी|roza रोज़|dete देते|kabhi कभी|mat मत|bol बोल|dijiyega दीजिएगा|rakhiyega रखिएगा
-clear क्लियर|jo जो|uska उसका|us उस|unka उनका|is इस|apne अपने|lagte लगते|likha लिखा|bharosa भरोसा|bhejti भेजती|achhe अच्छे|umeed उम्मीद|chinta चिंता|sahib साहब|behen बहन|saal साल|late लेट|toh तो|sahi सही|kaafi काफ़ी
-badhega बढ़ेगा|badhega बढ़ेगा|galat ग़लत|maaf माफ़|shukriya शुक्रिया|swagat स्वागत|dikha दिखा|dikhao दिखाओ|dikhaun दिखाऊँ|kholun खोलूँ|kholti खोलती|taiyaar तैयार|haha हाहा
-""".strip().splitlines():
-    for _pair in _line.split("|"):
-        _latin, _, _script = _pair.partition(" ")
-        HINDI[_latin.strip()] = _script.strip()
+with open(os.path.join(os.path.dirname(__file__), "hindi_words.txt"), encoding="utf-8") as _handle:
+    HINDI: Dict[str, str] = dict(line.split(maxsplit=1) for line in _handle.read().splitlines() if line)
 
 # English that Indians say in the middle of Hindi, and that Hindi voices know.
 ENGLISH_IN_HINDI = set(
     """
-    add order stock total rate margin product products offer reminder overdue supplier customer cancel done ready clear tap
-    sorry software not a person live good morning afternoon evening bye best sellers shelves shelf set growth reorder point
-    list expire packets packet units unit pcs piece whatsapp payment bill bills invoice invoices record catalog bharosa ok okay
-    superhit star low minimum time maggi change orders payments expiry limit whatsapp category phone number customer shop report whole all nova ai an of the percent cost discount rupees yes no print item items first
-     average kg g ml """.split()
+    add order orders stock total rate margin product products offer reminder reminders overdue supplier suppliers customer customers cancel done ready
+    clear tap sorry software not a person live good morning afternoon evening bye best sellers shelves shelf set growth reorder point list expire
+    expiry packets packet units unit pcs piece pieces whatsapp payment payments bill bills invoice invoices record catalog ok okay superhit star low
+    minimum time change limit category categories phone number numbers customer shop report reports whole all nova ai an of the percent cost discount
+    rupees yes no print item items first average kg g ml business card entry page pages settings setting video date doctor button try dono scan sale
+    sales profit loss cash upi bank online app photo barcode excel staff team role roles user account name address gst tax id help support purchase
+    batch batches fresh old new high fast slow week month year today home features menu option options open select save delete edit update google link
+    message call sms email password login data internet notification alert alerts figures compare video out choose zero group
+    """.split()
 )
 
 _NOT_PROSE = re.compile(r"^\s*(?:#{1,6}\s|\||>)")

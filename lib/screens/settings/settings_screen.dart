@@ -21,13 +21,16 @@ import '../../providers/theme_provider.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
 import '../../services/workspace_needs.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/confirm_sign_out.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/tab_context_header.dart';
 import 'manage_list_sheet.dart';
@@ -52,6 +55,9 @@ import 'widgets/shop_card.dart';
 /// happen to be on screen. Both the rows and the search read
 /// [SettingsCatalog], so a setting appears here exactly when it is findable
 /// there.
+///
+/// On a computer it is a list of names at the left with the chosen page beside
+/// it, as in the settings of any program there. The first page opens by itself.
 class SettingsScreen extends StatefulWidget {
   /// True when this is the Settings tab inside the home shell.
   ///
@@ -102,6 +108,208 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // On a computer
+  // ---------------------------------------------------------------------------
+
+  static const double _listWidth = 340;
+
+  /// Whether the first page has opened by itself since somebody came here. Once
+  /// is enough: closing it shows this page as wide as it was before.
+  bool _begun = false;
+
+  /// Opens a page beside the list, or over it where there is no room for two.
+  Future<void> _open(String route, {String? anchor, required String id}) async {
+    final host = context.findAncestorStateOfType<RecordPaneHostState>();
+    if (host == null ||
+        !host.hasRoom ||
+        host.widget.wholePage(route) ||
+        // The guide is a page of its own, without the menu.
+        route.startsWith(AppRoutes.setupGuide)) {
+      Navigator.pushNamed(context, route, arguments: anchor);
+      return;
+    }
+    // Closed first, so that a click on the open one starts it again. It may be
+    // several pages deep by now, or at another setting.
+    if (!await host.closePane() || !mounted) return;
+    openRecord(
+      context,
+      route,
+      arguments: anchor,
+      id: id,
+      listWidth: _listWidth,
+      stays: true,
+    );
+  }
+
+  void _openCategory(SettingsCategory category) =>
+      _open(category.route, id: category.id.name);
+
+  void _openLeaf(SettingsLeaf leaf) {
+    final destination = leaf.destination;
+    final route = routeOf(destination);
+    // The law pages of the web, and what is here already.
+    if (destination is LinkTarget || route == AppRoutes.settings) {
+      openSetting(context, leaf);
+    } else {
+      _open(route, anchor: anchorOf(destination), id: leaf.id);
+    }
+  }
+
+  /// Whether the page beside the list belongs to [id]. One found with the search
+  /// has a name of its own.
+  bool _isOpen(SettingsCategoryId id) =>
+      isOpenBeside(context, id.name) ||
+      SettingsCatalog.leaves.any(
+        (leaf) => leaf.category == id && isOpenBeside(context, leaf.id),
+      );
+
+  /// The names at the left of the open page.
+  Widget _sideList(
+    BuildContext context,
+    SettingsVisibilityContext ctx,
+    UserModel user,
+  ) {
+    final categories = SettingsCatalog.hubRowCategories(ctx);
+    final setup = SettingsCatalog.leafById('features.setup')!;
+    final query = _query.trim();
+    final hits = query.isEmpty
+        ? const <SettingsSearchHit>[]
+        : searchSettings(query, ctx: ctx);
+
+    final order = <(String, VoidCallback)>[
+      if (query.isNotEmpty)
+        for (final hit in hits) (hit.leaf.id, () => _openLeaf(hit.leaf))
+      else ...[
+        (
+          SettingsCategoryId.account.name,
+          () => _open(AppRoutes.profile, id: SettingsCategoryId.account.name),
+        ),
+        for (final group in SettingsHubGroup.values)
+          for (final category in categories)
+            if (category.group == group)
+              (category.id.name, () => _openCategory(category)),
+      ],
+    ];
+    // Up and down go through them.
+    context.findAncestorStateOfType<RecordPaneHostState>()?.inOrder(order);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(26, 18, 16, 14),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Settings',
+                style: AppTheme.display(24, color: AppTheme.textPri(context)),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SettingsSearchField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              onSubmitted: hits.isEmpty
+                  ? null
+                  : () => _openLeaf(hits.first.leaf),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              primary: false,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [
+                if (query.isNotEmpty) ...[
+                  for (final hit in hits)
+                    _Line(
+                      key: ValueKey(hit.leaf.id),
+                      picture: ToyBlock(
+                        icon: hit.leaf.icon,
+                        color: hit.leaf.accent,
+                        size: 32,
+                      ),
+                      title: hit.leaf.title,
+                      line: hit.breadcrumb,
+                      open: isOpenBeside(context, hit.leaf.id),
+                      onTap: () => _openLeaf(hit.leaf),
+                    ),
+                  if (hits.isEmpty) SettingsNoMatches(query: query),
+                ] else ...[
+                  _Line(
+                    picture: LetterBlock(user.name, size: 32),
+                    title: user.name.trim().isEmpty
+                        ? 'Your account'
+                        : user.name,
+                    line: _summaryFor(SettingsCategoryId.account, user),
+                    open: _isOpen(SettingsCategoryId.account),
+                    onTap: order.first.$2,
+                  ),
+                  ShopCard(
+                    onOpen: (anchor) => _open(
+                      AppRoutes.billingSettings,
+                      anchor: anchor,
+                      id: SettingsCategoryId.billing.name,
+                    ),
+                  ),
+                  for (final group in SettingsHubGroup.values) ...[
+                    if (categories.any((c) => c.group == group))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            group.title,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textTer(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (group == SettingsHubGroup.business &&
+                        isSettingVisible(setup, ctx))
+                      _Line(
+                        picture: ToyBlock(
+                          icon: setup.icon,
+                          color: setup.accent,
+                          size: 32,
+                        ),
+                        title: setup.title,
+                        line: setup.subtitle,
+                        onTap: () => _openLeaf(setup),
+                      ),
+                    for (final category in categories)
+                      if (category.group == group)
+                        _Line(
+                          key: ValueKey(category.id),
+                          picture: ToyBlock(
+                            icon: category.icon,
+                            color: category.accent,
+                            size: 32,
+                          ),
+                          title: category.title,
+                          line: _summaryFor(category.id, user),
+                          open: _isOpen(category.id),
+                          onTap: () => _openCategory(category),
+                        ),
+                  ],
+                  const SizedBox(height: 14),
+                  _LogoutButton(onPressed: () => _confirmLogout(context)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -236,7 +444,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 accent: setup.accent,
                 title: setup.title,
                 subtitle: setup.subtitle,
-                onTap: () => openSetting(context, setup),
+                onTap: () => _openLeaf(setup),
               ),
             for (final category in categories)
               if (category.group == group)
@@ -246,7 +454,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   accent: category.accent,
                   title: category.title,
                   subtitle: _summaryFor(category.id, user),
-                  onTap: () => Navigator.pushNamed(context, category.route),
+                  onTap: () => _openCategory(category),
                 ),
           ],
         ),
@@ -272,6 +480,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isTabShell = widget.isTab;
     final navInset = isTabShell ? floatingNavContentInset(context) : 0.0;
     final horizontal = Responsive.horizontalPadding(context);
+
+    final width = MediaQuery.sizeOf(context).width;
+    // This tab stays alive behind the others. Its first page waits until
+    // somebody looks at it.
+    if (!Visibility.of(context)) _begun = false;
+    final begins =
+        !_begun &&
+        Visibility.of(context) &&
+        Desk.hasMenu(context) &&
+        width >= Desk.paneFrom &&
+        context.findAncestorStateOfType<RecordPaneHostState>() != null;
+    if (begins) {
+      _begun = true;
+      final first = _firstPage(ctx);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openCategory(first);
+      });
+    }
+    if (begins || Desk.hasMenu(context) && width <= _listWidth) {
+      final list = DecoratedBox(
+        decoration: BoxDecoration(color: AppTheme.bg(context)),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: _listWidth,
+            child: _sideList(context, ctx, user),
+          ),
+        ),
+      );
+      return isTabShell ? list : Scaffold(body: list);
+    }
 
     final body = SafeArea(
       bottom: false,
@@ -306,8 +545,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _ProfileCard(
                 user: user,
                 summary: _summaryFor(SettingsCategoryId.account, user),
+                onTap: () => _open(
+                  AppRoutes.profile,
+                  id: SettingsCategoryId.account.name,
+                ),
               ),
-              if (!searching) const ShopCard(),
+              if (!searching)
+                ShopCard(
+                  onOpen: (anchor) => _open(
+                    AppRoutes.billingSettings,
+                    anchor: anchor,
+                    id: SettingsCategoryId.billing.name,
+                  ),
+                ),
               const SizedBox(height: AppTheme.spacingMD),
               SettingsSearchField(
                 controller: _searchController,
@@ -317,7 +567,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsSearchResults(
                   hits: searchSettings(query, ctx: ctx),
                   query: query,
-                  onOpen: (leaf) => openSetting(context, leaf),
+                  onOpen: _openLeaf,
                 )
               else ...[
                 // Built here rather than above the ListView so a keystroke
@@ -343,7 +593,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     if (!isTabShell) {
-      return Scaffold(
+      return PageScaffold(
         backgroundColor: AppTheme.bg(context),
         appBar: AppBar(
           title: AppBarTitleRow(
@@ -364,6 +614,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       value: AppTheme.systemBars(isDark),
       child: grounded,
     );
+  }
+
+  /// The first one of the list, or the one with the list somebody was sent here
+  /// to change.
+  SettingsCategory _firstPage(SettingsVisibilityContext ctx) {
+    final categories = SettingsCatalog.hubRowCategories(ctx);
+    if (ManageListAction.all.contains(widget.initialSection)) {
+      final lists = categories
+          .where((c) => c.id == SettingsCategoryId.catalog)
+          .firstOrNull;
+      if (lists != null) return lists;
+    }
+    return [
+      for (final group in SettingsHubGroup.values)
+        ...categories.where((c) => c.group == group),
+    ].first;
   }
 
   void _confirmLogout(BuildContext context) async {
@@ -391,7 +657,8 @@ class _HubGroups extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: children.toList(),
     );
-    if (!kIsWeb || !Responsive.isDesktop(context)) return column(groups);
+    final wide = kIsWeb && Responsive.isDesktop(context);
+    if (!wide && !Desk.hasMenu(context)) return column(groups);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -403,12 +670,92 @@ class _HubGroups extends StatelessWidget {
   }
 }
 
+/// One name in the list at the left of a computer. It says what it is set to,
+/// and is painted while its page is open.
+class _Line extends StatelessWidget {
+  const _Line({
+    super.key,
+    required this.picture,
+    required this.title,
+    required this.onTap,
+    this.line,
+    this.open = false,
+  });
+
+  final Widget picture;
+  final String title;
+  final String? line;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Semantics(
+      button: true,
+      selected: open,
+      child: Material(
+        color: open ? AppTheme.primaryTint(context) : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          hoverColor: AppTheme.hoverTint(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                picture,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                      if (line case final line?)
+                        Text(
+                          line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.35,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// The signed-in user, and the way into their account.
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.user, required this.summary});
+  const _ProfileCard({
+    required this.user,
+    required this.summary,
+    required this.onTap,
+  });
 
   final UserModel user;
   final String summary;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -423,7 +770,7 @@ class _ProfileCard extends StatelessWidget {
           child: InkWell(
             // The full account screen, rather than the three bottom sheets
             // Settings used to carry its own copies of.
-            onTap: () => Navigator.pushNamed(context, AppRoutes.profile),
+            onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppTheme.spacingLG,

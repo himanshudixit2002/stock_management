@@ -6,12 +6,15 @@ import '../../config/routes.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../utils/desk.dart';
+import '../../utils/shop_plan.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 
 class LowStockScreen extends StatelessWidget {
   const LowStockScreen({super.key});
@@ -58,8 +61,13 @@ class LowStockScreen extends StatelessWidget {
           : RefreshIndicator(
               color: AppTheme.primary(context),
               onRefresh: () => productProvider.loadAnalytics(),
-              child: RecordList(
-                count: lowStock.length,
+              child: Records<ProductModel>(
+                records: lowStock,
+                idOf: (product) => product.id,
+                onOpen: (product) => _open(context, product),
+                columns: Desk.of(context)
+                    ? _columns(context, lowStock)
+                    : const [],
                 bottom: 32,
                 head: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -71,11 +79,159 @@ class LowStockScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                card: (_, i) => _LowStockCard(product: lowStock[i]),
+                card: (_, product) => _LowStockCard(product: product),
               ),
             ),
     );
   }
+}
+
+void _open(BuildContext context, ProductModel product) => openRecord(
+  context,
+  AppRoutes.productDetail,
+  arguments: product,
+  id: product.id,
+);
+
+bool _canAdd(BuildContext context) =>
+    context.watch<AuthProvider>().currentUser?.hasPermission(
+      AppPermissions.stockIn,
+    ) ??
+    false;
+
+List<RecordColumn<ProductModel>> _columns(
+  BuildContext context,
+  List<ProductModel> lowStock,
+) {
+  final canAdd = _canAdd(context);
+  // How fast each goes says which of them cannot wait.
+  final plan = shopPlan(context);
+  return [
+    RecordColumn(
+      'Product',
+      flex: 3,
+      by: (p) => p.name.toLowerCase(),
+      cell: (context, p) => NameCell(
+        p.name,
+        picture: ProductAvatar.of(p, size: 36),
+        line: [
+          // Without it a red line that says "48 pcs left" makes no sense.
+          if (p.heldQuantity > 0)
+            '${p.formatQuantity(p.heldQuantity)} kept aside',
+          if (!Records.roomFor(context, 1000)) p.preferredVendorName,
+        ].where((w) => w.isNotEmpty).join(', '),
+      ),
+    ),
+    RecordColumn(
+      'Supplier',
+      from: 1000,
+      by: (p) => p.preferredVendorName.isEmpty
+          ? null
+          : p.preferredVendorName.toLowerCase(),
+      cell: (_, p) => TextCell(p.preferredVendorName),
+    ),
+    RecordColumn(
+      'Category',
+      from: 1400,
+      by: (p) => p.categoryName.isEmpty ? null : p.categoryName.toLowerCase(),
+      cell: (_, p) => TextCell(p.categoryName),
+    ),
+    RecordColumn(
+      'How low',
+      width: 100,
+      from: 700,
+      by: (p) =>
+          p.lowStockThreshold <= 0 ? 0.0 : p.quantity / p.lowStockThreshold,
+      cell: (_, p) => StockMeter.of(p, height: 8),
+    ),
+    RecordColumn(
+      'Sells',
+      width: 122,
+      from: 800,
+      by: (p) => -(plan[p.id]?.perDay ?? 0),
+      cell: (_, p) => TextCell(switch (plan[p.id]) {
+        final one? when one.sells => one.speed,
+        final one? when one.tooEarly => 'Too early to say',
+        _ => 'Not selling now',
+      }),
+    ),
+    RecordColumn(
+      'Left',
+      width: 90,
+      end: true,
+      by: (p) => p.quantity,
+      cell: (context, p) => FigureCell(
+        p.formatQuantity(p.quantity),
+        color: p.stockLevel.color(context),
+      ),
+    ),
+    RecordColumn(
+      'Limit',
+      width: 56,
+      end: true,
+      by: (p) => p.lowStockThreshold,
+      cell: (_, p) => FigureCell('${p.lowStockThreshold}', strong: false),
+    ),
+    RecordColumn(
+      'Lasts',
+      width: 80,
+      end: true,
+      from: 900,
+      by: (p) => plan[p.id]?.daysLeft,
+      cell: (context, p) => FigureCell(switch (plan[p.id]) {
+        final one? when one.daysLeft != null => one.lasts,
+        _ => null,
+      }, color: plan[p.id]?.color(context)),
+    ),
+    RecordColumn(
+      '',
+      width: canAdd ? 166 : 40,
+      end: true,
+      cell: (context, p) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          _ShareButton(product: p),
+          if (canAdd) ...[const SizedBox(width: 2), _StockInButton(product: p)],
+        ],
+      ),
+    ),
+  ];
+}
+
+class _ShareButton extends StatelessWidget {
+  const _ShareButton({required this.product});
+
+  final ProductModel product;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Share on WhatsApp',
+    icon: const Icon(Icons.chat_rounded, size: 18),
+    onPressed: () => shareLowStockNudgeOnWhatsApp(context, products: [product]),
+  );
+}
+
+class _StockInButton extends StatelessWidget {
+  const _StockInButton({required this.product});
+
+  final ProductModel product;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      textStyle: const TextStyle(
+        fontFamily: AppTheme.fontFamily,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    onPressed: () =>
+        Navigator.pushNamed(context, AppRoutes.stockIn, arguments: product),
+    icon: const Icon(Icons.add_rounded, size: 18),
+    label: const Text('Stock In'),
+  );
 }
 
 class _LowStockCard extends StatelessWidget {
@@ -86,11 +242,7 @@ class _LowStockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = product.stockLevel.color(context);
-    final canAdd =
-        context.watch<AuthProvider>().currentUser?.hasPermission(
-          AppPermissions.stockIn,
-        ) ??
-        false;
+    final canAdd = _canAdd(context);
     return RecordCard(
       leading: ProductAvatar.of(product),
       title: product.name,
@@ -102,40 +254,13 @@ class _LowStockCard extends StatelessWidget {
       amountColor: color,
       note: 'left, limit ${product.lowStockThreshold}',
       noteColor: color,
-      onTap: () => Navigator.pushNamed(
-        context,
-        AppRoutes.productDetail,
-        arguments: product,
-      ),
+      onTap: () => _open(context, product),
       footer: Row(
         children: [
           Expanded(child: StockMeter.of(product, height: 8)),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Share on WhatsApp',
-            icon: const Icon(Icons.chat_rounded, size: 18),
-            onPressed: () =>
-                shareLowStockNudgeOnWhatsApp(context, products: [product]),
-          ),
-          if (canAdd)
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                textStyle: const TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              onPressed: () => Navigator.pushNamed(
-                context,
-                AppRoutes.stockIn,
-                arguments: product,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Stock In'),
-            ),
+          _ShareButton(product: product),
+          if (canAdd) _StockInButton(product: product),
         ],
       ),
     );

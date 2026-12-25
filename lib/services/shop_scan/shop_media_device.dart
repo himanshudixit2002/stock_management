@@ -21,7 +21,8 @@ Future<ShopVideo> openShopVideo(XFile file) async {
 }
 
 /// The picker already hands over photos at the right size on a phone.
-Future<Uint8List> shrinkPhoto(Uint8List bytes) async => bytes;
+Future<Uint8List> shrinkPhoto(Uint8List bytes, {int side = kPhotoSide}) async =>
+    bytes;
 
 /// Files are not dropped onto a phone.
 VoidCallback listenForDrops({

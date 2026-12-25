@@ -6,10 +6,13 @@ import 'package:flutter/services.dart';
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../utils/currency.dart';
+import '../../../utils/desk.dart';
 import '../../../utils/hidden_amounts.dart';
 import '../../../utils/report_range.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
+import '../../../widgets/page_scaffold.dart';
 import '../../../widgets/truncated_data_banner.dart';
 import '../report_data.dart';
 
@@ -86,10 +89,18 @@ List<MapEntry<String, double>> paymentsByName(Map<String, double> byMethod) {
 
 /// Which days: one tap for the usual ones, and dates for the rest.
 class ReportRangeBar extends StatefulWidget {
-  const ReportRangeBar({super.key, this.maxWidth = double.infinity});
+  const ReportRangeBar({
+    super.key,
+    this.maxWidth = double.infinity,
+    this.inHead = false,
+  });
 
   /// The width of the cards below, so the first button starts where they do.
   final double maxWidth;
+
+  /// Under the title of a page on a computer, which is in line with the cards
+  /// already.
+  final bool inHead;
 
   @override
   State<ReportRangeBar> createState() => _ReportRangeBarState();
@@ -159,10 +170,9 @@ class _ReportRangeBarState extends State<ReportRangeBar> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.symmetric(
-                horizontal: math.max(
-                  side,
-                  (box.maxWidth - widget.maxWidth) / 2,
-                ),
+                horizontal: widget.inHead
+                    ? 0
+                    : math.max(side, (box.maxWidth - widget.maxWidth) / 2),
                 vertical: 4,
               ),
               child: Row(
@@ -253,17 +263,32 @@ class _RangeChip extends StatelessWidget {
 
 /// The frame every report sits in: title, days, and a page that keeps its
 /// width on a big screen.
+///
+/// On a computer a report shows its answer and the list behind it at the same
+/// time: [table] takes the room, and [side] stands beside it and stays in view.
 class ReportPage extends StatelessWidget {
   const ReportPage({
     super.key,
     required this.title,
-    required this.children,
+    this.children = const [],
     this.actions = const [],
     this.showDays = true,
     this.onlyLoadedStock = false,
     this.maxWidth = 860,
     this.floating,
+    this.tools,
+    this.table,
+    this.side = const [],
   });
+
+  /// For a page with a [table], or with cards beside each other. Wider, a name
+  /// and its figure stand too far apart to be read together.
+  static const double widest = 1376;
+
+  /// Whether a page may use [tools], [table] and [side]. Not on a phone, and not
+  /// in the narrow half beside a list.
+  static bool onDesk(BuildContext context) =>
+      Desk.of(context) && !Desk.inPane(context);
 
   final String title;
   final List<Widget> children;
@@ -275,47 +300,416 @@ class ReportPage extends StatelessWidget {
   final double maxWidth;
   final Widget? floating;
 
+  /// Search and choices, in one line over everything: a `ListTools`.
+  final Widget? tools;
+
+  /// The list behind the answer: a `Records`, which scrolls by itself. It is
+  /// handed what has to stand under it when there is no room beside it, and it
+  /// takes the place of [children].
+  final Widget Function(BuildContext context, Widget? foot)? table;
+
+  /// The answer, and what it is made of.
+  final List<Widget> side;
+
   @override
-  Widget build(BuildContext context) {
-    final side = Responsive.horizontalPadding(context);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+  Widget build(BuildContext context) =>
+      Desk.of(context) ? _onDesk(context) : _onPhone(context);
+
+  Widget _onPhone(BuildContext context) => Scaffold(
+    backgroundColor: AppTheme.bg(context),
+    floatingActionButton: floating,
+    appBar: AppBar(
+      title: Text(title),
+      actions: [...actions, const SizedBox(width: 4)],
+      bottom: showDays
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(52),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: ReportRangeBar(maxWidth: maxWidth),
+              ),
+            )
+          : null,
+    ),
+    body: DecoratedBox(
+      decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+      child: _cards(context, top: 12, gap: 12),
+    ),
+  );
+
+  Widget _cards(
+    BuildContext context, {
+    required double top,
+    required double gap,
+  }) {
+    final room = Responsive.horizontalPadding(context);
+    return SizedBox.expand(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(room, top, room, 40),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                if (onlyLoadedStock)
+                  const TruncatedDataBanner(padding: EdgeInsets.zero),
+                ...children,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _onDesk(BuildContext context) {
+    final room = Responsive.horizontalPadding(context);
+    final width = maxWidth + 2 * room;
+    final table = this.table;
+    return PageScaffold(
+      maxWidth: width,
       floatingActionButton: floating,
       appBar: AppBar(
         title: Text(title),
-        actions: [...actions, const SizedBox(width: 4)],
+        actions: actions,
         bottom: showDays
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(52),
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(56),
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: ReportRangeBar(maxWidth: maxWidth),
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: ReportRangeBar(inHead: true),
                 ),
               )
             : null,
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: SizedBox.expand(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, 12, side, 40),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    if (onlyLoadedStock)
-                      const TruncatedDataBanner(padding: EdgeInsets.zero),
-                    ...children,
-                  ],
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?tools,
+              if (table != null && onlyLoadedStock)
+                TruncatedDataBanner(
+                  padding: EdgeInsets.fromLTRB(room, 0, room, 8),
                 ),
+              Expanded(
+                child: table == null
+                    ? _cards(context, top: 4, gap: 16)
+                    : _besideEachOther(context, table, room),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _besideEachOther(
+    BuildContext context,
+    Widget Function(BuildContext context, Widget? foot) table,
+    double room,
+  ) {
+    if (side.isEmpty) return table(context, null);
+    if (!FormSides.fitsIn(context)) {
+      // A record is open there now. Over the list, the answer would push the
+      // rows down just when one of them was clicked.
+      return table(
+        context,
+        Padding(
+          padding: EdgeInsets.fromLTRB(room, 0, room, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: side,
+          ),
+        ),
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: table(context, null)),
+        SizedBox(
+          width: (MediaQuery.sizeOf(context).width < 1360 ? 340 : 380) + room,
+          child: ListView(
+            primary: false,
+            padding: EdgeInsets.fromLTRB(0, 4, room, 32),
+            children: [
+              for (final (i, card) in side.indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                  child: card,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cards in columns beside each other on a computer, each column with its
+/// [shares] of the room.
+class ReportColumns extends StatelessWidget {
+  const ReportColumns(this.columns, {super.key, this.shares = const []});
+
+  final List<List<Widget>> columns;
+  final List<int> shares;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 16,
+    children: [
+      for (final (i, column) in columns.indexed)
+        Expanded(
+          flex: i < shares.length ? shares[i] : 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: column,
+          ),
+        ),
+    ],
+  );
+}
+
+/// The number a report is about, with what it is made of under it. Stands beside
+/// the list on a computer.
+class AnswerCard extends StatelessWidget {
+  const AnswerCard({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color,
+    this.words,
+    this.wordsColor,
+    this.lines = const [],
+    this.child,
+  });
+
+  final String label;
+  final String value;
+  final Color? color;
+
+  /// A sentence under the number.
+  final String? words;
+  final Color? wordsColor;
+  final List<AnswerLine> lines;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => ReportCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: AppTheme.display(
+              34,
+              weight: FontWeight.w700,
+              height: 1.25,
+              color: color ?? AppTheme.textPri(context),
+            ),
+          ),
+        ),
+        if (words case final words?)
+          Text(
+            words,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              fontWeight: wordsColor == null
+                  ? FontWeight.w400
+                  : FontWeight.w600,
+              color: wordsColor ?? AppTheme.textSec(context),
+            ),
+          ),
+        if (lines.isNotEmpty) const SizedBox(height: 8),
+        ...lines,
+        if (child case final child?) ...[const SizedBox(height: 14), child],
+      ],
+    ),
+  );
+}
+
+/// A name with its amount at the other end of the line.
+class AnswerLine extends StatelessWidget {
+  const AnswerLine(
+    this.name,
+    this.value, {
+    super.key,
+    this.color,
+    this.strong = false,
+  });
+
+  final String name;
+  final String value;
+  final Color? color;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.35,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        AmountText(
+          value,
+          cap: 170,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+            fontFeatures: AppTheme.tabular,
+            color: color ?? AppTheme.textPri(context),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// How much of the whole a row is: a bar in a table, and the percent after it.
+class ShareCell extends StatelessWidget {
+  const ShareCell(this.share, {super.key, this.text, this.color});
+
+  /// Of the longest bar, from 0 to 1.
+  final double share;
+  final String? text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: 6,
+            child: ColoredBox(
+              color: AppTheme.well(context),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: share.clamp(0.01, 1),
+                child: ColoredBox(color: color ?? AppTheme.primary(context)),
               ),
             ),
           ),
         ),
       ),
+      if (text case final text?)
+        SizedBox(
+          width: 42 * MediaQuery.textScalerOf(context).scale(1),
+          child: Text(
+            text,
+            maxLines: 1,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 13,
+              fontFeatures: AppTheme.tabular,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// A few lines of figures under their headings, inside a card. A list that
+/// scrolls is a `Records`.
+class FigureTable extends StatelessWidget {
+  const FigureTable({
+    super.key,
+    required this.heads,
+    required this.rows,
+    this.total,
+    this.totalColor,
+  });
+
+  final List<String> heads;
+
+  /// The name first, then its figures.
+  final List<List<String>> rows;
+
+  /// The last line, in strong letters.
+  final List<String>? total;
+  final Color? totalColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = BorderSide(color: AppTheme.dividerC(context));
+    TableRow row(List<String> cells, TextStyle style, {bool above = true}) =>
+        TableRow(
+          decoration: above
+              ? BoxDecoration(border: Border(top: line))
+              : const BoxDecoration(),
+          children: [
+            for (final (i, text) in cells.indexed)
+              Padding(
+                padding: EdgeInsets.fromLTRB(i == 0 ? 0 : 14, 9, 0, 9),
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: i == 0 ? TextAlign.start : TextAlign.end,
+                  style: style,
+                ),
+              ),
+          ],
+        );
+    final plain = TextStyle(
+      fontSize: 14,
+      fontFeatures: AppTheme.tabular,
+      color: AppTheme.textPri(context),
+    );
+    return Table(
+      columnWidths: const {0: FlexColumnWidth()},
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [
+        row(
+          heads,
+          TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textTer(context),
+          ),
+          above: false,
+        ),
+        for (final cells in rows) row(cells, plain),
+        if (total case final total?)
+          row(
+            total,
+            plain.copyWith(fontWeight: FontWeight.w700, color: totalColor),
+          ),
+      ],
     );
   }
 }

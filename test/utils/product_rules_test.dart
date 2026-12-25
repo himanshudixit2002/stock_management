@@ -9,10 +9,10 @@ import 'package:stock_management/utils/name_order.dart';
 import 'package:stock_management/utils/price_change.dart';
 import 'package:stock_management/utils/product_hints.dart';
 import 'package:stock_management/utils/product_look.dart';
-import 'package:stock_management/utils/product_pace.dart';
 import 'package:stock_management/utils/product_search.dart';
 import 'package:stock_management/utils/product_tidy.dart';
 import 'package:stock_management/utils/shop_barcode.dart';
+import 'package:stock_management/utils/stock_levels.dart';
 
 final _now = DateTime(2026, 12, 24, 15);
 
@@ -211,110 +211,82 @@ void main() {
     });
   });
 
-  group('how fast it goes', () {
-    test('counts only what went out in the last thirty days', () {
-      final pace = ProductPace.of(product(quantity: 40), [
-        move(TransactionType.stockOut, 100, daysAgo: 45),
-        move(TransactionType.stockOut, 45, daysAgo: 10),
-        move(TransactionType.stockOut, 15, daysAgo: 0),
-        move(TransactionType.damage, 9, daysAgo: 4),
-      ], now: _now);
-      expect(pace.out, 60);
-      expect(pace.speed, 'About 2 a day');
-      expect(pace.daysLeft, 20);
-      expect(pace.lasts, 'Ends in about 20 days');
-    });
-
-    test('a new product is judged by its own days', () {
-      final pace = ProductPace.of(product(quantity: 50, daysOld: 4), [
-        move(TransactionType.stockOut, 10, daysAgo: 1),
-      ], now: _now);
-      expect(pace.days, 5);
-      expect(pace.speed, 'About 2 a day');
-    });
-
-    test('stock that came lately starts the clock', () {
-      final pace = ProductPace.of(product(quantity: 50), [
-        move(TransactionType.stockIn, 60, daysAgo: 4),
-        move(TransactionType.stockOut, 10, daysAgo: 1),
-      ], now: _now);
-      expect(pace.days, 5);
-    });
-
-    test('a change that was taken back is not a sale', () {
-      final history = [
-        move(TransactionType.stockOut, 30, daysAgo: 9),
-        // Added eleven by mistake, and undid it.
-        move(TransactionType.stockIn, 11, daysAgo: 1),
-        move(TransactionType.stockOut, 11, daysAgo: 1, reason: 'Undo'),
-        // Took out forty by mistake, and undid it.
-        move(TransactionType.stockOut, 40, daysAgo: 0),
-        move(TransactionType.stockIn, 40, daysAgo: 0, reason: 'Undo'),
-      ];
-      final pace = ProductPace.of(product(), history, now: _now);
-      expect(pace.out, 30);
-      expect(soldLately(history, now: _now), {'p': 30});
-    });
-
-    test('two days say too little to promise an end', () {
-      final pace = ProductPace.of(product(daysOld: 1), [
-        move(TransactionType.stockOut, 10, daysAgo: 0),
-      ], now: _now);
-      expect(pace.daysLeft, isNull);
-      expect(pace.lasts, isNull);
-    });
-
-    test('walks the level back from today', () {
-      final pace = ProductPace.of(product(quantity: 30), [
+  group('what was there at the end of each day', () {
+    test('is walked back from today', () {
+      final levels = stockLevels(product(quantity: 30), [
         move(TransactionType.stockIn, 25, daysAgo: 5),
         move(TransactionType.stockOut, 5, daysAgo: 2),
         move(TransactionType.adjustment, 3, daysAgo: 1, delta: -3),
         move(TransactionType.transfer, 8, daysAgo: 1),
       ], now: _now);
-      expect(pace.levels, hasLength(30));
-      expect(pace.levels.last, 30);
-      expect(pace.levels[28], 30, reason: 'end of yesterday');
-      expect(pace.levels[27], 33);
-      expect(pace.levels[26], 38);
-      expect(pace.levels[24], 38);
-      expect(pace.levels[23], 13);
+      expect(levels, hasLength(30));
+      expect(levels.last, 30);
+      expect(levels[28], 30, reason: 'end of yesterday');
+      expect(levels[27], 33);
+      expect(levels[26], 38);
+      expect(levels[24], 38);
+      expect(levels[23], 13);
     });
 
-    test('a new product has no days before it was there', () {
-      final pace = ProductPace.of(product(quantity: 40, daysOld: 0), [
-        move(TransactionType.stockIn, 40, daysAgo: 0),
+    test('a mistake that was taken back leaves no trace', () {
+      final levels = stockLevels(product(quantity: 40), [
+        move(TransactionType.stockOut, 40, daysAgo: 0),
+        move(TransactionType.stockIn, 40, daysAgo: 0, reason: 'Undo'),
       ], now: _now);
-      expect(pace.levels, [40]);
-      expect(pace.isNew, isTrue);
-      expect(pace.speed, 'Nothing yet, it is new');
-      final week = ProductPace.of(
-        product(quantity: 10, daysOld: 6),
-        const [],
-        now: _now,
+      expect(levels.toSet(), {40});
+    });
+
+    test('starts on the day it came', () {
+      expect(
+        stockLevels(product(quantity: 40, daysOld: 0), [
+          move(TransactionType.stockIn, 40, daysAgo: 0),
+        ], now: _now),
+        [40],
       );
-      expect(week.levels, hasLength(7));
+      expect(
+        stockLevels(product(quantity: 10, daysOld: 6), const [], now: _now),
+        hasLength(7),
+      );
+      // Added long ago, and empty until its first stock came.
+      expect(
+        stockLevels(product(quantity: 50), [
+          move(TransactionType.stockIn, 60, daysAgo: 4),
+          move(TransactionType.stockOut, 10, daysAgo: 1),
+        ], now: _now),
+        [60, 60, 60, 50, 50],
+      );
     });
 
-    test('draws nothing when a change of unknown size is in the way', () {
-      final pace = ProductPace.of(product(), [
-        move(TransactionType.adjustment, 3, daysAgo: 1),
-      ], now: _now);
-      expect(pace.levels, isEmpty);
+    test('is not drawn when a change of unknown size is in the way', () {
+      expect(
+        stockLevels(product(), [
+          move(TransactionType.adjustment, 3, daysAgo: 1),
+        ], now: _now),
+        isEmpty,
+      );
+      // Too long ago to be in the picture.
+      expect(
+        stockLevels(product(), [
+          move(TransactionType.adjustment, 3, daysAgo: 45),
+        ], now: _now),
+        hasLength(30),
+      );
     });
 
-    test('leaves out what was counted in another unit', () {
-      final pace = ProductPace.of(
-        product(
-          quantity: 100,
-          convertedAt: _now.subtract(const Duration(days: 3)),
-        ),
-        [
+    test('nor when it was counted in another unit', () {
+      final converted = product(
+        quantity: 100,
+        convertedAt: _now.subtract(const Duration(days: 3)),
+      );
+      final since = move(TransactionType.stockOut, 30, daysAgo: 1);
+      expect(
+        stockLevels(converted, [
+          since,
           move(TransactionType.stockOut, 5, daysAgo: 10),
-          move(TransactionType.stockOut, 30, daysAgo: 1),
-        ],
-        now: _now,
+        ], now: _now),
+        isEmpty,
       );
-      expect(pace.out, 30);
+      expect(stockLevels(converted, [since], now: _now), hasLength(30));
     });
   });
 

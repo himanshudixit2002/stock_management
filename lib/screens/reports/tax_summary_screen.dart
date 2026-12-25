@@ -11,12 +11,15 @@ import '../../services/tally_export_service.dart';
 import '../../services/tax_summary_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/records.dart';
+import 'widgets/report_kit.dart';
 
 /// Period tax position, built from the invoices already on file.
 class TaxSummaryScreen extends StatefulWidget {
@@ -79,17 +82,29 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
     final billing = context.watch<BillingProvider>();
     final summary = TaxSummaryService.build(billing.invoices, _period);
     final symbol = Money.symbolOf(context);
+    final desk = ReportPage.onDesk(context);
+    final empty = EmptyStateWidget(
+      icon: Icons.receipt_long_rounded,
+      title: 'Nothing to report for ${_period.label}',
+      subtitle:
+          'Only finished invoices count for tax. Drafts and cancelled ones '
+          'are left out.',
+    );
 
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
       title: 'Tax Summary',
-      subtitle: _period.label,
+      // On a computer it stands right under the title already.
+      subtitle: desk ? null : _period.label,
       iconColor: AppTheme.infoColor,
+      maxWidth: desk
+          ? ReportPage.widest + 2 * Responsive.horizontalPadding(context)
+          : null,
       isLoading: billing.isLoading && billing.invoices.isEmpty,
       actions: [
         PopupMenuButton<String>(
           tooltip: 'Export tax reports',
-          icon: const Icon(Icons.download_rounded),
+          icon: desk ? null : const Icon(Icons.download_rounded),
           onSelected: _export,
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'gstr1', child: Text('Export GSTR-1 (Excel)')),
@@ -99,76 +114,293 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
             ),
             PopupMenuItem(value: 'tally', child: Text('Export Tally XML')),
           ],
+          child: desk
+              ? const MenuChoice(
+                  'Files for your accountant',
+                  icon: Icons.download_rounded,
+                )
+              : null,
         ),
       ],
-      header: _PeriodBar(
-        period: _period,
-        onKindChanged: _setKind,
-        onShift: _shift,
-      ),
-      isEmpty: summary.isEmpty,
-      emptyState: EmptyStateWidget(
-        icon: Icons.receipt_long_rounded,
-        title: 'Nothing to report for ${_period.label}',
-        subtitle:
-            'Only finished invoices count for tax. Drafts and cancelled ones '
-            'are left out.',
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          _Totals(summary: summary, symbol: symbol),
-          const SizedBox(height: 16),
-          _SlabTable(
-            title: 'On what you sold',
-            subtitle: 'Tax you took from customers',
-            side: summary.output,
-            accent: AppTheme.success(context),
-            symbol: symbol,
-            index: 0,
-          ),
-          if (summary.credits.documentCount > 0) ...[
-            const SizedBox(height: 12),
-            _SlabTable(
-              title: 'Credit notes',
-              subtitle: 'Taken off, because goods came back',
-              side: summary.credits,
-              accent: AppTheme.warning(context),
-              symbol: symbol,
-              index: 1,
+      header: desk
+          ? null
+          : _PeriodBar(
+              period: _period,
+              onKindChanged: _setKind,
+              onShift: _shift,
             ),
-          ],
-          const SizedBox(height: 12),
-          _SlabTable(
-            title: 'On what you bought',
-            subtitle: 'Tax you paid to suppliers. It comes off what you owe',
-            side: summary.input,
-            accent: AppTheme.indigo(context),
-            symbol: symbol,
-            index: 2,
-          ),
-          if (summary.debits.documentCount > 0) ...[
-            const SizedBox(height: 12),
-            _SlabTable(
-              title: 'Debit notes',
-              subtitle: 'Taken off, because goods went back',
-              side: summary.debits,
-              accent: AppTheme.warning(context),
-              symbol: symbol,
-              index: 3,
+      // The line with the months stays, or there would be no way to another one.
+      isEmpty: summary.isEmpty && !desk,
+      emptyState: empty,
+      body: desk
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PeriodLine(
+                  period: _period,
+                  onKindChanged: _setKind,
+                  onShift: _shift,
+                ),
+                Expanded(
+                  child: summary.isEmpty
+                      ? empty
+                      : _Sides(summary: summary, symbol: symbol),
+                ),
+              ],
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                _Totals(summary: summary, symbol: symbol),
+                const SizedBox(height: 16),
+                _SlabTable(
+                  title: 'On what you sold',
+                  subtitle: 'Tax you took from customers',
+                  side: summary.output,
+                  accent: AppTheme.success(context),
+                  symbol: symbol,
+                  index: 0,
+                ),
+                if (summary.credits.documentCount > 0) ...[
+                  const SizedBox(height: 12),
+                  _SlabTable(
+                    title: 'Credit notes',
+                    subtitle: 'Taken off, because goods came back',
+                    side: summary.credits,
+                    accent: AppTheme.warning(context),
+                    symbol: symbol,
+                    index: 1,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                _SlabTable(
+                  title: 'On what you bought',
+                  subtitle:
+                      'Tax you paid to suppliers. It comes off what you owe',
+                  side: summary.input,
+                  accent: AppTheme.indigo(context),
+                  symbol: symbol,
+                  index: 2,
+                ),
+                if (summary.debits.documentCount > 0) ...[
+                  const SizedBox(height: 12),
+                  _SlabTable(
+                    title: 'Debit notes',
+                    subtitle: 'Taken off, because goods went back',
+                    side: summary.debits,
+                    accent: AppTheme.warning(context),
+                    symbol: symbol,
+                    index: 3,
+                  ),
+                ],
+                if (summary.excludedCount > 0) ...[
+                  const SizedBox(height: 12),
+                  _ExcludedNote(count: summary.excludedCount),
+                ],
+                const SizedBox(height: 12),
+                const _Disclaimer(),
+              ],
             ),
-          ],
-          if (summary.excludedCount > 0) ...[
-            const SizedBox(height: 12),
-            _ExcludedNote(count: summary.excludedCount),
-          ],
-          const SizedBox(height: 12),
-          const _Disclaimer(),
+    );
+  }
+}
+
+/// Sold and bought beside each other, for they are read against each other, and
+/// what comes of it at the side.
+class _Sides extends StatelessWidget {
+  const _Sides({required this.summary, required this.symbol});
+
+  final TaxSummary summary;
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = Responsive.horizontalPadding(context);
+    final payable = summary.netPayable;
+    final back = payable < 0;
+    String money(double v) => Money.withSymbol(symbol, v);
+    Widget rates(String title, String hint, TaxSide side) => ReportCard(
+      title: title,
+      hint: hint,
+      child: side.slabs.isEmpty
+          ? Text(
+              'No documents in this period.',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: AppTheme.textSec(context),
+              ),
+            )
+          : FigureTable(
+              heads: const ['Rate', 'Bills', 'Value', 'Tax'],
+              rows: [
+                for (final slab in side.slabs)
+                  [
+                    '${_SlabTable._trim(slab.rate)}%',
+                    '${slab.documentCount}',
+                    money(slab.taxableValue),
+                    money(slab.taxAmount),
+                  ],
+              ],
+              total: [
+                'In all',
+                '',
+                money(side.taxableValue),
+                money(side.taxAmount),
+              ],
+            ),
+    );
+    // What was taken off stands under what it is taken off from.
+    final sold = [
+      rates('On what you sold', 'Tax you took from customers', summary.output),
+      if (summary.credits.documentCount > 0)
+        rates(
+          'Credit notes',
+          'Taken off, because goods came back',
+          summary.credits,
+        ),
+    ];
+    final bought = [
+      rates(
+        'On what you bought',
+        'Tax you paid to suppliers. It comes off what you owe',
+        summary.input,
+      ),
+      if (summary.debits.documentCount > 0)
+        rates(
+          'Debit notes',
+          'Taken off, because goods went back',
+          summary.debits,
+        ),
+    ];
+    final answer = [
+      AnswerCard(
+        label: back ? 'Comes back to you' : 'To pay the government',
+        value: money(payable.abs()),
+        color: back ? AppTheme.info(context) : AppTheme.warning(context),
+        words: 'Collected, less returns and less what you paid',
+        lines: [
+          AnswerLine(
+            'Collected, on ${summary.output.documentCount} bills',
+            money(summary.netOutputTax),
+            color: AppTheme.success(context),
+          ),
+          AnswerLine(
+            'Paid to suppliers, on ${summary.input.documentCount} bills'
+            '${summary.debits.documentCount > 0 ? ' and ${summary.debits.documentCount} debit notes' : ''}',
+            money(summary.netInputTax),
+            color: AppTheme.indigo(context),
+          ),
         ],
+      ),
+      ReportCard(
+        title: 'What you collected',
+        child: Column(
+          children: [
+            AnswerLine(
+              'CGST collected',
+              money(summary.output.cgst - summary.credits.cgst),
+            ),
+            AnswerLine(
+              'SGST collected',
+              money(summary.output.sgst - summary.credits.sgst),
+            ),
+            AnswerLine(
+              'IGST collected',
+              money(summary.output.igst - summary.credits.igst),
+            ),
+          ],
+        ),
+      ),
+      if (summary.excludedCount > 0)
+        _ExcludedNote(count: summary.excludedCount),
+      const _Disclaimer(),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(room, 4, room, 32),
+        child: box.maxWidth >= 1040
+            ? ReportColumns([sold, bought, answer], shares: const [6, 6, 5])
+            : box.maxWidth >= 760
+            ? ReportColumns(
+                [
+                  [...sold, ...bought],
+                  answer,
+                ],
+                shares: const [6, 5],
+              )
+            : ReportColumns([
+                [...answer, ...sold, ...bought],
+              ]),
       ),
     );
   }
 }
+
+/// The month, and whether it is a month, in one line on a computer.
+class _PeriodLine extends StatelessWidget {
+  const _PeriodLine({
+    required this.period,
+    required this.onKindChanged,
+    required this.onShift,
+  });
+
+  final TaxPeriod period;
+  final ValueChanged<TaxPeriodKind> onKindChanged;
+  final ValueChanged<int> onShift;
+
+  @override
+  Widget build(BuildContext context) => ListTools(
+    chips: [
+      IconButton(
+        onPressed: () => onShift(-1),
+        icon: const Icon(Icons.chevron_left_rounded),
+        tooltip: 'Previous period',
+      ),
+      ConstrainedBox(
+        // The arrow after it stays under the mouse from month to month.
+        constraints: const BoxConstraints(minWidth: 150),
+        child: Center(
+          child: Text(
+            period.label,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+        ),
+      ),
+      IconButton(
+        onPressed: () => onShift(1),
+        icon: const Icon(Icons.chevron_right_rounded),
+        tooltip: 'Next period',
+      ),
+      const SizedBox(width: 8),
+      ..._kindChips(period, onKindChanged),
+    ],
+  );
+}
+
+List<Widget> _kindChips(
+  TaxPeriod period,
+  ValueChanged<TaxPeriodKind> onChanged,
+) => [
+  for (final kind in const [
+    TaxPeriodKind.month,
+    TaxPeriodKind.quarter,
+    TaxPeriodKind.financialYear,
+  ])
+    ChoiceChip(
+      label: Text(switch (kind) {
+        TaxPeriodKind.month => 'Month',
+        TaxPeriodKind.quarter => 'Quarter',
+        TaxPeriodKind.financialYear => 'Year (April to March)',
+        TaxPeriodKind.custom => 'Custom',
+      }),
+      selected: period.kind == kind,
+      onSelected: (_) => onChanged(kind),
+    ),
+];
 
 class _PeriodBar extends StatelessWidget {
   const _PeriodBar({
@@ -211,26 +443,7 @@ class _PeriodBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final kind in const [
-              TaxPeriodKind.month,
-              TaxPeriodKind.quarter,
-              TaxPeriodKind.financialYear,
-            ])
-              ChoiceChip(
-                label: Text(switch (kind) {
-                  TaxPeriodKind.month => 'Month',
-                  TaxPeriodKind.quarter => 'Quarter',
-                  TaxPeriodKind.financialYear => 'Year (April to March)',
-                  TaxPeriodKind.custom => 'Custom',
-                }),
-                selected: period.kind == kind,
-                onSelected: (_) => onKindChanged(kind),
-              ),
-          ],
-        ),
+        Wrap(spacing: 8, children: _kindChips(period, onKindChanged)),
       ],
     );
   }
@@ -454,13 +667,16 @@ class _SlabTable extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Total taxable ${Money.withSymbol(symbol, side.taxableValue)}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      'Total taxable ${Money.withSymbol(symbol, side.taxableValue)}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     Money.withSymbol(symbol, side.taxAmount),
                     style: TextStyle(

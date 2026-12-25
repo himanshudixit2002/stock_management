@@ -17,11 +17,13 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/sheet_fields.dart';
 import '../billing/widgets/row_amount.dart';
+import '../../widgets/show_sheet.dart';
 
 /// One shift: its cash movements, and the blind close.
 class RegisterSessionDetailScreen extends StatefulWidget {
@@ -60,7 +62,7 @@ class _RegisterSessionDetailScreenState
     final reasonController = TextEditingController();
     var isPayout = true;
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (sheetCtx) => SheetFields(
@@ -279,6 +281,162 @@ class _RegisterSessionDetailScreenState
     final expected = session.isOpen ? tally.expectedCash : session.expectedCash;
     final variance = (counted ?? 0) - expected;
 
+    final cash = GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const ToyBlock(
+                icon: Icons.point_of_sale_rounded,
+                color: AppTheme.peacock,
+                size: 48,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${session.isOpen ? 'Sales so far' : 'Sales'}, '
+                      '${_bills(session.isOpen ? tally.invoiceCount : session.invoiceCount)}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSec(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Money.withSymbol(
+                          symbol,
+                          session.isOpen
+                              ? tally.salesTotal
+                              : session.salesTotal,
+                        ),
+                        style: AppTheme.display(
+                          28,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 29),
+          _Line(
+            label: 'Cash at the start',
+            value: Money.withSymbol(symbol, session.openingFloat),
+          ),
+          _Line(
+            label: 'Paid in cash',
+            value: Money.withSymbol(symbol, tally.cashTakings),
+          ),
+          _Line(
+            label: 'Paid in other ways',
+            value: Money.withSymbol(symbol, tally.otherTakings),
+            caption: [
+              for (final MapEntry(key: method, value: amount)
+                  in tally.takingsByMethod.entries)
+                if (!RegisterTallyService.isCashMethod(method))
+                  '${DayBookService.accountLabel(method)} '
+                      '${Money.withSymbol(symbol, amount)}',
+            ].join(', '),
+          ),
+          if (tally.creditSales > 0)
+            _Line(
+              label: 'Not paid yet',
+              value: Money.withSymbol(symbol, tally.creditSales),
+              caption: 'Sold on credit, so not in the drawer',
+            ),
+          if (tally.refundTotal > 0)
+            _Line(
+              label: 'Given back',
+              value: '-${Money.withSymbol(symbol, tally.refundTotal)}',
+            ),
+          _Line(
+            label: 'Cash put in or taken out',
+            value: Money.withSymbol(symbol, tally.movementTotal),
+          ),
+          const Divider(height: 25),
+          if (revealed) ...[
+            _Line(
+              label: 'There should be',
+              value: Money.withSymbol(symbol, expected),
+              emphasise: true,
+            ),
+            _Line(
+              label: 'You counted',
+              value: Money.withSymbol(symbol, counted ?? 0),
+              emphasise: true,
+            ),
+            _Line(
+              label: variance.abs() < 0.01
+                  ? 'The cash is right'
+                  : (variance > 0 ? 'Too much' : 'Short'),
+              value: Money.withSymbol(symbol, variance.abs()),
+              emphasise: true,
+              color: variance.abs() < 0.01
+                  ? AppTheme.success(context)
+                  : AppTheme.danger(context),
+            ),
+          ] else
+            Text(
+              'You will see how much there should be after you write your count.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+        ],
+      ),
+    );
+    final buttons = [
+      if (canManage && session.isOpen) ...[
+        ShimmerButton(
+          label: _counted == null ? 'Count the drawer' : 'Close the shift',
+          icon: _counted == null ? Icons.calculate_rounded : Icons.lock_rounded,
+          onPressed: provider.isBusy
+              ? null
+              : (_counted == null ? _askCount : () => _close(session, tally)),
+        ),
+        const SizedBox(height: 10),
+        if (_counted != null)
+          TextButton(
+            onPressed: () => setState(() => _counted = null),
+            child: const Text('Count again'),
+          ),
+        OutlinedButton.icon(
+          onPressed: provider.isBusy ? null : () => _recordMovement(session),
+          icon: const Icon(Icons.swap_vert_rounded),
+          label: const Text('Put cash in or take it out'),
+        ),
+      ],
+    ];
+    final when = Text(
+      [
+        'Opened ${_dayTime(session.openedAt)}'
+            '${session.openedByName.isEmpty ? '' : ' by ${session.openedByName}'}.',
+        if (!session.isOpen && session.closedAt != null)
+          'Closed ${_dayTime(session.closedAt!)}'
+              '${session.closedByName.isEmpty ? '' : ' by ${session.closedByName}'}.',
+      ].join('\n'),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 12.5,
+        height: 1.5,
+        color: AppTheme.textSec(context),
+      ),
+    );
+
     return AppScreenScaffold(
       icon: Icons.savings_rounded,
       title: session.registerName,
@@ -289,181 +447,39 @@ class _RegisterSessionDetailScreenState
               final hours => 'Open for $hours hours',
             }
           : 'Closed',
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            GlassPanel(
-              useContentVariant: true,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      maxWidth: FormSides.widest,
+      body: FormSides.fitsIn(context)
+          ? FormSides(
+              main: [
+                cash,
+                if (session.movements.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _Movements(movements: session.movements, symbol: symbol),
+                ],
+              ],
+              side: [
+                ...buttons,
+                if (buttons.isNotEmpty) const SizedBox(height: 14),
+                when,
+              ],
+            )
+          : ResponsiveCenter(
+              maxWidth: 720,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  Row(
-                    children: [
-                      const ToyBlock(
-                        icon: Icons.point_of_sale_rounded,
-                        color: AppTheme.peacock,
-                        size: 48,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${session.isOpen ? 'Sales so far' : 'Sales'}, '
-                              '${_bills(session.isOpen ? tally.invoiceCount : session.invoiceCount)}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                Money.withSymbol(
-                                  symbol,
-                                  session.isOpen
-                                      ? tally.salesTotal
-                                      : session.salesTotal,
-                                ),
-                                style: AppTheme.display(
-                                  28,
-                                  color: AppTheme.textPri(context),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 29),
-                  _Line(
-                    label: 'Cash at the start',
-                    value: Money.withSymbol(symbol, session.openingFloat),
-                  ),
-                  _Line(
-                    label: 'Paid in cash',
-                    value: Money.withSymbol(symbol, tally.cashTakings),
-                  ),
-                  _Line(
-                    label: 'Paid in other ways',
-                    value: Money.withSymbol(symbol, tally.otherTakings),
-                    caption: [
-                      for (final MapEntry(key: method, value: amount)
-                          in tally.takingsByMethod.entries)
-                        if (!RegisterTallyService.isCashMethod(method))
-                          '${DayBookService.accountLabel(method)} '
-                              '${Money.withSymbol(symbol, amount)}',
-                    ].join(', '),
-                  ),
-                  if (tally.creditSales > 0)
-                    _Line(
-                      label: 'Not paid yet',
-                      value: Money.withSymbol(symbol, tally.creditSales),
-                      caption: 'Sold on credit, so not in the drawer',
-                    ),
-                  if (tally.refundTotal > 0)
-                    _Line(
-                      label: 'Given back',
-                      value: '-${Money.withSymbol(symbol, tally.refundTotal)}',
-                    ),
-                  _Line(
-                    label: 'Cash put in or taken out',
-                    value: Money.withSymbol(symbol, tally.movementTotal),
-                  ),
-                  const Divider(height: 25),
-                  if (revealed) ...[
-                    _Line(
-                      label: 'There should be',
-                      value: Money.withSymbol(symbol, expected),
-                      emphasise: true,
-                    ),
-                    _Line(
-                      label: 'You counted',
-                      value: Money.withSymbol(symbol, counted ?? 0),
-                      emphasise: true,
-                    ),
-                    _Line(
-                      label: variance.abs() < 0.01
-                          ? 'The cash is right'
-                          : (variance > 0 ? 'Too much' : 'Short'),
-                      value: Money.withSymbol(symbol, variance.abs()),
-                      emphasise: true,
-                      color: variance.abs() < 0.01
-                          ? AppTheme.success(context)
-                          : AppTheme.danger(context),
-                    ),
-                  ] else
-                    Text(
-                      'You will see how much there should be after you write your count.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
+                  cash,
+                  if (session.movements.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _Movements(movements: session.movements, symbol: symbol),
+                  ],
+                  const SizedBox(height: 16),
+                  ...buttons,
+                  if (buttons.isNotEmpty) const SizedBox(height: 14),
+                  when,
                 ],
               ),
             ),
-            if (session.movements.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _Movements(movements: session.movements, symbol: symbol),
-            ],
-            const SizedBox(height: 16),
-            if (canManage && session.isOpen) ...[
-              ShimmerButton(
-                label: _counted == null
-                    ? 'Count the drawer'
-                    : 'Close the shift',
-                icon: _counted == null
-                    ? Icons.calculate_rounded
-                    : Icons.lock_rounded,
-                onPressed: provider.isBusy
-                    ? null
-                    : (_counted == null
-                          ? _askCount
-                          : () => _close(session, tally)),
-              ),
-              const SizedBox(height: 10),
-              if (_counted != null)
-                TextButton(
-                  onPressed: () => setState(() => _counted = null),
-                  child: const Text('Count again'),
-                ),
-              OutlinedButton.icon(
-                onPressed: provider.isBusy
-                    ? null
-                    : () => _recordMovement(session),
-                icon: const Icon(Icons.swap_vert_rounded),
-                label: const Text('Put cash in or take it out'),
-              ),
-              const SizedBox(height: 14),
-            ],
-            Text(
-              [
-                'Opened ${_dayTime(session.openedAt)}'
-                    '${session.openedByName.isEmpty ? '' : ' by ${session.openedByName}'}.',
-                if (!session.isOpen && session.closedAt != null)
-                  'Closed ${_dayTime(session.closedAt!)}'
-                      '${session.closedByName.isEmpty ? '' : ' by ${session.closedByName}'}.',
-              ].join('\n'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

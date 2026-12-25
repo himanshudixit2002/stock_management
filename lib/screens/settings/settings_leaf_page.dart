@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/settings_catalog.dart';
 import '../../config/theme.dart';
+import '../../utils/desk.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -104,13 +105,15 @@ class _SettingsLeafPageState extends State<SettingsLeafPage>
       title: widget.title,
       subtitle: widget.subtitle,
       iconColor: widget.accent,
+      maxWidth: settingsWidth,
+      constrainWidth: !Desk.of(context),
       isEmpty: sections.isEmpty,
       emptyState: EmptyStateWidget(
         icon: Icons.lock_outline_rounded,
         title: 'Nothing to set up',
         subtitle: widget.emptyMessage,
       ),
-      body: SettingsPageBody(children: sections),
+      body: SettingsPageBody(children: [SettingsColumns(children: sections)]),
     );
   }
 }

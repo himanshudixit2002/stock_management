@@ -15,6 +15,10 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/home_screen.dart';
 import '../widgets/deferred_screen_loader.dart';
+import '../widgets/desk/desk_nav.dart';
+import '../widgets/desk/record_pane.dart';
+import '../widgets/desk/search_window.dart';
+import '../widgets/desk/typed_guard.dart';
 import '../widgets/permission_gate.dart';
 import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
@@ -250,7 +254,11 @@ import '../models/job_work_model.dart';
 PageRouteBuilder _slideRoute(RouteSettings settings, Widget page) {
   return PageRouteBuilder(
     settings: settings,
-    pageBuilder: (context, animation, secondaryAnimation) => page,
+    pageBuilder: (context, animation, secondaryAnimation) => withPane(
+      _asksBeforeLeaving.contains(settings.name)
+          ? TypedGuard(child: page)
+          : page,
+    ),
     transitionDuration: kSlideTransitionDuration,
     reverseTransitionDuration: const Duration(milliseconds: 190),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -341,7 +349,74 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
   if (_isDuplicateNavigation(settings)) {
     return _noopRoute(settings);
   }
+  return routeFor(settings, context);
+}
 
+/// Gives [page] room for a record beside it, see [openRecord].
+Widget withPane(Widget page) => Builder(
+  builder: (context) => RecordPaneHost(
+    routeFor: (settings) => routeFor(settings, context),
+    wholePage: _wholePages.contains,
+    child: page,
+  ),
+);
+
+/// Pages with lines of goods to type, or a sheet of paper to look at. In a pane
+/// they would be cramped, so they open over the whole page.
+const _wholePages = {
+  AppRoutes.createInvoice,
+  AppRoutes.creditNote,
+  AppRoutes.createPurchaseOrder,
+  AppRoutes.createSalesOrder,
+  AppRoutes.createReturn,
+  AppRoutes.quotationEditor,
+  AppRoutes.createShipment,
+  AppRoutes.createTransferOrder,
+  AppRoutes.createRequisition,
+  AppRoutes.landedCostEditor,
+  AppRoutes.recurringInvoiceEditor,
+  AppRoutes.priceListEditor,
+  AppRoutes.bomEditor,
+  AppRoutes.createJobWork,
+  AppRoutes.stockTakeCount,
+  AppRoutes.labelPrint,
+  AppRoutes.roleEditor,
+  AppRoutes.fastPos,
+  AppRoutes.barcodeScanner,
+  AppRoutes.bulkEdit,
+  AppRoutes.customerStatement,
+  AppRoutes.vendorStatement,
+};
+
+/// Forms without a question of their own before typed work is lost.
+const _asksBeforeLeaving = {
+  AppRoutes.addCustomer,
+  AppRoutes.editCustomer,
+  AppRoutes.addBatch,
+  AppRoutes.billReview,
+  AppRoutes.bomEditor,
+  AppRoutes.budgetEditor,
+  AppRoutes.commissionPlanEditor,
+  AppRoutes.createJobWork,
+  AppRoutes.createPurchaseOrder,
+  AppRoutes.createRequisition,
+  AppRoutes.createReturn,
+  AppRoutes.createSalesOrder,
+  AppRoutes.createServiceJob,
+  AppRoutes.createShipment,
+  AppRoutes.createTransferOrder,
+  AppRoutes.creditNote,
+  AppRoutes.expenseEditor,
+  AppRoutes.landedCostEditor,
+  AppRoutes.priceListEditor,
+  AppRoutes.quotationEditor,
+  AppRoutes.recurringInvoiceEditor,
+  AppRoutes.roleEditor,
+  AppRoutes.variantGenerator,
+};
+
+/// The page at the address in [settings].
+Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
   return switch (settings.name) {
     AppRoutes.landing => MaterialPageRoute(
       settings: settings,
@@ -940,13 +1015,15 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings, BuildContext context) {
         builder: (_) => notifs.NotificationsScreen(),
       ),
     ),
-    AppRoutes.globalSearch => _slideRoute(
-      settings,
-      DeferredLibraryLoader(
+    AppRoutes.globalSearch => () {
+      final search = DeferredLibraryLoader(
         loadLibrary: search_all.loadLibrary,
         builder: (_) => search_all.GlobalSearchScreen(),
-      ),
-    ),
+      );
+      return DeskNav.instance.menuShown
+          ? searchWindow(settings, search)
+          : _slideRoute(settings, search);
+    }(),
     AppRoutes.activityTimeline => _slideRoute(
       settings,
       DeferredLibraryLoader(

@@ -11,17 +11,21 @@ import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
+import '../billing/widgets/desk_tools.dart';
 
 /// Repairs and warranty jobs on the bench.
 class ServiceJobListScreen extends StatefulWidget {
@@ -33,6 +37,9 @@ class ServiceJobListScreen extends StatefulWidget {
 
 class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
   ServiceJobStatus? _filter;
+
+  /// Only a computer has a box to type it in.
+  String _search = '';
 
   @override
   void initState() {
@@ -110,112 +117,338 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                   ? () => context.pushAppRoute(AppRoutes.createServiceJob)
                   : null,
             ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (error != null)
-                ProviderErrorBanner(
-                  message: error,
-                  onDismiss: provider.clearError,
+      body: Desk.of(context)
+          ? _desk(provider, jobs, symbol)
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.formMaxWidth(context),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                // As high as each other, also when one name takes two lines.
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: MetricCard(
-                          label: 'Late',
-                          value: '${provider.overdue.length}',
-                          icon: Icons.schedule_rounded,
-                          color: provider.overdue.isEmpty
-                              ? AppTheme.successColor
-                              : AppTheme.dangerColor,
-                          dense: true,
-                          index: 0,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: MetricCard(
-                          label: 'Not billed yet',
-                          value: Money.compactWithSymbol(
-                            symbol,
-                            provider.openBillableValue,
-                          ),
-                          icon: Icons.receipt_long_rounded,
-                          color: AppTheme.infoColor,
-                          dense: true,
-                          index: 1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: Row(
-                  spacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    FilterChip(
-                      label: const Text('All'),
-                      selected: _filter == null,
-                      onSelected: (_) => setState(() => _filter = null),
-                    ),
-                    for (final status in ServiceJobStatus.values)
-                      FilterChip(
-                        label: Text(ServiceJobModel.statusLabelOf(status)),
-                        selected: _filter == status,
-                        onSelected: (_) => setState(
-                          () => _filter = _filter == status ? null : status,
+                    if (error != null)
+                      ProviderErrorBanner(
+                        message: error,
+                        onDismiss: provider.clearError,
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      // As high as each other, also when one name takes two lines.
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: MetricCard(
+                                label: 'Late',
+                                value: '${provider.overdue.length}',
+                                icon: Icons.schedule_rounded,
+                                color: provider.overdue.isEmpty
+                                    ? AppTheme.successColor
+                                    : AppTheme.dangerColor,
+                                dense: true,
+                                index: 0,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: MetricCard(
+                                label: 'Not billed yet',
+                                value: Money.compactWithSymbol(
+                                  symbol,
+                                  provider.openBillableValue,
+                                ),
+                                icon: Icons.receipt_long_rounded,
+                                color: AppTheme.infoColor,
+                                dense: true,
+                                index: 1,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Row(spacing: 8, children: _chips()),
+                    ),
+                    Expanded(
+                      child: jobs.isEmpty
+                          ? _noneHere
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                              itemCount: jobs.length,
+                              itemBuilder: (context, i) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: ServiceJobCard(
+                                  job: jobs[i],
+                                  index: i,
+                                  symbol: symbol,
+                                  onTap: () => _open(jobs[i]),
+                                ),
+                              ),
+                            ),
+                    ),
                   ],
                 ),
               ),
-              Expanded(
-                child: jobs.isEmpty
-                    ? const EmptyStateWidget(
-                        icon: Icons.build_circle_rounded,
-                        title: 'No repair here',
-                        subtitle: 'Tap "All" to see every repair.',
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                        itemCount: jobs.length,
-                        itemBuilder: (context, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: ServiceJobCard(
-                            job: jobs[i],
-                            index: i,
-                            symbol: symbol,
-                            onTap: () => context.pushAppRoute(
-                              AppRoutes.serviceJobDetail,
-                              extra: jobs[i].id,
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
+
+  static const _noneHere = EmptyStateWidget(
+    icon: Icons.build_circle_rounded,
+    title: 'No repair here',
+    subtitle: 'Tap "All" to see every repair.',
+  );
+
+  void _open(ServiceJobModel job) => openRecord(
+    context,
+    AppRoutes.serviceJobDetail,
+    arguments: job.id,
+    id: job.id,
+  );
+
+  List<Widget> _chips() => [
+    FilterChip(
+      label: const Text('All'),
+      selected: _filter == null,
+      onSelected: (_) => setState(() => _filter = null),
+    ),
+    for (final status in ServiceJobStatus.values)
+      FilterChip(
+        label: Text(ServiceJobModel.statusLabelOf(status)),
+        selected: _filter == status,
+        onSelected: (_) =>
+            setState(() => _filter = _filter == status ? null : status),
+      ),
+  ];
+
+  /// On a computer: the customer stands at the counter and asks for their mixer.
+  /// A name, a phone or a serial number finds it.
+  Widget _desk(
+    ServiceJobProvider provider,
+    List<ServiceJobModel> jobs,
+    String symbol,
+  ) {
+    final found = _search.isEmpty
+        ? jobs
+        : [
+            for (final j in jobs)
+              if (deskFinds(_search, [
+                j.jobNumber,
+                j.customerName,
+                j.customerPhone,
+                j.productName,
+                j.serialNumber,
+                j.technicianName,
+              ]))
+                j,
+          ];
+    final late = provider.overdue.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (provider.errorMessage case final error?)
+          ProviderErrorBanner(message: error, onDismiss: provider.clearError),
+        ListTools(
+          search: DeskSearch(
+            hint: 'Search name, phone, item or serial number',
+            onChanged: (words) => setState(() => _search = words),
+          ),
+          chips: _chips(),
+        ),
+        Expanded(
+          child: found.isEmpty
+              ? _search.isEmpty
+                    ? _noneHere
+                    : const EmptyStateWidget(
+                        icon: Icons.search_off_rounded,
+                        title: 'No repair found',
+                        subtitle: 'Try another word, or choose All.',
+                      )
+              : Records<ServiceJobModel>(
+                  records: found,
+                  idOf: (j) => j.id,
+                  onOpen: _open,
+                  top: 4,
+                  head: DeskSums([
+                    DeskSum('In the shop', '${provider.open.length}'),
+                    DeskSum(
+                      'Late',
+                      '$late',
+                      color: late == 0
+                          ? AppTheme.success(context)
+                          : AppTheme.danger(context),
+                    ),
+                    DeskSum(
+                      'Not billed yet',
+                      Money.withSymbol(symbol, provider.openBillableValue),
+                    ),
+                  ]),
+                  card: (context, j) => ServiceJobCard(
+                    job: j,
+                    index: 0,
+                    symbol: symbol,
+                    onTap: () => _open(j),
+                  ),
+                  columns: _columns(symbol),
+                ),
+        ),
+      ],
+    );
+  }
+
+  static List<RecordColumn<ServiceJobModel>> _columns(String symbol) => [
+    RecordColumn(
+      'Customer',
+      flex: 3,
+      by: (j) => j.customerName.trim().isEmpty
+          ? null
+          : j.customerName.trim().toLowerCase(),
+      cell: (context, j) {
+        final customer = j.customerName.trim();
+        final product = j.productName.trim();
+        return NameCell(
+          customer.isNotEmpty
+              ? customer
+              : product.isNotEmpty
+              ? product
+              : 'Repair',
+          picture: product.isEmpty
+              ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 36)
+              : ProductAvatar(look: ProductLook.named(product), size: 36),
+          line: [
+            j.jobNumber,
+            Records.roomFor(context, 860)
+                ? j.customerPhone
+                : customer.isEmpty
+                ? ''
+                : product,
+          ].where((words) => words.isNotEmpty).join(', '),
+        );
+      },
+    ),
+    RecordColumn(
+      'Item',
+      flex: 3,
+      from: 860,
+      by: (j) => j.productName.toLowerCase(),
+      cell: (context, j) => _Two(
+        j.productName,
+        Records.roomFor(context, 1440) || j.serialNumber.isEmpty
+            ? ''
+            : 'Serial number ${j.serialNumber}',
+      ),
+    ),
+    RecordColumn(
+      'Problem',
+      flex: 3,
+      from: 1280,
+      cell: (_, j) => TextCell(j.faultDescription.replaceAll('\n', ' ')),
+    ),
+    RecordColumn(
+      'Serial number',
+      width: 130,
+      from: 1440,
+      by: (j) => j.serialNumber.isEmpty ? null : j.serialNumber,
+      cell: (_, j) => TextCell(j.serialNumber),
+    ),
+    RecordColumn(
+      'Came in',
+      width: 66,
+      from: 960,
+      by: (j) => j.receivedAt,
+      cell: (_, j) => TextCell(AppDates.shortDay.format(j.receivedAt)),
+    ),
+    RecordColumn(
+      'Ready by',
+      width: 84,
+      from: 640,
+      // Of a finished one, the day it was promised for says nothing any more.
+      by: (j) => _waits(j) ? j.promisedAt : null,
+      cell: (context, j) => TextCell(
+        _waits(j) && j.promisedAt != null
+            ? '${AppDates.shortDay.format(j.promisedAt!)}'
+                  '${j.isOverdue ? ', late' : ''}'
+            : '',
+        color: j.isOverdue ? AppTheme.danger(context) : null,
+        strong: j.isOverdue,
+      ),
+    ),
+    RecordColumn(
+      'Repaired by',
+      width: 110,
+      from: 1080,
+      by: (j) => j.technicianName.isEmpty ? null : j.technicianName,
+      cell: (_, j) => TextCell(j.technicianName),
+    ),
+    RecordColumn(
+      'Warranty',
+      width: 120,
+      from: 1480,
+      by: (j) => j.warrantyState.index,
+      cell: (context, j) => j.warrantyState == WarrantyState.unknown
+          ? const TextCell('')
+          : StatusBadge(
+              ServiceJobModel.warrantyLabelOf(j.warrantyState),
+              color: j.isUnderWarranty
+                  ? AppTheme.success(context)
+                  : AppTheme.textSec(context),
+            ),
+    ),
+    RecordColumn(
+      'State',
+      width: 126,
+      by: (j) => j.status.index,
+      cell: (context, j) => StatusBadge(
+        j.statusLabel,
+        color: ServiceJobCard.statusColor(context, j.status),
+      ),
+    ),
+    RecordColumn(
+      'To charge',
+      width: 92,
+      end: true,
+      by: (j) => j.billableTotal,
+      cell: (_, j) => FigureCell(
+        j.billableTotal > 0 ? Money.short(symbol, j.billableTotal) : null,
+      ),
+    ),
+  ];
+
+  static bool _waits(ServiceJobModel job) =>
+      job.isOpen && job.status != ServiceJobStatus.resolved;
+}
+
+/// Plain words in a cell with a small line under them.
+class _Two extends StatelessWidget {
+  const _Two(this.text, this.line);
+
+  final String text;
+  final String line;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TextCell(text),
+      if (line.isNotEmpty)
+        Text(
+          line,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+        ),
+    ],
+  );
 }
 
 /// One repair in the list: the toy of what is on the bench, and whose it is.

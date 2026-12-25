@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/motion.dart';
+import '../utils/desk.dart';
 import 'brand/nova_says.dart';
 import 'floating_nav_padding.dart';
 
@@ -61,7 +62,15 @@ class _FeatureTourState extends State<FeatureTour> {
 
   /// Recomputed on every build: Home's sections are still arriving when this
   /// first opens. It only speaks of what is there for this user.
-  List<String> get _hints => [
+  List<String> get _hints => Desk.hasMenu(context)
+      ? const [
+          'Everything this app does is in the menu on the left. Click a name to '
+              'open it.',
+          'On the keyboard: N makes something new, and / searches.',
+        ]
+      : _hintsInHand;
+
+  List<String> get _hintsInHand => [
     if (widget.navigation.hasQuickActions)
       'The blocks on Home are your shortcuts. Tap one to sell or to add stock.',
     if (widget.navigation.hasFeatureShortcuts)
@@ -93,7 +102,13 @@ class _FeatureTourState extends State<FeatureTour> {
       alignment: wide ? Alignment.bottomLeft : Alignment.bottomCenter,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          wide ? 104 : 14,
+          // The rail of a tablet is part of this page, the menu of a computer is
+          // not.
+          !wide
+              ? 14
+              : Desk.hasMenu(context)
+              ? 24
+              : 104,
           0,
           14,
           wide ? 24 : floatingNavContentInset(context) + 6,

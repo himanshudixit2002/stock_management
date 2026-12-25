@@ -11,8 +11,10 @@ import '../../models/company_plan_model.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/workspace_needs.dart';
+import '../../utils/desk.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/form_sides.dart';
 import 'settings_context.dart';
 import 'settings_focus.dart';
 import 'settings_page_shell.dart';
@@ -63,12 +65,31 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
 
     String error() => needs.errorMessage ?? 'Could not save that';
 
+    final pictures = readOnly || !isSettingVisible(setup, ctx)
+        ? null
+        : AppListRow(
+            icon: setup.icon,
+            accent: setup.accent,
+            title: 'See each one, with pictures',
+            subtitle: 'What it is, how it works and where to find it',
+            onTap: () =>
+                Navigator.pushNamed(context, AppRoutes.setupEverything),
+          );
+    const note = SettingsNote(
+      text:
+          'Turn on what your business does. Turning something off only hides '
+          'it. Nothing is deleted.',
+    );
+
     return AppScreenScaffold(
       icon: Icons.toggle_on_rounded,
       title: 'What the app shows',
       subtitle: 'For everyone who works here',
       iconColor: AppTheme.infoColor,
+      maxWidth: FormSides.widest,
+      constrainWidth: !Desk.of(context),
       body: SettingsPageBody(
+        width: FormSides.widest,
         children: [
           if (readOnly)
             const SettingsNote(
@@ -76,53 +97,56 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
               icon: Icons.visibility_rounded,
               color: AppTheme.warningColor,
             ),
-          if (!readOnly && isSettingVisible(setup, ctx))
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-              child: AppListRow(
-                icon: setup.icon,
-                accent: setup.accent,
-                title: 'See each one, with pictures',
-                subtitle: 'What it is, how it works and where to find it',
-                onTap: () =>
-                    Navigator.pushNamed(context, AppRoutes.setupEverything),
+          if (Desk.of(context))
+            Row(
+              spacing: 20,
+              children: [
+                if (pictures != null) Expanded(child: pictures),
+                const Expanded(child: note),
+              ],
+            )
+          else ...[
+            if (pictures != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppTheme.spacingSM),
+                child: pictures,
               ),
-            ),
-          const SettingsNote(
-            text:
-                'Turn on what your business does. Turning something off only hides '
-                'it. Nothing is deleted.',
-          ),
+            note,
+          ],
           if (canSee('features.modules', ctx))
-            for (final group in NeedGroup.values)
-              SettingsGroup(
-                title: group.title,
-                children: [
-                  for (final need in BusinessNeeds.all)
-                    if (need.group == group &&
-                        need.features.any(
-                          (id) => ctx.plan?.allowsFeature(id) ?? true,
-                        ))
-                      _needRow(need, active, needs, readOnly, error),
-                  if (group == NeedGroup.money &&
-                      canSee('features.pricing', ctx))
-                    KeyedSubtree(
-                      key: keyFor('features.pricing'),
-                      child: AppSwitchRow(
-                        icon: Icons.currency_rupee_rounded,
-                        accent: AppTheme.successColor,
-                        title: 'Show prices',
-                        subtitle:
-                            'Cost and selling prices on products and reports',
-                        value: settings.pricingEnabled,
-                        enabled: !readOnly,
-                        highlighted: isFlashing('features.pricing'),
-                        errorText: error,
-                        onChanged: settings.togglePricing,
-                      ),
-                    ),
-                ],
-              ),
+            SettingsColumns(
+              children: [
+                for (final group in NeedGroup.values)
+                  SettingsGroup(
+                    title: group.title,
+                    children: [
+                      for (final need in BusinessNeeds.all)
+                        if (need.group == group &&
+                            need.features.any(
+                              (id) => ctx.plan?.allowsFeature(id) ?? true,
+                            ))
+                          _needRow(need, active, needs, readOnly, error),
+                      if (group == NeedGroup.money &&
+                          canSee('features.pricing', ctx))
+                        KeyedSubtree(
+                          key: keyFor('features.pricing'),
+                          child: AppSwitchRow(
+                            icon: Icons.currency_rupee_rounded,
+                            accent: AppTheme.successColor,
+                            title: 'Show prices',
+                            subtitle:
+                                'Cost and selling prices on products and reports',
+                            value: settings.pricingEnabled,
+                            enabled: !readOnly,
+                            highlighted: isFlashing('features.pricing'),
+                            errorText: error,
+                            onChanged: settings.togglePricing,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           if (canSee('features.modules', ctx))
             KeyedSubtree(
               key: keyFor('features.modules'),
@@ -219,40 +243,61 @@ class _ModulesGroupState extends State<_ModulesGroup> {
     }
     if (byCategory.isEmpty) return const SizedBox.shrink();
 
+    final choose = AppListRow(
+      icon: Icons.tune_rounded,
+      accent: AppTheme.accentColor,
+      title: 'Choose features one by one',
+      subtitle: 'Show or hide a single screen',
+      highlighted: highlighted,
+      semanticLabel: open ? 'Collapse' : 'Expand',
+      trailing: Icon(
+        open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+        color: AppTheme.iconMute(context),
+      ),
+      onTap: () => setState(() => _open = !_open),
+    );
+    _ModuleCategory module(FeatureCategory category) => _ModuleCategory(
+      category: category,
+      entries: byCategory[category]!,
+      gates: gates,
+      readOnly: readOnly,
+      initiallyExpanded: false,
+      errorText: errorText,
+      onChanged: onChanged,
+    );
+    final categories = FeatureCategory.values.where(byCategory.containsKey);
+
+    if (Desk.of(context)) {
+      // There is room for all of the switches, so nothing is folded a second
+      // time.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsGroup(title: 'One by one', children: [choose]),
+          if (open)
+            SettingsColumns(
+              weights: [
+                for (final category in categories)
+                  byCategory[category]!.length + 1,
+              ],
+              children: [for (final category in categories) module(category)],
+            ),
+        ],
+      );
+    }
     return SettingsGroup(
       title: 'One by one',
       children: [
-        AppListRow(
-          icon: Icons.tune_rounded,
-          accent: AppTheme.accentColor,
-          title: 'Choose features one by one',
-          subtitle: 'Show or hide a single screen',
-          highlighted: highlighted,
-          semanticLabel: open ? 'Collapse' : 'Expand',
-          trailing: Icon(
-            open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-            color: AppTheme.iconMute(context),
-          ),
-          onTap: () => setState(() => _open = !_open),
-        ),
-        for (final category in FeatureCategory.values)
-          if (byCategory[category] case final entries? when open)
-            _ModuleCategory(
-              category: category,
-              entries: entries,
-              gates: gates,
-              readOnly: readOnly,
-              initiallyExpanded: false,
-              errorText: errorText,
-              onChanged: onChanged,
-            ),
+        choose,
+        if (open)
+          for (final category in categories) module(category),
       ],
     );
   }
 }
 
-/// One collapsible area of [_ModulesGroup]. Collapsed by default: the full
-/// list is about fifty switches.
+/// One area of [_ModulesGroup]. Collapsed by default on a phone: the full list is
+/// about fifty switches.
 class _ModuleCategory extends StatefulWidget {
   const _ModuleCategory({
     required this.category,
@@ -287,6 +332,13 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
         .where((e) => !widget.gates.hiddenFeatures.contains(e.id))
         .length;
 
+    if (Desk.of(context)) {
+      return SettingsGroup(
+        title: meta.title,
+        subtitle: '$shown of ${widget.entries.length} shown',
+        children: [for (final e in widget.entries) _buildRow(e)],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/home_actions.dart' show HomeAction;
 import '../../config/home_tools.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
@@ -16,6 +17,7 @@ import '../../providers/favorites_provider.dart';
 import '../../providers/home_customization_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
@@ -23,6 +25,7 @@ import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
+import 'desk_home.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
 import 'setup_invite_card.dart';
@@ -63,10 +66,10 @@ class HomeTab extends StatelessWidget {
 
     final actions = layout.isSectionVisible(HomeSection.quickActions)
         ? layout.visibleActions(vis)
-        : const [];
+        : const <HomeAction>[];
 
-    // The AI panel sends cost and selling prices to the assistant backend, so
-    // it needs the report permission as well as a plan that includes it.
+    // The tips say what is sold for less than it cost, which is for those who
+    // may see reports. A tap asks Nova, so the plan has to include her as well.
     final showAi =
         layout.isSectionVisible(HomeSection.aiInsights) &&
         vis.allowsId('aiAssistant') &&
@@ -135,6 +138,13 @@ class HomeTab extends StatelessWidget {
         (const TipOfTheDay(topGap: gap), true),
     ];
 
+    // A computer has room for the bills and the goods themselves. The tools are
+    // in the menu beside the page, and the way to the search and the alerts too.
+    final side = Responsive.horizontalPadding(context);
+    if (Desk.hasMenu(context)) {
+      return _onDesk(context, user, vis, layout, actions, showAi, side);
+    }
+
     return SafeArea(
       // The bottom inset is owned by [floatingNavContentInset] (via the
       // trailing FloatingNavPadding), which already accounts for the gesture
@@ -180,6 +190,112 @@ class HomeTab extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _onDesk(
+    BuildContext context,
+    UserModel user,
+    FeatureVisibility vis,
+    HomeCustomizationProvider layout,
+    List<HomeAction> actions,
+    bool showAi,
+    double side,
+  ) {
+    const gap = SizedBox(height: 16);
+    final admin = vis.has(AppPermissions.manageCompanySettings);
+    final glance = layout.isSectionVisible(HomeSection.stats);
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: Responsive.contentMaxWidth(context),
+        ),
+        child: ListView(
+          cacheExtent: 600,
+          padding: EdgeInsets.fromLTRB(side, 18, side, 32),
+          children: [
+            _buildHello(context, user),
+            _buildUpdatedLabel(context),
+            gap,
+            DeskHome(
+              day: [
+                if (layout.isSectionVisible(HomeSection.today) &&
+                    TodayCard.shownTo(vis)) ...[
+                  const TodayCard(),
+                  gap,
+                ],
+                if (glance) ...[const QuickStats(), gap],
+                if (LastBills.shownTo(vis)) const LastBills(),
+                if (layout.isSectionVisible(HomeSection.recentActivity))
+                  RecentActivity(
+                    lines: 6,
+                    showViewAll:
+                        vis.allowsId('transactionHistory') ||
+                        vis.has(AppPermissions.viewReports),
+                  ),
+              ],
+              waiting: [
+                if (admin && !vis.tailored)
+                  const SetupInviteCard(bottomGap: 16),
+                if (user.isAdmin &&
+                    layout.isSectionVisible(HomeSection.gettingStarted))
+                  const GettingStartedCard(bottomGap: 16),
+                if (actions.isNotEmpty) ...[
+                  _QuickActionsSection(
+                    titled: false,
+                    actions: [
+                      for (final a in actions)
+                        HomeActionCard(
+                          icon: a.icon,
+                          label: a.label,
+                          gradient: a.gradient,
+                          onTap: () => Navigator.pushNamed(context, a.route),
+                        ),
+                    ],
+                  ),
+                  gap,
+                ],
+                if (glance && RunningLow.shownTo(vis)) const RunningLow(),
+                if (glance && ToCollect.shownTo(vis)) const ToCollect(),
+                if (showAi) ...[const AutonomousDashboardWidget(), gap],
+                if (admin && vis.tailored) const _GoOnWithSetup(topGap: 0),
+                const WhatsNewCard(topGap: 0),
+                if (layout.isSectionVisible(HomeSection.favoritesAndTips)) ...[
+                  const _HomeMoreSection(topGap: 16),
+                  const TipOfTheDay(topGap: 16),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Search, alerts and the shop's name are in the menu beside it.
+  Widget _buildHello(BuildContext context, UserModel user) {
+    final unnamed = user.name.trim() == signupDisplayName(email: user.email);
+    final first = user.name.trim().split(' ').firstOrNull ?? user.name;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(
+          child: Text(
+            unnamed && user.companyName.isNotEmpty
+                ? '${_greeting()}, ${user.companyName}'
+                : '${_greeting()}, $first',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.display(24, color: AppTheme.textPri(context)),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Text(
+          DateFormat('EEEE, d MMMM').format(DateTime.now()),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+        ),
+      ],
     );
   }
 
@@ -469,20 +585,23 @@ class _YourTools extends StatelessWidget {
 /// The user's quick actions, as painted blocks standing on a shelf: two boards
 /// of three on a phone, one of six where there is room.
 class _QuickActionsSection extends StatelessWidget {
-  const _QuickActionsSection({required this.actions});
+  const _QuickActionsSection({required this.actions, this.titled = true});
 
   final List<Widget> actions;
+  final bool titled;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(
-          title: 'Quick Actions',
-          padding: EdgeInsets.symmetric(vertical: 4),
-        ),
-        const SizedBox(height: 8),
+        if (titled) ...[
+          const SectionHeader(
+            title: 'Quick Actions',
+            padding: EdgeInsets.symmetric(vertical: 4),
+          ),
+          const SizedBox(height: 8),
+        ],
         FadeSlideIn(
           index: 1,
           child: GlassPanel(

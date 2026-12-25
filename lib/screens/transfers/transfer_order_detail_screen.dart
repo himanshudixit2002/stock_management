@@ -17,6 +17,7 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../orders/widgets/order_kit.dart';
 import 'transfer_order_list_screen.dart' show TransferOrderCard;
 
@@ -63,6 +64,7 @@ class TransferOrderDetailScreen extends StatelessWidget {
         user?.hasPermission(AppPermissions.createTransferOrders) ?? false;
     final busy = provider.isBusy;
     final onTheWay = order.status == TransferOrderStatus.dispatched;
+    final sent = order.lines.any((l) => l.dispatchedQuantity > 0);
     final time = AppDates.dayTime;
 
     return OrderPage(
@@ -114,6 +116,36 @@ class TransferOrderDetailScreen extends StatelessWidget {
                   : AppTheme.warning(context),
               amount: amountOf(line.quantity, line.unit),
             ),
+        ],
+        columns: [
+          const OrderColumn.name(),
+          const OrderColumn('How many', width: 96),
+          if (sent) ...[
+            const OrderColumn('Sent', width: 72),
+            const OrderColumn('Received', width: 80),
+            if (onTheWay || order.hasShortage)
+              OrderColumn(onTheWay ? 'On the way' : 'Missing', width: 88),
+          ],
+        ],
+        rows: [
+          for (final line in order.lines)
+            [
+              OrderName(line.productName),
+              FigureCell(amountOf(line.quantity, line.unit)),
+              if (sent) ...[
+                FigureCell('${line.dispatchedQuantity}', strong: false),
+                FigureCell('${line.receivedQuantity}', strong: false),
+                if (onTheWay || order.hasShortage)
+                  FigureCell(
+                    line.inTransitQuantity == 0
+                        ? null
+                        : '${line.inTransitQuantity}',
+                    color: onTheWay
+                        ? AppTheme.info(context)
+                        : AppTheme.warning(context),
+                  ),
+              ],
+            ],
         ],
         note: onTheWay
             ? 'Until it is received, this stock is under '

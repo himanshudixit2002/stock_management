@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/bill_scan_model.dart';
 import 'ai_backend.dart';
+import 'shop_scan/shop_media.dart' as media;
 
 class BillScanException implements Exception {
   BillScanException(this.message, {this.code});
@@ -16,12 +17,23 @@ class BillScanException implements Exception {
   String toString() => message;
 }
 
-typedef BillScanFn =
-    Future<BillScanResult> Function({
-      required Uint8List bytes,
-      required String mimeType,
-      String filename,
-    });
+/// One photo of a bill, or a PDF of it.
+class BillPage {
+  const BillPage(this.bytes);
+
+  final Uint8List bytes;
+
+  /// By how it begins. What a file is called is often wrong.
+  bool get isPdf =>
+      bytes.length > 4 && String.fromCharCodes(bytes, 0, 4) == '%PDF';
+}
+
+/// Longest side of a photo of a bill. Small print needs more than a shelf does,
+/// and more than this only costs upload time.
+const int kBillPhotoSide = 2200;
+const int kBillPhotoQuality = 80;
+
+typedef BillScanFn = Future<BillScanResult> Function(List<BillPage> pages);
 
 typedef BillCommitFn = Future<BillCommitResult> Function(BillScanResult bill);
 
@@ -33,44 +45,28 @@ class BillScanService {
   BillScanService({
     http.Client? client,
     Future<Map<String, String>> Function()? headers,
+    Future<Uint8List> Function(Uint8List bytes, {int side})? shrink,
   }) : _client = client ?? http.Client(),
-       _headers = headers ?? AiBackend.headers;
+       _headers = headers ?? AiBackend.headers,
+       _shrink = shrink ?? media.shrinkPhoto;
 
   final http.Client _client;
   final Future<Map<String, String>> Function() _headers;
 
+  /// Makes a photo small in a browser. On a phone the picker has done it.
+  final Future<Uint8List> Function(Uint8List bytes, {int side}) _shrink;
+
+  /// The most pages the server reads as one bill.
+  static const int mostPages = 6;
+
   static const Duration scanTimeout = Duration(seconds: 90);
   static const Duration commitTimeout = Duration(seconds: 45);
 
-  static String mimeForFilename(String name, {String fallback = 'image/jpeg'}) {
-    final lower = name.toLowerCase();
-    if (lower.endsWith('.pdf')) return 'application/pdf';
-    if (lower.endsWith('.png')) return 'image/png';
-    if (lower.endsWith('.webp')) return 'image/webp';
-    if (lower.endsWith('.heic')) return 'image/heic';
-    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-    return fallback;
-  }
-
-  Future<BillScanResult> scan({
-    required Uint8List bytes,
-    required String mimeType,
-    String filename = 'bill.jpg',
-  }) async {
-    final url = Uri.parse('${AiBackend.baseUrl}/api/bills/scan');
+  /// Reads [pages], which are one bill, in order.
+  Future<BillScanResult> scan(List<BillPage> pages) async {
     try {
-      final response = await _client
-          .post(
-            url,
-            headers: await _headers(),
-            body: jsonEncode({
-              'file_base64': base64Encode(bytes),
-              'mime_type': mimeType,
-              'filename': filename,
-            }),
-          )
-          .timeout(scanTimeout);
-      final decoded = _decode(response.body);
+      final response = await _send(pages).timeout(scanTimeout);
+      final decoded = _decode(response.bodyBytes);
       if (response.statusCode != 200) {
         throw BillScanException(
           _messageFrom(decoded) ??
@@ -84,9 +80,33 @@ class BillScanService {
     } on TimeoutException {
       throw BillScanException('Reading the bill took too long. Try again.');
     } catch (e) {
-      debugPrint('Bill scan failed: $e');
-      throw BillScanException('Could not reach the bill scanner.');
+      debugPrint('Bill scan failed: ${e.runtimeType}');
+      throw BillScanException(
+        'Could not send the bill. Check your internet and try again.',
+      );
     }
+  }
+
+  /// As files, not as text inside JSON, which makes them a third larger.
+  Future<http.Response> _send(List<BillPage> pages) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${AiBackend.baseUrl}/api/bills/scan'),
+    );
+    // The request writes its own content type, with the mark between files.
+    request.headers.addAll({...await _headers()}..remove('Content-Type'));
+    for (final (at, page) in pages.indexed) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          page.isPdf
+              ? page.bytes
+              : await _shrink(page.bytes, side: kBillPhotoSide),
+          filename: 'page-${at + 1}',
+        ),
+      );
+    }
+    return http.Response.fromStream(await _client.send(request));
   }
 
   Future<BillCommitResult> commit(BillScanResult bill) async {
@@ -98,6 +118,7 @@ class BillScanService {
             headers: await _headers(),
             body: jsonEncode({
               'supplier_name': bill.supplierName,
+              'printed_supplier': bill.printedSupplier,
               'bill_number': bill.billNumber,
               'bill_date': bill.billDate,
               'idempotency_key': bill.idempotencyKey,
@@ -105,7 +126,7 @@ class BillScanService {
             }),
           )
           .timeout(commitTimeout);
-      final decoded = _decode(response.body);
+      final decoded = _decode(response.bodyBytes);
       final detail = decoded['detail'] is Map
           ? Map<String, dynamic>.from(decoded['detail'] as Map)
           : null;
@@ -146,21 +167,19 @@ class BillScanService {
         'It took too long. Check your stock before you try again.',
       );
     } catch (e) {
-      debugPrint('Bill commit failed: $e');
+      debugPrint('Bill commit failed: ${e.runtimeType}');
       throw BillScanException('Could not reach the assistant service.');
     }
   }
 
-  Map<String, dynamic> _decode(String body) {
-    if (body.isEmpty) return {};
+  /// As UTF-8 whatever the reply says it is, or Hindi names come out as noise.
+  Map<String, dynamic> _decode(Uint8List body) {
     try {
-      final parsed = jsonDecode(body);
-      if (parsed is Map<String, dynamic>) return parsed;
-      if (parsed is Map) return Map<String, dynamic>.from(parsed);
+      final parsed = jsonDecode(utf8.decode(body));
+      return parsed is Map<String, dynamic> ? parsed : {};
     } on FormatException {
       return {};
     }
-    return {};
   }
 
   String? _messageFrom(Map<String, dynamic> decoded) {

@@ -105,6 +105,8 @@ class _Orders extends PurchaseOrderProvider {
   _Orders(this.made);
   final List<PurchaseOrderModel> made;
   @override
+  List<PurchaseOrderModel> get orders => made;
+  @override
   Future<String?> addOrder(PurchaseOrderModel order) async {
     made.add(order);
     return 'po-1';

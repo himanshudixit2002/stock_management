@@ -5,9 +5,11 @@ venv/
 __pycache__/
 *.pyc
 .env
-# Local dev artefacts — must not ship into the image as a stale snapshot.
-*.db
-inventory_db.json
-chroma_db/
-*.bak
 .DS_Store
+.pytest_cache/
+.ruff_cache/
+*service-account*.json
+*-credentials*.json
+tests/
+evals/
+tools/

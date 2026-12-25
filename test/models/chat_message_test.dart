@@ -3,48 +3,47 @@ import 'package:stock_management/models/chat_message.dart';
 
 void main() {
   group('ChatMessage persistence', () {
-    test('round-trips every field, including the ones that used to be dropped',
-        () {
-      // The old encoder wrote seven fields and silently omitted pendingAction
-      // and responseKind, so a confirm card vanished whenever history reloaded.
-      final original = ChatMessage(
-        text: 'Reorder 20 units?',
-        role: ChatRole.assistant,
-        actionPayload: const {'type': 'stock_in', 'qty': 20},
-        statsPayload: const {'total_products': 240},
-        itemsPayload: const [
-          {'name': 'Cannula', 'stock': 4},
-        ],
-        clarificationOptions: const [
-          {'barcode': 'BC1', 'name': 'Cannula 18G'},
-        ],
-        pendingAction: const {'id': 'pa_1', 'kind': 'stock_in'},
-        responseKind: 'preview',
-        answeredBy: 'deterministic',
-        suggestions: const [
-          {'label': 'What should I reorder?', 'prompt': 'What should I reorder, and how much?'},
-        ],
-        nudge: 'Heads-up: 2 products are below threshold.',
-        isActionExecuted: true,
-      );
+    test(
+      'round-trips every field, including the ones that used to be dropped',
+      () {
+        // The old encoder wrote seven fields and silently omitted pendingAction
+        // and responseKind, so a confirm card vanished whenever history reloaded.
+        final original = ChatMessage(
+          text: 'Reorder 20 units?',
+          role: ChatRole.assistant,
+          itemsPayload: const [
+            {'name': 'Cannula', 'stock': 4},
+          ],
+          clarificationOptions: const [
+            {'barcode': 'BC1', 'name': 'Cannula 18G'},
+          ],
+          pendingAction: const {'id': 'pa_1', 'kind': 'stock_in'},
+          responseKind: 'preview',
+          answeredBy: 'deterministic',
+          suggestions: const [
+            {
+              'label': 'What should I reorder?',
+              'prompt': 'What should I reorder, and how much?',
+            },
+          ],
+          isActionExecuted: true,
+        );
 
-      final restored = ChatMessage.fromJson(original.toJson());
+        final restored = ChatMessage.fromJson(original.toJson());
 
-      expect(restored.id, original.id);
-      expect(restored.text, original.text);
-      expect(restored.role, ChatRole.assistant);
-      expect(restored.createdAt, original.createdAt);
-      expect(restored.actionPayload, original.actionPayload);
-      expect(restored.statsPayload, original.statsPayload);
-      expect(restored.itemsPayload, original.itemsPayload);
-      expect(restored.clarificationOptions, original.clarificationOptions);
-      expect(restored.pendingAction, original.pendingAction);
-      expect(restored.responseKind, 'preview');
-      expect(restored.answeredBy, 'deterministic');
-      expect(restored.suggestions, original.suggestions);
-      expect(restored.nudge, original.nudge);
-      expect(restored.isActionExecuted, isTrue);
-    });
+        expect(restored.id, original.id);
+        expect(restored.text, original.text);
+        expect(restored.role, ChatRole.assistant);
+        expect(restored.createdAt, original.createdAt);
+        expect(restored.itemsPayload, original.itemsPayload);
+        expect(restored.clarificationOptions, original.clarificationOptions);
+        expect(restored.pendingAction, original.pendingAction);
+        expect(restored.responseKind, 'preview');
+        expect(restored.answeredBy, 'deterministic');
+        expect(restored.suggestions, original.suggestions);
+        expect(restored.isActionExecuted, isTrue);
+      },
+    );
 
     test('a half-streamed message comes back as complete, not streaming', () {
       // There is no stream to resume after a reload; restoring it as streaming
@@ -54,8 +53,10 @@ void main() {
         role: ChatRole.assistant,
         status: ChatStatus.streaming,
       );
-      expect(ChatMessage.fromJson(streaming.toJson()).status,
-          ChatStatus.complete);
+      expect(
+        ChatMessage.fromJson(streaming.toJson()).status,
+        ChatStatus.complete,
+      );
     });
 
     test('a failed message stays failed, so Retry survives a reload', () {
@@ -94,11 +95,11 @@ void main() {
       final odd = ChatMessage.fromJson(const {
         'text': 'x',
         'role': 'assistant',
-        'statsPayload': 'not a map',
+        'visual': 'not a map',
         'clarificationOptions': 'not a list',
         'itemsPayload': [1, 2, 'three'],
       });
-      expect(odd.statsPayload, isNull);
+      expect(odd.visual, isNull);
       expect(odd.clarificationOptions, isNull);
       expect(odd.itemsPayload, isEmpty);
     });

@@ -6,6 +6,7 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/home_customization_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../utils/desk.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import 'settings_focus.dart';
@@ -52,85 +53,94 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen>
       title: 'Look and home screen',
       subtitle: 'Applies to this device',
       iconColor: AppTheme.accentColor,
+      maxWidth: settingsWidth,
+      constrainWidth: !Desk.of(context),
       body: SettingsPageBody(
         children: [
-          KeyedSubtree(
-            key: keyFor('appearance.theme'),
-            child: SettingsGroup(
-              title: 'Theme',
-              children: [
-                _ThemeChoice(highlighted: isFlashing('appearance.theme')),
-              ],
-            ),
-          ),
-          KeyedSubtree(
-            key: keyFor('appearance.textSize'),
-            child: SettingsGroup(
-              title: 'Size of the words',
-              subtitle: 'Easier to read without glasses',
-              children: [
-                Consumer<ThemeProvider>(
-                  builder: (context, theme, _) => Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final size in TextSize.values)
-                        PosChoice(
-                          key: Key('text-${size.name}'),
-                          label: size.label,
-                          selected: theme.textSize == size,
-                          onTap: () => theme.setTextSize(size),
-                        ),
-                    ],
-                  ),
+          SettingsColumns(
+            weights: const [4, 2, 2, 2],
+            children: [
+              KeyedSubtree(
+                key: keyFor('appearance.theme'),
+                child: SettingsGroup(
+                  title: 'Theme',
+                  children: [
+                    _ThemeChoice(highlighted: isFlashing('appearance.theme')),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          KeyedSubtree(
-            key: keyFor('appearance.hideAmounts'),
-            child: SettingsGroup(
-              title: 'Privacy',
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: HiddenAmounts.instance,
-                  builder: (context, hidden, _) => AppSwitchRow(
-                    icon: Icons.visibility_off_rounded,
-                    accent: AppTheme.primaryColor,
-                    title: 'Hide amounts',
-                    subtitle:
-                        'On Home and Reports, for when customers can see your '
-                        'screen',
-                    value: hidden,
-                    onChanged: (_) async {
-                      await HiddenAmounts.instance.toggle();
-                      return true;
-                    },
-                  ),
+              ),
+              KeyedSubtree(
+                key: keyFor('appearance.textSize'),
+                child: SettingsGroup(
+                  title: 'Size of the words',
+                  subtitle: 'Easier to read without glasses',
+                  children: [
+                    Consumer<ThemeProvider>(
+                      builder: (context, theme, _) => Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final size in TextSize.values)
+                            PosChoice(
+                              key: Key('text-${size.name}'),
+                              label: size.label,
+                              selected: theme.textSize == size,
+                              onTap: () => theme.setTextSize(size),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          KeyedSubtree(
-            key: keyFor('appearance.home'),
-            child: SettingsGroup(
-              title: 'Home screen',
-              children: [
-                AppListRow(
-                  icon: Icons.dashboard_customize_rounded,
-                  accent: AppTheme.primaryColor,
-                  title: 'Change Home',
-                  subtitle: home.isLoaded
-                      ? '$actionCount quick '
-                            '${actionCount == 1 ? 'action' : 'actions'} · '
-                            'choose sections and shortcuts'
-                      : 'Choose the sections and shortcuts on Home',
-                  highlighted: isFlashing('appearance.home'),
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.homeCustomization),
+              ),
+              KeyedSubtree(
+                key: keyFor('appearance.hideAmounts'),
+                child: SettingsGroup(
+                  title: 'Privacy',
+                  children: [
+                    ValueListenableBuilder<bool>(
+                      valueListenable: HiddenAmounts.instance,
+                      builder: (context, hidden, _) => AppSwitchRow(
+                        icon: Icons.visibility_off_rounded,
+                        accent: AppTheme.primaryColor,
+                        title: 'Hide amounts',
+                        subtitle:
+                            'On Home and Reports, for when customers can see your '
+                            'screen',
+                        value: hidden,
+                        onChanged: (_) async {
+                          await HiddenAmounts.instance.toggle();
+                          return true;
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              KeyedSubtree(
+                key: keyFor('appearance.home'),
+                child: SettingsGroup(
+                  title: 'Home screen',
+                  children: [
+                    AppListRow(
+                      icon: Icons.dashboard_customize_rounded,
+                      accent: AppTheme.primaryColor,
+                      title: 'Change Home',
+                      subtitle: home.isLoaded
+                          ? '$actionCount quick '
+                                '${actionCount == 1 ? 'action' : 'actions'} · '
+                                'choose sections and shortcuts'
+                          : 'Choose the sections and shortcuts on Home',
+                      highlighted: isFlashing('appearance.home'),
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.homeCustomization,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

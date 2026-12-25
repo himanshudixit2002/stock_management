@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/shop_scan_item.dart';
 import 'package:stock_management/screens/shop_scan/scan_orders.dart';
@@ -357,13 +354,6 @@ void main() {
     for (final [said, read, name] in _rows(_spokenNames)) {
       test('"$said"', () => expect(nameFrom(said, read: read), name));
     }
-  });
-
-  test('the server spells the same brands', () {
-    final server = jsonDecode(
-      File('rag_backend/known_brands.json').readAsStringSync(),
-    );
-    expect(knownBrands.toSet(), (server as List).toSet());
   });
 
   group('an order:', () {

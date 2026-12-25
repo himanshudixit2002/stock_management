@@ -10,18 +10,23 @@ import '../../models/warehouse_zone_model.dart';
 import '../../providers/warehouse_zone_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/on_open.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
+import '../../widgets/show_sheet.dart';
+import '../inventory/widgets/panel_table.dart';
 
 String _placeOf(WarehouseZoneModel zone) =>
     zone.locationName.isNotEmpty ? zone.locationName : 'No location';
@@ -59,17 +64,20 @@ class WarehouseZonesScreen extends StatelessWidget {
         (provider.isLoading || !provider.hasLoaded);
     final locations = context.watch<SettingsProvider>().locations;
 
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - 860) / 2,
-    );
+    final desk = Desk.of(context);
+    final side = desk
+        ? Responsive.horizontalPadding(context)
+        : math.max(
+            Responsive.horizontalPadding(context),
+            (MediaQuery.sizeOf(context).width - 860) / 2,
+          );
 
     final grouped = <String, List<WarehouseZoneModel>>{};
     for (final z in zones) {
       grouped.putIfAbsent(_placeOf(z), () => []).add(z);
     }
 
-    return Scaffold(
+    return PageScaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const AppBarTitleRow(
@@ -120,23 +128,39 @@ class WarehouseZonesScreen extends StatelessWidget {
                   );
                   await Future<void>.delayed(const Duration(milliseconds: 400));
                 },
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(side, 12, side, 88),
-                  children: [
-                    _WarehouseSummary(zones: zones),
-                    for (final (i, entry) in grouped.entries.indexed)
-                      FadeSlideIn(
-                        index: i,
-                        child: _buildLocationSection(
-                          context,
-                          entry.key,
-                          entry.value,
-                          locations,
+                child: desk
+                    ? DeskBody(
+                        child: Records<WarehouseZoneModel>(
+                          top: 4,
+                          head: _Places(zones: zones, places: grouped),
+                          // The zones of one place stand together.
+                          records: [
+                            for (final zones in grouped.values) ...zones,
+                          ],
+                          idOf: (zone) => zone.id,
+                          onOpen: (zone) => _editZone(context, zone, locations),
+                          columns: _columns(zones, locations),
+                          card: (_, zone) =>
+                              _ZoneCard(zone: zone, locations: locations),
                         ),
+                      )
+                    : ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(side, 12, side, 88),
+                        children: [
+                          _WarehouseSummary(zones: zones),
+                          for (final (i, entry) in grouped.entries.indexed)
+                            FadeSlideIn(
+                              index: i,
+                              child: _buildLocationSection(
+                                context,
+                                entry.key,
+                                entry.value,
+                                locations,
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
               ),
       ),
     );
@@ -209,12 +233,269 @@ class WarehouseZonesScreen extends StatelessWidget {
     WarehouseZoneModel? zone,
     required List<String> locations,
   }) {
-    showModalBottomSheet(
+    showSheet(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _ZoneFormSheet(zone: zone, locations: locations),
+    );
+  }
+}
+
+void _editZone(
+  BuildContext context,
+  WarehouseZoneModel zone,
+  List<String> locations,
+) => showSheet(
+  context: context,
+  constraints: Responsive.sheetConstraints(context),
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (ctx) => _ZoneFormSheet(zone: zone, locations: locations),
+);
+
+Future<void> _deleteZone(BuildContext context, WarehouseZoneModel zone) async {
+  final confirm = await showConfirmDialog(
+    context,
+    title: 'Delete "${zone.zoneName}"?',
+    message: 'Only the zone is deleted. Your stock stays as it is.',
+  );
+  if (!confirm || !context.mounted) return;
+  final provider = context.read<WarehouseZoneProvider>();
+  final gone = await provider.deleteZone(zone.id);
+  if (gone || !context.mounted) return;
+  showErrorSnackBar(
+    context,
+    provider.errorMessage ?? 'Could not delete the zone.',
+  );
+}
+
+class _ZoneMenu extends StatelessWidget {
+  const _ZoneMenu({required this.zone, required this.locations});
+
+  final WarehouseZoneModel zone;
+  final List<String> locations;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    onSelected: (action) => switch (action) {
+      'edit' => _editZone(context, zone, locations),
+      _ => _deleteZone(context, zone),
+    },
+    itemBuilder: (ctx) => [
+      const PopupMenuItem(
+        value: 'edit',
+        child: Row(
+          children: [
+            Icon(Icons.edit_rounded, size: 18),
+            SizedBox(width: 8),
+            Text('Edit'),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: 'delete',
+        child: Row(
+          children: [
+            Icon(Icons.delete_rounded, size: 18, color: AppTheme.danger(ctx)),
+            const SizedBox(width: 8),
+            Text('Delete', style: TextStyle(color: AppTheme.danger(ctx))),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+List<RecordColumn<WarehouseZoneModel>> _columns(
+  List<WarehouseZoneModel> zones,
+  List<String> locations,
+) => [
+  RecordColumn(
+    'Zone',
+    flex: 3,
+    by: (z) => z.zoneName.trim().toLowerCase(),
+    cell: (context, z) => NameCell(
+      z.zoneName.trim().isEmpty ? 'No name' : z.zoneName,
+      picture: ToyBlock(
+        icon: Icons.shelves,
+        color: z.isActive
+            ? AppTheme.indigo(context)
+            : AppTheme.textMute(context),
+        size: 36,
+      ),
+      line: [
+        if (!z.isActive) 'Not in use',
+        if (!Records.roomFor(context, 640)) _placeOf(z),
+        if (!Records.roomFor(context, 760) && z.binCode.isNotEmpty)
+          'Bin ${z.binCode}',
+        if (!Records.roomFor(context, 1000)) z.description,
+      ].where((w) => w.isNotEmpty).join(', '),
+    ),
+  ),
+  RecordColumn(
+    'Location',
+    from: 640,
+    by: (z) => _placeOf(z).toLowerCase(),
+    cell: (_, z) => TextCell(_placeOf(z)),
+  ),
+  RecordColumn(
+    'Bin',
+    width: 100,
+    from: 760,
+    by: (z) => z.binCode.isEmpty ? null : z.binCode.toLowerCase(),
+    cell: (_, z) => TextCell(z.binCode),
+  ),
+  if (zones.any((z) => z.description.isNotEmpty))
+    RecordColumn(
+      'What it is for',
+      flex: 3,
+      from: 1000,
+      cell: (_, z) => TextCell(z.description),
+    ),
+  RecordColumn(
+    'How full',
+    width: 150,
+    by: (z) => z.capacity > 0 && z.currentStock > 0
+        ? -z.currentStock / z.capacity
+        : null,
+    cell: (context, z) {
+      final use = warehouseCapacityOf([z]);
+      if (use.capacity <= 0 || use.used <= 0) return const TextCell('');
+      final color = AppTheme.adaptiveAccent(context, use.color);
+      return Row(
+        spacing: 10,
+        children: [
+          Expanded(
+            child: _FullBar(ratio: use.ratio, color: color),
+          ),
+          SizedBox(
+            width: 38 * MediaQuery.textScalerOf(context).scale(1),
+            child: FigureCell('${use.percent}%', color: color),
+          ),
+        ],
+      );
+    },
+  ),
+  RecordColumn(
+    'Pieces',
+    width: 84,
+    end: true,
+    from: 700,
+    by: (z) => z.currentStock,
+    cell: (_, z) => FigureCell(z.currentStock > 0 ? '${z.currentStock}' : null),
+  ),
+  RecordColumn(
+    'Pieces that fit',
+    width: 96,
+    end: true,
+    from: 860,
+    by: (z) => z.capacity,
+    cell: (_, z) =>
+        FigureCell(z.capacity > 0 ? '${z.capacity}' : null, strong: false),
+  ),
+  RecordColumn(
+    '',
+    width: 40,
+    cell: (_, z) => _ZoneMenu(zone: z, locations: locations),
+  ),
+];
+
+/// The whole warehouse, and beside it each place of its own, so that the one
+/// that is full is seen before the zones are read.
+class _Places extends StatelessWidget {
+  const _Places({required this.zones, required this.places});
+
+  final List<WarehouseZoneModel> zones;
+  final Map<String, List<WarehouseZoneModel>> places;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _WarehouseSummary(zones: zones);
+    if (places.length < 2) return all;
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 12.0;
+        final cards = [
+          for (final MapEntry(key: name, value: zones) in places.entries)
+            _placeCard(context, name, zones),
+        ];
+        // Side by side while each can still be read.
+        final each = (box.maxWidth - 380 - gap * cards.length) / cards.length;
+        if (each >= 190) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: gap,
+            children: [
+              Expanded(flex: 3, child: all),
+              for (final card in cards) Expanded(flex: 2, child: card),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [
+            all,
+            Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final card in cards) SizedBox(width: 230, child: card),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _placeCard(
+    BuildContext context,
+    String name,
+    List<WarehouseZoneModel> zones,
+  ) {
+    final use = warehouseCapacityOf(zones);
+    final filled = use.capacity > 0 && use.used > 0;
+    final color = AppTheme.adaptiveAccent(context, use.color);
+    final quiet = TextStyle(
+      fontSize: 13,
+      height: 1.4,
+      color: AppTheme.textSec(context),
+    );
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(child: Text(_zoneCount(zones.length), style: quiet)),
+              if (filled)
+                Text(
+                  '${use.percent}% full',
+                  style: quiet.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+            ],
+          ),
+          if (filled) ...[
+            const SizedBox(height: 12),
+            _FullBar(ratio: use.ratio, color: color),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -255,35 +536,7 @@ class _ZoneCard extends StatelessWidget {
             : zone.capacity > 0
             ? 'Room for ${zone.capacity}'
             : null,
-        trailing: PopupMenuButton<String>(
-          onSelected: (action) => _handleAction(context, action),
-          itemBuilder: (ctx) => [
-            const PopupMenuItem(
-              value: 'edit',
-              child: Row(
-                children: [
-                  Icon(Icons.edit_rounded, size: 18),
-                  SizedBox(width: 8),
-                  Text('Edit'),
-                ],
-              ),
-            ),
-            PopupMenuItem(
-              value: 'delete',
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.delete_rounded,
-                    size: 18,
-                    color: AppTheme.danger(ctx),
-                  ),
-                  const SizedBox(width: 8),
-                  Text('Delete', style: TextStyle(color: AppTheme.danger(ctx))),
-                ],
-              ),
-            ),
-          ],
-        ),
+        trailing: _ZoneMenu(zone: zone, locations: locations),
         footer: filled
             ? Padding(
                 padding: const EdgeInsets.only(right: 10),
@@ -291,39 +544,6 @@ class _ZoneCard extends StatelessWidget {
               )
             : null,
       ),
-    );
-  }
-
-  void _handleAction(BuildContext context, String action) {
-    switch (action) {
-      case 'edit':
-        showModalBottomSheet(
-          context: context,
-          constraints: Responsive.sheetConstraints(context),
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (ctx) => _ZoneFormSheet(zone: zone, locations: locations),
-        );
-        break;
-      case 'delete':
-        _confirmDelete(context);
-        break;
-    }
-  }
-
-  Future<void> _confirmDelete(BuildContext context) async {
-    final confirm = await showConfirmDialog(
-      context,
-      title: 'Delete "${zone.zoneName}"?',
-      message: 'Only the zone is deleted. Your stock stays as it is.',
-    );
-    if (!confirm || !context.mounted) return;
-    final provider = context.read<WarehouseZoneProvider>();
-    final gone = await provider.deleteZone(zone.id);
-    if (gone || !context.mounted) return;
-    showErrorSnackBar(
-      context,
-      provider.errorMessage ?? 'Could not delete the zone.',
     );
   }
 }

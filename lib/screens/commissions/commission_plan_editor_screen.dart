@@ -11,12 +11,15 @@ import '../../providers/commission_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/auth_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart';
@@ -193,6 +196,194 @@ class _CommissionPlanEditorScreenState
     final busy = context.watch<CommissionProvider>().isBusy;
     final companyId = context.watch<SettingsProvider>().companyId;
 
+    final plan = FormSection(
+      title: 'The plan',
+      icon: Icons.percent_rounded,
+      index: 0,
+      gap: 14,
+      children: [
+        TextFormField(
+          controller: _name,
+          decoration: const InputDecoration(
+            labelText: 'Plan name',
+            hintText: 'Counter team, Diwali push…',
+          ),
+          validator: (value) =>
+              (value?.trim().isEmpty ?? true) ? 'Give the plan a name' : null,
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (label, basis) in const [
+                  ('On sales', CommissionBasis.revenue),
+                  ('On profit', CommissionBasis.margin),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _basis == basis,
+                    onSelected: (_) => setState(() => _basis = basis),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _basis == CommissionBasis.revenue
+                  ? 'A part (%) of the sale, after discount and without tax.'
+                  : 'A part (%) of the profit. Profit is the sale price minus the cost '
+                        'price. A bigger discount means less commission.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          // The rate stays level with its neighbour, which has a line
+          // of help below.
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _percent,
+                decoration: const InputDecoration(labelText: 'Commission %'),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _minimum,
+                decoration: InputDecoration(
+                  labelText: 'Smallest sale',
+                  helperText: 'Optional. Smaller ones do not count.',
+                  prefixText: '${Money.symbolOf(context)} ',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _includeUnpaid,
+          onChanged: (value) => setState(() => _includeUnpaid = value),
+          title: const Text('Count unpaid bills too'),
+          subtitle: Text(
+            _includeUnpaid
+                ? 'Commission counts when the invoice is made, paid or not.'
+                : 'Commission counts only on the money received. If half is paid, '
+                      'half the commission counts.',
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _isActive,
+          onChanged: (value) => setState(() => _isActive = value),
+          title: const Text('Active'),
+        ),
+      ],
+    );
+    final rates = FormSection(
+      title: 'Category rates',
+      subtitle: 'Use a different rate for some categories',
+      icon: Icons.category_rounded,
+      index: 1,
+      gap: 14,
+      children: [
+        for (var i = 0; i < _rates.length; i++)
+          _RateEditor(
+            // Each category is here once, so its field goes with it
+            // when the one above is taken away.
+            key: ValueKey(_rates[i].categoryId),
+            rate: _rates[i],
+            onPercent: (percent) {
+              final next = [..._rates];
+              next[i] = next[i].copyWith(percent: percent);
+              _rates = next;
+            },
+            onRemove: () => setState(() {
+              final next = [..._rates]..removeAt(i);
+              _rates = next;
+            }),
+          ),
+        OutlinedButton.icon(
+          onPressed: _addCategoryRate,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Add a category'),
+        ),
+      ],
+    );
+    final people = FormSection(
+      title: 'Who gets it',
+      subtitle: 'If you choose nobody, it is for everybody',
+      icon: Icons.people_rounded,
+      index: 2,
+      gap: 14,
+      children: [
+        StreamBuilder<List<UserModel>>(
+          stream: companyId.isEmpty
+              ? const Stream.empty()
+              : AuthService().getAllUsers(companyId: companyId),
+          builder: (context, snapshot) {
+            final users = snapshot.data ?? const <UserModel>[];
+            if (users.isEmpty) {
+              return Text(
+                'No team members to choose from yet.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textSec(context),
+                ),
+              );
+            }
+            return Wrap(
+              spacing: 8,
+              children: [
+                for (final user in users)
+                  FilterChip(
+                    label: Text(user.name.isEmpty ? user.email : user.name),
+                    selected: _userIds.contains(user.uid),
+                    onSelected: (selected) => setState(() {
+                      _userIds = selected
+                          ? [..._userIds, user.uid]
+                          : (_userIds..remove(user.uid)).toList();
+                    }),
+                  ),
+              ],
+            );
+          },
+        ),
+        TextFormField(
+          controller: _notes,
+          decoration: const InputDecoration(
+            labelText: 'Notes (optional)',
+            alignLabelWithHint: true,
+          ),
+          maxLines: 2,
+        ),
+      ],
+    );
+    final save = ShimmerButton(
+      label: busy
+          ? 'Saving…'
+          : _isEditing
+          ? 'Save changes'
+          : 'Create plan',
+      onPressed: busy ? null : _save,
+    );
+
+    // Beside the list the form is longer than the window, and the button would
+    // be under its edge.
+    final pinned = Desk.inPane(context) && !FormSides.fitsIn(context);
+
     return AppScreenScaffold(
       icon: Icons.percent_rounded,
       title: _isEditing ? 'Edit Plan' : 'New Commission Plan',
@@ -204,206 +395,33 @@ class _CommissionPlanEditorScreenState
             tooltip: 'Delete',
           ),
       ],
-      body: ResponsiveCenter(
-        maxWidth: 720,
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              FormSection(
-                title: 'The plan',
-                icon: Icons.percent_rounded,
-                index: 0,
-                gap: 14,
-                children: [
-                  TextFormField(
-                    controller: _name,
-                    decoration: const InputDecoration(
-                      labelText: 'Plan name',
-                      hintText: 'Counter team, Diwali push…',
-                    ),
-                    validator: (value) => (value?.trim().isEmpty ?? true)
-                        ? 'Give the plan a name'
-                        : null,
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final (label, basis) in const [
-                            ('On sales', CommissionBasis.revenue),
-                            ('On profit', CommissionBasis.margin),
-                          ])
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: _basis == basis,
-                              onSelected: (_) => setState(() => _basis = basis),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _basis == CommissionBasis.revenue
-                            ? 'A part (%) of the sale, after discount and without tax.'
-                            : 'A part (%) of the profit. Profit is the sale price minus the cost '
-                                  'price. A bigger discount means less commission.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    // The rate stays level with its neighbour, which has a line
-                    // of help below.
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _percent,
-                          decoration: const InputDecoration(
-                            labelText: 'Commission %',
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _minimum,
-                          decoration: InputDecoration(
-                            labelText: 'Smallest sale',
-                            helperText: 'Optional. Smaller ones do not count.',
-                            prefixText: '${Money.symbolOf(context)} ',
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _includeUnpaid,
-                    onChanged: (value) =>
-                        setState(() => _includeUnpaid = value),
-                    title: const Text('Count unpaid bills too'),
-                    subtitle: Text(
-                      _includeUnpaid
-                          ? 'Commission counts when the invoice is made, paid or not.'
-                          : 'Commission counts only on the money received. If half is paid, '
-                                'half the commission counts.',
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _isActive,
-                    onChanged: (value) => setState(() => _isActive = value),
-                    title: const Text('Active'),
-                  ),
-                ],
+      maxWidth: FormSides.widest,
+      bottomNavigationBar: pinned
+          ? BottomActionBar(
+              maxWidth: double.infinity,
+              minimum: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: save,
+            )
+          : null,
+      body: Form(
+        key: _formKey,
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                main: [plan, rates],
+                side: [save, const SizedBox(height: 16), people],
+              )
+            : ResponsiveCenter(
+                maxWidth: 720,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    plan,
+                    rates,
+                    people,
+                    if (!pinned) ...[const SizedBox(height: 4), save],
+                  ],
+                ),
               ),
-              FormSection(
-                title: 'Category rates',
-                subtitle: 'Use a different rate for some categories',
-                icon: Icons.category_rounded,
-                index: 1,
-                gap: 14,
-                children: [
-                  for (var i = 0; i < _rates.length; i++)
-                    _RateEditor(
-                      // Each category is here once, so its field goes with it
-                      // when the one above is taken away.
-                      key: ValueKey(_rates[i].categoryId),
-                      rate: _rates[i],
-                      onPercent: (percent) {
-                        final next = [..._rates];
-                        next[i] = next[i].copyWith(percent: percent);
-                        _rates = next;
-                      },
-                      onRemove: () => setState(() {
-                        final next = [..._rates]..removeAt(i);
-                        _rates = next;
-                      }),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: _addCategoryRate,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add a category'),
-                  ),
-                ],
-              ),
-              FormSection(
-                title: 'Who gets it',
-                subtitle: 'If you choose nobody, it is for everybody',
-                icon: Icons.people_rounded,
-                index: 2,
-                gap: 14,
-                children: [
-                  StreamBuilder<List<UserModel>>(
-                    stream: companyId.isEmpty
-                        ? const Stream.empty()
-                        : AuthService().getAllUsers(companyId: companyId),
-                    builder: (context, snapshot) {
-                      final users = snapshot.data ?? const <UserModel>[];
-                      if (users.isEmpty) {
-                        return Text(
-                          'No team members to choose from yet.',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppTheme.textSec(context),
-                          ),
-                        );
-                      }
-                      return Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final user in users)
-                            FilterChip(
-                              label: Text(
-                                user.name.isEmpty ? user.email : user.name,
-                              ),
-                              selected: _userIds.contains(user.uid),
-                              onSelected: (selected) => setState(() {
-                                _userIds = selected
-                                    ? [..._userIds, user.uid]
-                                    : (_userIds..remove(user.uid)).toList();
-                              }),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                  TextFormField(
-                    controller: _notes,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      alignLabelWithHint: true,
-                    ),
-                    maxLines: 2,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ShimmerButton(
-                label: busy
-                    ? 'Saving…'
-                    : _isEditing
-                    ? 'Save changes'
-                    : 'Create plan',
-                onPressed: busy ? null : _save,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

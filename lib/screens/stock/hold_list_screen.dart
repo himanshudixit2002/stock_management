@@ -11,15 +11,22 @@ import '../../models/stock_hold_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
+import '../../widgets/show_sheet.dart';
+import '../inventory/widgets/panel_table.dart';
 import 'stock_words.dart';
 
 class HoldListScreen extends StatefulWidget {
@@ -82,7 +89,17 @@ class _HoldListScreenState extends State<HoldListScreen> {
     final releasedCount = all
         .where((hold) => hold.status == StockHoldStatus.released)
         .length;
-    return Scaffold(
+    final desk = Desk.of(context);
+    final search = TextField(
+      decoration: InputDecoration(
+        hintText: 'Search by name, challan or place',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: desk,
+        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
+      ),
+      onChanged: (value) => setState(() => _search = value.trim()),
+    );
+    return PageScaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const AppBarTitleRow(
@@ -100,96 +117,266 @@ class _HoldListScreenState extends State<HoldListScreen> {
               icon: const Icon(Icons.add_rounded),
               label: const Text('Keep aside'),
             ),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          // Across a whole laptop the name and its figure stand too far apart
-          // to be read together.
-          final side = math.max(
-            Responsive.horizontalPadding(context),
-            (box.maxWidth - 760) / 2,
-          );
-          return Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, 8, side, 8),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Search by name, challan or place',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
-                  onChanged: (value) => setState(() => _search = value.trim()),
-                ),
-              ),
-              Expanded(
-                child: challanKeys.isEmpty
-                    ? _search.isEmpty
-                          ? EmptyStateWidget(
-                              icon: Icons.lock_clock_outlined,
-                              title: 'Nothing is kept aside',
-                              subtitle:
-                                  'Keep stock aside with a challan number.',
-                              buttonText: 'Keep stock aside',
-                              onButtonPressed: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.stockHold,
-                              ),
-                            )
-                          : const EmptyStateWidget(
-                              icon: Icons.search_off_rounded,
-                              title: 'Nothing found',
-                              subtitle: 'Try another name or challan.',
-                            )
-                    : RefreshIndicator(
-                        color: AppTheme.primary(context),
-                        onRefresh: () async {
-                          final cid = context.read<ProductProvider>().companyId;
-                          if (cid.isNotEmpty) {
-                            context.read<StockProvider>().initialize(
-                              companyId: cid,
-                            );
-                          }
-                          await Future<void>.delayed(
-                            const Duration(milliseconds: 400),
-                          );
-                        },
-                        child: ListView.builder(
-                          // The last card can be scrolled clear of the button,
-                          // which stands above the phone's own ones.
-                          padding: EdgeInsets.fromLTRB(
-                            side,
-                            0,
-                            side,
-                            96 + MediaQuery.paddingOf(context).bottom,
+      body: DeskBody(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Across a whole laptop the name and its figure stand too far apart
+            // to be read together. A computer has a table.
+            final side = desk
+                ? Responsive.horizontalPadding(context)
+                : math.max(
+                    Responsive.horizontalPadding(context),
+                    (box.maxWidth - 760) / 2,
+                  );
+            return Column(
+              children: [
+                if (desk)
+                  ListTools(
+                    search: search,
+                    end: activeCount == 0
+                        ? null
+                        : _Counts(
+                            held: totalHeld,
+                            items: activeCount,
+                            used: consumedCount,
+                            freed: releasedCount,
                           ),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          itemCount: challanKeys.length + 1,
-                          itemBuilder: (context, index) {
-                            if (index == 0) {
-                              return _Counts(
-                                held: totalHeld,
-                                items: activeCount,
-                                used: consumedCount,
-                                freed: releasedCount,
+                  )
+                else
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+                    child: search,
+                  ),
+                Expanded(
+                  child: challanKeys.isEmpty
+                      ? _search.isEmpty
+                            ? EmptyStateWidget(
+                                icon: Icons.lock_clock_outlined,
+                                title: 'Nothing is kept aside',
+                                subtitle:
+                                    'Keep stock aside with a challan number.',
+                                buttonText: 'Keep stock aside',
+                                onButtonPressed: () => Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.stockHold,
+                                ),
+                              )
+                            : const EmptyStateWidget(
+                                icon: Icons.search_off_rounded,
+                                title: 'Nothing found',
+                                subtitle: 'Try another name or challan.',
+                              )
+                      : RefreshIndicator(
+                          color: AppTheme.primary(context),
+                          onRefresh: () async {
+                            final cid = context
+                                .read<ProductProvider>()
+                                .companyId;
+                            if (cid.isNotEmpty) {
+                              context.read<StockProvider>().initialize(
+                                companyId: cid,
                               );
                             }
-                            final challan = challanKeys[index - 1];
-                            return FadeSlideIn(
-                              index: index,
-                              child: _ChallanCard(
-                                challan: challan,
-                                holds: grouped[challan]!,
-                                onUnhold: _openUnholdSheet,
-                                onDespatch: _despatchHold,
-                                onManageOrder: _manageOrder,
-                              ),
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 400),
                             );
                           },
+                          child: desk
+                              ? _table(
+                                  // As the cards stand: challan by challan.
+                                  [
+                                    for (final key in challanKeys)
+                                      ...grouped[key]!,
+                                  ],
+                                )
+                              : ListView.builder(
+                                  // The last card can be scrolled clear of the button,
+                                  // which stands above the phone's own ones.
+                                  padding: EdgeInsets.fromLTRB(
+                                    side,
+                                    0,
+                                    side,
+                                    96 + MediaQuery.paddingOf(context).bottom,
+                                  ),
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  itemCount: challanKeys.length + 1,
+                                  itemBuilder: (context, index) {
+                                    if (index == 0) {
+                                      return _Counts(
+                                        held: totalHeld,
+                                        items: activeCount,
+                                        used: consumedCount,
+                                        freed: releasedCount,
+                                      );
+                                    }
+                                    final challan = challanKeys[index - 1];
+                                    return FadeSlideIn(
+                                      index: index,
+                                      child: _ChallanCard(
+                                        challan: challan,
+                                        holds: grouped[challan]!,
+                                        onUnhold: _openUnholdSheet,
+                                        onDespatch: _despatchHold,
+                                        onManageOrder: _manageOrder,
+                                      ),
+                                    );
+                                  },
+                                ),
                         ),
-                      ),
-              ),
-            ],
-          );
-        },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// A line for each product kept aside, with its own buttons. Whose it is and
+  /// since when can be sorted: that is how one finds what nobody came for.
+  Widget _table(List<StockHoldModel> holds) {
+    String customer(StockHoldModel hold) => customerOfHold(context, hold);
+    final forWhom = {for (final hold in holds) hold.id: customer(hold)};
+    return Records<StockHoldModel>(
+      top: 4,
+      records: holds,
+      idOf: (hold) => hold.id,
+      columns: [
+        RecordColumn(
+          'Product',
+          flex: 3,
+          by: (h) => h.productName.isEmpty ? null : h.productName.toLowerCase(),
+          cell: (context, h) => NameCell(
+            h.productName.isEmpty ? unknownProduct : h.productName,
+            picture: ProductAvatar(
+              look: lookOf(context, h.productId, h.productName),
+              size: 36,
+            ),
+            line: [
+              if (!Records.roomFor(context, 760))
+                h.challanNumber.trim().isEmpty
+                    ? 'No challan'
+                    : 'Challan ${h.challanNumber.trim()}',
+              if (!Records.roomFor(context, 940))
+                h.hasLocation ? h.location : 'Any place',
+            ].join(', '),
+          ),
+        ),
+        RecordColumn(
+          'For',
+          flex: 3,
+          from: 600,
+          by: (h) => switch (forWhom[h.id]!.isEmpty
+              ? h.reason.trim()
+              : forWhom[h.id]!) {
+            '' => null,
+            final name => name.toLowerCase(),
+          },
+          cell: (context, h) {
+            final name = forWhom[h.id]!;
+            if (name.isNotEmpty) return NameCell(name, line: 'Sales order');
+            return TextCell(
+              h.isManual
+                  ? h.reason.trim()
+                  : orderIsGone(context, h)
+                  ? 'Its order is gone.'
+                  : 'Sales order',
+            );
+          },
+        ),
+        RecordColumn(
+          'Challan',
+          width: 116,
+          from: 760,
+          by: (h) => h.challanNumber.trim().isEmpty
+              ? null
+              : h.challanNumber.trim().toLowerCase(),
+          cell: (_, h) => TextCell(
+            h.challanNumber.trim().isEmpty
+                ? 'No challan'
+                : h.challanNumber.trim(),
+          ),
+        ),
+        RecordColumn(
+          'Place',
+          from: 940,
+          by: (h) => h.hasLocation ? h.location.toLowerCase() : null,
+          cell: (_, h) => TextCell(h.hasLocation ? h.location : 'Any place'),
+        ),
+        RecordColumn(
+          'Since',
+          width: 100,
+          from: 860,
+          by: (h) => h.createdAt,
+          cell: (_, h) => TextCell(AppDates.day.format(h.createdAt)),
+        ),
+        if (holds.any((h) => h.createdByName.isNotEmpty))
+          RecordColumn(
+            'Kept by',
+            width: 130,
+            from: 1300,
+            by: (h) => h.createdByName.isEmpty ? null : h.createdByName,
+            cell: (_, h) => TextCell(h.createdByName),
+          ),
+        RecordColumn(
+          'Kept aside',
+          width: 78,
+          end: true,
+          by: (h) => h.remainingQuantity,
+          cell: (context, h) => FigureCell(
+            '${h.remainingQuantity}',
+            color: AppTheme.warning(context),
+          ),
+        ),
+        RecordColumn(
+          '',
+          width: 148,
+          end: true,
+          cell: (context, h) {
+            final small = OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            );
+            if (h.isManual) {
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: 6,
+                children: [
+                  TextButton(
+                    onPressed: () => _openUnholdSheet(h),
+                    child: const Text('Free'),
+                  ),
+                  OutlinedButton(
+                    style: small,
+                    onPressed: () => _despatchHold(h),
+                    child: const Text('Send'),
+                  ),
+                ],
+              );
+            }
+            // It is the order that is sent or cancelled, not its lines.
+            final gone = orderIsGone(context, h);
+            return OutlinedButton(
+              style: small,
+              onPressed: () => gone
+                  ? Navigator.pushNamed(
+                      context,
+                      AppRoutes.stockRelease,
+                      arguments: HoldActionArgs(hold: h),
+                    )
+                  : _manageOrder(h, beside: true),
+              child: Text(gone ? 'Free or send' : 'Open the order'),
+            );
+          },
+        ),
+      ],
+      card: (context, h) => _ChallanCard(
+        challan: h.challanNumber.trim(),
+        holds: [h],
+        onUnhold: _openUnholdSheet,
+        onDespatch: _despatchHold,
+        onManageOrder: _manageOrder,
       ),
     );
   }
@@ -202,9 +389,18 @@ class _HoldListScreenState extends State<HoldListScreen> {
     );
   }
 
-  void _manageOrder(StockHoldModel hold) {
+  void _manageOrder(StockHoldModel hold, {bool beside = false}) {
     if (hold.sourceId.isEmpty) {
       showInfoSnackBar(context, 'Its order was not found.');
+      return;
+    }
+    if (beside) {
+      openRecord(
+        context,
+        AppRoutes.salesOrderDetail,
+        arguments: hold.sourceId,
+        id: hold.id,
+      );
       return;
     }
     Navigator.pushNamed(
@@ -217,7 +413,7 @@ class _HoldListScreenState extends State<HoldListScreen> {
   Future<void> _openUnholdSheet(StockHoldModel hold) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
-    final result = await showModalBottomSheet<int>(
+    final result = await showSheet<int>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -269,6 +465,49 @@ class _Counts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final release = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
+      onPressed: () => Navigator.pushNamed(context, AppRoutes.stockRelease),
+      child: const Text('Free or send'),
+    );
+    if (Desk.of(context)) {
+      // One line over the table, at the end of the one with the search.
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$held kept aside, ${items == 1 ? '1 item' : '$items items'}',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+              if (used > 0 || freed > 0)
+                Text(
+                  [
+                    if (used > 0) '$used used',
+                    if (freed > 0) '$freed freed',
+                  ].join(', '),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppTheme.textSec(context),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 16),
+          release,
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassPanel(
@@ -289,15 +528,7 @@ class _Counts extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.stockRelease),
-              child: const Text('Free or send'),
-            ),
+            release,
           ],
         ),
       ),
@@ -561,16 +792,7 @@ class _UnholdQuantitySheetState extends State<_UnholdQuantitySheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.dividerStrongC(context),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
+              Center(child: const SheetHandle(width: 40)),
               const SizedBox(height: 12),
               Row(
                 children: [

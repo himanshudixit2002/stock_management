@@ -13,8 +13,9 @@ import '../../utils/dialogs.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/success_overlay.dart';
+import '../../widgets/records.dart' show FigureCell, TextCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../orders/widgets/order_kit.dart';
@@ -73,7 +74,7 @@ class ReturnDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ret = context.watch<ReturnProvider>().getReturnById(returnId);
     if (ret == null) {
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(title: const Text('Return')),
         body: NotFoundState(
           icon: Icons.assignment_return_rounded,
@@ -117,6 +118,34 @@ class ReturnDetailScreen extends StatelessWidget {
               noteColor: AppTheme.warning(context),
               amount: howMany(item.quantity, 'unit'),
             ),
+        ],
+        columns: const [
+          OrderColumn.name(),
+          OrderColumn('Reason', width: 200, end: false),
+          OrderColumn('Condition', width: 100, end: false),
+          OrderColumn('How many', width: 76),
+        ],
+        rows: [
+          for (final item in ret.items)
+            [
+              OrderName(item.productName),
+              Text(
+                item.reason.isEmpty ? '–' : item.reason,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.35,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+              TextCell(
+                _stateOf(item) ?? 'Good',
+                color: _stateOf(item) == null
+                    ? null
+                    : AppTheme.warning(context),
+                strong: _stateOf(item) != null,
+              ),
+              FigureCell('${item.quantity}'),
+            ],
         ],
       ),
       facts: [
@@ -192,7 +221,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final success = await context.read<ReturnProvider>().updateReturn(updated);
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Return approved');
+      showOrderDone(context, message: 'Return approved');
     } else if (context.mounted) {
       _sayWhy(context);
     }
@@ -213,7 +242,7 @@ class ReturnDetailScreen extends StatelessWidget {
     final success = await context.read<ReturnProvider>().updateReturn(updated);
     if (context.mounted && success) {
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Return rejected');
+      showOrderDone(context, message: 'Return rejected');
     } else if (context.mounted) {
       _sayWhy(context);
     }
@@ -293,7 +322,7 @@ class ReturnDetailScreen extends StatelessWidget {
     if (context.mounted && success) {
       context.read<ProductProvider>().invalidateAnalytics();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(context, message: 'Return done');
+      showOrderDone(context, message: 'Return done');
     } else if (context.mounted) {
       showErrorSnackBar(
         context,

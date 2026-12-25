@@ -7,24 +7,35 @@ import '../../providers/settings_provider.dart';
 import '../../models/user_model.dart';
 import '../../models/role_model.dart';
 import '../../models/workspace_member_model.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/validators.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
+import '../../widgets/show_sheet.dart';
 import '../../utils/debouncer.dart';
 import '../customers/form_check.dart';
 import '../roles/role_look.dart';
+import '../settings/settings_page_shell.dart';
+import 'staff_permissions_screen.dart'
+    show openPersonRights, specialPermissions;
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -140,8 +151,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return PermissionGate(
       permission: AppPermissions.manageUsers,
       featureName: 'User Management',
-      child: Scaffold(
+      child: PageScaffold(
         backgroundColor: AppTheme.bg(context),
+        maxWidth: FormSides.widest,
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.people_rounded,
@@ -196,6 +208,72 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   : filteredElsewhere.length + 1;
 
               final side = Responsive.horizontalPadding(context);
+              final search = TextField(
+                controller: _searchController,
+                onChanged: _onSearchChanged,
+                decoration: InputDecoration(
+                  hintText: 'Search by name, email or role',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.clear, size: 20),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _searchQuery = '';
+                            });
+                          },
+                        )
+                      : null,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                ),
+              );
+              final counted = Text(
+                '${filteredUsers.length + filteredElsewhere.length} '
+                'of ${allUsers.length + elsewhere.length} people',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSec(context),
+                ),
+              );
+              final nobody = EmptyStateWidget(
+                icon: Icons.search_off_rounded,
+                title: 'Nobody found',
+                subtitle: 'Nobody matches "$_searchQuery".',
+              );
+
+              if (Desk.of(context)) {
+                final people = [
+                  for (final user in filteredUsers) _Person(user: user),
+                  for (final member in filteredElsewhere)
+                    _Person(member: member),
+                ];
+                return PageWidth(
+                  width: FormSides.widest,
+                  child: Column(
+                    children: [
+                      ListTools(
+                        search: search,
+                        end: _searchQuery.isEmpty ? null : counted,
+                      ),
+                      Expanded(
+                        child: people.isEmpty
+                            ? nobody
+                            : _buildTable(
+                                context,
+                                people,
+                                companyName: companyName,
+                                ownerUid: ownerUid,
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              }
 
               return Center(
                 child: ConstrainedBox(
@@ -207,30 +285,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       // Search bar
                       Padding(
                         padding: EdgeInsets.fromLTRB(side, 8, side, 8),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: _onSearchChanged,
-                          decoration: InputDecoration(
-                            hintText: 'Search by name, email or role',
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    tooltip: 'Clear search',
-                                    icon: const Icon(Icons.clear, size: 20),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() {
-                                        _searchQuery = '';
-                                      });
-                                    },
-                                  )
-                                : null,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
+                        child: search,
                       ),
                       // Results count
                       if (_searchQuery.isNotEmpty)
@@ -241,25 +296,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                           ),
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              '${filteredUsers.length + filteredElsewhere.length} '
-                              'of ${allUsers.length + elsewhere.length} people',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: AppTheme.textSec(context),
-                              ),
-                            ),
+                            child: counted,
                           ),
                         ),
                       // User list
                       Expanded(
                         child:
                             filteredUsers.isEmpty && filteredElsewhere.isEmpty
-                            ? EmptyStateWidget(
-                                icon: Icons.search_off_rounded,
-                                title: 'Nobody found',
-                                subtitle: 'Nobody matches "$_searchQuery".',
-                              )
+                            ? nobody
                             : RefreshIndicator(
                                 color: AppTheme.primary(context),
                                 onRefresh: () async {
@@ -283,27 +327,19 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                       final i = index - filteredUsers.length;
                                       return i == 0
                                           ? _buildElsewhereHeader(context)
-                                          : _buildElsewhereMember(
-                                              context,
-                                              filteredElsewhere[i - 1],
-                                              companyName: companyName,
-                                              ownerUid: ownerUid,
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 10,
+                                              ),
+                                              child: _buildElsewhereMember(
+                                                context,
+                                                filteredElsewhere[i - 1],
+                                                companyName: companyName,
+                                                ownerUid: ownerUid,
+                                              ),
                                             );
                                     }
                                     final user = filteredUsers[index];
-                                    final isCurrentUser =
-                                        user.uid ==
-                                        context
-                                            .read<AuthProvider>()
-                                            .currentUser
-                                            ?.uid;
-                                    // Nobody can remove or re-role the owner.
-                                    // Until the company doc loads, fall back
-                                    // to whoever holds the Owner role.
-                                    final isWorkspaceOwner = ownerUid.isNotEmpty
-                                        ? user.uid == ownerUid
-                                        : user.isOwner;
-
                                     final card = Padding(
                                       padding: const EdgeInsets.only(
                                         bottom: 10,
@@ -312,8 +348,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                         context,
                                         user,
                                         companyName: companyName,
-                                        isCurrentUser: isCurrentUser,
-                                        isWorkspaceOwner: isWorkspaceOwner,
+                                        ownerUid: ownerUid,
                                       ),
                                     );
                                     // Cap entrance animations for large lists.
@@ -344,12 +379,160 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     );
   }
 
+  bool _isMe(UserModel user) =>
+      user.uid == context.read<AuthProvider>().currentUser?.uid;
+
+  static const _elsewhereTitle = 'Not using this business right now';
+
+  /// Everybody in one table, with what a person may do beside it.
+  Widget _buildTable(
+    BuildContext context,
+    List<_Person> people, {
+    required String companyName,
+    required String ownerUid,
+  }) {
+    final roles = context.watch<RoleProvider>();
+    final someElsewhere = people.any((p) => p.member != null);
+    return Records<_Person>(
+      records: people,
+      idOf: (p) => p.uid,
+      onOpen: (p) => _openPerson(context, p),
+      groupOf: someElsewhere
+          ? (p) => p.member == null ? 'Using this business' : _elsewhereTitle
+          : null,
+      card: (context, p) => switch (p) {
+        _Person(:final user?) => _buildUserCard(
+          context,
+          user,
+          companyName: companyName,
+          ownerUid: ownerUid,
+          onTap: () => _openPerson(context, p),
+        ),
+        _ => _buildElsewhereMember(
+          context,
+          p.member!,
+          companyName: companyName,
+          ownerUid: ownerUid,
+        ),
+      },
+      columns: [
+        RecordColumn(
+          'Name',
+          flex: 3,
+          by: (p) => p.name.toLowerCase(),
+          cell: (context, p) => NameCell(
+            p.name.isEmpty ? 'No name' : p.name,
+            picture: LetterBlock(p.name, size: 36),
+            line: [
+              if (p.user case final user? when _isMe(user)) 'You',
+              if (!Records.roomFor(context, 800)) p.email,
+            ].where((s) => s.isNotEmpty).join(' · '),
+          ),
+        ),
+        RecordColumn(
+          'Email',
+          flex: 3,
+          from: 800,
+          by: (p) => p.email.toLowerCase(),
+          cell: (_, p) => TextCell(p.email),
+        ),
+        RecordColumn(
+          'Role',
+          flex: 3,
+          by: (p) => _roleOf(p, roles).$1.toLowerCase(),
+          cell: (context, p) {
+            final (name, role) = _roleOf(p, roles);
+            final special = p.user == null
+                ? 0
+                : specialPermissions(p.user!, role);
+            return Row(
+              spacing: 8,
+              children: [
+                Flexible(
+                  child: StatusBadge(
+                    name,
+                    color: role?.paint ?? AppTheme.primaryColor,
+                  ),
+                ),
+                if (special > 0)
+                  Text(
+                    '+ $special special',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (people.any((p) => p.user?.phone.isNotEmpty ?? false))
+          RecordColumn(
+            'Phone',
+            width: 116,
+            from: 1080,
+            cell: (_, p) => TextCell(p.user?.phone ?? ''),
+          ),
+        RecordColumn(
+          'Since',
+          width: 100,
+          from: 700,
+          by: (p) => p.user?.createdAt,
+          cell: (_, p) => TextCell(
+            p.user == null ? '' : AppDates.day.format(p.user!.createdAt),
+          ),
+        ),
+        RecordColumn(
+          '',
+          width: 44,
+          cell: (context, p) =>
+              switch (p) {
+                _Person(:final user?) => _userMenu(
+                  user,
+                  companyName: companyName,
+                  ownerUid: ownerUid,
+                ),
+                _ => _memberMenu(
+                  p.member!,
+                  companyName: companyName,
+                  ownerUid: ownerUid,
+                ),
+              } ??
+              const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  /// The words for the role of [person], and the role when it is still there.
+  (String, RoleModel?) _roleOf(_Person person, RoleProvider roles) {
+    final role = roles.getRoleById(
+      person.user?.roleId ?? person.member!.roleId,
+    );
+    return (
+      role?.name ??
+          person.user?.roleLabel ??
+          UserModel.labelOfRole(person.member!.role),
+      role,
+    );
+  }
+
+  /// What they may do. One's own is not for oneself to change, so that opens
+  /// one's account.
+  void _openPerson(BuildContext context, _Person person) {
+    if (person.user case final user? when _isMe(user)) {
+      openRecord(context, AppRoutes.profile, id: person.uid);
+    } else {
+      openPersonRights(context, person.uid);
+    }
+  }
+
   Widget _buildUserCard(
     BuildContext context,
     UserModel user, {
     required String companyName,
-    required bool isCurrentUser,
-    required bool isWorkspaceOwner,
+    required String ownerUid,
+    VoidCallback? onTap,
   }) {
     final role = context.watch<RoleProvider>().getRoleById(user.roleId);
     return RecordCard(
@@ -361,47 +544,57 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           _roleName(user),
           color: role?.paint ?? AppTheme.primaryColor,
         ),
-        if (isCurrentUser)
-          StatusBadge('You', color: AppTheme.textMute(context)),
+        if (_isMe(user)) StatusBadge('You', color: AppTheme.textMute(context)),
       ],
-      trailing: isCurrentUser || isWorkspaceOwner
-          ? null
-          : PopupMenuButton<String>(
-              tooltip: 'More',
-              onSelected: (value) {
-                if (value == 'delete') {
-                  _confirmRemoveMember(
-                    uid: user.uid,
-                    name: user.name,
-                    email: user.email,
-                    companyName: companyName,
-                    activeHere: true,
-                  );
-                } else if (value == 'assign_role') {
-                  _showRoleAssignSheet(user);
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'assign_role',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.badge_rounded,
-                        size: 20,
-                        color: AppTheme.textSec(context),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Change role'),
-                    ],
-                  ),
-                ),
-                if (!user.isOwner) ...[
-                  const PopupMenuDivider(),
-                  _removeItem(context),
-                ],
-              ],
-            ),
+      trailing: _userMenu(user, companyName: companyName, ownerUid: ownerUid),
+      onTap: onTap,
+    );
+  }
+
+  /// Change role and remove. Null for oneself and for the owner: nobody can
+  /// remove or re-role the owner. Until the company doc loads, fall back to
+  /// whoever holds the Owner role.
+  Widget? _userMenu(
+    UserModel user, {
+    required String companyName,
+    required String ownerUid,
+  }) {
+    final isWorkspaceOwner = ownerUid.isNotEmpty
+        ? user.uid == ownerUid
+        : user.isOwner;
+    if (_isMe(user) || isWorkspaceOwner) return null;
+    return PopupMenuButton<String>(
+      tooltip: 'More',
+      onSelected: (value) {
+        if (value == 'delete') {
+          _confirmRemoveMember(
+            uid: user.uid,
+            name: user.name,
+            email: user.email,
+            companyName: companyName,
+            activeHere: true,
+          );
+        } else if (value == 'assign_role') {
+          _showRoleAssignSheet(user);
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'assign_role',
+          child: Row(
+            children: [
+              Icon(
+                Icons.badge_rounded,
+                size: 20,
+                color: AppTheme.textSec(context),
+              ),
+              const SizedBox(width: 12),
+              const Text('Change role'),
+            ],
+          ),
+        ),
+        if (!user.isOwner) ...[const PopupMenuDivider(), _removeItem(context)],
+      ],
     );
   }
 
@@ -421,7 +614,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   void _showRoleAssignSheet(UserModel user) {
     String? selectedRoleId = user.roleId.isNotEmpty ? user.roleId : null;
     bool isChanging = false;
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -522,7 +715,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return const Padding(
       padding: EdgeInsets.only(top: 8, bottom: 4),
       child: SectionHeader(
-        title: 'Not using this business right now',
+        title: _elsewhereTitle,
         subtitle: 'They can still open this business and come back any time.',
       ),
     );
@@ -538,33 +731,41 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     required String companyName,
     required String ownerUid,
   }) {
+    return RecordCard(
+      leading: LetterBlock(member.displayName),
+      title: member.displayName,
+      subtitle: member.email == member.displayName ? null : member.email,
+      trailing: _memberMenu(
+        member,
+        companyName: companyName,
+        ownerUid: ownerUid,
+      ),
+    );
+  }
+
+  Widget? _memberMenu(
+    WorkspaceMember member, {
+    required String companyName,
+    required String ownerUid,
+  }) {
     final isWorkspaceOwner = ownerUid.isNotEmpty
         ? member.uid == ownerUid
         : member.roleId == RoleModel.ownerRoleId;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: RecordCard(
-        leading: LetterBlock(member.displayName),
-        title: member.displayName,
-        subtitle: member.email == member.displayName ? null : member.email,
-        trailing: isWorkspaceOwner
-            ? null
-            : PopupMenuButton<String>(
-                tooltip: 'More',
-                onSelected: (value) {
-                  if (value == 'delete') {
-                    _confirmRemoveMember(
-                      uid: member.uid,
-                      name: member.displayName,
-                      email: member.email,
-                      companyName: companyName,
-                      activeHere: false,
-                    );
-                  }
-                },
-                itemBuilder: (context) => [_removeItem(context)],
-              ),
-      ),
+    if (isWorkspaceOwner) return null;
+    return PopupMenuButton<String>(
+      tooltip: 'More',
+      onSelected: (value) {
+        if (value == 'delete') {
+          _confirmRemoveMember(
+            uid: member.uid,
+            name: member.displayName,
+            email: member.email,
+            companyName: companyName,
+            activeHere: false,
+          );
+        }
+      },
+      itemBuilder: (context) => [_removeItem(context)],
     );
   }
 
@@ -582,7 +783,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     bool isDeleting = false;
     final who = email.isNotEmpty && email != name ? '$name ($email)' : name;
     final where = companyName.isNotEmpty ? companyName : 'this business';
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -690,7 +891,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     // close on any failure, so a mistyped password threw away the whole form.
     final submitError = ValueNotifier<String?>(null);
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -866,4 +1067,17 @@ class _Roster {
     final here = {for (final u in users) u.uid};
     return _members.where((m) => !here.contains(m.uid)).toList();
   }
+}
+
+/// One line of the table: somebody who uses this business, or a member who is
+/// using another one.
+class _Person {
+  const _Person({this.user, this.member});
+
+  final UserModel? user;
+  final WorkspaceMember? member;
+
+  String get uid => user?.uid ?? member!.uid;
+  String get name => (user?.name ?? member!.displayName).trim();
+  String get email => user?.email ?? member!.email;
 }
