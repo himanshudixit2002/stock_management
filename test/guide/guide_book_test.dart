@@ -71,6 +71,17 @@ void main() {
     }
   });
 
+  test('a moving picture is only shown for the page it is about', () {
+    for (final topic in GuideBook.all) {
+      final id = topic.needId;
+      if (id != null) expect(NeedGuide.of(id).opens, topic.id);
+    }
+    // They go with billing in the shop's settings. The picture is about a bill.
+    for (final id in ['returns', 'customers', 'closeDay']) {
+      expect(GuideBook.byId(id)!.hasPicture, isFalse, reason: id);
+    }
+  });
+
   testWidgets('every page opens', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
@@ -104,6 +115,18 @@ void main() {
     final forOwner = GuideBook.whyNot(quotes, vis(gates: off))!;
     expect(forOwner.say.en, contains('off'));
     expect(forOwner.instead!.name, BusinessNeeds.byId('quotes')!.title);
+
+    // Also for a page that has no picture of its own.
+    final noBills = GuideBook.whyNot(
+      returns,
+      vis(
+        gates: const FeatureGateState(
+          billing: false,
+          hiddenFeatures: {'returns'},
+        ),
+      ),
+    )!;
+    expect(noBills.instead!.name, BusinessNeeds.byId('billing')!.title);
 
     final mayNot = {...owner, AppPermissions.manageCompanySettings: false};
     final forHelper = GuideBook.whyNot(

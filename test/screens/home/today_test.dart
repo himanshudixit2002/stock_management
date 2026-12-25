@@ -17,7 +17,6 @@ import 'package:stock_management/providers/pos_sync_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
-import 'package:stock_management/screens/home/getting_started_card.dart';
 import 'package:stock_management/screens/home/today_card.dart';
 import 'package:stock_management/screens/reports/report_data.dart';
 import 'package:stock_management/services/shop_report.dart';
@@ -367,74 +366,6 @@ void main() {
         textScale: 1.6,
       );
       expect(tester.takeException(), isNull);
-    });
-  });
-
-  group('first steps', () {
-    testWidgets('lead to products, the first sale and the shop name', (
-      tester,
-    ) async {
-      final opened = await _show(
-        tester,
-        const GettingStartedCard(),
-        billing: _Billing([]),
-        products: 2,
-        shopName: '',
-      );
-      expect(find.text('3 steps left'), findsOneWidget);
-      expect(find.text('2 of 10 so far'), findsOneWidget);
-      expect(find.text('Only if somebody works with you'), findsOneWidget);
-      await tester.tap(find.text('Make your first sale'));
-      await tester.pumpAndSettle();
-      expect(opened, [AppRoutes.fastPos]);
-    });
-
-    testWidgets('a one-person shop can finish, and is cheered once', (
-      tester,
-    ) async {
-      final billing = _Billing([]);
-      await _show(tester, const GettingStartedCard(), billing: billing);
-      expect(find.text('One step left'), findsOneWidget);
-      billing.sell(_bill('a', 48));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Your shop is up and running!'), findsOneWidget);
-      expect(find.text('Get your shop going'), findsNothing);
-      await tester.pumpAndSettle(const Duration(seconds: 5));
-    });
-
-    testWidgets('a running shop never sees it, nor a cheer', (tester) async {
-      await _show(
-        tester,
-        const GettingStartedCard(),
-        billing: _Billing([_bill('a', 48)]),
-      );
-      expect(find.text('Get your shop going'), findsNothing);
-      expect(find.text('Your shop is up and running!'), findsNothing);
-    });
-
-    testWidgets('waits until it knows whether there was a sale', (
-      tester,
-    ) async {
-      await _show(
-        tester,
-        const GettingStartedCard(),
-        billing: _Billing([], loaded: false),
-      );
-      expect(find.text('Get your shop going'), findsNothing);
-    });
-
-    testWidgets('does not ask to invite somebody who is already there', (
-      tester,
-    ) async {
-      await _show(
-        tester,
-        const GettingStartedCard(),
-        billing: _Billing([]),
-        products: 2,
-        people: 2,
-      );
-      expect(find.text('Invite a helper'), findsNothing);
     });
   });
 }

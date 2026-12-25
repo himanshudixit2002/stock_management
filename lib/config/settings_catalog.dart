@@ -426,7 +426,7 @@ class SettingsCatalog {
       id: SettingsCategoryId.help,
       group: SettingsHubGroup.more,
       title: 'Help and about',
-      subtitle: 'Guides, policies and app version',
+      subtitle: 'Ask Chiku, policies and app version',
       icon: Icons.help_outline_rounded,
       accent: AppTheme.cyanColor,
       route: AppRoutes.settingsHelp,
@@ -1229,8 +1229,10 @@ class SettingsCatalog {
       category: SettingsCategoryId.help,
       group: 'Help',
       title: 'Help & support',
-      subtitle: 'Guides and answers to common questions',
-      keywords: ['help', 'support', 'faq', 'guide', 'how to', 'contact'],
+      subtitle: 'Ask Chiku, or write to us',
+      keywords: [
+        'help', 'support', 'faq', 'guide', 'how to', 'contact', 'chiku', //
+      ],
       icon: Icons.help_outline_rounded,
       accent: AppTheme.infoColor,
       destination: RouteTarget(AppRoutes.help),

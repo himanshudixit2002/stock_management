@@ -65,7 +65,7 @@ class TodayCard extends StatelessWidget {
     final report = vis.has(AppPermissions.viewCosts)
         ? watchReports(context, range: _today).report
         : null;
-    // Nothing to sell yet: the first steps above already say what comes first.
+    // Without products there is nothing to make a bill of.
     final hasProducts = context.select<ProductProvider, bool>(
       (p) => p.totalProducts > 0,
     );

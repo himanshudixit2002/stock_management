@@ -193,7 +193,7 @@ abstract final class GuideBook {
     route: entry.route,
     feature: entry,
     needId: BusinessNeeds.all
-        .where((need) => need.features.contains(entry.id))
+        .where((need) => NeedGuide.of(need.id).opens == entry.id)
         .firstOrNull
         ?.id,
   );
@@ -374,9 +374,9 @@ abstract final class GuideBook {
 
   /// Where the owner turns [topic] on.
   static Topic _switchOf(Topic topic) {
-    final need = topic.needId == null
-        ? null
-        : BusinessNeeds.byId(topic.needId!);
+    final need = BusinessNeeds.all
+        .where((need) => need.features.contains(topic.id))
+        .firstOrNull;
     if (need == null) return byId('features.modules')!;
     return Topic(
       id: 'switch.${need.id}',

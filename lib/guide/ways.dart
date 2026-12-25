@@ -10,10 +10,17 @@ import '../widgets/chiku/chiku.dart';
 double _keep(double x, double least, double most) =>
     math.max(least, math.min(x, most));
 
+/// From his feet to the tips of his ears, when he is drawn with [size].
+double tallOf(double size) => 208 * size;
+
+/// How far he goes to the side without his tail, and how far his tail goes, as a
+/// part of how tall he is.
+const _body = .3, _tail = .76;
+
 /// What he covers when he stands at [at], [tall] high from his feet to the tips of
 /// his ears. [facing] 1 has his tail on the right.
 Rect petAt(Offset at, double tall, {required double facing}) {
-  final body = tall * .37, tail = tall * .85;
+  final body = tall * _body, tail = tall * _tail;
   return Rect.fromLTRB(
     at.dx - (facing > 0 ? body : tail),
     at.dy - tall,
@@ -27,11 +34,11 @@ Rect petAt(Offset at, double tall, {required double facing}) {
 /// On its upper edge, away from its words, when there is room for him over it.
 /// Else beside it, and when there is no room there either, under it.
 ({Offset at, bool sit}) seatFor(Rect target, Rect room, double tall) {
-  final body = tall * .37, tail = tall * .85;
+  final body = tall * _body, tail = tall * _tail;
   // His tail is on the right when he sits. It may not be cut off.
   double inside(double x) => _keep(x, room.left + body, room.right - tail);
   if (target.top - tall >= room.top) {
-    final small = target.width < tall * 1.6;
+    final small = target.width < tall * 1.3;
     final x = small ? target.center.dx : target.right - body - 6;
     return (at: Offset(inside(x), target.top), sit: true);
   }

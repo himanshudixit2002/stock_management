@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stock_management/config/feature_visibility.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/guide/guide.dart';
 import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/guide/guide_runner.dart';
 import 'package:stock_management/guide/target.dart';
+import 'package:stock_management/providers/home_customization_provider.dart';
 import 'package:stock_management/widgets/chiku/chiku.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
 import 'package:stock_management/widgets/chiku/chiku_touch.dart';
@@ -210,11 +213,15 @@ void main() {
     double letters = 1,
     bool still = false,
     double keyboard = 0,
+    HomeCustomizationProvider? home,
   }) async {
+    final app = _App(letters: letters, still: still, keyboard: keyboard);
     await PeopleShop().show(
       tester,
       const SizedBox(),
-      app: _App(letters: letters, still: still, keyboard: keyboard),
+      app: home == null
+          ? app
+          : ChangeNotifierProvider.value(value: home, child: app),
       width: size.width,
       height: size.height,
     );
@@ -405,6 +412,24 @@ void main() {
     expect(layer.isOut, isFalse);
     final kept = await SharedPreferences.getInstance();
     expect(kept.getString('guide_tongue'), 'hi');
+    await close(tester);
+  });
+
+  testWidgets('next time: over Home, when it has a shortcut there', (
+    tester,
+  ) async {
+    final home = HomeCustomizationProvider();
+    await home.setCompanyId('c1');
+    addTearDown(home.dispose);
+    final layer = await open(tester, home: home);
+    unawaited(layer.runner.start(GuideBook.byId('customers')!));
+    await pass(tester, 6);
+    final seen = home.idsFor(FeatureVisibility.read(_pages.currentContext!));
+    expect(seen, contains('customers'));
+    expect(
+      find.textContaining('Next time: Home, then Customers'),
+      findsOneWidget,
+    );
     await close(tester);
   });
 

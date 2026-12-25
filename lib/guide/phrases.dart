@@ -51,6 +51,7 @@ const Map<String, List<String>> phrases = {
     'aaj kisne kya kiya',
   ],
   'addProduct': [
+    'How do I add a product?',
     'We started keeping a new shampoo',
     'This article is not in the app yet',
     'Register one fresh item with its price',
@@ -83,6 +84,7 @@ const Map<String, List<String>> phrases = {
     'संख्या सही करनी है',
   ],
   'aging': [
+    'Who owes me money?',
     'Who has not paid for very long',
     'Show dues older than sixty days',
     'Which parties delay their payments always',
@@ -121,12 +123,23 @@ const Map<String, List<String>> phrases = {
     'हिंदी में बोलो',
   ],
   'answer.menu': [
+    'Why can I not find a menu?',
     'I cannot find the menu',
     'a button is missing',
     'mujhe option nahi dikh raha',
     'menu kahan gaya',
   ],
+  'answer.names': [
+    'Where did the old pages go',
+    'The names of the pages have changed',
+    'I cannot find the old page any more',
+    'purane page kahan gaye',
+    'page ke naam badal gaye hain',
+    'pehle wala page nahi mil raha',
+    'पुराने पेज कहाँ गए',
+  ],
   'answer.nova': [
+    'What can I ask Nova?',
     'What can I ask Nova',
     'Nova kya kar sakti hai',
     'who is the elephant',
@@ -153,8 +166,13 @@ const Map<String, List<String>> phrases = {
     'light chali gayi thi bill banate waqt',
     'क्या बिल सेव हुआ',
   ],
-  'answer.scan': ['What is scanning for', 'barcode scan karne se kya hota hai'],
+  'answer.scan': [
+    'What is the difference between scanning to find a product and to save a barcode?',
+    'What is scanning for',
+    'barcode scan karne se kya hota hai',
+  ],
   'answer.undo': [
+    'I made a mistake. Can I put it back?',
     'I made a mistake',
     'undo the last thing',
     'galti ho gayi, wapas karna hai',
@@ -176,6 +194,7 @@ const Map<String, List<String>> phrases = {
     'कमाई छुपानी है',
   ],
   'appearance.quickActions': [
+    'Can I change the Home screen?',
     'Change the Home screen',
     'other buttons on Home',
     'home par button badalne hain',
@@ -229,6 +248,7 @@ const Map<String, List<String>> phrases = {
     'कैमरा दिखाकर दाम पता करो',
   ],
   'batchTracking': [
+    'How do batches work?',
     'Note the lot number with its expiry',
     'Same medicine came with two different dates',
     'Which lot of syrup should go first',
@@ -393,6 +413,7 @@ const Map<String, List<String>> phrases = {
     'दाम बढ़ाने हैं',
   ],
   'closeDay': [
+    'How do I close the day?',
     'The shop is closing, what now',
     'count the money in the drawer at night',
     'end of the day',
@@ -411,6 +432,7 @@ const Map<String, List<String>> phrases = {
     'सेल्समैन का कमीशन',
   ],
   'createInvoice': [
+    'How do I make a bill?',
     'Make a new bill with GST',
     'write a bill with name and address',
     'naya bill banana hai',
@@ -570,6 +592,7 @@ const Map<String, List<String>> phrases = {
     'सारी सूची डाउनलोड करनी है',
   ],
   'excelImport': [
+    'Can I bring my list from Excel, Tally or WhatsApp?',
     'I have all items in a spreadsheet',
     'Upload my old list from computer file',
     'Don\'t want to type, load the sheet',
@@ -690,6 +713,7 @@ const Map<String, List<String>> phrases = {
     'शिकायत करनी है',
   ],
   'hold': [
+    'How do I keep something for a customer?',
     'Keep two pieces aside for Sharma ji',
     'Customer will collect tomorrow, don\'t sell these',
     'Block this quantity, advance has been taken',
@@ -889,6 +913,7 @@ const Map<String, List<String>> phrases = {
     'खर्च के बाद कितनी कमाई बची',
   ],
   'purchaseOrders': [
+    'How do I ask my suppliers for goods?',
     'Need to ask distributor to send more soap',
     'Make a list to send our wholesaler',
     'Place a booking with the company for supplies',
@@ -1053,6 +1078,7 @@ const Map<String, List<String>> phrases = {
     'फ़ोन पर आई माँग दर्ज करो',
   ],
   'search': [
+    'How does search work?',
     'How does search work',
     'find anything fast',
     'dhoondhna hai',
@@ -1162,6 +1188,7 @@ const Map<String, List<String>> phrases = {
     'किसका माल अलग रखा है',
   ],
   'stockIn': [
+    'A supplier brought goods. What do I do?',
     'New cartons arrived from the supplier this morning',
     'Truck dropped fresh goods, I must enter them',
     'We received twenty boxes, increase the quantity',
@@ -1264,6 +1291,7 @@ const Map<String, List<String>> phrases = {
     'पिछले दिनों क्या घटा-बढ़ा',
   ],
   'transfer': [
+    'How do I send goods to my godown or my other shop?',
     'Shift ten boxes from godown to shop',
     'Sent material to the warehouse, record that',
     'Counter is empty, bring cartons from back store',
@@ -1288,6 +1316,7 @@ const Map<String, List<String>> phrases = {
     'रास्ते में क्या माल है',
   ],
   'userManagement': [
+    'How do I add my staff?',
     'My new salesman needs his own login',
     'Let my son use this from their phone',
     'Create an account for the counter boy',

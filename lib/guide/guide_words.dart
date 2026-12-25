@@ -408,6 +408,19 @@ const Map<String, (String, List<String>, List<String>)> answers = {
       'Kuch nahi dikhta? Maalik se poochho.',
     ],
   ),
+  'answer.names': (
+    'Where did the old pages go?',
+    [
+      'Some pages have new names.',
+      '"Stock In" is now "Goods came in".',
+      'Say an old name, and I take you there.',
+    ],
+    [
+      'Kuch pages ke naam badal gaye hain.',
+      '"Stock In" ab "Goods came in" hai.',
+      'Purana naam boliye, main le chalta hoon.',
+    ],
+  ),
   'answer.scan': (
     'What does scanning do?',
     [
@@ -565,10 +578,12 @@ const Map<String, List<String>> oldNames = {
   'shipments': ['Pick, pack & ship', 'Shipments'],
   'serviceJobs': ['Service & repairs', 'Service jobs', 'Repair'],
   'expenses': ['Expense'],
-  'registerSessions': ['Register shifts', 'Shift'],
+  'registerSessions': ['Shift'],
+  'closeDay': ['Register shifts'],
   'variantGenerator': ['Product variants', 'Variants'],
   'taxSummary': ['GST report', 'GST summary'],
   'team.vendors': ['Vendors', 'Supplier'],
+  'catalog.locations': ['Locations', 'Location'],
   'data.companySwitcher': ['Switch company'],
   'features.setup': ['Set up your shop', 'Setup'],
   'help.guides': ['Help'],

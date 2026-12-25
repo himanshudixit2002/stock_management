@@ -30,8 +30,7 @@ abstract final class Choices {
     Choice(Say('What runs low?', 'Kya khatam ho raha hai?'), 'lowStock'),
   ];
 
-  /// What a shop with nothing in it needs first. The old "Get your shop going" had
-  /// these, and "Make this app fit your shop".
+  /// What a shop with nothing in it needs first.
   static const _firstDay = [
     Choice(Say('Add my products', 'Mera saamaan jodna'), 'firstProducts'),
     Choice(
@@ -47,12 +46,19 @@ abstract final class Choices {
     Choice(Say('Add a helper', 'Naya helper jodna'), 'userManagement'),
   ];
 
+  static const _oldNames = Choice(
+    Say('Where is "Stock In" now?', '"Stock In" kahan gaya?'),
+    'answer.names',
+  );
+
   /// Up to six, for this person and this shop. [page] is the topic of the page that
-  /// is open; the shop is [empty] while it has only a few products.
+  /// is open; the shop is [empty] while it has only a few products. Somebody who
+  /// [knewOldNames] may look for a page that is called something else by now.
   static List<Choice> now(
     FeatureVisibility vis, {
     required bool empty,
     bool namedOnBills = true,
+    bool knewOldNames = false,
     Topic? page,
   }) {
     bool may(Choice choice) => GuideBook.whyNot(choice.topic, vis) == null;
@@ -68,13 +74,14 @@ abstract final class Choices {
       for (final choice in offered)
         if (may(choice) && seen.add(choice.topicId)) choice,
     ];
-    return [
+    final ofPage = [
       if (page != null && page.isPage)
         Choice(
           Say('What is "${page.name}"?', '"${page.name}" kya hai?'),
           page.id,
         ),
       ...open.where((c) => c.topicId != page?.id),
-    ].take(6).toList();
+    ];
+    return [...ofPage.take(knewOldNames ? 5 : 6), if (knewOldNames) _oldNames];
   }
 }

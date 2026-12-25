@@ -184,7 +184,7 @@ class SettingsHelpScreen extends StatelessWidget {
     focusId: focusId,
     icon: Icons.help_outline_rounded,
     title: 'Help and about',
-    subtitle: 'Guides, policies and app info',
+    subtitle: 'Ask Chiku, policies and app info',
     accent: AppTheme.adaptiveAccent(context, AppTheme.cyanColor),
     groups: const [
       SettingsLeafGroup(

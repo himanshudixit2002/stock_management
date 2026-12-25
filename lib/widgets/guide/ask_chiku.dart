@@ -20,6 +20,7 @@ import '../../services/nova_voice_service.dart';
 import '../chiku/chiku.dart';
 import '../show_sheet.dart';
 import 'guide_layer.dart';
+import 'new_names_sheet.dart';
 
 /// "What happened?" The person says it, writes it, or taps one of six choices.
 ///
@@ -129,8 +130,10 @@ class _AskChikuState extends State<AskChiku> {
   static const _write = Say('Write to us', 'Humein likhiye');
   static const _showSwitch = Say('Show me', 'Dikhaiye');
   static const _okay = Say('Okay', 'Theek hai');
+  static const _allNames = Say('Show all the names', 'Sab naam dikhaiye');
 
   final _edge = GlobalKey();
+  final _boxAt = GlobalKey();
   final _box = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -139,6 +142,7 @@ class _AskChikuState extends State<AskChiku> {
 
   /// Rises with each question, so that an older one gives up.
   int _asked = 0;
+  late final Timer _warming;
 
   Chiku get _him => widget.layer.him;
   GuideTongue get _language => widget.layer.tongue.value;
@@ -155,11 +159,12 @@ class _AskChikuState extends State<AskChiku> {
       }
     });
     // Ready before the first question, and after the sheet has come up.
-    Timer(const Duration(milliseconds: 700), Understanding.warm);
+    _warming = Timer(const Duration(milliseconds: 700), Understanding.warm);
   }
 
   @override
   void dispose() {
+    _warming.cancel();
     _box.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -176,10 +181,22 @@ class _AskChikuState extends State<AskChiku> {
       _asked++;
       setState(() => _reply = null);
     }
+    // It grows with what is written, and the arrow stands at its lower end.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final box = _boxAt.currentContext;
+      if (box == null || !box.mounted) return;
+      Scrollable.ensureVisible(
+        box,
+        alignment: 1,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
   }
 
   Future<void> _ask(String said) async {
     final mine = ++_asked;
+    // The keyboard goes, so that the answer has room.
+    if (!widget.layer.isDesk) _focus.unfocus();
     setState(() {
       _said = said.trim();
       _reply = const _Thinks();
@@ -244,12 +261,18 @@ class _AskChikuState extends State<AskChiku> {
     _asked++;
     _him.stop();
     setState(() => _reply = null);
-    _focus.requestFocus();
+    // On a phone the keyboard would lie over the choices.
+    if (widget.layer.isDesk) _focus.requestFocus();
   }
 
   void _toNova() {
     final navigator = Navigator.of(context)..pop();
     unawaited(openAskAi(navigator.context, initialPrompt: _said));
+  }
+
+  void _toNames() {
+    final navigator = Navigator.of(context)..pop();
+    unawaited(showNewNames(navigator.context));
   }
 
   void _toUs() {
@@ -277,6 +300,7 @@ class _AskChikuState extends State<AskChiku> {
               _head(context),
               const SizedBox(height: 10),
               TalkBox(
+                key: _boxAt,
                 controller: _box,
                 focus: _focus,
                 asking: null,
@@ -360,7 +384,10 @@ class _AskChikuState extends State<AskChiku> {
     _Answers(:final topic) => _Said(
       topic.answer.map((line) => line.of(_language)).join('\n'),
       children: [
-        _Main(_okay.of(_language), onTap: () => Navigator.pop(context)),
+        if (topic.id == 'answer.names')
+          _Main(_allNames.of(_language), onTap: _toNames)
+        else
+          _Main(_okay.of(_language), onTap: () => Navigator.pop(context)),
         _Link(_notThat.of(_language), onTap: _over),
       ],
     ),
@@ -414,6 +441,9 @@ class _AskChikuState extends State<AskChiku> {
     final choices = Choices.now(
       FeatureVisibility.watch(context),
       empty: context.select<ProductProvider, bool>((p) => p.totalProducts < 5),
+      knewOldNames: context.select<ProductProvider, bool>(
+        (p) => p.allProducts.any((x) => looksForOldNames(x.createdAt)),
+      ),
       namedOnBills: context.select<BillingSettingsProvider, bool>(
         (b) => b.settings.businessName.trim().isNotEmpty,
       ),

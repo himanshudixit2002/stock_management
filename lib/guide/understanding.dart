@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../config/feature_visibility.dart';
 import '../config/need_guides.dart';
+import '../config/settings_catalog.dart';
 import 'guide_book.dart';
 import 'guide_words.dart';
 import 'phrases.dart';
@@ -55,7 +56,13 @@ abstract final class Understanding {
     );
     final good = [
       for (final (topic, score) in ranked)
-        if (score >= _least) (topic, score),
+        // How much was sold stands on a page. A switch has no numbers, so it has to
+        // be the very thing they mean.
+        if (score >= _least &&
+            (wants != Wants.tell ||
+                topic.setting == null ||
+                identical(topic, ranked.first.$1)))
+          (topic, score),
     ];
     if (good.isEmpty) return Understood(const [], sure: false, wants: wants);
     final (_, first) = good.first;
@@ -120,6 +127,11 @@ abstract final class Understanding {
         add(old, topic);
       }
     }
+    // A row in Settings that leads to a page has a name of its own.
+    for (final leaf in SettingsCatalog.leaves) {
+      if (GuideBook.ofSetting(leaf.id) case final topic?)
+        add(leaf.title, topic);
+    }
     return {for (final MapEntry(:key, :value) in found.entries) key: ?value};
   }();
 }
@@ -144,8 +156,7 @@ class _Index {
       if (topic.setting case final leaf?) {
         add(topic, [...leaf.keywords, leaf.group ?? ''].join(' '));
       }
-      if (topic.needId case final need?
-          when NeedGuide.of(need).opens == topic.id) {
+      if (topic.needId case final need?) {
         add(topic, NeedGuide.of(need).words.join(' '));
       }
     }

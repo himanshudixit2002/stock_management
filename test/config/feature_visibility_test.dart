@@ -5,7 +5,6 @@ import 'package:stock_management/config/feature_visibility.dart';
 import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/models/company_plan_model.dart';
-import 'package:stock_management/screens/home/home_sections.dart';
 import 'package:stock_management/services/notification_engine.dart';
 
 FeatureVisibility _vis({
@@ -65,23 +64,6 @@ void main() {
         reason: action.id,
       );
     }
-  });
-
-  test('every tip names a catalogued feature', () {
-    for (final id in TipOfTheDay.tipFeatureIds.whereType<String>()) {
-      expect(FeatureMap.getById(id), isNotNull, reason: id);
-    }
-  });
-
-  group('tips', () {
-    test('skip features the user cannot use', () {
-      // With nothing granted only the tips for everyone remain.
-      final none = _vis(permissions: AppPermissions.allFalse(), barcode: false);
-      final tip = TipOfTheDay.tipFor(none);
-      expect(tip, isNotNull);
-      expect(tip, isNot(contains('Dashboard')));
-      expect(tip, isNot(contains('staff permissions')));
-    });
   });
 
   group('feature search', () {

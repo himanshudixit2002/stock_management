@@ -1,8 +1,7 @@
 /// Defaults used when a new owner signs up with only email and password.
 ///
-/// Extra profile fields (owner name, phone, GST, address) are collected later
-/// from the getting-started checklist and Settings, so signup itself stays
-/// unblocked.
+/// Extra profile fields (owner name, phone, GST, address) are filled in later, in
+/// Settings, so signup itself stays unblocked.
 const String kDefaultSignupCompanyName = 'My Shop';
 
 /// Owner display name: the typed name, otherwise the email local-part.

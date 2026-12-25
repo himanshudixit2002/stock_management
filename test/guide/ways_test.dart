@@ -1,5 +1,6 @@
 import 'dart:math';
-import 'dart:ui';
+import 'dart:ui' as ui;
+import 'dart:ui' show Canvas, Offset, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/guide/ways.dart';
@@ -13,24 +14,64 @@ void main() {
   Rect body(({Offset at, bool sit}) seat, double tall) =>
       petAt(seat.at, tall, facing: 1);
 
+  /// Every dot of him, as he is drawn at [at] with [size].
+  Future<Rect> drawn(Offset at, double size) async {
+    final him = Chiku(at: at, whims: false)
+      ..size = size
+      ..sitting = true;
+    var l = 400, t = 400, r = 0;
+    for (var k = 0; k < 20; k++) {
+      for (var i = 0; i < 6; i++) {
+        him.step(1 / 60);
+      }
+      final pen = ui.PictureRecorder();
+      him.paint(Canvas(pen));
+      final image = await pen.endRecording().toImage(400, 400);
+      final dots = (await image.toByteData())!.buffer.asUint8List();
+      for (var y = 0; y < 400; y++) {
+        for (var x = 0; x < 400; x++) {
+          if (dots[(y * 400 + x) * 4 + 3] < 40) continue;
+          l = min(l, x);
+          r = max(r, x + 1);
+          t = min(t, y);
+        }
+      }
+    }
+    him.dispose();
+    return Rect.fromLTRB(l + .0, t + .0, r + .0, at.dy);
+  }
+
+  test('he covers no more than petAt says, ears and tail and all', () async {
+    for (final size in [.46, .6, 1.0]) {
+      const at = Offset(180, 300);
+      final him = await drawn(at, size);
+      final said = petAt(at, tallOf(size), facing: 1);
+      expect(said.top, inInclusiveRange(him.top - 8, him.top + 1));
+      expect(said.left, inInclusiveRange(him.left - 8, him.left + 1));
+      expect(said.right, inInclusiveRange(him.right - 1, him.right + 8));
+    }
+  });
+
+  final small = tallOf(.46), large = tallOf(.6);
+
   test('he sits on the upper edge, with room for his tail', () {
-    final seat = seatFor(const Rect.fromLTWH(16, 401, 328, 60), phone, 77);
+    final seat = seatFor(const Rect.fromLTWH(16, 401, 328, 60), phone, small);
     expect(seat.sit, isTrue);
     expect(seat.at.dy, 401);
-    expect(seat.at.dx, closeTo(294, 4));
+    expect(body(seat, small).right, closeTo(360, 1));
   });
 
   test('on a small button he sits in the middle', () {
-    final seat = seatFor(const Rect.fromLTWH(126, 479, 109, 107), phone, 77);
+    final seat = seatFor(const Rect.fromLTWH(126, 479, 109, 107), phone, small);
     expect(seat.at.dx, closeTo(180, 1));
   });
 
   test('too high up, he stands beside it', () {
     const it = Rect.fromLTWH(1073, 77, 130, 107);
-    final seat = seatFor(it, desk, 101);
+    final seat = seatFor(it, desk, large);
     expect(seat.sit, isFalse);
     expect(seat.at.dx, lessThan(1073));
-    expect(body(seat, 101).top, greaterThanOrEqualTo(0));
+    expect(body(seat, large).top, greaterThanOrEqualTo(0));
   });
 
   test('near things are one hop, far ones go along the edge', () {
@@ -53,11 +94,11 @@ void main() {
     final dice = Random(7);
     double any(double from, double to) =>
         from + dice.nextDouble() * (to - from);
-    for (final (size, tall) in const [
-      (Size(360, 330), 77.0),
-      (Size(360, 640), 77.0),
-      (Size(390, 844), 77.0),
-      (Size(1366, 768), 101.0),
+    for (final (size, tall) in [
+      (const Size(360, 330), small),
+      (const Size(360, 640), small),
+      (const Size(390, 844), small),
+      (const Size(1366, 768), large),
     ]) {
       final room = Offset.zero & size;
       for (var i = 0; i < 500; i++) {

@@ -6,7 +6,10 @@ import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/guide/guide.dart';
+import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/guide/guide_runner.dart';
+import 'package:stock_management/guide/ways.dart';
+import 'package:stock_management/screens/help/help_screen.dart';
 import 'package:stock_management/widgets/chiku/chiku.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
@@ -15,6 +18,7 @@ import 'package:stock_management/widgets/floating_bottom_nav.dart'
     show FloatingNavTabKind;
 import 'package:stock_management/widgets/guide/ask_chiku.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
+import 'package:stock_management/widgets/guide/new_names_sheet.dart';
 import 'package:stock_management/widgets/page_scaffold.dart';
 
 import '../helpers/firebase_test_setup.dart';
@@ -47,7 +51,9 @@ class _App extends StatelessWidget {
     ),
     onGenerateRoute: (settings) => MaterialPageRoute<void>(
       settings: settings,
-      builder: (_) => _Page(settings.name!),
+      builder: (_) => settings.name == AppRoutes.help
+          ? const HelpScreen()
+          : _Page(settings.name!),
     ),
   );
 }
@@ -124,7 +130,8 @@ void main() {
 
   Future<void> ask(WidgetTester tester, String words) async {
     await tester.enterText(find.byKey(const Key('talk-box')), words);
-    await tester.pump(const Duration(milliseconds: 100));
+    // The box grows, and the sheet slides along with it.
+    await pass(tester, .3);
     await tester.tap(find.byKey(const Key('talk-send')));
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -282,6 +289,53 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('Help is his: ask him, or the people behind the app', (
+    tester,
+  ) async {
+    final layer = await open(tester, calls: false);
+    unawaited(_pages.currentState!.pushNamed(AppRoutes.help));
+    await pass(tester, 1);
+    expect(find.text('Ask Chiku'), findsOneWidget);
+    for (final id in HelpScreen.asked) {
+      expect(find.text(GuideBook.byId(id)!.name), findsOneWidget, reason: id);
+    }
+    await shoot(tester, 'help');
+    await tester.tap(find.widgetWithText(FilledButton, 'What happened?'));
+    await pass(tester, 1.6);
+    expect(find.byType(AskChiku), findsOneWidget);
+    expect(layer.him.sitting, isTrue);
+    await tester.tap(find.byTooltip('Close'));
+    await pass(tester, 3);
+
+    // A question from the list is asked at once.
+    await tester.tap(find.text('Does it work without internet?'));
+    await pass(tester, 3.4);
+    expect(find.byType(AskChiku), findsOneWidget);
+    expect(
+      find.textContaining('sell without internet', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Okay'));
+    await pass(tester, 3);
+    await tester.drag(find.byType(HelpScreen), const Offset(0, -900));
+    await pass(tester, 1);
+    expect(find.text('Contact support'), findsOneWidget);
+    expect(find.text('Send feedback'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('who knew "Stock In" finds all the new names', (tester) async {
+    // Its products are from October.
+    await open(tester);
+    if (!looksForOldNames(DateTime(2026, 10))) return close(tester);
+    await tester.tap(find.text('Where is "Stock In" now?'));
+    await pass(tester, .5);
+    await tester.tap(find.text('Show all the names'));
+    await pass(tester, 3);
+    expect(find.text('Before: Stock In, Bulk Stock In'), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('it fits: small, large letters, keyboard, night, wide', (
     tester,
   ) async {
@@ -316,6 +370,66 @@ void main() {
       tester.view.resetViewInsets();
       await close(tester);
     }
+  });
+
+  testWidgets('a long story: the arrow to send it never slides away', (
+    tester,
+  ) async {
+    await open(tester, height: 640, letters: 1.4);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    await pass(tester, .6);
+    await tester.enterText(
+      find.byKey(const Key('talk-box')),
+      'ek grahak kal wala tel ka dabba wapas laya hai, uska paisa bhi dena '
+      'hai aur saaman bhi shelf par rakhna hai, kaise karun',
+    );
+    await pass(tester, .5);
+    final send = find.byKey(const Key('talk-send'));
+    expect(tester.getRect(send).bottom, lessThanOrEqualTo(640 - 280));
+    expect(send.hitTestable(), findsOneWidget);
+    await tester.tap(send);
+    await pass(tester, 1.4);
+    // The keyboard goes, so that the answer has room.
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isFalse,
+    );
+    await close(tester);
+  });
+
+  testWidgets('his ears are on the screen, on the smallest one too', (
+    tester,
+  ) async {
+    final layer = await open(tester, height: 640, letters: 1.4);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    await pass(tester, .6);
+    expect(layer.him.at.dy - tallOf(layer.him.size), greaterThanOrEqualTo(0));
+    await close(tester);
+  });
+
+  testWidgets('a phone on its side still shows where to write', (tester) async {
+    await open(tester, width: 740, height: 360);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 170);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.showKeyboard(find.byKey(const Key('talk-box')));
+    await pass(tester, .6);
+    expect(tester.takeException(), isNull);
+    final box = tester.getRect(find.byKey(const Key('talk-box')));
+    expect(box.top, greaterThanOrEqualTo(0));
+    expect(box.bottom, lessThanOrEqualTo(360 - 170));
+    await close(tester);
+  });
+
+  testWidgets('closed at once, nothing of him goes on', (tester) async {
+    await open(tester, calls: false);
+    await tester.tap(find.byType(ChikuDoor));
+    await pass(tester, .5);
+    expect(find.byType(AskChiku), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    // A timer of his that waits any longer makes this test fail.
+    await tester.pump(const Duration(milliseconds: 50));
   });
 
   testWidgets('with less movement he is there and answers', (tester) async {

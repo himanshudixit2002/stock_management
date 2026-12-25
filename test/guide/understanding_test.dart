@@ -134,6 +134,44 @@ void main() {
     }
   });
 
+  test('beside her he offers pages with numbers, and no switch', () {
+    final got = Understanding.of('aaj kitni bikri hui');
+    expect(got.topics, isNotEmpty);
+    for (final topic in got.topics) {
+      expect(topic.setting, isNull, reason: topic.id);
+    }
+  });
+
+  test('everything the old help page answered', () {
+    // Its questions, word for word, and the page or the words that answer them.
+    for (final (asked, id) in const [
+      ('How do I add a product?', 'addProduct'),
+      ('How do I add many products fast?', 'firstProducts'),
+      ('What can I ask Nova?', 'answer.nova'),
+      ('Can I bring my list from Excel, Tally or WhatsApp?', 'excelImport'),
+      ('A supplier brought goods. What do I do?', 'stockIn'),
+      ('How do I ask my suppliers for goods?', 'purchaseOrders'),
+      ('Who owes me money?', 'aging'),
+      ('How do I keep something for a customer?', 'hold'),
+      ('How do I send goods to my godown or my other shop?', 'transfer'),
+      ('How do I close the day?', 'closeDay'),
+      ('I made a mistake. Can I put it back?', 'answer.undo'),
+      ('How do I add my staff?', 'userManagement'),
+      ('How do batches work?', 'batchTracking'),
+      ('How do I make a bill?', 'createInvoice'),
+      (
+        'What is the difference between scanning to find a product and '
+            'scanning to save a barcode?',
+        'answer.scan',
+      ),
+      ('How does search work?', 'search'),
+      ('Can I change the Home screen?', 'appearance.quickActions'),
+      ('Why can I not find a menu?', 'answer.menu'),
+    ]) {
+      expect(ids(asked).take(3), contains(id), reason: asked);
+    }
+  });
+
   test('he is ready in a moment', () {
     final watch = Stopwatch()..start();
     Understanding.warm();

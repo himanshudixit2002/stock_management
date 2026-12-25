@@ -5,8 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -17,6 +19,7 @@ import '../../guide/guide_runner.dart';
 import '../../guide/stock_watch.dart';
 import '../../guide/target.dart';
 import '../../guide/ways.dart';
+import '../../providers/home_customization_provider.dart';
 import '../chiku/chiku.dart';
 import '../chiku/chiku_door.dart';
 import '../chiku/chiku_touch.dart';
@@ -318,13 +321,19 @@ class GuideLayerState extends State<GuideLayer>
 
   Size get _page => (context.findRenderObject()! as RenderBox).size;
   double get _size => _page.width > 700 ? .6 : .46;
-  double get _tall => 168 * _size;
+  double get _tall => tallOf(_size);
 
   /// As high as a sheet of his own may be, with him on its upper edge. One in the
   /// middle of a computer's window has as much room under it as over it.
+  ///
+  /// On a phone that lies on its side the keyboard leaves no room for both. Then the
+  /// box to write in is more important than his ears.
   double get roomForSheet {
-    final free = _page.height - MediaQuery.paddingOf(context).top - _tall - 10;
-    return _nav.menuShown || _page.width >= 1100 ? free - _tall : free;
+    final media = MediaQuery.of(context);
+    final all = _page.height - media.padding.top;
+    final free = all - _tall - 10;
+    if (_nav.menuShown || _page.width >= 1100) return free - _tall;
+    return math.min(all, math.max(free, media.viewInsets.bottom + 200));
   }
 
   /// What is left of the screen between the edges and the keyboard.
@@ -739,7 +748,7 @@ class GuideLayerState extends State<GuideLayer>
     final topic = runner.topic;
     if (topic == null) return null;
     final spot = runner.spot, way = runner.way;
-    final next = topic.nextTime(language, onDesk: isDesk, onHome: _onHome);
+    final next = topic.nextTime(language, onDesk: isDesk, onHome: _onHome());
     return switch (runner.at) {
       GuideAt.here || GuideAt.step when way != null && spot != null => GuideSay(
         key: _sayKey,
@@ -790,9 +799,17 @@ class GuideLayerState extends State<GuideLayer>
     };
   }
 
-  /// Which shortcuts stand on Home, told by the page that has them.
-  Set<String> _onHome = const {};
-  set onHome(Set<String> ids) => _onHome = ids;
+  /// The pages with a shortcut on Home.
+  Set<String> _onHome() {
+    final home = context.read<HomeCustomizationProvider?>();
+    if (home == null || !home.isSectionVisible(HomeSection.quickActions)) {
+      return const {};
+    }
+    return {
+      for (final action in home.visibleActions(FeatureVisibility.read(context)))
+        action.featureId,
+    };
+  }
 }
 
 class _Him extends CustomPainter {

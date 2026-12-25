@@ -8,7 +8,6 @@ import '../providers/stock_provider.dart';
 import '../providers/billing_settings_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/connectivity_provider.dart';
-import '../providers/home_customization_provider.dart';
 import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
 import '../config/permissions.dart';
@@ -19,7 +18,6 @@ import '../models/user_model.dart';
 import '../utils/desk.dart';
 import '../utils/responsive.dart';
 import '../utils/dialogs.dart';
-import '../widgets/feature_tour.dart';
 import '../widgets/keyboard_shortcuts_scope.dart';
 import 'home/home_tab.dart';
 import 'products/product_list_screen.dart';
@@ -56,7 +54,6 @@ class HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
   DateTime? _lastBackPress;
-  bool _showTour = false;
 
   // Visited-tab stack so the back gesture/button returns to the previously
   // viewed tab (natural in-app navigation) instead of jumping straight out.
@@ -166,13 +163,6 @@ class HomeScreenState extends State<HomeScreen>
     showInfoSnackBar(context, 'Press back again to exit');
   }
 
-  Future<void> _checkFeatureTour() async {
-    final completed = await FeatureTour.isCompleted();
-    if (!completed && !FeatureTour.finished.value && mounted) {
-      setState(() => _showTour = true);
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -180,7 +170,6 @@ class HomeScreenState extends State<HomeScreen>
     DeskNav.instance.enterShop(this, FloatingNavTabKind.home, switchToTabKind);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadAnalyticsIfNeeded(0);
-      _checkFeatureTour();
     });
   }
 
@@ -298,9 +287,6 @@ class HomeScreenState extends State<HomeScreen>
     final aiAvailable =
         vis.allowsId('aiAssistant') && vis.has(AppPermissions.viewReports);
 
-    final invitesSetup =
-        vis.has(AppPermissions.manageCompanySettings) && !vis.tailored;
-
     final tabs = _visibleTabs(perms);
 
     final safeIndex = _currentIndex.clamp(0, tabs.length - 1);
@@ -409,41 +395,11 @@ class HomeScreenState extends State<HomeScreen>
                 removeTop: context.select<ConnectivityProvider, bool>(
                   (c) => c.isOffline,
                 ),
-                child: Stack(
-                  children: [
-                    scaffold,
-                    // Not over the invitation to set the app up: that is the
-                    // better first step, and a tour in front of it hid it.
-                    if (_showTour && !invitesSetup)
-                      ValueListenableBuilder<bool>(
-                        valueListenable: FeatureTour.finished,
-                        builder: (context, finished, _) => finished
-                            ? const SizedBox.shrink()
-                            : FeatureTour(
-                                navigation: _tourNavigation(context, isWide),
-                                onComplete: () =>
-                                    setState(() => _showTour = false),
-                              ),
-                      ),
-                  ],
-                ),
+                child: scaffold,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  FeatureTourNavigation _tourNavigation(BuildContext context, bool isWide) {
-    final layout = context.read<HomeCustomizationProvider>();
-    return FeatureTourNavigation(
-      isWide: isWide,
-      hasQuickActions:
-          layout.isSectionVisible(HomeSection.quickActions) &&
-          layout.visibleActions(FeatureVisibility.read(context)).isNotEmpty,
-      hasFeatureShortcuts: layout.isSectionVisible(
-        HomeSection.featureShortcuts,
       ),
     );
   }
