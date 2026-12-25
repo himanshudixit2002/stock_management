@@ -262,7 +262,8 @@ def _google() -> Any:
     return _client
 
 
-_woken = 0.0
+_NEVER = float("-inf")                            # not 0: that is when a new server starts
+_woken = _NEVER
 
 
 def wake() -> None:
@@ -273,7 +274,7 @@ def wake() -> None:
         try:
             _google().list_voices(language_code="hi-IN", timeout=5)
         except Exception as exc:
-            _woken = 0.0
+            _woken = _NEVER
             print(f"[voice] could not be woken: {type(exc).__name__}: {str(exc)[:200]}")
 
 

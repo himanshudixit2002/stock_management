@@ -472,6 +472,20 @@ def test_a_line_asked_for_twice_at_once_is_made_once(google):
     assert len(heard(LONG)) == 2 and len(google.asked) == 1
 
 
+def test_the_line_to_google_is_opened_on_a_server_that_has_just_started(google, monkeypatch):
+    """There the clock stands near nothing, which looked as if it had been done a moment ago."""
+    asked, clock = [], [3.0]
+    monkeypatch.setattr(voice_cloud, "_google", lambda: type("Line", (), {"list_voices": staticmethod(lambda **_: asked.append(1))}))
+    monkeypatch.setattr(voice_cloud, "_woken", voice_cloud._NEVER)
+    monkeypatch.setattr(voice_cloud.time, "monotonic", lambda: clock[0])
+    voice_cloud.wake()
+    voice_cloud.wake()
+    assert len(asked) == 1
+    clock[0] += 300
+    voice_cloud.wake()
+    assert len(asked) == 2
+
+
 def test_when_google_fails_she_is_quiet_and_nobody_waits_for_ever(google, monkeypatch):
     def broken(*_):
         raise TimeoutError("slow")
