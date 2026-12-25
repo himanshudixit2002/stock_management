@@ -111,13 +111,12 @@ fails to resolve.
 
 ## Open items
 
-**Cost of goods sold is only as good as the source.** The operational invoice
-line records `unitPrice` and `taxRate` but not the cost at the time of sale, so
-`cost_price_minor` is zero unless the document happens to carry one. Filling it
-from the product's *current* cost was considered and rejected: it would rewrite
-the margin on every historical sale each time someone edited a cost price, which
-is worse than reporting nothing. The real fix is upstream — the invoice line
-should capture cost when the sale is made.
+**Cost of goods sold is only as good as the source.** The app writes the cost at
+the time of sale on every invoice line (`unitCostAtSale`), and `InvoiceProjector`
+reads it. Lines from before it did have none, and `cost_price_minor` stays null
+for them. Filling it from the product's *current* cost was considered and rejected:
+it would rewrite the margin on every old sale each time someone edited a cost
+price, which is worse than reporting nothing.
 
 **Purchase bills are summarised at one tax rate.** The rate of the largest line
 characterises the bill. Correct for the common single-rate bill, an

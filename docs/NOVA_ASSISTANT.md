@@ -1,223 +1,179 @@
 # Nova: how an answer is made
 
-Nova answers from the shop's own records. This describes the path a message takes,
-why it is built this way, and how to run and check it.
+Nova answers from the shop's own records and changes nothing without a yes. This is
+the path a message takes, the rules that have to stay true, and how to change and
+check it. Why it is built this way, and what was measured before and after, is in
+[the design](superpowers/specs/2026-12-25-ai-rebuild-design.md). The server around it
+(sign-in, database, models, settings) is in
+[BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md).
 
-## The problem it solves
+## The idea
 
-The answer bank (`deterministic.py`) matches phrases. "Low stock in Dairy" contains
-"low stock", so it returned every low item in the shop and dropped "in Dairy". The
-result looked right, which made it worse than no answer. Of 28 ordinary shop
-questions tried against it, one got the right figure, mixed in with rows nobody had
-asked for: "total value of Beverages" gave the value of the whole shop, and a two-part
-question got one answer.
-
-## The path of a message
+**One short question to a small model, and code for everything else.** The model turns
+what was said into a form. It never answers, never adds up, and never decides.
 
 ```
-message
-  │
-  ├─ hearing.py          spelling, accent, Hindi script, spoken numbers, product names
-  ├─ comprehend.py       what it means, whatever words were used (see below)
-  ├─ planner.py          split into questions; turn each into a logical form
-  │                      every word is accounted for, or the plan says what it missed
-  ├─ knowledge_graph.py  product ─ category, supplier, shelf, batch, invoice ─ customer
-  ├─ reasoner.py         run the form: follow links, filter, group, total, rank, compare
-  │                      each operation is recorded as a step
-  ├─ judge               is every part answered? if not: the model, once, or say so
-  │
-  └─ stream              step · step · step · text · done
+"kal se kitna maggi bika aur kisse paise lene hai"
+        │
+        ├─ known already?  phrases.json, or read before ──────────────┐  free
+        │                                                             │
+        └─ reader.py: one call, with the shop's names ────────────────┤  about 0.09 cent
+                                                                      ▼
+                     the form (asks.py): what is wanted, of what, when
+        [{do: look, about: sales, things: [Maggi], when: yesterday}, {do: look, about: owed}]
+                                                                      │
+              checked: is this name in the shop? was this number said?
+                                                                      │
+        ┌───────────────┬──────────────────┬──────────────────┬───────┴──────┐
+     a figure        a change           an opinion         the app       small talk
+   answers.py       changes.py          advice.py          talk.py        talk.py
+   sums.py: sums    a card, then        verdict by code    handbook.json
+   and words        a yes, then done    where it can be
 ```
 
-`nodes._answer` tries the cheapest certain source first:
+The form is the whole contract between the model and the code. So the worst the model
+can do is misunderstand, and that is seen: a change is a card with the product and the
+number on it, and an answer says what it is about.
 
-1. **The graph**, when the question has a scope, a condition, a join or several parts.
-2. **The answer bank**, for the everyday reports it already does well.
-3. **The graph again**, for plain questions the bank has no phrase for.
-4. **The model**, with the same solver as a tool (`query_inventory`), so its figures
-   come from code. A draft that skips something asked about, or states a figure found
-   nowhere in its data, is sent back once. What still can't be matched is flagged.
+## Rules that must stay true
 
-Requests to *do* something keep their own path: preview, confirm, write. See
-[Doing things](#doing-things).
+1. **No figure comes from a model.** `answers.py` and `sums.py` work out every number and
+   write every sentence with one. In advice and help, where the model does write, each
+   sentence is looked at first (`honest.py`): one with a number it was not given, or that
+   says something was done, is left out.
+2. **A yes is one word for word** (`pending.is_confirmation`), or a tap with the right
+   `action_id`. The model once took "good day wala" for a yes. Its yes carries nothing out.
+   "Accha" and "ok" are said to every answer, so they only count for the card that was shown
+   last. "Sahi hai?" asks, and is no yes at all.
+3. **Nova never says something was done unless it was**, nor that nothing was changed when
+   she cannot know. A yes sent twice does it once.
+4. **Not sure is a question with choices to tap**, never a guess. "Amul 5" asks which Amul.
+5. **A number counts only if it was said** (`reader._checked`). So does the direction: "add"
+   never becomes "take out", whatever the model made of it (`reader._way`).
+6. **Bills, dues, buying prices, profit and expenses need the same permission as in the
+   app** (`who.py`). Nobody is offered a button for something they may not do.
+7. **What to buy, how fast it sells and how long it lasts come from one formula**, the
+   same on the server (`demand.py`) and on the phone (`lib/services/demand.dart`).
+   `demand_cases.json` holds both to it.
+8. **Nothing that was said or photographed is written to a log.** `log.py` notes what kind
+   of thing was asked, how long it took and what it cost.
+9. **Medicines:** what to take and how much is a doctor's business, and Nova says so.
 
-## Understanding other words
+## Where things are
 
-Everything after this point knows a fixed set of words. "Which product is flying off
-the shelf" has none of them, though it only means "best sellers". On 129 questions
-written after the code was finished, the version before this answered 64 and this one
-120; in 6 of the 9 it missed it offered the right choice.
+| File | What it does |
+| :--- | :--- |
+| `nova.py` | One turn: the yes, the answer to her question, or something new |
+| `reader.py`, `asks.py` | The one call, its prompt, the form, and what code corrects in it |
+| `phrases.py`, `phrases.json` | Sentences whose meaning is known; every button's sentence is one |
+| `names.py`, `hearing.py`, `spoken_numbers.py` | Which product is meant, by sound and script; numbers as they are said |
+| `answers.py`, `sums.py` | The figures and the words around them |
+| `advice.py` | Should I, what if, why, which is better |
+| `changes.py`, `actions.py`, `writes.py`, `pending.py` | What is missing, the card, the yes, and the change itself |
+| `talk.py`, `handbook.json` | Hello, thanks, "how do I…", and what is not for her |
+| `honest.py` | What the model's own sentences may say |
+| `who.py` | Who is asking, and what they may see and do |
+| `facts.py` | The shop, read once and shared by everything above |
+| `persona.py`, `language.py`, `voice_text.py`, `voice_cloud.py` | How she talks, writes Hindi for the voice, and sounds |
+| `memory.py` | The last question and the last offer of a talk |
 
-`comprehend.py` runs before anything is routed, cheapest first:
+## What the app gets
 
-1. **What this shop taught her.** A choice made at "did you mean" is kept in
-   `companies/{id}/ai_usage/meanings`, with names and numbers taken out.
-2. **Rules** (`understanding._RULES`) for small words that turn a meaning round: who pays
-   whom, "what if", "should I", "sell X at 15" against "sell 15 X".
-3. **Nearness in meaning.** Names and numbers are lifted out ("{p} kitne din chalega"),
-   and the rest is compared with about 900 examples of 54 meanings in `meanings.txt`,
-   by Google's `gemini-embedding-001` and by the ideas in `concepts.py` together.
-4. **The model**, only when two meanings are too close. It may pick from the list, no more.
-5. **"Did you mean one of these?"**, up to three choices, also said aloud.
-
-A sure reading is swapped for the plain sentence ("best sellers"), so the figures still
-come from the same tested code. An answer that was already right is left alone, and with
-no network it works from `concepts.py` (68% of those 129).
-
-One call to Google per new sentence, given 1.5 seconds at most. After three failures
-it is left alone for a minute. `MEANINGS=off` turns the whole step off, `EMBEDDINGS=off`
-only the call. `/health` shows `model_answering` and `understands_by_meaning`.
-
-Design follows the usual order for these systems (rules, then embeddings, then a model,
-then asking): [uncertainty-driven routing](https://arxiv.org/abs/2507.01541),
-[Google on embeddings](https://docs.cloud.google.com/gemini/platform/models/embeddings/get-text-embeddings).
-
-## Finding a product by its name
-
-`naming.py` decides whether some words are enough to mean a product, and everything that
-looks for one asks it. It was written after trying Nova on a live bookshop of 700 titles,
-where "the", "one" and "rich" are all in some title, and 44 of 70 books were found by
-their short name. All 70 are now.
-
-- One word that is not everyday speech (`everyday_words.txt`) is a name: "maggi".
-- Everyday words are a name when they are all of it, or its start, and stand where a name
-  belongs: "how many **the power** do i have", but not "how **rich** is my stock".
-- A long name said exactly as written wins over everything that begins like it.
-- When several products fit, what is kept is the longest name they share ("elegant board
-  game"), never one word of it.
-- Before a sentence is read for its meaning, names made of ordinary words are swapped for
-  a marker (`naming.hold`), so "price of The Best of Me" is not about best sellers and
-  "The Splendid and the Vile" is not two questions. The marker is never shown.
-
-`evals/shops.py` has six made-up shops (books, gifts, medicines, clothes, hardware,
-mobiles) with these shapes. Add a shop there when a new kind of catalogue gives trouble.
-Never copy a customer's list into it.
-
-## Sales by day
-
-`sales_days.py` answers "aaj kitni bikri hui" from the sales bills already loaded: a day,
-a week, a month, the last N days, the best weekday, one product, and profit where the cost
-was kept with the bill. Drafts and cancelled bills are left out and returns taken off, as
-in the app's reports. It needs `canViewInvoices`.
-
-## Why this shape
-
-**KAG, sized for a shop.** Knowledge-augmented generation
-([paper](https://arxiv.org/html/2409.13731v2), [OpenSPG/KAG](https://github.com/OpenSPG/KAG))
-splits a question into logical-form sub-queries, runs each with symbolic operators over
-a graph, judges whether the question is resolved, and only then writes. The full stack
-(graph database, model-built graph, embeddings) exists to pull structure out of
-documents. Shop data already *is* structured, so the graph is built in memory from the
-live snapshot in about 8 ms for 2,000 products, and thrown away when stock changes.
-
-**Numbers from code, not from the model.** Benchmarks that let a model pick a governed
-query instead of writing raw SQL report clearly higher accuracy
-([dbt Labs](https://docs.getdbt.com/blog/semantic-layer-vs-text-to-sql-2026), a vendor;
-[an academic study](https://arxiv.org/pdf/2604.25149) of a related design points the
-same way).
-
-**Thinking that is the working.** Assistants show a reasoning trace that folds away once
-the answer starts. [Nielsen Norman](https://www.nngroup.com/articles/explainable-ai/)
-warns such traces can look careful without being accurate, and
-[a 2026 study](https://arxiv.org/html/2601.16720v1) found people let down when the
-thinking promised more than the answer gave. So Nova's steps are the operations
-themselves, each with the count that came out of it. None is written for show.
-
-## What the client gets
-
-`POST /api/chat/stream` sends server-sent events:
+`POST /api/chat/stream` sends one JSON object per event:
 
 | Event | Meaning |
 | :--- | :--- |
-| `step` | One real operation: `{id, step, detail, kind, status, ms}`. Work that takes time arrives `active`, then `done` under the same id. |
-| `status` | A plain line, for clients older than `step`. |
-| `delta` | Answer text. |
-| `reset` | Discard the text so far: it was a note before a tool call, or a draft that failed its check. |
-| `done` | The whole answer, plus `trace`, `visual`, `sections`, `evidence`, `actions`. |
+| `step` | One real thing that was looked at: `{id, step, detail, kind, status}` |
+| `delta` | Words of the answer |
+| `reset` | Forget the words so far |
+| `done` | The whole reply |
 
-- `sections` has one entry per question when a message held several.
-- `evidence` is what the answer rests on: `{as_of, records: [{kind, count}]}`.
-- `visual.replaces_table` means the card shows everything the table does.
-- `items[].target` on a bar chart is the level each bar is measured against.
+The reply: `answer`, `response_kind`, `pending_action` (the card), `clarification_options`,
+`items` (rows to tap), `visual` (`bar_chart`, `metrics`, `product_card`, `comparison`),
+`sections` (one for each question when several were asked), `suggestions` and `actions`
+(buttons), `evidence`, `speech`, `expects_reply`, `trace`.
 
-On screen (`lib/screens/ai/`):
-
-- Steps appear above the answer. `NovaStepFeed` spaces out steps that arrive together so
-  they can be read, and never holds an answer longer than `maxHold` (0.6 s). With reduced
-  motion on, it holds nothing.
-- The question stays at the top and its answer is read from the first line. A preview
-  scrolls to its buttons instead.
-- A fact is shown once: low items as cards with Restock, or a table, or a chart.
-
-## Doing things
-
-The plan, and what each wave covers, is in [NOVA_ACTIONS_PLAN.md](NOVA_ACTIONS_PLAN.md).
-
-`actions.py` reads the request, asks for one missing detail at a time, refuses what
-can't work, and returns one card in `pending_action`:
-
-```
-{tool, runs: "app", title, confirm_label, fields, targets, warning, args}
-```
-
-On Confirm the **app** carries it out (`lib/screens/ai/actions/nova_actions.dart`)
-through `DatabaseService`, signed in as the same person, so the app's own business rules
-and Firestore's rules decide. Then it calls `POST /api/actions/done`, which clears the
-card and the cached facts so the next answer includes the change.
-
-- The seven stock and ordering actions still run in the backend, behind the same card.
-- The app sends `client_actions: true`. Without it, Nova never offers a card that the
-  client could not carry out.
-- "Open day book" is answered in the app (`nova_open.dart`) and works offline.
-- `actions` in the response holds up to three next-step buttons for the answer.
-- `actions.json` lists every app-side action and its permission. Regenerate it with
-  `tools/export_actions.py`; a backend test and a Flutter test both check against it.
-
-To add one: an `Action` in `actions.py`, a case in `NovaActionRunner`, then regenerate
-`actions.json`.
-
-## Adding to it
-
-- **A new condition** ("on offer"): a pattern in `planner._STATUSES`, a filter in
-  `Solver.with_status`, its wording in the `_STATUS_*` tables.
-- **A new figure**: a pattern in `planner._MEASURES` and a `Measure` in `reasoner.MEASURES`.
-  Return `None` for unknown. It is never treated as zero.
-- **A new link**: an edge in `KnowledgeGraph._build`.
-- Then a case in `evals/golden/reasoning.yaml` with the figure worked out by hand.
-
-- **Another way of saying something**: a line under its meaning in `meanings.txt`, then
-  `venv/bin/python tools/build_meanings.py` (needs a `gcloud` sign-in). A test fails until
-  that is run. Add the question to `PRACTICE` in `evals/meaning.py` and run
-  `venv/bin/python tools/record_evals.py`. Never copy a line from `LOCKED` or `STRANGERS`
-  into `meanings.txt`: they are there to find out how she does with words nobody planned.
-- **A new meaning**: a new `[id] ask: plain sentence` there, and how it is shown in
-  `understanding._SHOWN`.
-
-If a neutral word blocks an answer, add it to `planner._NEUTRAL`. If a word should have
-been a name, do not.
-
-## Running and checking
+`rag_backend/replies_for_app.json` holds a real reply of every kind. The server's
+`tests/test_app_contract.py` fails when the server would send something else;
+`test/services/nova_replies_test.dart` fails when the app cannot read it, draw it, or
+open the page behind a button. After a change to a reply:
 
 ```bash
-cd rag_backend && venv/bin/python run_tests.py
+cd rag_backend && venv/bin/python tools/record_replies.py
+```
+
+On screen (`lib/screens/ai/`) the question stays at the top and the answer is read from
+its first line; a card scrolls to its buttons. `NovaStepFeed` spaces out steps so they can
+be read and never holds an answer longer than 0.6 seconds.
+
+## Changing things
+
+`changes.py` asks for one missing detail at a time, refuses what cannot work, and returns
+one card:
+
+```
+{tool, title, confirm_label, fields, targets, warning, args, action_id, runs}
+```
+
+- With `runs: "app"` the **app** carries it out after the yes
+  (`lib/screens/ai/actions/nova_actions.dart`), signed in as the same person, through the
+  same `DatabaseService` calls its own pages make. It then calls `/api/actions/done`, so
+  that the next answer is worked out from the new figures.
+- Stock, orders, new products, moving goods, counting and limits are done by the server
+  (`writes.py`), after `auth.py` has checked the same permission the app's page needs.
+- "Open day book" and settings are done in the app and work without the server.
+
+- "Sharma paid 5000 and Gupta 2000" is two cards, one after the other. The first one says
+  what comes next; for cards the app carries out, `/api/actions/done` returns the second.
+
+To add one: an `Action` in `actions.py`, a case in `NovaActionRunner`, then
+`tools/export_actions.py`. A test on each side holds them to the same list. What could be
+added is in [NOVA_ACTIONS_PLAN.md](NOVA_ACTIONS_PLAN.md).
+
+## Making her understand more
+
+1. **Find out what kind of thing went wrong.** `python -m evals.exam --failures` shows what
+   was read and what was said.
+2. If the **form** was wrong, say it more clearly in `reader.SYSTEM`, or, when code can
+   know better than any model, correct it in `reader._placed`. Not a rule for one sentence.
+3. If the form was right and the **answer** poor, it is `answers.py`.
+4. A new kind of figure: a word in `asks.ABOUT`, a line about it in `reader.SYSTEM`, a
+   function in `answers.py`, a name in `chips.SHORT`.
+5. Add the sentence, and two like it that you did not try, to a set in `evals/`.
+
+After a change to the prompt every recording is out of date. Record them again with
+`python -m evals.exam --live`: about 900 calls, under a dollar, five minutes. After a
+change to a page, a guide or a setting of the app, write her handbook again:
+
+```bash
+UPDATE_HANDBOOK=1 flutter test test/nova_handbook_test.dart
+```
+
+## Checking
+
+```bash
+cd rag_backend && venv/bin/python -m pytest -q tests
 ```
 
 ```bash
-cd rag_backend && venv/bin/python run_evals.py --min-pass-rate 100
+cd rag_backend && venv/bin/python -m evals.exam
 ```
 
-To try it in the app without touching live data, start `firebase-emulators` and
-`nova-backend` from `.claude/launch.json`, seed with `scripts/ui_harness/seed.mjs`, and
-build with `--dart-define=USE_FIREBASE_EMULATORS=true
+The exam holds over a thousand short talks in Hindi, Hinglish and English, graded on what
+Nova would do, never on her wording. It is free: what the model said to each line is kept
+in `evals/replies.json`. `evals/medical.json` was written by somebody who had never seen
+the code; keep it that way, and write a new one like it before trusting a large change.
+
+To try it in the app without touching live data: `npx firebase emulators:start`, seed with
+`scripts/ui_harness/seed.mjs`, start the server on port 8787 with `FIRESTORE_EMULATOR_HOST`
+and `FIREBASE_AUTH_EMULATOR_HOST` set, and build the app with
+`--dart-define=USE_FIREBASE_EMULATORS=true
 --dart-define=AI_BACKEND_URL=http://127.0.0.1:8787`.
 
 ## Known limits
 
-- Nova shows only for people allowed to view reports (`home_screen.dart`), so counter
-  staff without that permission can't use its actions.
-- Hindi script is turned into Latin letters by `hearing.py` before the planner reads it.
-- With no working model (see `/health`), anything outside the 54 meanings and the planner
-  gets "did you mean" or an honest "I don't know".
-- Orders and their status are not in the snapshot, so "pending purchase orders" goes to
-  the model.
-- "Who bought X" sees the invoices loaded into the snapshot (up to `FACTS_MAX_INVOICES`).
+- Nova shows only for people allowed to view reports (`home_screen.dart`).
+- Without Google she still answers known sentences and plain product names, and says that
+  she cannot answer the rest right now.
+- Sales are read for 400 days back, stock moves for 120.
+- She reads one shop at a time and knows nothing about other shops, the market or the news.

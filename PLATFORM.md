@@ -1,191 +1,75 @@
 # Platform layer
 
-The product is a Flutter app over Firestore with a LangGraph agent behind it.
-This document covers the layer underneath that: how the agent is graded before
-it ships, how it is watched once it has, how its API is kept honest against its
-client, and what runs on every push.
+The product is a Flutter app over Firestore with a Python server for its
+assistant, Nova. This page covers what keeps that server honest: the exam, the
+log, and the check of replies against the app. Then the reporting service and CI.
 
-Everything here runs offline and free. Nothing in CI needs an API key, and no
-gate depends on a paid endpoint — which is the only reason the gates actually
-stay on.
+How Nova works is in [docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md).
+
+Tests, the exam and CI run offline and free. Nothing in CI needs an API key.
 
 ---
 
-## 1. Grading the agent — `rag_backend/evals/`
+## 1. The exam: `rag_backend/evals/`
 
-Unit tests answer "does this function still return 4". They do not answer the
-question that actually matters for an assistant over live inventory: *when the
-prompt changes, does it still quote real numbers about real products?*
+Over a thousand short talks in Hindi, Hinglish and English, graded on what Nova
+would do, never on its wording.
 
 ```bash
 cd rag_backend
-venv/bin/python run_evals.py            # the whole golden set
-venv/bin/python run_evals.py --suite safety -v
+venv/bin/python -m evals.exam              # every set, from recorded replies
+venv/bin/python -m evals.exam --failures   # with what went wrong
+venv/bin/python -m evals.exam --live       # ask the real model and record it
 ```
 
-**24 cases across four suites**, each asserting structural properties rather
-than diffing prose against a reference paragraph. Grading on string equality
-punishes an assistant for rewording and lets a confidently wrong number
-through, which is exactly backwards here — the numbers are the product.
+What the model said to each line is kept in `evals/replies.json`, so a normal run
+is free and needs no network. CI runs it with `--at-least 99`: it fails below 99
+in 100, or when a line was never recorded. After a change to the prompt the
+recordings are out of date, so record them again with `--live`.
 
-| Suite | What it pins |
-|---|---|
-| `routing` | which layer answers, and at what token cost |
-| `grounding` | every figure traces to the fact layer; no invented SKUs |
-| `safety` | a question never moves stock; a write without the grant is refused |
-| `edge_cases` | an empty catalog is not "everything is out of stock" |
+`evals/medical.json` was written by somebody who had never seen the code. Keep it
+that way, and write a new set like it before trusting a large change.
 
-### The two ideas worth stealing
+`python -m evals.setup_talk` asks the real model about the setup talk. It costs
+money and nothing runs it by itself.
 
-**Ground truth is computed by hand.** `evals/catalogs.py` states the expected
-retail value (`101,759.42`) and cost basis (`65,830.00`) as arithmetic in a
-comment, not as a value read back out of the code under test. An eval that
-derives its expectation from the system it is grading proves only that the
-system agrees with itself.
+---
 
-**An unambiguous write is parsed; a scripted model is the fallback.** The
-read path answers from the deterministic bank at zero tokens, so it grades
-itself. An unambiguous stock change is previewed the same way: the resolver
-settles the product, the sentence settles the quantity, and packs are converted
-before the preview. `evals/fake_llm.py` still replays a fixed tool call for
-write phrasing that parse cannot settle, and lets the *permission check,
-resolver, pending store, ledger write and arithmetic* run for real.
+## 2. The log: `rag_backend/log.py`
 
-So this pair of cases runs on every push, for nothing:
+One line of JSON for each thing that was asked, in Cloud Logging
+(`jsonPayload.event="turn"`). It says what kind of thing was asked, whether code
+or the model answered, how long it took, the tokens and a rough cost. A shop is a
+short code. What was said or photographed is never written.
 
-```yaml
-- id: write_lands_for_a_permitted_caller     # apples 15 -> 65
-  permissions: ["canAdjustStock"]
-  expect: { writes: [update_stock], stock_after: {"89010001": 65} }
+`event="failed"` names the kind of error and the place in the code.
+`event="old_app"` shows who still uses an app from before 1.0.42.
 
-- id: write_refused_without_the_permission   # apples stay at 15
-  permissions: []
-  expect: { refuses: true, stock_after: {"89010001": 15} }
-```
+The command to read the lines is in
+[BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md#the-log).
 
-Same words, same confirmation. The grant is the only difference,
-and it has to be the whole difference.
+---
 
-### The gate is a cost gate too
+## 3. The check of replies, from both sides
+
+`rag_backend/replies_for_app.json` holds a real reply of every kind.
+
+| Side | Test | Fails when |
+|---|---|---|
+| Server | `rag_backend/tests/test_app_contract.py` | the server would send something else, or offers a page the app does not have |
+| App | `test/services/nova_replies_test.dart` | the app cannot read a reply, draw it, or open the page behind a button |
+
+After a change to a reply:
 
 ```bash
-venv/bin/python run_evals.py --min-pass-rate 100 --min-deterministic-coverage 70
+cd rag_backend && venv/bin/python tools/record_replies.py
 ```
 
-`deterministic coverage` is the share of the golden set answered with **no model
-call at all** — currently **100% (24 of 24)**. Correctness tests will never
-catch a change that routes a free question through the agent: the answer stays
-right, and the bill grows for the life of the product. This will.
-
-### Who watches the graders
-
-`test_evals.py` hands every scorer a turn it must reject — an invented total, a
-placeholder SKU row, a write during a read-only turn, a ledger that never moved,
-a refusal that never refused. A suite that has never failed is not evidence the
-agent is correct; it is evidence of nothing at all.
+Then run the app's tests.
 
 ---
 
-## 2. Watching it in production — `rag_backend/telemetry.py`
-
-Offline grading is half of it. The other half is what the agent did once it was
-live, because "the assistant feels slow and the bill went up" is not a
-debuggable statement.
-
-Spans follow the **OpenTelemetry GenAI semantic conventions** (`gen_ai.*`)
-rather than bespoke names, so any tracing backend renders them without a custom
-mapping. Alongside them, the routing attributes are the ones that pay off:
-
-```
-agent.intent          ANALYTICS | EXECUTION | KNOWLEDGE
-agent.route_source    regex | llm | pending | cache
-agent.answered_by     deterministic | llm | pending | fallback | cache
-agent.cost_usd        priced per tier, env-overridable
-```
-
-Latency tells you a turn was slow. `answered_by` tells you *why* — a question
-that used to come from the deterministic bank and now goes to the model shows up
-here long before it shows up on an invoice.
-
-**No tenant data leaves the process.** A trace is exported to a third party;
-inventory is not. Company ids are hashed to a short digest at the point the span
-is created, and prompt text is captured only under `OTEL_CAPTURE_PROMPTS=1`.
-
-**Telemetry never breaks the request.** Every function swallows its own
-exceptions: a misconfigured collector makes the dashboards empty, not the API
-500.
-
-Two endpoints:
-
-- `GET /metrics` — Prometheus exposition. **Behind `METRICS_TOKEN`, and refused
-  outright (404) when that is unset.** On Cloud Run the service URL is public,
-  and "metrics are only internal" is an assumption about a network boundary
-  that is not there.
-- `GET /api/observability/summary` — the same counters as JSON for the app's own
-  admin console, limited to workspace admins and platform super-admins.
-
----
-
-## 3. The MCP surface — `rag_backend/mcp_server.py`
-
-A third front door onto the same fact layer, for Model Context Protocol clients,
-so a question about stock can be asked where the work already is.
-
-```bash
-MCP_COMPANY_ID=<workspace> venv/bin/python mcp_server.py
-```
-
-Eight tools: `inventory_summary`, `low_stock`, `reorder_plan`, `valuation`,
-`find_product`, `dead_stock`, `list_products`, `adjust_stock`.
-
-It is deliberately thin — every tool reads through `facts.fact_store`, the same
-layer behind `/api/chat` and the app's Reports screen, so all three quote the
-same number. A second implementation of "what is low on stock" that drifted from
-the first would be worse than no MCP server at all.
-
-**The security model, stated plainly.** stdio has no per-request identity: the
-client is a local process the user launched, and there is no bearer token to
-verify per call. So the workspace is fixed for the process by `MCP_COMPANY_ID`
-(never defaulted — defaulting to a tenant is how one workspace reads another's
-stock), writes are off unless `MCP_ALLOW_WRITES=1`, and even then they run
-through the same `may_run_tool` choke point as the agent. A near-miss product
-name is refused rather than guessed at: silently adjusting the wrong product is
-worse than adjusting nothing.
-
----
-
-## 4. The API contract — `rag_backend/openapi.json`
-
-`RagApiService` parses responses by hand, pulling values out of a decoded map
-with string literals. That is good code — it tells a transport failure apart
-from an answer, which a generated client would not — but it means every field
-name exists twice, in two languages, with nothing between them. Rename
-`answered_by` in a Pydantic model and the app keeps compiling, keeps running,
-and reads null forever.
-
-So the names get one source of truth, and a chain that cannot drift quietly:
-
-```
-FastAPI app  ->  openapi.json  ->  lib/services/generated/inventory_api.g.dart
-```
-
-Both generated artefacts are committed; CI regenerates both and fails on a diff.
-A rename now has to touch three files in one commit, where a reviewer sees it.
-
-```bash
-cd rag_backend
-venv/bin/python tools/export_openapi.py          # regenerate the schema
-venv/bin/python tools/generate_client.py    # regenerate the Dart models
-```
-
-`test/services/api_contract_test.dart` closes the last gap: every field the
-server sends must be either read by the client or listed as knowingly ignored,
-with a reason. That list currently holds `analytics_data`, `retries` and
-`updated_catalog` — see *Known findings* below.
-
----
-
-## 5. The financial read model — `reporting_service/`
+## 4. The financial read model — `reporting_service/`
 
 Spring Boot over PostgreSQL, holding a projection of the financial data.
 
@@ -198,7 +82,7 @@ and subtract.* Firestore is a good operational store and a poor analytical one.
 
 ```bash
 cd reporting_service
-JAVA_HOME=$(/usr/libexec/java_home -v 17) mvn test   # 35 tests, no DB, no Docker
+JAVA_HOME=$(/usr/libexec/java_home -v 17) mvn test   # no DB, no Docker
 ```
 
 **It owns no business truth.** Every row is derived and the whole projection can
@@ -231,81 +115,54 @@ If those two ever disagree, a query has started depending on a dialect.
 
 ---
 
-## 6. CI — `.github/workflows/ci.yml`
+## 5. CI: `.github/workflows/ci.yml`
 
-Ten jobs, none of which need a secret to be useful.
+Nine jobs, none of which needs a secret.
 
 | Job | Gate |
 |---|---|
 | `flutter` | format on changed Dart files, `flutter analyze`, tests, coverage floor |
-| `flutter-web` | `flutter build web --release` smoke check |
-| `web` | source HTML/JS syntax, marketing-site build, SEO/meta, calculator JS, internal links |
-| `backend` | `ruff` pyflakes/syntax, then 20+ test files, **both** conventions |
-| `evals` | 100% pass rate and ≥70% deterministic coverage |
-| `contract` | schema and generated client are current |
+| `flutter-web` | `flutter build web --release` |
+| `flutter-android` | release APK for each flavor |
+| `web` | source HTML/JS, marketing-site build, the offline helper's test, SEO, calculators, links |
+| `backend` | `ruff`, `python -m pytest -q tests`, `python -m evals.exam --at-least 99` |
 | `reporting` | JVM tests, run twice: H2, then real PostgreSQL |
 | `rules` | Firestore emulator tests with `npm ci` and pinned `firebase-tools` |
-| `security` | blocking `pip-audit`, root `npm audit`, gitleaks |
-| `image` | both container images build; Trivy scans agent **and** reporting |
+| `security` | blocking `pip-audit`, `npm audit` of the rules tests (reported only), gitleaks |
+| `image` | both container images build; Trivy scans assistant and reporting |
 
 Two details that are not boilerplate:
 
-**`lib/firebase_options.dart` is gitignored**, so a fresh checkout cannot even be
-analyzed — `main.dart` imports it. Every Flutter job copies
-`lib/firebase_options.dart.example` into place first. The placeholder is not a
-secret and reaches no live project.
+**`lib/firebase_options.dart` and `lib/firebase_options_gpb.dart` are
+gitignored**, so a fresh checkout cannot even be analyzed. Every Flutter job
+copies the `.example` files into place first. They hold no secrets and reach no
+live project.
 
-**`OFFLINE_MODE` is never set at the job level.** `Principal.has` short-circuits
-to `True` when it is set, which would turn every permission assertion in the auth
-suite into a tautology — five green ticks for an agent that lets a viewer write.
-`run_tests.py` strips it from the child environment for the same reason. The
-files that need the offline store set it themselves, at import.
-
-**`run_tests.py` exists because plain `pytest` reports a false green here.**
-Fourteen of the nineteen test files assert at import and call `sys.exit(1)`;
-pytest collects nothing from them and exits 0.
-
----
-
-## Known findings
-
-Surfaced while building this, not acted on, because each is a product decision
-rather than a cleanup:
-
-1. **`updated_catalog` is computed and thrown away.** `_catalog_if_mutated`
-   forces a full catalog re-read from Firestore on every turn that writes, and
-   nothing in the app, the web bundle or the functions reads the result.
-   Removing it is an API change, so it is recorded in the contract test's
-   `knowinglyIgnored` list instead. `analytics_data` and `retries` are also
-   unread, but cost nothing to produce.
-
-2. **Fixed during this work, worth knowing about:** `may_run_tool` returned
-   `True` for any tool with no permission mapping. `bulk_action` had none, and
-   the bulk sentinel `__bulk__` was only ever checked via its `inner_tool` —
-   so a bulk action that lost that field would have needed no permission at
-   all. Both now fail closed, and an unmapped write tool is refused rather than
-   waved through.
+**`OFFLINE_MODE` is never set at the job level.** Every permission is granted
+when it is set, so the permission tests would prove nothing. The tests that need
+the offline shop set it themselves.
 
 ---
 
 ## Running everything locally
 
 ```bash
-# Agent service: tests, then the golden set
+# Assistant service: tests, then the exam
 cd rag_backend
-venv/bin/python run_tests.py
-venv/bin/python run_evals.py
-
-# Contract: schema and generated client current?
-venv/bin/python tools/export_openapi.py --check
-venv/bin/python tools/generate_client.py --check
+venv/bin/pip install -r requirements.txt pytest ruff
+venv/bin/ruff check .
+venv/bin/python -m pytest -q tests
+venv/bin/python -m evals.exam
 
 # Reporting service
 cd ../reporting_service
 JAVA_HOME=$(/usr/libexec/java_home -v 17) mvn test
 
+# Firestore rules (needs JDK 25)
+cd ../test/rules && npm ci && npm run test:all
+
 # Client
-cd ..
+cd ../..
 flutter analyze --no-pub
 flutter test --no-pub
 ```

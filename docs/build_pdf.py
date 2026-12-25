@@ -77,6 +77,7 @@ def stamp(body: Path, out: Path) -> int:
     total = len(reader.pages)
 
     for index, page in enumerate(reader.pages):
+        page = writer.add_page(page)
         if index:  # the cover carries no furniture
             buf = io.BytesIO()
             c = canvas.Canvas(buf, pagesize=A4)
@@ -91,7 +92,6 @@ def stamp(body: Path, out: Path) -> int:
             c.save()
             buf.seek(0)
             page.merge_page(PdfReader(buf).pages[0])
-        writer.add_page(page)
 
     writer.add_metadata(
         {

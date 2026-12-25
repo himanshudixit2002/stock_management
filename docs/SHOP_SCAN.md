@@ -47,15 +47,15 @@ Hindi in English letters.
 **When a real answer goes wrong**, add the sentence to
 `test/services/shop_scan/spoken_answers_test.dart` first, then fix it.
 
-The number words and brand names are also in `rag_backend/number_words.json` and
-`known_brands.json`. A test keeps the two sides equal.
+The number words are also in `rag_backend/number_words.json`. A test keeps the two
+equal.
 
 ## Adding a product by chat
 
-`rag_backend/new_product.py`: "naya product add karo", then name, price, count
-and place, asking only for what is missing and never more than twice. It reads
-what was really typed, not the line `hearing.py` bends towards the shop's own
-products. `test_create_product.py` has whole conversations.
+`rag_backend/changes.py`: "naya product add karo", then name, price, count and
+place, asking only for what is missing (the place only when the shop has more
+than one). If the shop has that product already, it asks whether to add to it.
+Then a card, and a yes. `tests/` has whole talks.
 
 ## Settings (server environment)
 
