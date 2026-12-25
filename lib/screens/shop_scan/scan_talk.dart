@@ -3,19 +3,19 @@ import 'dart:async';
 import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 
-/// Asks something aloud and waits for the answer, on the phone's own voice and
-/// recogniser. Both are free and work for the short sentences used here.
+/// Asks something aloud and waits for the answer: in Nova's voice, and with the
+/// phone's own recogniser.
 class ScanTalk {
   ScanTalk(this.voice);
 
   final NovaVoiceService voice;
 
-  /// Says [line] and completes once it has been said.
+  /// Says [line] and completes once it has been said, or cannot be.
   Future<void> say(NovaSpeech line) async {
     await voice.speak(line.text, speech: line);
     await _until(
       () => !voice.isSpeaking,
-      Duration(seconds: 6 + line.text.length ~/ 8),
+      Duration(seconds: 6 + line.text.length ~/ 6),
     );
   }
 
@@ -30,8 +30,7 @@ class ScanTalk {
 
     final started = await voice.startListening(
       onFinalResult: finish,
-      listenFor: const Duration(seconds: 12),
-      pauseFor: const Duration(seconds: 4),
+      listenFor: const Duration(seconds: 13),
     );
     if (!started) return const [];
     // Ends with the last word, or when the recogniser gives up by itself.

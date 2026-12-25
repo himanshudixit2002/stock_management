@@ -15,6 +15,7 @@ import '../../providers/sales_order_provider.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 import '../../services/rag_api_service.dart';
+import '../../services/voice/voice_piece.dart';
 import 'actions/nova_action_launcher.dart';
 import 'actions/nova_actions.dart';
 import 'actions/nova_open.dart';
@@ -115,6 +116,17 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   Timer? _slowTimer;
   Timer? _errorTimer;
 
+  /// Two seconds without a sound, and people start to talk again. So she says
+  /// once that she is looking. Never "hmm": it makes a helper sound less clever.
+  Timer? _bridgeTimer;
+  static const _bridgeAfter = Duration(seconds: 2);
+  static const _lookingInHindi = NovaSpeech(
+    'देख रही हूँ।',
+    'hi-IN',
+    same: true,
+  );
+  static const _looking = NovaSpeech('Let me look.', 'en-IN', same: true);
+
   /// Counts answers, so each arrives once however it is delivered.
   int _shown = 0;
   bool _answering = false;
@@ -161,6 +173,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (_voice.isSpeaking) return '';
     if (_errorText != null) return _errorText!;
     if (_voice.error != null) return _voice.error!;
+    if (_autoSpeak && _voice.quiet != null) return _voice.quiet!.words;
     // The breath between her question and the mic opening for the reply.
     if (_replyTimer?.isActive ?? false) return '';
     return 'Hold anywhere to talk';
@@ -209,6 +222,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _prevVoiceError = _voice.error;
     _voice.addListener(_onVoiceChanged);
     _finishing = widget.hearing != null;
+    // So that it is there when the answer is not.
+    _voice.getReady(const [_looking, _lookingInHindi]);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -248,6 +263,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _generationId++;
     _completeActive();
     _slowTimer?.cancel();
+    _bridgeTimer?.cancel();
     _errorTimer?.cancel();
     _scroll.dispose();
     _happyTimer?.cancel();
@@ -298,11 +314,16 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   }
 
   /// Listens for the answer to what Nova just asked, as a person would.
+  ///
+  /// It may only have been "let me look" that is over, with the question still
+  /// to come. So the reply is waited for until the mic is really open.
   void _openForReply() {
-    _awaitingReply = false;
     _replyTimer?.cancel();
-    // A breath, so the tail of her own voice is not the first thing heard.
-    _replyTimer = Timer(const Duration(milliseconds: 250), () {
+    // Whoever is on a call is talking to somebody else.
+    if (_voice.quiet == VoiceQuiet.call) return;
+    // At once: half of all people answer within a tenth of a second, and a quick
+    // "haan" was lost. Her voice is really over by now, not only sent.
+    _replyTimer = Timer(const Duration(milliseconds: 40), () {
       if (!mounted || _busy || _voice.isSpeaking) return;
       unawaited(_beginListening(hold: false, openedByNova: true));
     });
@@ -314,9 +335,13 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   }) async {
     _awaitingReply = false;
     _openedByNova = openedByNova;
-    _voice.wholeAnswer = openedByNova && _latestAssistant?.pendingAction == null
-        ? (words) => novaSaidYes(words) || novaSaidNo(words)
-        : null;
+    final card = _latestAssistant;
+    final waits = card?.pendingAction != null && !card!.isActionExecuted;
+    _voice
+      ..careful = waits
+      ..wholeAnswer = openedByNova && !waits
+          ? (words) => novaSaidYes(words) || novaSaidNo(words)
+          : null;
     _replyTimer?.cancel();
     _happyTimer?.cancel();
     _celebrating = false;
@@ -421,11 +446,26 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     );
   }
 
+  /// Says [reply] aloud. Where she is not to speak, or cannot, it is for the
+  /// screen reader somebody may have. Never both: that would be two voices.
+  Future<void> _tell(ChatMessage reply, {String? words}) async {
+    final said = words ?? spokenAnswer(reply);
+    if (_autoSpeak) {
+      await _voice.speak(said, messageId: reply.id, speech: reply.speech);
+      if (!mounted || _voice.quiet == null) return;
+    }
+    _announce(said.replaceAll('*', ''));
+  }
+
   /// Opens a screen, or settles a card the app runs, without the server.
   bool _handleHere(String said) {
     final screens = NovaOpen.match(said);
     if (screens != null && screens.length == 1) {
-      _report(NovaOutcome(openNovaScreen(context, screens.single)), said: said);
+      final page = screens.single;
+      _report(
+        openedNovaScreen(openNovaScreen(context, page), page),
+        said: said,
+      );
       return true;
     }
     // Not while she waits for an answer about something else.
@@ -450,6 +490,15 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     return false;
   }
 
+  /// The language the talk is in: of what was [said], or of her last answer when
+  /// it was only a tap, or a word that could be either.
+  bool _inHindi([String? said]) => answersInHindi(
+    said,
+    before:
+        _latestAssistant?.speech?.lang == 'hi-IN' ||
+        isHindi(_lastTranscript ?? ''),
+  );
+
   void _settle(ChatMessage card) {
     final at = _turns.indexWhere((m) => m.id == card.id);
     if (at != -1) _turns[at] = card.copyWith(isActionExecuted: true);
@@ -458,7 +507,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
   void _dropCard(ChatMessage card) {
     setState(() => _settle(card));
     unawaited(RagApiService.actionDone().then(_goOn));
-    _report(const NovaOutcome('Cancelled. Nothing was changed.'));
+    _report(novaDropped);
   }
 
   /// The card for the other thing that was asked for in the same breath.
@@ -470,20 +519,12 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       _turns.add(reply);
       _awaitingReply = reply.expectsReply;
     });
-    _announce(spokenAnswer(reply));
-    if (_autoSpeak) {
-      unawaited(
-        _voice.speak(
-          spokenAnswer(reply),
-          messageId: reply.id,
-          speech: reply.speech,
-        ),
-      );
-    }
+    unawaited(_tell(reply));
   }
 
   Future<void> _carryOut(ChatMessage card) async {
     if (_isThinking) return;
+    unawaited(_voice.stopSpeaking());
     setState(() {
       _isThinking = true;
       _statusLine = card.pendingAction!['title']?.toString() ?? '';
@@ -501,11 +542,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
 
   /// Shows a card the app made itself, and asks about it aloud.
   void _offer(Map<String, dynamic> action, {required String said}) {
-    final card = ChatMessage(
-      text: 'Shall I change this?',
-      role: ChatRole.assistant,
-      pendingAction: action,
-    );
+    final card = NovaSettings.offer(action, hindi: _inHindi(said));
     setState(() {
       _errorText = null;
       _lastTranscript = said;
@@ -514,20 +551,16 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
         ..add(card);
       _shown++;
     });
-    final spoken = [
-      card.text,
-      for (final field in action['fields'] as List)
-        '${(field as Map)['label']}: ${field['value']}.',
-    ].join(' ');
-    _announce(spoken);
-    if (_autoSpeak) unawaited(_voice.speak(spoken, messageId: card.id));
+    unawaited(_tell(card, words: card.speech!.text));
   }
 
   void _report(NovaOutcome outcome, {String? said}) {
+    final hindi = _inHindi(said);
     final reply = ChatMessage(
-      text: outcome.message,
+      text: outcome.text(hindi: hindi),
       role: ChatRole.assistant,
       responseKind: 'executed',
+      speech: outcome.speech(hindi: hindi),
     );
     setState(() {
       _errorText = null;
@@ -539,9 +572,11 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       _turns.add(reply);
     });
     if (outcome.ok) _triggerHappyMoment();
-    _announce(outcome.message.replaceAll('*', ''));
-    if (_autoSpeak && outcome.next == null) {
-      unawaited(_voice.speak(outcome.message, messageId: reply.id));
+    if (outcome.next == null) {
+      unawaited(_tell(reply, words: reply.text));
+    } else {
+      // What comes next is the thing to answer, so that is what she says.
+      _announce(reply.text.replaceAll('*', ''));
     }
   }
 
@@ -554,6 +589,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     if (trimmed.isEmpty || _isThinking) return;
     _awaitingReply = false;
     _replyTimer?.cancel();
+    // Answered with a tap while she was still asking.
+    unawaited(_voice.stopSpeaking());
     if (actionId == null && _handleHere(trimmed)) return;
 
     final gen = ++_generationId;
@@ -565,6 +602,12 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
     _slowTimer?.cancel();
     _slowTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted && _isThinking) setState(() => _slow = true);
+    });
+    _bridgeTimer?.cancel();
+    final look = _inHindi(trimmed) ? _lookingInHindi : _looking;
+    _bridgeTimer = Timer(_bridgeAfter, () {
+      if (!mounted || !_isThinking || !_autoSpeak || _answering) return;
+      unawaited(_voice.bridge(look));
     });
     if (_scroll.hasClients && _scroll.offset > 0) {
       unawaited(
@@ -684,18 +727,8 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       });
       if (!res.failed) {
         _triggerHappyMoment();
-        if (_autoSpeak) {
-          _awaitingReply = reply.expectsReply;
-          unawaited(
-            _voice.speak(
-              spokenAnswer(reply),
-              messageId: reply.id,
-              speech: reply.speech,
-            ),
-          );
-        } else {
-          _announce(spokenAnswer(reply));
-        }
+        _awaitingReply = _autoSpeak && reply.expectsReply;
+        unawaited(_tell(reply));
         if ((res.executedActions ?? const []).isNotEmpty) {
           _refreshAnalytics();
         }
@@ -714,11 +747,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
         _streamingAnswer = '';
       });
       _triggerHappyMoment();
-      if (_autoSpeak) {
-        unawaited(_voice.speak(streamed, messageId: reply.id));
-      } else {
-        _announce(spokenAnswer(reply));
-      }
+      unawaited(_tell(reply));
     } else {
       const msg = "Couldn't reach Nova. Tap the orb to speak again.";
       setState(() {
@@ -844,7 +873,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
         ],
       ),
       orb: ListenableBuilder(
-        listenable: _voice,
+        listenable: Listenable.merge([_voice, _voice.mouth]),
         builder: (context, _) => Semantics(
           button: true,
           label: _stateLabel.isEmpty ? 'Tap to stop' : _stateLabel,
@@ -858,6 +887,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                 child: NovaStageOrb(
                   mood: _orbMood,
                   soundLevel: _voice.soundLevel,
+                  mouth: _voice.isAudible ? _voice.mouth.value : null,
                 ),
               ),
             ),
@@ -874,7 +904,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
             child: Column(
               children: [
                 ListenableBuilder(
-                  listenable: _voice,
+                  listenable: Listenable.merge([_voice, _voice.mouth]),
                   builder: (context, _) => _status(context),
                 ),
                 ListenableBuilder(
@@ -920,7 +950,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
       alert: _alarming,
       listening: _voice.isListening,
       speaking: _voice.isAudible,
-      soundLevel: _voice.soundLevel,
+      soundLevel: _voice.isAudible ? _voice.mouth.value : _voice.soundLevel,
       hint: fresh && !_isThinking
           ? 'Boliye: “Kya khatam ho raha hai?” ya “20 Maggi add karo”'
           : '',
@@ -1013,8 +1043,46 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
             ),
           ],
         ],
+        // Under what there is to press, so that a yes stays where it was.
+        if (!latest.hasFailed) _hearAgain(latest),
         const SizedBox(height: 8),
       ],
+    );
+  }
+
+  /// People who read little hear an answer two or three times before they are
+  /// sure of the number in it.
+  Widget _hearAgain(ChatMessage reply) {
+    return ListenableBuilder(
+      listenable: _voice,
+      // Its place is kept, but there is nothing to press or to read out.
+      builder: (context, _) => Visibility(
+        visible: !_voice.isSpeaking && !_busy,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: TextButton.icon(
+          key: const Key('nova-hear-again'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(96, 44),
+            foregroundColor: AppTheme.textSec(context),
+          ),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            // Heard for a second time, the question needs an answer again.
+            _awaitingReply = reply.expectsReply && !reply.isActionExecuted;
+            unawaited(
+              _voice.speak(
+                spokenAnswer(reply),
+                messageId: reply.id,
+                speech: reply.speech,
+              ),
+            );
+          },
+          icon: const Icon(Icons.replay_rounded, size: 18),
+          label: const Text('Hear again'),
+        ),
+      ),
     );
   }
 

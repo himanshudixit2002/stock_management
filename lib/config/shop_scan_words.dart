@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/nova_voices.dart';
+import '../services/voice/voice_piece.dart';
 import '../utils/currency.dart';
 
 /// The languages Shop Scan speaks.
@@ -57,16 +58,83 @@ class ShopScanWords {
     ScanLanguage.hinglish => hing,
   };
 
-  /// [write] said aloud. A Hindi voice stumbles over Hindi in English letters,
-  /// so Hinglish is written one way and spoken from the Hindi.
-  NovaSpeech aloud(String Function(ShopScanWords w) write) => NovaSpeech(
-    write(
-      language == ScanLanguage.hinglish
-          ? const ShopScanWords(ScanLanguage.hindi)
-          : this,
-    ).replaceAll(symbol, ''),
-    language.voice,
-  );
+  /// [write] said aloud, a sentence at a time. A Hindi voice stumbles over Hindi
+  /// in English letters, so Hinglish is written one way and spoken from the
+  /// Hindi.
+  ///
+  /// The questions are the same for every product and every shop, so they are
+  /// made once ([always]). Only the names and the numbers in between are new.
+  NovaSpeech aloud(String Function(ShopScanWords w) write) {
+    final w = _spoken;
+    return NovaSpeech.all([
+      for (final sentence in _sentences(write(w).replaceAll(symbol, '')))
+        NovaSpeech(sentence, language.voice, same: w._fixed.contains(sentence)),
+    ]);
+  }
+
+  ShopScanWords get _spoken => language == ScanLanguage.hinglish
+      ? const ShopScanWords(ScanLanguage.hindi)
+      : this;
+
+  static Iterable<String> _sentences(String text) =>
+      text.trim().split(RegExp(r'(?<=[.!?।])\s+')).where((s) => s.isNotEmpty);
+
+  /// What she asks and answers whatever the shop sells.
+  Set<String> get _fixed => {
+    for (final line in [
+      '$headline. $intro',
+      askName,
+      askCost,
+      for (final unit in const ['pcs', 'kg', 'ltr', 'm']) ...[
+        askPrice(unit),
+        askStock(unit),
+        askBoth(unit),
+      ],
+      isThisRight,
+      aboveMrp,
+      belowCost,
+      didNotCatch,
+      sayPriceLike,
+      sayCountLike,
+      okay,
+      removed,
+      wentBack,
+      askLater,
+      whatIsWrong,
+      waitForMore,
+    ])
+      ..._sentences(line),
+  };
+
+  /// All of that, to have it ready before the talk begins.
+  List<NovaSpeech> get always => [
+    for (final sentence in _spoken._fixed)
+      NovaSpeech(sentence, language.voice, same: true),
+  ];
+
+  /// Why nothing is heard.
+  String cannotSpeak(VoiceQuiet why) => switch (why) {
+    VoiceQuiet.offline => _t(
+      why.words,
+      'इंटरनेट के बिना मैं बोल नहीं सकती। यहाँ पढ़ लीजिए।',
+      'Internet ke bina main bol nahi sakti. Yahan padh lijiye.',
+    ),
+    VoiceQuiet.call => _t(
+      why.words,
+      'आप कॉल पर हैं, इसलिए मैं चुप हूँ।',
+      'Aap call par hain, isliye main chup hoon.',
+    ),
+    VoiceQuiet.away => _t(
+      why.words,
+      'आप ऐप में नहीं थे, इसलिए मैं चुप रही। यहाँ पढ़ लीजिए।',
+      'Aap app mein nahi the, isliye main chup rahi. Yahan padh lijiye.',
+    ),
+    VoiceQuiet.resting || VoiceQuiet.off || VoiceQuiet.trouble => _t(
+      why.words,
+      'अभी मैं बोल नहीं पा रही। यहाँ पढ़ लीजिए।',
+      'Abhi main bol nahi pa rahi. Yahan padh lijiye.',
+    ),
+  };
 
   // Start ---------------------------------------------------------------------
 

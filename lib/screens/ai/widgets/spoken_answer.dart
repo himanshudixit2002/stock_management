@@ -23,13 +23,14 @@ String spokenAnswer(ChatMessage message) {
   ].where((said) => said.isNotEmpty).join(' ');
 }
 
-/// The sentence being spoken, brightening as the voice moves through it.
+/// The sentence being spoken. Each word brightens as she comes to it.
 class SpokenAnswer extends StatelessWidget {
   const SpokenAnswer({super.key, required this.text, this.spoken});
 
   final String text;
 
-  /// How far the voice has got, 0 to 1. Null when it is not being read out.
+  /// How far the voice has got, 0 to 1, counted in words. Null when it is not
+  /// being read out.
   final ValueListenable<double>? spoken;
 
   @override
@@ -44,19 +45,15 @@ class SpokenAnswer extends StatelessWidget {
     );
     return ValueListenableBuilder<double>(
       valueListenable: spoken ?? const AlwaysStoppedAnimation(0),
-      // Engines report where they are a few times a second, and some not at
-      // all. The light glides between reports, and nothing is dimmed until
-      // there is one.
+      // Nothing is dimmed until the first word is heard.
       builder: (context, fraction, _) => TweenAnimationBuilder<double>(
         tween: Tween(end: fraction),
-        duration: still ? Duration.zero : const Duration(milliseconds: 260),
+        duration: still ? Duration.zero : const Duration(milliseconds: 120),
         builder: (context, at, _) => TweenAnimationBuilder<double>(
           tween: Tween(end: fraction > 0 && fraction < 1 ? 1 : 0),
           duration: still ? Duration.zero : const Duration(milliseconds: 320),
           builder: (context, dim, _) {
-            final split = dim == 0
-                ? text.length
-                : _wordEnd((text.length * at).round());
+            final split = dim == 0 ? text.length : _wordEnd(at);
             return Text.rich(
               TextSpan(
                 children: [
@@ -76,9 +73,15 @@ class SpokenAnswer extends StatelessWidget {
     );
   }
 
-  int _wordEnd(int at) {
-    if (at >= text.length) return text.length;
-    final space = text.indexOf(' ', at);
-    return space == -1 ? text.length : space;
+  /// The end of the last word she has begun. What she says has as many words as
+  /// what is written: "₹18,240" is one, however long it takes.
+  int _wordEnd(double at) {
+    final words = RegExp(r'\S+').allMatches(text).toList();
+    final n = (words.length * at).round();
+    return n <= 0
+        ? 0
+        : n >= words.length
+        ? text.length
+        : words[n - 1].end;
   }
 }

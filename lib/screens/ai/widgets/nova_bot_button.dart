@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
+import '../../../services/rag_api_service.dart';
 import '../ask_ai_launcher.dart' show warmNova;
 import 'hold_to_talk.dart';
 import 'nova_orb.dart';
@@ -37,6 +40,13 @@ class NovaBotButton extends StatefulWidget {
 
 class _NovaBotButtonState extends State<NovaBotButton> {
   bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Whoever sees her may talk to her in a moment.
+    unawaited(RagApiService.wake());
+  }
 
   @override
   Widget build(BuildContext context) {

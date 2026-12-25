@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show Uint8List, debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import '../models/chat_message.dart';
@@ -193,29 +193,44 @@ class RagApiService {
 
   static DateTime? _warmedAt;
 
-  /// Whether the server offers the natural voice (voice_cloud.py).
-  static bool _naturalVoice = false;
-
-  /// [speech] in the natural voice, or null to say it with the device's own:
-  /// when it is switched off, over its monthly limit, or simply too slow.
-  static Future<Uint8List?> voiceClip(NovaSpeech speech) async {
-    if (!_naturalVoice || !isWorkspaceReady) return null;
-    try {
-      final response = await _client
-          .post(
-            Uri.parse('${AiBackend.baseUrl}/api/speak'),
-            headers: await AiBackend.headers(),
-            body: jsonEncode(speech.toJson()),
-          )
-          .timeout(const Duration(milliseconds: 1800));
-      if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-        return response.bodyBytes;
-      }
-      if (response.statusCode != 204) _naturalVoice = false;
-    } catch (e) {
-      debugPrint('Ask AI: natural voice skipped: $e');
+  /// [lines] in Nova's voice: the rows `/api/voice` sends, each as soon as it is
+  /// there. `NovaSpeaker` is who asks.
+  static Stream<Map<String, dynamic>> voice(List<NovaSpeech> lines) async* {
+    final url = Uri.parse('${AiBackend.baseUrl}/api/voice');
+    final request = http.Request('POST', url)
+      ..headers.addAll(await AiBackend.headers())
+      ..body = jsonEncode({'lines': lines});
+    final response = await _client.send(request);
+    if (response.statusCode != 200) {
+      // It is there, so this is not the internet's fault.
+      debugPrint('Ask AI: no voice, ${response.statusCode}');
+      yield const {'quiet': 'trouble'};
+      return;
     }
-    return null;
+    await for (final row
+        in response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
+      if (row.isNotEmpty) yield jsonDecode(row) as Map<String, dynamic>;
+    }
+  }
+
+  static DateTime? _wokenAt;
+
+  /// Wakes the server when the app is opened. It sleeps when nobody uses it and
+  /// needs six to eleven seconds to get up, which used to be the first question's
+  /// to wait for. It reads nothing of the shop, so it costs nothing.
+  static Future<void> wake() async {
+    final now = DateTime.now(), last = _wokenAt;
+    if (last != null && now.difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _wokenAt = now;
+    try {
+      await _client.get(Uri.parse('${AiBackend.baseUrl}/health'));
+    } catch (_) {
+      _wokenAt = null; // No internet. The next page that opens tries again.
+    }
   }
 
   /// Wakes the assistant and has it read the shop before the question arrives.
@@ -237,14 +252,10 @@ class RagApiService {
         _warmedAt = null;
         return;
       }
-      final response = await _client.post(
+      await _client.post(
         Uri.parse('${AiBackend.baseUrl}/api/warm'),
         headers: await AiBackend.headers(),
       );
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
-        _naturalVoice = body is Map && body['natural_voice'] == true;
-      }
     } catch (e) {
       _warmedAt = null;
       debugPrint('Ask AI: warm-up skipped: $e');

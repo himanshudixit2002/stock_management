@@ -61,7 +61,6 @@ dependencies:
   # System-tray alerts (low stock, expiry, overdue invoices). Local-only —
   # no push server — so alerts are raised by the on-device scan.
   flutter_local_notifications: ^22.3.0
-  flutter_tts: ^4.2.5
   audioplayers: ^6.8.1
   camera: ^0.12.2
 

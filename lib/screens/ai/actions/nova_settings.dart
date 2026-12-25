@@ -7,6 +7,7 @@ import '../../../config/shop_options.dart';
 import '../../../models/audit_log_model.dart';
 import '../../../models/chat_message.dart';
 import '../../../services/database_service.dart';
+import '../../../services/nova_voices.dart';
 import '../../../services/setting_changes.dart';
 import '../../../services/setup_talk.dart';
 import '../../../services/shop_settings.dart';
@@ -55,6 +56,24 @@ class NovaSettings {
           (c) =>
               c is Map && (ShopOptions.byId('${c['id']}')?.isPrivate ?? false),
         );
+  }
+
+  /// [card] as Nova shows it, and asks about it.
+  static ChatMessage offer(Map<String, dynamic> card, {required bool hindi}) {
+    final text = hindi ? 'Yeh badal doon?' : 'Shall I change this?';
+    return ChatMessage(
+      text: text,
+      role: ChatRole.assistant,
+      pendingAction: card,
+      speech: NovaSpeech(
+        [
+          text,
+          for (final field in card['fields'] as List)
+            '${(field as Map)['label']}: ${field['value']}.',
+        ].join(' '),
+        hindi ? 'hi-IN' : 'en-IN',
+      ),
+    );
   }
 
   /// The card for what [said] asks to change, or null when it is about
@@ -116,7 +135,10 @@ class NovaSettings {
             ?SetupTalk.changeOf('${entry['id']}', entry['value'], now()),
     ];
     if (changes.isEmpty) {
-      return const NovaOutcome('It is like that already.');
+      return const NovaOutcome(
+        'It is like that already.',
+        hinglish: 'Yeh pehle se aisa hi hai.',
+      );
     }
     final made = SettingChanges(now, changes);
     final what = [
@@ -129,6 +151,9 @@ class NovaSettings {
       return const NovaOutcome.failed(
         'That did not save, so nothing changed. Check your internet and try '
         'again.',
+        hinglish:
+            'Yeh save nahi hua, kuch nahi badla. Internet dekhiye, phir '
+            'boliye.',
       );
     }
     if (context.mounted) unawaited(_log(now(), changes));
@@ -140,6 +165,9 @@ class NovaSettings {
           'There is no internet now. I keep it here and save it when it is '
               'back.',
       ].join('\n'),
+      hinglish: UnsentChanges.instance.value > 0
+          ? null
+          : ['Badal diya.', what].join('\n'),
       undo: made.canUndo ? () => _undo(made) : null,
     );
   }

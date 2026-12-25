@@ -25,9 +25,17 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         ShopMedia(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         DeviceId(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        voiceFocus = VoiceFocus(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         phoneBook = PhoneBook(flutterEngine.dartExecutor.binaryMessenger, this)
     }
 
+    /** The app may close while Nova speaks. */
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        voiceFocus?.letGo()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private var voiceFocus: VoiceFocus? = null
     private var phoneBook: PhoneBook? = null
 
     @Deprecated("Deprecated in Java")

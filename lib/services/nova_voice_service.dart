@@ -1,74 +1,41 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-import 'nova_clip_player.dart';
 import 'nova_voices.dart';
-import 'rag_api_service.dart';
+import 'turn_end.dart';
+import 'voice/nova_speaker.dart';
+import 'voice/voice_focus.dart';
+import 'voice/voice_piece.dart';
 
-/// Shared voice engine for Nova across Android and Web.
+/// Listening and speaking for one page, on Android and the web.
 ///
-/// Wraps `speech_to_text` (input) and `flutter_tts` (spoken output) behind one
-/// [ChangeNotifier] with epoch guards so async init, release, cancellation,
-/// TTS playback, and disposal can never race or leave the mic stuck open.
+/// Listening is the phone's own recogniser (`speech_to_text`), with epoch guards
+/// so that async init, release, cancellation and disposal can never race or
+/// leave the mic stuck open. Speaking is [NovaSpeaker], which is one for the
+/// whole app: a page only sees whether she speaks for it.
 ///
-/// Both plugins are one object per app underneath, however many of these exist:
-/// whoever used them last receives their events. So an instance takes the
-/// callbacks each time it starts listening or speaking, rather than once when
-/// it is created. Setting them only once is how the second voice session of the
-/// day stopped hearing that it had ended.
+/// The recogniser is one object per app underneath, however many of these exist:
+/// whoever used it last receives its events. So an instance takes the callbacks
+/// each time it starts listening, rather than once when it is created. Setting
+/// them only once is how the second voice session of the day stopped hearing
+/// that it had ended.
 class NovaVoiceService extends ChangeNotifier {
-  NovaVoiceService({
-    SpeechToText? speech,
-    FlutterTts? tts,
-    NovaClipPlayer? clips,
-    Future<Uint8List?> Function(NovaSpeech speech)? clipFor,
-  }) : _speech = speech,
-       _tts = tts,
-       _ownClips = clips,
-       _clipFor = clipFor ?? RagApiService.voiceClip;
+  NovaVoiceService({SpeechToText? speech, NovaSpeaker? speaker})
+    : _speech = speech,
+      _ownSpeaker = speaker;
 
   /// Shown when a session ends with no words in it.
   static const nothingHeard = "Didn't catch that. Hold the mic and speak.";
-
-  /// The pace of someone chatting: 1.1x each engine's normal speed. Faster
-  /// than this and a voice stops sounding like a person. Every platform has its
-  /// own scale (Android doubles the number it is given).
-  static double get _speechRate {
-    if (kIsWeb) return 1.1;
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => 0.52,
-      _ => 0.55,
-    };
-  }
-
-  /// A shade brighter than the default, which reads as friendly.
-  static const _pitch = 1.06;
-
-  /// Silence that ends a tapped question, once something has been said.
-  static const _endPause = Duration(milliseconds: 1300);
-
-  /// The same, once what was said is a whole answer by itself.
-  static const _wholeAnswerPause = Duration(milliseconds: 500);
 
   /// How long to wait for the recogniser's last words after letting go. With
   /// some words already in hand only the tail is missing; with none, all of a
   /// short phrase may still be on its way.
   static const _tailWait = Duration(milliseconds: 600);
   static const _firstWordsWait = Duration(milliseconds: 1300);
-
-  static FlutterTts? _sharedSpeaker;
-  static FlutterTts? _configuredSpeaker;
-  static NovaClipPlayer? _sharedClips;
-
-  /// The device's Indian voices by language, best first. One that fails to
-  /// speak (a network voice with no network) is dropped for the next.
-  static final Map<String, List<Map<String, String>>> _voices = {};
-  static String? _voiceInUse;
 
   /// The recogniser is one per device, whichever screen is using it, and it
   /// refuses a second session while one is running.
@@ -79,22 +46,15 @@ class NovaVoiceService extends ChangeNotifier {
   static Set<String>? _locales;
 
   SpeechToText? _speech;
-  FlutterTts? _tts;
-  final NovaClipPlayer? _ownClips;
-  final Future<Uint8List?> Function(NovaSpeech speech) _clipFor;
-  bool _playingClip = false;
-
-  /// How long a clip may take to start, and how many in a row have not. After
-  /// two there is no point paying for a third.
-  static const _clipStart = Duration(milliseconds: 1500);
-  int _clipsRefused = 0;
-  Duration? _pauseNow;
-  Duration? _pauseWhenOpen;
+  final NovaSpeaker? _ownSpeaker;
+  NovaSpeaker get _speaker => _ownSpeaker ?? NovaSpeaker.shared;
 
   /// Says when a reply is complete as it stands, like "haan" to an offer, so
-  /// nobody waits to be sure there is no more. Never set while a yes would
-  /// change stock: "haan... lekin 20" has to be heard to the end.
+  /// nobody waits to be sure there is no more.
   bool Function(String words)? wholeAnswer;
+
+  /// A yes would change something now, so it is heard to the end.
+  bool careful = false;
   List<String> _alternatives = const [];
 
   bool _speechReady = false;
@@ -105,20 +65,13 @@ class NovaVoiceService extends ChangeNotifier {
   /// to invalidate stale awaits.
   int _listenEpoch = 0;
 
-  /// Incremented on every speak/stop/listen/dispose to prevent TTS overlap.
-  int _speakEpoch = 0;
-
   bool _isListening = false;
   bool _isPreparing = false;
   bool _isAskingPermission = false;
-  bool _isSpeaking = false;
-  bool _isAudible = false;
-  Timer? _audibleTimer;
   double _soundLevel = 0;
   String _partialText = '';
   String _finalText = '';
   String? _error;
-  String? _speakingMessageId;
 
   bool _sawFinalCallback = false;
   VoidCallback? _onFinalCallback;
@@ -141,9 +94,17 @@ class NovaVoiceService extends ChangeNotifier {
   Completer<void>? _lastWords;
   Future<String>? _stopping;
 
-  /// Completes when the engine has gone quiet after an utterance.
-  Completer<void>? _utterance;
-  Timer? _utteranceGuard;
+  /// Ends a tapped question after a silence that fits its last words.
+  Timer? _endTimer;
+
+  /// That silence has been, so the question is over whatever its last word.
+  bool _heardOut = false;
+
+  /// How long a silence an Android phone puts up with: longer than any we wait
+  /// for, so that it does not end the question first.
+  static const _phonePause = Duration(milliseconds: 2500);
+  Duration _firstWait = beforeTheFirstWord;
+  DateTime _listenUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool get isListening => _isListening;
 
@@ -152,11 +113,19 @@ class NovaVoiceService extends ChangeNotifier {
 
   /// The system's permission prompt is up. It takes the finger off the button.
   bool get isAskingPermission => _isAskingPermission;
-  bool get isSpeaking => _isSpeaking;
 
-  /// Whether the voice can be heard yet. [isSpeaking] starts with the text; the
-  /// sound follows once the engine, or the recording, is ready.
-  bool get isAudible => _isAudible;
+  bool get _hasTheWord => _follows && identical(_speaker.by, this);
+
+  /// She speaks for this page.
+  bool get isSpeaking => _hasTheWord && _speaker.isSpeaking;
+
+  /// Whether the voice can be heard yet. [isSpeaking] starts with the text, and
+  /// the sound follows.
+  bool get isAudible => _hasTheWord && _speaker.isAudible;
+
+  /// Why the last line of this page was not heard to its end.
+  VoiceQuiet? get quiet => _quiet;
+  VoiceQuiet? _quiet;
   bool get isAvailable => _speechReady;
   double get soundLevel => _soundLevel;
   String get partialText => _partialText;
@@ -189,26 +158,24 @@ class NovaVoiceService extends ChangeNotifier {
         : null;
   }
 
-  String? get speakingMessageId => _speakingMessageId;
+  String? get speakingMessageId => _hasTheWord ? _speaker.id : null;
 
-  /// How far through the current utterance the voice is, 0 to 1. Stays at 0
-  /// on engines that do not report it.
-  final ValueNotifier<double> spokenFraction = ValueNotifier(0);
+  /// How far she is with what she is saying, 0 to 1, counted in words.
+  ValueListenable<double> get spokenFraction => _speaker.said;
+
+  /// How wide her mouth is open, 0 to 1.
+  ValueListenable<double> get mouth => _speaker.level;
 
   SpeechToText get _stt => _speech ??= SpeechToText();
-  FlutterTts get _speaker => _tts ??= (_sharedSpeaker ??= FlutterTts());
-  NovaClipPlayer get _clips =>
-      _ownClips ?? (_sharedClips ??= AudioClipPlayer());
 
   void _notify() {
     if (!_disposed) notifyListeners();
   }
 
-  /// Gets both engines ready ahead of time, without prompting for anything, so
-  /// the first words of the first hold are not spent on set-up.
+  /// Gets the mic ready ahead of time, without prompting for anything, so the
+  /// first words of the first hold are not spent on set-up.
   Future<void> prepare() async {
     unawaited(NovaEar.load());
-    unawaited(_ensureTtsReady());
     try {
       if (!_speechReady && await _stt.hasPermission) await ensureSpeechReady();
     } catch (e) {
@@ -271,50 +238,28 @@ class NovaVoiceService extends ChangeNotifier {
     }
   }
 
-  Future<bool> _ensureTtsReady() async {
-    if (_disposed) return false;
-    final tts = _speaker;
-    if (identical(_configuredSpeaker, tts)) return true;
-    try {
-      await tts.awaitSpeakCompletion(false);
-      await tts.setSpeechRate(_speechRate);
-      await tts.setPitch(_pitch);
-      _voiceInUse = null;
-      final found = await tts.getVoices;
-      if (found is List) {
-        for (final lang in const ['hi-IN', 'en-IN']) {
-          _voices[lang] = indianVoices(found, lang);
-        }
-      }
-      _configuredSpeaker = tts;
-      return true;
-    } catch (e) {
-      debugPrint('NovaVoiceService: TTS init failed: $e');
-      return false;
-    }
-  }
-
-  /// Starts listening for speech. Interrupts active TTS first and checks
+  /// Starts listening for speech. Whoever speaks is hushed first. Checks
   /// [_listenEpoch] after every `await` so early release or disposal cannot
   /// leave the microphone open.
   ///
   /// With [hold] the mic stays open through pauses until [stopListening] or
   /// [cancelListening]. Recognisers end a session at the first pause, so the
   /// next one is started and its words are added to what was already heard.
-  /// Without it, a pause ends the question and calls [onFinalResult].
+  /// Without it, a silence ends the question and calls [onFinalResult]: one of
+  /// [pauseFor] while nothing was said, and after that as long as fits the last
+  /// words ([waitAfter]).
   Future<bool> startListening({
     VoidCallback? onFinalResult,
-    Duration listenFor = const Duration(seconds: 30),
-    Duration pauseFor = const Duration(seconds: 5),
+    Duration listenFor = const Duration(minutes: 1),
+    Duration pauseFor = beforeTheFirstWord,
     bool hold = false,
   }) async {
-    if (_carryOn(
-      hold: hold,
-      onFinalResult: onFinalResult,
-      pauseFor: pauseFor,
-    )) {
-      return true;
-    }
+    // Nova opens the mic for a reply by herself, but not in somebody's pocket.
+    if (VoiceFocus.isAway) return false;
+    _speaker.wake();
+    _firstWait = pauseFor;
+    _listenUntil = DateTime.now().add(listenFor);
+    if (_carryOn(hold: hold, onFinalResult: onFinalResult)) return true;
     final epoch = ++_listenEpoch;
     _releaseLastWords();
     _endSession();
@@ -325,16 +270,15 @@ class NovaVoiceService extends ChangeNotifier {
     _alternatives = const [];
     _soundLevel = 0;
     _quickEnds = 0;
-    _pauseNow = null;
     _hold = hold;
     _isPreparing = true;
     _sawFinalCallback = false;
     _onFinalCallback = onFinalResult;
+    _heardOut = false;
     _notify();
-    // The answer will be wanted aloud a few seconds from now.
-    unawaited(_ensureTtsReady());
 
-    await stopSpeaking();
+    // For whichever page she speaks: the mic would hear her, too.
+    await _speaker.hush();
     if (_disposed || epoch != _listenEpoch) return false;
 
     final ready = await ensureSpeechReady();
@@ -346,45 +290,60 @@ class NovaVoiceService extends ChangeNotifier {
       }
       return false;
     }
-    return _openSession(
-      epoch,
-      listenFor: hold ? null : listenFor,
-      pauseFor: hold ? null : pauseFor,
-    );
+    return _openSession(epoch);
   }
 
   /// Takes over a mic that is already open, instead of closing it to open it
   /// again: Nova opens it for a reply, and people press and hold out of habit.
   /// A second session would be refused, and the words said meanwhile lost.
-  bool _carryOn({
-    required bool hold,
-    VoidCallback? onFinalResult,
-    required Duration pauseFor,
-  }) {
+  bool _carryOn({required bool hold, VoidCallback? onFinalResult}) {
     if (!_sessionOpen || _sessionDone || !_isListening || _resuming) {
       return false;
     }
     if (_disposed || _stopping != null) return false;
     _hold = hold;
     _error = null;
-    _pauseNow = null;
     _sawFinalCallback = false;
     _onFinalCallback = hold ? null : onFinalResult;
-    // A hold ends with the finger, not with a pause.
-    _allowPause(hold ? const Duration(minutes: 5) : pauseFor);
+    _waitForEnd();
     _notify();
     return true;
   }
 
-  /// Sets how long a silence ends the session, now or once it has opened: a
-  /// quick press is over before the mic is on.
-  void _allowPause(Duration pause) {
-    _pauseWhenOpen = null;
-    try {
-      _stt.changePauseFor(pause);
-    } catch (_) {
-      _pauseWhenOpen = pause;
-    }
+  Duration _waitAfter(String words) => waitAfter(
+    words,
+    whole: wholeAnswer?.call(words) ?? false,
+    careful: careful,
+  );
+
+  /// The phone has ended a question by itself, on a word like "aur". Only when
+  /// there was something new since it was last carried on.
+  bool get _isCutShort =>
+      !_hold &&
+      !_heardOut &&
+      _partialText != _committed &&
+      DateTime.now().isBefore(_listenUntil) &&
+      _waitAfter(_partialText) > const Duration(seconds: 2);
+
+  /// Ends the question after a silence that fits its last words.
+  ///
+  /// The recogniser's own pause is not used: it gets shorter each time it is
+  /// looked at, so that somebody who spoke steadily was cut off after five
+  /// seconds. A hold ends with the finger, not with a pause.
+  void _waitForEnd() {
+    _endTimer?.cancel();
+    if (_hold || !_sessionOpen || _sessionDone) return;
+    final words = _partialText;
+    var wait = words.isEmpty ? _firstWait : _waitAfter(words);
+    // On a phone the words come a little later than in a browser.
+    if (!kIsWeb && words.isNotEmpty) wait += const Duration(milliseconds: 150);
+    final left = _listenUntil.difference(DateTime.now());
+    if (left < wait) wait = left.isNegative ? Duration.zero : left;
+    _endTimer = Timer(wait, () {
+      _heardOut = true;
+      // It says that it has stopped, and [_handleStatus] goes on from there.
+      if (_sessionOpen) unawaited(_stt.stop().catchError((_) {}));
+    });
   }
 
   static void _engineStopped() {
@@ -413,11 +372,7 @@ class NovaVoiceService extends ChangeNotifier {
     _engineStopped();
   }
 
-  Future<bool> _openSession(
-    int epoch, {
-    Duration? listenFor,
-    Duration? pauseFor,
-  }) async {
+  Future<bool> _openSession(int epoch) async {
     if (_engineOn) await _freeEngine();
     if (_disposed || epoch != _listenEpoch) return false;
     final stt = _stt
@@ -445,15 +400,16 @@ class NovaVoiceService extends ChangeNotifier {
           autoPunctuation: true,
           enableHapticFeedback: false,
           listenMode: _hold ? ListenMode.dictation : ListenMode.confirmation,
-          listenFor: listenFor,
-          pauseFor: pauseFor,
           localeId: activeLocaleId,
+          pauseFor: kIsWeb || _hold ? null : _phonePause,
         ),
       );
       if (_disposed || epoch != _listenEpoch) {
         unawaited(stt.cancel().catchError((_) {}));
         return false;
       }
+      _stopThePluginsClock();
+      _waitForEnd();
       return true;
     } catch (e) {
       debugPrint('NovaVoiceService: listen failed: $e');
@@ -467,13 +423,22 @@ class NovaVoiceService extends ChangeNotifier {
     }
   }
 
+  /// Only the phone was meant with [_phonePause]. The plugin has a clock of its
+  /// own for it, which runs faster and faster, and cuts off whoever speaks for
+  /// long. It can be told so only while it listens, which some phones say late.
+  void _stopThePluginsClock() {
+    final stt = _stt;
+    if (kIsWeb || _hold || !_sessionOpen || !stt.isListening) return;
+    stt.changePauseFor(const Duration(minutes: 5));
+  }
+
   void _endSession() {
     _resumeTimer?.cancel();
+    _endTimer?.cancel();
     _resuming = false;
     _isListening = false;
     _isPreparing = false;
     _hold = false;
-    _pauseWhenOpen = null;
     _sessionOpen = false;
     _sessionDone = true;
     _soundLevel = 0;
@@ -485,9 +450,12 @@ class NovaVoiceService extends ChangeNotifier {
     if (waiting != null && !waiting.isCompleted) waiting.complete();
   }
 
-  /// Carries a hold on into a new recogniser session.
-  void _resumeHold({Duration after = Duration.zero}) {
-    if (!_hold || _disposed || _resuming || _stopping != null) return;
+  /// Carries a hold, or a question that was cut short, on into a new recogniser
+  /// session.
+  void _resume({Duration after = Duration.zero}) {
+    if (_disposed || _resuming || _stopping != null) return;
+    if (!_hold && !_isCutShort) return;
+    final hold = _hold;
     _committed = _partialText;
     // A session that dies the moment it opens will keep doing so.
     final lasted = DateTime.now().difference(_sessionStartedAt);
@@ -514,7 +482,10 @@ class NovaVoiceService extends ChangeNotifier {
         // Nothing was running.
       }
       _resuming = false;
-      if (_hold && !_disposed && epoch == _listenEpoch && _stopping == null) {
+      if (_hold == hold &&
+          !_disposed &&
+          epoch == _listenEpoch &&
+          _stopping == null) {
         await _openSession(epoch);
       }
     });
@@ -589,215 +560,54 @@ class NovaVoiceService extends ChangeNotifier {
     }
   }
 
-  /// Says an answer aloud: [speech] when the server prepared it, otherwise the
-  /// short version of [rawText] (see [spokenSummary]).
+  bool _follows = false;
+  bool _spoke = false;
+
+  void _follow() {
+    if (_follows) return;
+    _follows = true;
+    _speaker.addListener(_onSpeaker);
+  }
+
+  /// Only what happens to a line of this page is news here.
+  void _onSpeaker() {
+    final mine = _hasTheWord;
+    if (!mine && !_spoke) return;
+    if (!mine) _quiet = _speaker.isSpeaking ? null : _speaker.quiet;
+    _spoke = mine;
+    _notify();
+  }
+
+  /// Says an answer aloud: [speech] when it was prepared, otherwise the short
+  /// version of [rawText] (see [spokenSummary]). Comes back once she can be
+  /// heard, or cannot: [quiet] then says why.
   Future<void> speak(
     String rawText, {
     String? messageId,
     NovaSpeech? speech,
   }) async {
-    final line = speech ?? NovaSpeech(stripMarkdownForSpeech(rawText), 'en-IN');
-    if (line.text.isEmpty || _disposed || _isListening) return;
-    if (speech != null) NovaEar.follow(speech.lang);
-
-    final epoch = ++_speakEpoch;
-    bool superseded() => _disposed || _isListening || epoch != _speakEpoch;
-
-    // Marked as speaking with the text already on screen, so the two start
-    // together instead of the screen going idle while the engine spins up.
-    _isSpeaking = true;
-    _hushed();
-    _speakingMessageId = messageId;
-    spokenFraction.value = 0;
-    _notify();
-
-    try {
-      await _hush();
-      if (superseded()) return;
-      final clip = _clipsRefused < 2 ? await _clipFor(line) : null;
-      if (superseded()) return;
-      if (clip != null) {
-        if (await _playClip(clip, line, epoch) || superseded()) return;
-      }
-      final ready = await _ensureTtsReady();
-      if (superseded()) return;
-      if (!ready) return _finishedSpeaking();
-      await _useVoiceFor(line.lang);
-      if (superseded()) return;
-      _speaker
-        ..setStartHandler(() => _heard(epoch))
-        ..setProgressHandler((text, _, end, _) {
-          if (epoch != _speakEpoch || _disposed || text.isEmpty) return;
-          _heard(epoch);
-          spokenFraction.value = (end / text.length).clamp(0.0, 1.0);
-        })
-        ..setCompletionHandler(_wentQuiet)
-        ..setCancelHandler(_wentQuiet)
-        ..setErrorHandler((msg) {
-          debugPrint('NovaVoiceService: TTS error: $msg');
-          if (epoch == _speakEpoch && _dropVoice(line.lang)) {
-            // Say it with the next best voice rather than not at all.
-            _utterance = null;
-            unawaited(speak(rawText, messageId: messageId, speech: speech));
-          } else {
-            _wentQuiet();
-          }
-        });
-      _utterance = Completer<void>();
-      // An engine that never reports finishing must not leave Nova "speaking".
-      _utteranceGuard?.cancel();
-      _utteranceGuard = Timer(
-        Duration(seconds: 5 + line.text.length ~/ 8),
-        _wentQuiet,
-      );
-      // Not every engine says when it starts.
-      _audibleTimer = Timer(
-        const Duration(milliseconds: 700),
-        () => _heard(epoch),
-      );
-      await _speaker.speak(line.text);
-    } catch (e) {
-      debugPrint('NovaVoiceService: speak failed: $e');
-      if (epoch == _speakEpoch) _wentQuiet();
-    }
+    final line = speech ?? NovaSpeech(spokenSummary(rawText), 'en-IN');
+    // An answer is in the language of the question. What a page reads out in
+    // parts is in the language of the page, which says nothing about people.
+    if (speech != null && speech.parts.isEmpty) NovaEar.follow(speech.lang);
+    await _say(line, id: messageId);
   }
 
-  /// Plays [clip], or returns false when it would not start.
-  ///
-  /// A browser may refuse sound it thinks nobody asked for, and Safari does it
-  /// by never answering. Either way the device's own voice takes over.
-  Future<bool> _playClip(Uint8List clip, NovaSpeech line, int epoch) async {
-    _playingClip = true;
-    final utterance = _utterance = Completer<void>();
-    _utteranceGuard?.cancel();
-    _utteranceGuard = Timer(
-      Duration(seconds: 6 + line.text.length ~/ 8),
-      _wentQuiet,
-    );
-    try {
-      await _clips
-          .play(
-            clip,
-            onDone: () {
-              if (epoch == _speakEpoch) _wentQuiet();
-            },
-            onProgress: (fraction) {
-              if (epoch != _speakEpoch || _disposed) return;
-              spokenFraction.value = fraction.clamp(0.0, 1.0);
-            },
-          )
-          .timeout(_clipStart);
-      _clipsRefused = 0;
-      _heard(epoch);
-      return true;
-    } catch (e) {
-      debugPrint('NovaVoiceService: clip would not play: $e');
-      _clipsRefused++;
-      if (identical(_utterance, utterance)) {
-        _playingClip = false;
-        _utterance = null;
-        _utteranceGuard?.cancel();
-        unawaited(_clips.stop().catchError((_) {}));
-      }
-      return false;
-    }
+  /// "Let me look", over a wait that has become long. The answer lets it finish.
+  Future<void> bridge(NovaSpeech line) => _say(line, bridge: true);
+
+  Future<void> _say(NovaSpeech line, {String? id, bool bridge = false}) async {
+    if (line.text.trim().isEmpty || _disposed || _isListening) return;
+    _follow();
+    _quiet = null;
+    await _speaker.say(line, by: this, id: id, bridge: bridge);
   }
 
-  Future<void> _useVoiceFor(String lang) async {
-    final voice = _voices[lang]?.firstOrNull;
-    final wanted = voice?['name'] ?? lang;
-    if (wanted == _voiceInUse) return;
-    try {
-      // The language first: some engines reset the voice along with it.
-      await _speaker.setLanguage(voice?['locale'] ?? lang);
-      if (voice != null) await _speaker.setVoice(voice);
-      _voiceInUse = wanted;
-    } catch (_) {
-      // The engine's own default still speaks.
-    }
-  }
-
-  /// Gives up on the voice in use for [lang]. False when there is no other.
-  bool _dropVoice(String lang) {
-    final list = _voices[lang];
-    if (list == null || list.length < 2) return false;
-    list.removeAt(0);
-    _voiceInUse = null;
-    return true;
-  }
-
-  void _wentQuiet() {
-    _playingClip = false;
-    _utteranceGuard?.cancel();
-    final done = _utterance;
-    _utterance = null;
-    if (done != null && !done.isCompleted) done.complete();
-    _finishedSpeaking();
-  }
-
-  /// The first sound of the utterance of [epoch] is out.
-  void _heard(int epoch) {
-    if (epoch != _speakEpoch || _disposed || !_isSpeaking || _isAudible) return;
-    _audibleTimer?.cancel();
-    _isAudible = true;
-    _notify();
-  }
-
-  void _hushed() {
-    _audibleTimer?.cancel();
-    _isAudible = false;
-  }
-
-  void _finishedSpeaking() {
-    if (_disposed || (!_isSpeaking && _speakingMessageId == null)) return;
-    _isSpeaking = false;
-    _hushed();
-    _speakingMessageId = null;
-    _notify();
-  }
-
-  /// Silences whatever is being said and waits for the engine to confirm it.
-  ///
-  /// A browser drops a new utterance that arrives while the old one is still
-  /// winding down, and reports the old one's end afterwards.
-  Future<void> _hush() async {
-    final current = _utterance;
-    if (current == null) return;
-    if (_playingClip) {
-      _playingClip = false;
-      _utterance = null;
-      try {
-        await _clips.stop();
-      } catch (_) {
-        // Best-effort stop.
-      }
-      return;
-    }
-    _speaker
-      ..setCompletionHandler(() => _settle(current))
-      ..setCancelHandler(() => _settle(current))
-      ..setErrorHandler((_) => _settle(current));
-    try {
-      await _speaker.stop();
-      await current.future.timeout(
-        const Duration(milliseconds: 250),
-        onTimeout: () {},
-      );
-    } catch (_) {
-      // Best-effort stop.
-    }
-    if (identical(_utterance, current)) _utterance = null;
-  }
-
-  void _settle(Completer<void> utterance) {
-    if (!utterance.isCompleted) utterance.complete();
-  }
+  /// Has lines made before they are needed, so that they are heard at once.
+  void getReady(Iterable<NovaSpeech> lines) => _speaker.getReady(lines);
 
   Future<void> stopSpeaking() async {
-    _speakEpoch++;
-    _utteranceGuard?.cancel();
-    _finishedSpeaking();
-    await _hush();
+    if (_follows) await _speaker.hush(by: this);
   }
 
   Future<void> stopAll() async {
@@ -812,18 +622,20 @@ class NovaVoiceService extends ChangeNotifier {
   }
 
   void _handleResult(SpeechRecognitionResult result) {
-    final words = result.recognizedWords.trim();
+    final words = result.recognizedWords.trim(), before = _partialText;
     if (words.isNotEmpty) {
       _partialText = _committed.isEmpty ? words : '$_committed $words';
     }
     if (!result.finalResult) {
-      if (!_hold && words.isNotEmpty) _shortenPause(words);
+      // Some recognisers send the same words again while nobody speaks.
+      if (_partialText != before) _waitForEnd();
       _notify();
       return;
     }
 
     _finalText = _partialText;
     _sessionDone = true;
+    _endTimer?.cancel();
     // Guesses at half a sentence are no use for the whole of it.
     _alternatives = _committed.isNotEmpty
         ? const []
@@ -835,29 +647,14 @@ class NovaVoiceService extends ChangeNotifier {
     if (_lastWords != null) {
       _notify();
       _releaseLastWords();
-    } else if (_hold) {
+    } else if (_hold || _isCutShort) {
       _notify();
-      _resumeHold();
+      _resume();
     } else {
       _isListening = false;
       _soundLevel = 0;
       _notify();
       _announceFinal();
-    }
-  }
-
-  /// Someone thinking of what to ask gets time to start. Someone who has
-  /// finished asking should not sit through the same wait.
-  void _shortenPause(String words) {
-    final pause = wholeAnswer?.call(words) == true
-        ? _wholeAnswerPause
-        : _endPause;
-    if (pause == _pauseNow) return;
-    _pauseNow = pause;
-    try {
-      _stt.changePauseFor(pause);
-    } catch (_) {
-      // The session ended by itself in the meantime.
     }
   }
 
@@ -887,11 +684,7 @@ class NovaVoiceService extends ChangeNotifier {
   }
 
   void _handleStatus(String status) {
-    if (status == 'listening') {
-      final pause = _pauseWhenOpen;
-      if (pause != null && _sessionOpen) _allowPause(pause);
-      return;
-    }
+    if (status == 'listening') _stopThePluginsClock();
     if (status != 'done' && status != 'notListening') return;
     _engineStopped();
     if (_resuming || !_sessionOpen) return;
@@ -901,13 +694,13 @@ class NovaVoiceService extends ChangeNotifier {
       if (kIsWeb) _releaseLastWords();
       return;
     }
-    if (_hold) {
+    if (_hold || _isCutShort) {
       if (kIsWeb) {
-        _resumeHold();
+        _resume();
       } else {
         // The result normally follows. If it never does, carry on without it.
         _resumeTimer?.cancel();
-        _resumeTimer = Timer(const Duration(milliseconds: 1500), _resumeHold);
+        _resumeTimer = Timer(const Duration(milliseconds: 1500), _resume);
       }
       return;
     }
@@ -941,7 +734,17 @@ class NovaVoiceService extends ChangeNotifier {
       return;
     }
     if (_hold && (silence || code == 'error_busy' || code == 'error_client')) {
-      _resumeHold(after: const Duration(milliseconds: 150));
+      _resume(after: const Duration(milliseconds: 150));
+      return;
+    }
+    if (!_hold && _committed.isNotEmpty) {
+      // Nothing more came after "aur". What was said before it still counts.
+      _sessionDone = true;
+      _isListening = false;
+      _soundLevel = 0;
+      _endTimer?.cancel();
+      _notify();
+      _announceFinal();
       return;
     }
 
@@ -974,10 +777,9 @@ class NovaVoiceService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _listenEpoch++;
-    _speakEpoch++;
     _onFinalCallback = null;
     _resumeTimer?.cancel();
-    _utteranceGuard?.cancel();
+    _endTimer?.cancel();
     _releaseLastWords();
     final speech = _speech;
     if (speech != null) {
@@ -990,13 +792,10 @@ class NovaVoiceService extends ChangeNotifier {
         );
       }
     }
-    _audibleTimer?.cancel();
-    if (_playingClip) {
-      unawaited(_clips.stop().catchError((_) {}));
-    } else if (_utterance != null) {
-      unawaited(_tts!.stop().catchError((_) => null));
+    if (_follows) {
+      _speaker.removeListener(_onSpeaker);
+      unawaited(_speaker.hush(by: this));
     }
-    spokenFraction.dispose();
     super.dispose();
   }
 
@@ -1017,8 +816,6 @@ class NovaVoiceService extends ChangeNotifier {
   static final RegExp _formatting = RegExp(r'[*~]+|(?<!\w)_|_(?!\w)');
   static final RegExp _multiSpace = RegExp(r'\s+');
   static final RegExp _sentenceEnd = RegExp(r'(?<=[.!?।])\s+');
-  static final RegExp _rupees = RegExp(r'₹\s?(-?[\d,]+(?:\.\d+)?)');
-  static final RegExp _zeroPaise = RegExp(r'(\d)\.00\b');
 
   /// The part of an answer worth saying out loud: its opening paragraph, at
   /// most [maxSentences] sentences and about [maxChars] characters.
@@ -1078,12 +875,4 @@ class NovaVoiceService extends ChangeNotifier {
     final space = cut.lastIndexOf(' ');
     return '${cut.substring(0, space > 0 ? space : maxChars)}…';
   }
-
-  /// [spokenSummary] spelled the way it is pronounced.
-  static String stripMarkdownForSpeech(String text) => spokenSummary(text)
-      .replaceAllMapped(_rupees, (m) => '${m.group(1)} rupees')
-      .replaceAllMapped(_zeroPaise, (m) => m.group(1)!)
-      .replaceAll('→', ' to ')
-      .replaceAll(_multiSpace, ' ')
-      .trim();
 }

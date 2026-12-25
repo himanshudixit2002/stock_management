@@ -72,7 +72,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
   final _staysField = TextEditingController();
   final _note = TextEditingController();
   final _scroll = ScrollController();
-  late final _voice = NovaVoiceService(clipFor: (_) async => null);
+  late final _voice = NovaVoiceService();
   bool _spoke = false;
 
   /// What stays for tomorrow, once somebody has said it.
@@ -251,6 +251,8 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
       words,
       speech: NovaSpeech(words, hindi ? 'hi-IN' : 'en-IN'),
     );
+    if (!mounted) return;
+    if (_voice.quiet case final quiet?) showInfoSnackBar(context, quiet.words);
   }
 
   void _leave() {

@@ -9,6 +9,7 @@ import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/nova_voice_service.dart';
+import '../../../services/voice/voice_piece.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
 import '../../../services/shop_scan/spoken_name.dart';
 import '../../../services/shop_scan/spoken_value.dart';
@@ -158,13 +159,16 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
     if (item.isExisting) {
       return _adding && item.stock == null ? _Field.stock : null;
     }
-    return switch (item.asks.firstOrNull) {
-      ScanAsk.name => _Field.name,
-      ScanAsk.price => _Field.price,
-      ScanAsk.stock => _Field.stock,
-      null => null,
-    };
+    return _firstOf(item);
   }
+
+  /// What is asked first about a product that is new to the shop.
+  static _Field? _firstOf(ShopScanItem item) => switch (item.asks.firstOrNull) {
+    ScanAsk.name => _Field.name,
+    ScanAsk.price => _Field.price,
+    ScanAsk.stock => _Field.stock,
+    null => null,
+  };
 
   static bool _isNumber(_Field? field) => field != null && field != _Field.name;
 
@@ -550,6 +554,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
       _putOff.clear();
       _note = '';
     });
+    _voice ??= widget.createVoice()..wholeAnswer = _isWhole;
+    _voice!.getReady(_w.always);
     var missed = 0, silent = 0;
     String? introduced;
     while (mounted && _talking) {
@@ -572,6 +578,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
       final whole = introduced != item.id;
       _lead = null;
       introduced = item.id;
+      if (whole) _getReadyFor(item);
       await _say(
         (w) => [
           if (lead != null) lead(w),
@@ -617,6 +624,25 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   Future<void> _say(String Function(ShopScanWords w) line) async {
     setState(() => _asked = line(_w));
     await _talk.say(_w.aloud(line));
+    if (!mounted || !_talking) return;
+    if (_voice?.quiet case final quiet?) {
+      final why = _w.cannotSpeak(quiet);
+      // Whoever is on a call is talking to somebody else.
+      if (quiet == VoiceQuiet.call) return _stopTalking(why);
+      // The question stands on the screen, so the talk can go on without her.
+      setState(() => _note = why);
+    }
+  }
+
+  /// While one product is talked about, the names of the next two are made.
+  void _getReadyFor(ShopScanItem item) {
+    final waiting = _scan.waiting;
+    final at = waiting.indexWhere((i) => i.id == item.id);
+    _voice?.getReady([
+      for (final next in waiting.skip(at + 1).take(2))
+        if (!next.isExisting && _firstOf(next) != _Field.name)
+          _w.aloud((_) => '${next.title}.'),
+    ]);
   }
 
   /// Waits for a tap, or for the next products to arrive.

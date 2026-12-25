@@ -1,10 +1,24 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// An answer as it should be spoken: the words, in the script and accent of
+/// Something as it should be spoken: the words, in the script and accent of
 /// [lang]. Hindi arrives in its own script, because an English voice reading
 /// "khatam hai" is what makes an assistant sound like a machine.
 class NovaSpeech {
-  const NovaSpeech(this.text, this.lang);
+  const NovaSpeech(
+    this.text,
+    this.lang, {
+    this.same = false,
+    this.parts = const [],
+  });
+
+  /// Several lines, said one after the other. Each can be [same] or not.
+  NovaSpeech.all(List<NovaSpeech> lines)
+    : this(
+        lines.map((line) => line.text).join(' '),
+        lines.isEmpty ? 'en-IN' : lines.first.lang,
+        parts: lines,
+      );
 
   static NovaSpeech? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -19,8 +33,77 @@ class NovaSpeech {
   /// `hi-IN` or `en-IN`.
   final String lang;
 
-  Map<String, String> toJson() => {'text': text, 'lang': lang};
+  /// These words are the same in every shop, like a question of the setup talk.
+  /// The server makes them once for everybody, and the device keeps them. Never
+  /// for a line with a name or a sum of the shop in it.
+  final bool same;
+  final List<NovaSpeech> parts;
+
+  /// What is asked for one by one.
+  List<NovaSpeech> get lines => parts.isEmpty ? [this] : parts;
+
+  Map<String, dynamic> toJson() => {
+    'text': text,
+    'lang': lang,
+    if (same) 'same': true,
+  };
 }
+
+/// Whether [words] are Hindi, in its own letters or in English ones.
+bool isHindi(String words) =>
+    RegExp(r'[\u0900-\u097F]').hasMatch(words) || _has(onlyInHindi, words);
+
+/// Whether what the app says by itself about [said] is to be in Hindi. The server
+/// has not seen the line yet, or never will. One that could be either, like
+/// "reports", stays in the language of the talk, which was Hindi [before] or not.
+bool answersInHindi(String? said, {required bool before}) {
+  if (said == null) return before;
+  return isHindi(said) || before && !_has(_onlyInEnglish, said);
+}
+
+bool _has(Set<String> list, String words) {
+  final all = RegExp('[A-Za-z]+').allMatches(words).map((m) => m[0]!);
+  return all.indexed.any((it) {
+    final (n, word) = it;
+    // A capital further on is a name: "remind Abhi", "orders from Gaya".
+    final name = n > 0 && word[0] != word[0].toLowerCase();
+    return !name && list.contains(word.toLowerCase());
+  });
+}
+
+/// Common words that are no English ones, unlike "the", "to", "me" and "is". The
+/// server has the same list (`language.py`).
+@visibleForTesting
+final Set<String> onlyInHindi =
+    ('kya hai hain ho hun hoon kitna kitne kitni dikhao dikha dikhaiye '
+            'batao bata bataiye karo karna karni kijiye chahiye mera meri mere '
+            'mujhe nahi nahin haan han theek thik accha acha kaise kaisa kaisi '
+            'kahan kaha kidhar milegi milega milenge kyun kyu matlab abhi '
+            'jaldi thoda zyada jyada kam bhai yaar namaste namaskar shukriya '
+            'dhanyavad alvida samajh madad saman maal dukaan dukan bikri '
+            'munafa khatam baki baaki saara apna apni daalo dalo badhao ghatao '
+            'nikalo wala wali wale ji mein aur ka ki ko kar kis kaun kaunsa '
+            'kab daal dal nikal nikaal nikaalo mangwa mangwao mangwana manga '
+            'jod badha chadha hata ghata gaya gaye gayi aaya aaye bik bika '
+            'bech becha doodh cheeni chini namak chawal makhan dahi tel bacha '
+            'bachi rehne chhodo galat sahi bilkul ruko arre bees tees pachaas '
+            'chalis paanch teen chaar saat aath nau sau dedh dhai darjan ek '
+            'paisa udhaar udhar kaunsi doosra pehla ne diya diye liya liye '
+            'lena dena rakh rakho mangao yaad dila dilao kal aaj parso mila '
+            'mili tha thi rupaye sabse paas kharch hisaab bhejo bhej kuch bhi '
+            'phir raha rahi bolo sunao suno zara jara bana banao badal badlo '
+            'khol kholo likh likho hatao jodo laga lagao kardo rahe hua hui '
+            'kise kiska kiski kiske kisse bache samaan saamaan hisab paise aap '
+            'aapka ke kyon sab')
+        .split(' ')
+        .toSet();
+
+final Set<String> _onlyInEnglish =
+    ('the is are was a an i me my we our you your it its this that what who how '
+            'which when where why of for from to and with show open tell give '
+            'make please did does have has can will')
+        .split(' ')
+        .toSet();
 
 /// Which language the microphone listens for.
 ///
@@ -92,89 +175,4 @@ enum NovaEar {
     _loaded = false;
     _englishInARow = 0;
   }
-}
-
-// Best first. Women's voices, from the lists Android, Chrome, Edge, Windows and
-// Apple ship (github.com/readium/speech keeps them, with genders).
-const _preferred = {
-  'hi-IN': [
-    'swara',
-    'hi-in-x-hia-network',
-    'hi-in-x-hic-network',
-    'hi-in-x-hia-local',
-    'hi-in-x-hic-local',
-    'hi-in-language',
-    'google हिन्दी',
-    'kiyara',
-    'lekha',
-    'kalpana',
-  ],
-  'en-IN': [
-    'neerja',
-    'en-in-x-ena-network',
-    'en-in-x-enc-network',
-    'en-in-x-ena-local',
-    'en-in-x-enc-local',
-    'en-in-language',
-    'tara',
-    'isha',
-    'sangeeta',
-    'veena',
-    'heera',
-  ],
-};
-const _men = [
-  'prabhat',
-  'madhur',
-  'aman',
-  'rishi',
-  'neel',
-  'ravi',
-  'hemant',
-  'en-in-x-end',
-  'en-in-x-ene',
-  'hi-in-x-hid',
-  'hi-in-x-hie',
-];
-
-/// The most natural Indian voice on this device for [lang], best first, as
-/// `{name, locale}`. A voice in the other Indian language beats none: Hindi
-/// voices read English with the right accent, and American ones never do.
-List<Map<String, String>> indianVoices(Iterable<Object?> voices, String lang) {
-  final ranked = <(int, Map<String, String>)>[];
-  for (final voice in voices) {
-    if (voice is! Map) continue;
-    final name = voice['name']?.toString() ?? '';
-    final locale = (voice['locale']?.toString() ?? '').replaceAll('_', '-');
-    final wanted = locale.toLowerCase() == lang.toLowerCase();
-    final indian = const {'hi-in', 'en-in'}.contains(locale.toLowerCase());
-    if (name.isEmpty || !(wanted || indian)) continue;
-    if ('${voice['features']}'.contains('notInstalled')) continue;
-    final low = name.toLowerCase();
-    if (_men.any(low.contains)) continue;
-
-    final list =
-        _preferred[wanted ? lang : (lang == 'hi-IN' ? 'en-IN' : 'hi-IN')]!;
-    final at = list.indexWhere(low.contains);
-    var score = wanted ? 1000 : 400;
-    score += at == -1 ? 0 : 300 - at * 10;
-    if ('${voice['gender']}'.toLowerCase() == 'female') score += 40;
-    if ('${voice['gender']}'.toLowerCase() == 'male') score -= 400;
-    if (RegExp(
-      'premium|enhanced|natural',
-    ).hasMatch('$low ${voice['quality']}')) {
-      score += 60;
-    }
-    ranked.add((
-      score,
-      {
-        'name': name,
-        'locale': voice['locale'].toString(),
-        if (voice['identifier'] != null)
-          'identifier': voice['identifier'].toString(),
-      },
-    ));
-  }
-  ranked.sort((a, b) => b.$1.compareTo(a.$1));
-  return [for (final (_, voice) in ranked) voice];
 }

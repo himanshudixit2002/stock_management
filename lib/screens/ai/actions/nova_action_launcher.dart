@@ -76,7 +76,10 @@ Future<NovaOutcome> undoNovaAction(
     await _refresh(products, outcome);
     return outcome;
   } catch (_) {
-    return const NovaOutcome.failed("I couldn't undo that. Check it by hand.");
+    return const NovaOutcome.failed(
+      "I couldn't undo that. Check it by hand.",
+      hinglish: 'Yeh wapas nahi ho paya. Ek baar khud dekh lijiye.',
+    );
   }
 }
 
@@ -112,6 +115,7 @@ Future<NovaOutcome> _remind(
     if (!opened) {
       return const NovaOutcome.failed(
         'WhatsApp did not open, so nobody was asked.',
+        hinglish: 'WhatsApp nahi khula, isliye kisi ko message nahi gaya.',
       );
     }
   } else {
@@ -125,6 +129,9 @@ Future<NovaOutcome> _remind(
   return NovaOutcome(
     'The reminder for **$name** is ready in WhatsApp for you to send.'
     '${(customer?.phone ?? '').isEmpty ? ' No phone number is saved for them, so pick the chat yourself.' : ''}',
+    hinglish:
+        '**$name** ka reminder WhatsApp mein taiyaar hai, bas bhej dijiye.'
+        '${(customer?.phone ?? '').isEmpty ? ' Unka number save nahi hai, chat khud chuniye.' : ''}',
   );
 }
 
@@ -157,7 +164,10 @@ Future<NovaOutcome> _startBill(
       },
     ),
   );
-  return const NovaOutcome('Opened the bill. Check it, then save.');
+  return const NovaOutcome(
+    'Opened the bill. Check it, then save.',
+    hinglish: 'Bill khol diya. Dekh lijiye, phir save kijiye.',
+  );
 }
 
 /// Opens [screen], or says why it cannot.
@@ -167,3 +177,21 @@ String openNovaScreen(BuildContext context, NovaScreen screen) {
   unawaited(Navigator.of(context).pushNamed(screen.route));
   return 'Opened **${screen.label}**.';
 }
+
+/// What [openNovaScreen] said, as something Nova reports in either language.
+NovaOutcome openedNovaScreen(String said, NovaScreen screen) => NovaOutcome(
+  said,
+  hinglish: said == 'Opened **${screen.label}**.'
+      ? '**${screen.label}** khol diya.'
+      : null,
+);
+
+const novaWhichPage = NovaOutcome(
+  'Which one should I open?',
+  hinglish: 'Kaunsa page kholun?',
+);
+
+const novaDropped = NovaOutcome(
+  'Cancelled. Nothing was changed.',
+  hinglish: 'Theek hai, chhod diya. Kuch nahi badla.',
+);

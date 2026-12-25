@@ -14,6 +14,8 @@ import '../../config/shop_options.dart';
 import '../../config/theme.dart';
 import '../../services/home_look.dart';
 import '../../services/nova_voice_service.dart';
+import '../../services/nova_voices.dart';
+import '../../services/rag_api_service.dart';
 import '../../services/setup_chat_service.dart';
 import '../../services/setup_guide.dart';
 import '../../services/setup_talk.dart';
@@ -92,6 +94,8 @@ class _SetupChatScreenState extends State<SetupChatScreen>
     _focus.addListener(() {
       if (_focus.hasFocus && mounted) _follow();
     });
+    // Reading aloud and understanding both need the server, which may sleep.
+    unawaited(RagApiService.wake());
     final args = widget.args;
     _talk.start(first: ShopOptions.byId(args.optionId ?? ''));
     _refresh();
@@ -242,6 +246,7 @@ class _SetupChatScreenState extends State<SetupChatScreen>
   Future<void> _toggleAloud() async {
     setState(() => _aloud = !_aloud);
     if (_aloud) {
+      _toldWhyQuiet = false;
       _told.clear();
       _speakNew();
     } else {
@@ -259,22 +264,47 @@ class _SetupChatScreenState extends State<SetupChatScreen>
     final lines = [
       for (final turn in turns.skip(from).where(_told.add))
         ...switch (turn) {
-          NovaSays() => ['${turn.text} ${turn.more}'.trim()],
-          NovaPlaced(:final option) => [
+          NovaSays() => _lines([turn.text, turn.more], same: turn.same),
+          NovaPlaced(:final option) => _lines([
             '${option.title} is on now. You find it here: '
                 '${_talk.whereIs(option).said}.',
-          ],
+          ], same: true),
           // Somebody who listens has to hear that a yes is waited for.
           NovaOffers(:final made, :final changes) => [
-            for (final (i, change) in changes.indexed)
-              '${change.option.title}: ${made.describe(i)}.',
-            'Shall I change this?',
+            ..._lines([
+              for (final (i, change) in changes.indexed)
+                '${change.option.title}: ${made.describe(i)}.',
+            ]),
+            ..._lines(['Shall I change this?'], same: true),
           ],
-          PartFinished(:final part) => ['${part.title} is done.'],
-          _ => const <String>[],
+          PartFinished(:final part) => _lines([
+            '${part.title} is done.',
+          ], same: true),
+          _ => const <NovaSpeech>[],
         },
     ];
-    if (lines.isNotEmpty) unawaited(_speaker().speak(lines.join(' ')));
+    if (lines.isNotEmpty) unawaited(_say(NovaSpeech.all(lines)));
+    // The next question is there by the time this one is answered.
+    if (_talk.upNext case final next?) {
+      _speaker().getReady(_lines([next.ask, next.why], same: true));
+    }
+  }
+
+  static List<NovaSpeech> _lines(List<String> texts, {bool same = false}) => [
+    for (final text in texts)
+      if (text.trim().isNotEmpty) NovaSpeech(text.trim(), 'en-IN', same: same),
+  ];
+
+  bool _toldWhyQuiet = false;
+
+  Future<void> _say(NovaSpeech speech) async {
+    await _speaker().speak(speech.text, speech: speech);
+    if (!mounted || !_aloud || _toldWhyQuiet) return;
+    // Once is enough: the questions are on the screen as well.
+    if (_voice?.quiet case final quiet?) {
+      _toldWhyQuiet = true;
+      showInfoSnackBar(context, quiet.words);
+    }
   }
 
   // ---------------------------------------------------------------------------
