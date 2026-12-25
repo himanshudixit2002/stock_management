@@ -2,22 +2,32 @@ import '../config/shop_type_presets.dart';
 import '../models/product_model.dart';
 import '../providers/settings_provider.dart';
 
-/// Where stock goes when nobody has said where: the first place in Settings,
-/// then the usual one for this kind of shop.
+/// The place a page starts with: where this phone stands, else the shop's main
+/// place, else its only one. In a shop that has named none, where its goods lie
+/// already, or the usual one for its kind.
+///
+/// Every page asks here. Each used to take the first name of the list, which the
+/// alphabet had put there, and "Main" when the list was empty.
 String defaultStockLocation(SettingsProvider settings) =>
-    settings.locations.firstOrNull ??
-    shopTypePresetById(settings.shopType)?.defaultLocation ??
-    'Shop';
+    _known(settings.startPlace, settings);
 
-/// The one place this shop has, or null when there is a choice to make.
+/// The shop's main place, wherever this phone stands: for goods that have no
+/// place yet, and for those that come back and nobody knows where from.
+String mainStockLocation(SettingsProvider settings) =>
+    _known(settings.likelyMainPlace, settings);
+
+String _known(String place, SettingsProvider settings) => place.isNotEmpty
+    ? place
+    : shopTypePresetById(settings.shopType)?.defaultLocation ?? 'Shop';
+
+/// The one place this shop has, or the one this phone was said to stand in.
+/// Null when there is a choice to make.
 ///
 /// Most small shops have a single place, and every stock form still made them
 /// open a list of one and pick it.
 String? onlyPlace(SettingsProvider settings, [ProductModel? product]) {
-  final places = {
-    ...settings.locations,
-    for (final e in (product?.locationQuantities ?? const {}).entries)
-      if (e.value > 0) e.key,
-  };
-  return places.length == 1 ? places.first : null;
+  final places = {...settings.locations, ...?product?.shelves.keys};
+  if (places.length == 1) return places.first;
+  final here = settings.phonePlace;
+  return here.isEmpty ? null : here;
 }

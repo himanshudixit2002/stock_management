@@ -46,7 +46,7 @@ class NotFoundState extends StatelessWidget {
             child: TextButton.icon(
               onPressed: onGoBack,
               icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: const Text('Go Back'),
+              label: const Text('Go back'),
             ),
           ),
       ],

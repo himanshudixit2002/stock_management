@@ -79,7 +79,6 @@ void main() {
       expect(day.bills, 2);
       expect(day.yesterday, 500);
       expect(day.week, [70, 0, 0, 0, 0, 500, 148]);
-      expect(day.profit, 64);
       expect(day.everSold, isTrue);
       expect(day.isBestOfWeek, isFalse);
     });
@@ -102,7 +101,6 @@ void main() {
       ], now: _now);
       expect(day.sold, 70);
       expect(day.bills, 1);
-      expect(day.profit, closeTo(28, 0.01));
     });
 
     test('says how much is still to be paid', () {
@@ -110,15 +108,6 @@ void main() {
         _bill('a', amount: 100, paid: 40, status: InvoiceStatus.partiallyPaid),
       ], now: _now);
       expect(day.onCredit, 60);
-    });
-
-    test('knows when buying prices are missing', () {
-      final day = DaySales.of([
-        _bill('a', amount: 28, cost: 24),
-        _bill('b', amount: 20, cost: 0),
-      ], now: _now);
-      expect(day.profit, 24);
-      expect(day.salesWithoutCost, 20);
     });
 
     test('a best day needs another day to beat', () {

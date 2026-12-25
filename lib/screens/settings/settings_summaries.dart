@@ -104,36 +104,17 @@ String catalogSummary({
   required int locations,
   required bool loaded,
 }) {
-  if (!loaded) return 'Categories, companies, sub-categories and locations';
+  if (!loaded) return 'Categories, companies, sizes and places';
   String term(int n, String singular, String plural) =>
       n == 0 ? '' : '$n ${n == 1 ? singular : plural}';
   final parts = [
     term(categories, 'category', 'categories'),
     term(companies, 'company', 'companies'),
-    term(subCategories, 'sub-category', 'sub-categories'),
-    term(locations, 'location', 'locations'),
+    term(subCategories, 'size', 'sizes'),
+    term(locations, 'place', 'places'),
   ];
   final summary = _join(parts);
   return summary.isEmpty ? 'Nothing set up yet' : summary;
-}
-
-String teamSummary({
-  required int roleCount,
-  required bool rolesLoaded,
-  required bool canManageUsers,
-  required bool vendorsOn,
-}) {
-  if (!rolesLoaded) return 'Who works here and who you trade with';
-  final roles = switch (roleCount) {
-    0 => 'No custom roles',
-    1 => '1 role',
-    _ => '$roleCount roles',
-  };
-  return _join([
-    roles,
-    if (canManageUsers) 'staff access',
-    if (vendorsOn) 'suppliers',
-  ]);
 }
 
 String dataSummary({
@@ -142,11 +123,13 @@ String dataSummary({
   required bool canDataHealth,
 }) {
   final parts = [
-    if (canImport) 'Import',
-    if (canExport) 'Export',
-    if (canDataHealth) 'Data health',
+    if (canImport) 'bring a list',
+    if (canExport) 'take one out',
+    if (canDataHealth) 'check the numbers',
   ];
-  return parts.isEmpty ? 'Bulk actions and business tools' : parts.join(', ');
+  if (parts.isEmpty) return 'Many goods at once, and your other shops';
+  final words = parts.join(', ');
+  return words[0].toUpperCase() + words.substring(1);
 }
 
 String planSummary({

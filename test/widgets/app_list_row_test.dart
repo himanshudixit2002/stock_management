@@ -256,7 +256,7 @@ void _mobileFit() {
       addTearDown(tester.view.reset);
 
       const rows = <(String, String)>[
-        ('Account & security', 'himanshu.dixit@example.com · Admin'),
+        ('Account & security', 'a.rather.long.name@example.com · Admin'),
         ('Look and home screen', 'System theme · 6 quick actions'),
         ('Notifications', '4 of 6 alerts · this device'),
         ('What the app shows', 'Medical store · 12 things on'),
@@ -269,7 +269,7 @@ void _mobileFit() {
           'Staff, customers and suppliers',
           '4 roles · staff access · suppliers',
         ),
-        ('Import, export and tools', 'Import, Export, Data health'),
+        ('Lists and tools', 'Bring a list, take one out, check the numbers'),
         ('Your plan', 'MAX Tier plan · active'),
         ('Help and about', 'Guides, legal and v1.0.28'),
       ];

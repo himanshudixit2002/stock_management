@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/batch_model.dart';
 import 'package:stock_management/models/category_model.dart';
-import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/serial_model.dart';
 import 'package:stock_management/models/service_job_model.dart';
 import 'package:stock_management/models/stock_take_model.dart';
@@ -15,14 +15,14 @@ import 'package:stock_management/screens/batches/add_batch_screen.dart';
 import 'package:stock_management/screens/batches/batch_card.dart';
 import 'package:stock_management/screens/batches/batch_list_screen.dart';
 import 'package:stock_management/screens/batches/expiry_alerts_screen.dart';
-import 'package:stock_management/screens/categories/category_screen.dart';
 import 'package:stock_management/screens/favorites/favorites_screen.dart';
 import 'package:stock_management/screens/inventory/create_stock_take_screen.dart';
-import 'package:stock_management/screens/inventory/reorder_suggestions_screen.dart';
 import 'package:stock_management/screens/inventory/stock_take_count_screen.dart';
 import 'package:stock_management/screens/inventory/stock_take_list_screen.dart';
+import 'package:stock_management/screens/inventory/widgets/count_line.dart';
 import 'package:stock_management/screens/labels/label_print_screen.dart';
 import 'package:stock_management/screens/serials/serial_register_screen.dart';
+import 'package:stock_management/screens/shelves/shelves_screen.dart';
 import 'package:stock_management/screens/warehouse/warehouse_zones_screen.dart';
 import 'package:stock_management/utils/date_formats.dart';
 import 'package:stock_management/widgets/animations.dart';
@@ -88,6 +88,7 @@ final _items = [
     productName: 'Salted Peanuts 200g',
     expectedQty: 24,
     countedQty: 24,
+    counted: true,
   ),
   StockTakeItem(
     productId: 'gift',
@@ -95,6 +96,7 @@ final _items = [
     expectedQty: 123456,
     countedQty: 3,
     variance: -123453,
+    counted: true,
   ),
   StockTakeItem(
     productId: 'soap',
@@ -126,10 +128,21 @@ final _pages = <(Widget, String, void Function(CareShop)?)>[
   (const CreateStockTakeScreen(), '3 items to count', null),
   (
     StockTakeCountScreen(stockTake: take(longName, items: _items)),
-    'Save and finish',
+    'Save what I counted',
     null,
   ),
-  (const ReorderSuggestionsScreen(), 'Select all', null),
+  (
+    StockTakeCountScreen(
+      stockTake: take(
+        longName,
+        items: _items,
+        at: longPlace,
+        status: StockTakeStatus.completed,
+      ),
+    ),
+    '1 number was wrong, and was put right',
+    null,
+  ),
   (
     const WarehouseZonesScreen(),
     '2 zones',
@@ -139,11 +152,11 @@ final _pages = <(Widget, String, void Function(CareShop)?)>[
       zone('', at: '', bin: '', fits: 0, holds: 0, used: false),
     ]),
   ),
-  (const CategoryScreen(), 'Snacks', null),
+  (const ShelvesScreen(), 'Snacks', null),
   (const FavoritesScreen(), 'Salted Peanuts 200g', null),
   (const LabelPrintScreen(), 'Add product', null),
   (
-    LabelPrintScreen(initialProduct: _fullShop().products.last),
+    LabelPrintScreen(initialProducts: [_fullShop().products.last]),
     'Print 1 label',
     null,
   ),
@@ -280,6 +293,7 @@ void main() {
       expectedQty: 54,
       countedQty: 20,
       variance: -34,
+      counted: true,
     );
     for (final (page, words) in <(Widget, List<String>)>[
       (const BatchListScreen(), ['Batch RP-1201, 54 pieces, $place', day]),
@@ -289,7 +303,7 @@ void main() {
         StockTakeCountScreen(
           stockTake: take('Front shelf', items: [line, line]),
         ),
-        ['34', 'missing'],
+        ['34 missing, should be 54', '20'],
       ),
       (
         StockTakeCountScreen(
@@ -299,7 +313,7 @@ void main() {
             status: StockTakeStatus.completed,
           ),
         ),
-        ['Should be 54, you counted 20', 'missing'],
+        ['Should be 54, counted 20', '34 missing'],
       ),
     ]) {
       for (final (width, scale) in const [
@@ -335,7 +349,9 @@ void main() {
         ]);
         await _settle(tester);
         final reason = '${page.runtimeType}, $width wide, letters x$scale';
-        final cards = find.byType(RecordCard);
+        final cards = find.byWidgetPredicate(
+          (w) => w is RecordCard || w is CountLine,
+        );
         expect(_cut(tester, cards), isFalse, reason: reason);
         final said = _on(tester, cards).join(' ');
         for (final word in words) {
@@ -572,6 +588,26 @@ void main() {
   });
 
   group('Counts', () {
+    StockTakeModel three({String at = 'Main Store'}) => take(
+      'Front shelf',
+      at: at,
+      items: [
+        for (final (id, name, there) in const [
+          ('nuts', 'Salted Peanuts 200g', 24),
+          ('mixer', 'Mixer Grinder 500W', 3),
+          ('gift', 'Gift box', 5),
+        ])
+          StockTakeItem(productId: id, productName: name, expectedQty: there),
+      ],
+    );
+    CareShop threeOf() => CareShop()
+      ..products = [
+        product('nuts', 'Salted Peanuts 200g'),
+        product('mixer', 'Mixer Grinder 500W', left: 3),
+        product('gift', 'Gift box', left: 5),
+        product('soap', 'Neem Soap 100g', left: 8),
+      ];
+
     testWidgets('of one place expect what is in that place', (tester) async {
       final shop = CareShop()
         ..products = [
@@ -583,147 +619,263 @@ void main() {
           product('mixer', 'Mixer Grinder 500W', at: {longPlace: 3}),
         ];
       await shop.pump(tester, const CreateStockTakeScreen());
-      expect(find.text('2 items to count'), findsOneWidget);
-      // The peanuts lie in two places, so a count of all places could not be
-      // written down at its end.
-      expect(find.textContaining('One of them is in more'), findsOneWidget);
-      expect(find.text('Start the count'), findsNothing);
-      await tester.tap(find.text('Choose a place'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Main Store'));
-      await tester.pumpAndSettle();
+      // The first place is chosen already, and gives the count its name.
       expect(find.text('1 item to count'), findsOneWidget);
+      expect(find.textContaining('Main Store, '), findsOneWidget);
+      await tester.tap(find.text('$longPlace 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 items to count'), findsOneWidget);
+      expect(find.textContaining('$longPlace, '), findsOneWidget);
+      await tester.tap(find.text('Main Store 1'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Start the count'));
       await _settle(tester);
-      expect(find.text('Count started with 1 item'), findsOneWidget);
-      final made = shop.store.savedTakes.single;
-      expect(made.locationFilter, 'Main Store');
-      expect(made.items.single.expectedQty, 10);
-      await tester.pump(const Duration(seconds: 2));
+      // Straight to the shelf.
+      final (route, made as StockTakeModel) = shop.opened.single;
+      expect(route, AppRoutes.stockTakeCount);
+      final kept = await shop.kept(made.id);
+      expect(kept.locationFilter, 'Main Store');
+      expect(kept.items.single.expectedQty, 10);
+      expect(kept.items.single.counted, isFalse);
     });
 
-    testWidgets('go by what is typed, and ask before the rest becomes 0', (
+    testWidgets('of one kind, and of a shop where nothing has a number yet', (
       tester,
     ) async {
-      final shop = CareShop();
-      await shop.pump(
-        tester,
-        StockTakeCountScreen(
-          stockTake: take(
-            'Front shelf',
-            at: 'Main Store',
-            items: [
-              for (final (id, name, there) in const [
-                ('nuts', 'Salted Peanuts 200g', 24),
-                ('mixer', 'Mixer Grinder 500W', 3),
-                ('gift', 'Gift box', 5),
-              ])
-                StockTakeItem(
-                  productId: id,
-                  productName: name,
-                  expectedQty: there,
-                ),
-            ],
-          ),
-        ),
-      );
-      final first = find.byType(TextField).first;
-      await tester.tap(first);
-      await tester.enterText(first, '2');
-      await tester.pump();
-      expect(
-        tester.state<EditableTextState>(find.byType(EditableText).first),
-        isA<EditableTextState>().having(
-          (field) => field.widget.focusNode.hasFocus,
-          'keeps the keyboard after the first digit',
-          isTrue,
-        ),
-      );
-      await tester.enterText(first, '20');
-      await tester.pump();
-      expect(
-        _on(tester, _card('Salted Peanuts 200g')),
-        containsAllInOrder(['Should be 24', '4', 'missing']),
-      );
-      expect(find.text('2 left to count, 1 does not match'), findsOneWidget);
-      await tester.tap(find.text('Mark as Zero').at(1));
-      await tester.pump();
-      expect(find.text('1 left to count, 2 do not match'), findsOneWidget);
-
-      // Back asks while there is something to lose, and then no more.
-      await tester.binding.handlePopRoute();
+      final shop = CareShop()
+        ..products = [
+          product('nuts', 'Salted Peanuts 200g', at: {}),
+          product('mixer', 'Mixer Grinder 500W', at: {}, kind: 'Kitchen'),
+        ];
+      await shop.pump(tester, const CreateStockTakeScreen());
+      expect(find.text('2 items to count'), findsOneWidget);
+      // A name of their own stays, whatever is chosen after it.
+      await tester.tap(find.text('Kitchen 1'));
       await tester.pumpAndSettle();
-      expect(find.text('Leave without saving?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      await tester.enterText(find.byType(TextFormField), 'Kitchen corner');
+      await tester.tap(find.text('Snacks 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save for later'));
+      expect(find.text('Kitchen corner'), findsOneWidget);
+      await tester.tap(find.text('Start the count'));
       await _settle(tester);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Leave without saving?'), findsNothing);
-      expect(
-        [for (final i in shop.store.savedTakes.single.items) i.countedQty],
-        [20, 0, 0],
-      );
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
+      final made = shop.opened.single.$2! as StockTakeModel;
+      expect(made.categoryFilter, 'Snacks');
+      expect(made.items.single.productId, 'nuts');
+      expect(made.items.single.expectedQty, 0);
+    });
 
-      await tester.tap(find.text('Save and finish'));
+    testWidgets('the tick is a button of its own for whoever hears the page', (
+      tester,
+    ) async {
+      final heard = tester.ensureSemantics();
+      final shop = threeOf();
+      await shop.has(three());
+      await shop.pump(tester, StockTakeCountScreen(stockTake: three()));
+      await _settle(tester);
+      final tick = find.semantics.byLabel(
+        RegExp(r'^24 pcs is right, Salted Peanuts 200g$'),
+      );
+      expect(tick, findsOne);
+      tester.semantics.tap(tick);
+      await _settle(tester);
+      expect(find.text('1 of 3 counted'), findsOneWidget);
+      heard.dispose();
+    });
+
+    testWidgets('a tick, a number, and what was left out stays as it is', (
+      tester,
+    ) async {
+      final shop = threeOf();
+      await shop.has(three());
+      await shop.pump(tester, StockTakeCountScreen(stockTake: three()));
+      await _settle(tester);
+      expect(find.text('24 pcs should be here'), findsOneWidget);
+      expect(find.text('Nothing yet'), findsOneWidget);
+      // One tap for what is right.
+      await tester.tap(find.byIcon(Icons.check_rounded).at(1));
+      await _settle(tester);
+      expect(find.text('1 of 3 counted'), findsOneWidget);
+      // The others by hand: the first one opens, and keeps the keyboard.
+      await tester.tap(find.text('Salted Peanuts 200g'));
       await tester.pumpAndSettle();
+      final number = find.byType(TextField).at(1);
+      await tester.enterText(number, '2');
+      await tester.pump();
       expect(
-        find.text('1 item is not counted yet. It will be saved as 0.'),
+        tester.widget<TextField>(number).focusNode!.hasFocus,
+        isTrue,
+        reason: 'keeps the keyboard after the first digit',
+      );
+      await tester.enterText(number, '20');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(find.text('4 missing, should be 24 pcs'), findsOneWidget);
+      // On to the next one nobody has counted, over the one that is done.
+      expect(find.text('None left'), findsOneWidget);
+      expect(find.text('2 of 3 counted'), findsOneWidget);
+      expect(
+        find.text('1 will be put right. 1 not counted stays as it is.'),
         findsOneWidget,
       );
-      expect(shop.store.savedTakes, hasLength(1));
-      await tester.tap(find.text('Save anyway'));
+      expect(find.text('2 of 3'), findsOneWidget);
+
+      // The shop sells two peanuts meanwhile.
+      await shop.col('products').doc('nuts').update({
+        'quantity': 22,
+        'locationQuantities': {'Main Store': 22},
+      });
       await _settle(tester);
-      expect(shop.store.savedTakes.last.status, StockTakeStatus.completed);
-      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('2 went out since'), findsOneWidget);
+
+      await tester.tap(find.text('Save what I counted'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not everything is counted'), findsNothing);
+      expect(await shop.stock('nuts'), 18);
+      expect(await shop.stock('mixer'), 3);
+      expect(await shop.stock('gift'), 5);
+      final kept = await shop.kept('Front shelf');
+      expect(kept.isDone, isTrue);
+      expect([for (final i in kept.items) i.counted], [true, true, false]);
+
+      // What came of it, and the way back.
+      expect(
+        find.text('1 number was wrong, and was put right'),
+        findsOneWidget,
+      );
+      expect(
+        _on(tester, _card('Gift box')),
+        contains('Not counted, left as it was'),
+      );
+      expect(find.text('Count the other 1'), findsOneWidget);
+      expect(find.text('Missing goods cost you ₹160.00.'), findsOneWidget);
+      await tester.tap(find.text('Take it back'));
+      await tester.pumpAndSettle();
+      expect(await shop.stock('nuts'), 22);
+      expect(find.text('2 of 3 counted'), findsOneWidget);
+      expect(find.text('4 missing, should be 24 pcs'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
-    testWidgets('write a number once, also when they stop halfway', (
+    testWidgets('leaving is no matter: it is all still there', (tester) async {
+      final shop = threeOf();
+      await shop.has(three());
+      await shop.pump(tester, StockTakeCountScreen(stockTake: three()));
+      await _settle(tester);
+      await tester.tap(find.text('Gift box'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('None left'));
+      await tester.pumpAndSettle();
+      expect(find.text('5 missing, should be 5 pcs'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+
+      final kept = await shop.kept('Front shelf');
+      expect([for (final i in kept.items) i.counted], [false, false, true]);
+      expect(kept.items.last.countedQty, 0);
+      // An app from before finds it too.
+      final stored = (await shop.col('stockTakes').doc('Front shelf').get())
+          .data()!;
+      expect((stored['items'] as List).last['counted'], isTrue);
+      await shop.pump(tester, StockTakeCountScreen(stockTake: kept));
+      await _settle(tester);
+      expect(find.text('1 of 3 counted'), findsOneWidget);
+      expect(find.text('5 missing, should be 5 pcs'), findsOneWidget);
+    });
+
+    testWidgets('find a product, also one that is not on the list', (
       tester,
     ) async {
-      final shop = CareShop();
-      shop.store.stuck = 'mixer';
-      final count = take(
-        'Front shelf',
-        at: 'Main Store',
-        items: [
-          for (final (id, name) in const [
-            ('nuts', 'Salted Peanuts 200g'),
-            ('mixer', 'Mixer Grinder 500W'),
-          ])
-            StockTakeItem(
-              productId: id,
-              productName: name,
-              expectedQty: 24,
-              countedQty: 20,
-            ),
-        ],
+      final shop = threeOf();
+      await shop.has(three());
+      await shop.pump(tester, StockTakeCountScreen(stockTake: three()));
+      await _settle(tester);
+      final search = find.byKey(const Key('count-search'));
+      await tester.enterText(search, 'mix');
+      await tester.pumpAndSettle();
+      expect(find.text('Mixer Grinder 500W'), findsOneWidget);
+      expect(find.text('Salted Peanuts 200g'), findsNothing);
+      await tester.enterText(search, 'neem');
+      await tester.pumpAndSettle();
+      expect(find.text('Not on this list'), findsOneWidget);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 4 counted'), findsOneWidget);
+      expect(find.text('8 pcs should be here'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(1), '9');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Do not match 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 too many, should be 8 pcs'), findsOneWidget);
+      expect(find.text('Gift box'), findsNothing);
+      await tester.tap(find.text('Save what I counted'));
+      await tester.pumpAndSettle();
+      expect(await shop.stock('soap'), 9);
+      expect(await shop.stock('gift'), 5);
+    });
+
+    testWidgets('say what could not be saved, and save the rest', (
+      tester,
+    ) async {
+      final shop = threeOf();
+      shop.products[1] = shop.products[1].copyWith(
+        heldQuantity: 2,
+        heldLocationQuantities: {'Main Store': 2},
       );
-      await shop.pump(tester, StockTakeCountScreen(stockTake: count));
-      final finish = find.text('Save and finish');
-      // The database sends back what is saved in it, as the real one does.
-      Future<void> press() async {
-        await tester.tap(finish);
+      await shop.has(three());
+      await shop.pump(tester, StockTakeCountScreen(stockTake: three()));
+      await _settle(tester);
+      expect(find.text('2 of them kept aside, count them too'), findsOneWidget);
+      Future<void> write(String name, String count) async {
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(1), count);
         await tester.pump();
-        if (shop.store.savedTakes.lastOrNull case final saved?) {
-          shop.store.sendTakes([saved]);
-        }
-        await _settle(tester);
       }
 
-      shop.store.sendTakes([count]);
-      await press();
-      expect(_seen('Mixer Grinder 500W is in two places.'), findsOneWidget);
-      expect(shop.store.putRight, [('nuts', 20)]);
+      await write('Salted Peanuts 200g', '20');
+      await write('Mixer Grinder 500W', '1');
+      await tester.tap(find.text('Save what I counted'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 pcs are kept aside'), findsOneWidget);
+      expect(await shop.stock('nuts'), 20);
+      expect(await shop.stock('mixer'), 3);
 
-      shop.store.stuck = null;
-      await press();
-      expect(shop.store.putRight, [('nuts', 20), ('mixer', 20)]);
-      expect(shop.store.savedTakes.last.status, StockTakeStatus.completed);
+      await write('Mixer Grinder 500W', '2');
+      expect(find.textContaining('2 pcs are kept aside'), findsNothing);
       await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save what I counted'));
+      await tester.pumpAndSettle();
+      expect(await shop.stock('mixer'), 2);
+      expect(await shop.stock('nuts'), 20);
+      expect((await shop.kept('Front shelf')).isDone, isTrue);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a helper counts, and somebody else saves', (tester) async {
+      final shop = threeOf();
+      await shop.has(three());
+      await shop.pump(
+        tester,
+        StockTakeCountScreen(stockTake: three()),
+        without: {
+          for (final key in AppPermissions.allTrue().keys)
+            if (key != AppPermissions.manageStockTakes) key,
+        },
+      );
+      await _settle(tester);
+      await tester.tap(find.byIcon(Icons.check_rounded).first);
+      await _settle(tester);
+      expect(find.text('Save what I counted'), findsNothing);
+      await tester.tap(find.text('I am done counting'));
+      await _settle(tester);
+      final kept = await shop.kept('Front shelf');
+      expect(kept.isDone, isFalse);
+      expect(kept.countedItems, 1);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('are listed, and what is still to count is not wrong', (
@@ -731,21 +883,32 @@ void main() {
     ) async {
       final shop = CareShop();
       await shop.pump(tester, const StockTakeListScreen());
+      await _settle(tester);
       shop.store.breakTakes();
       await _settle(tester);
       expect(find.text('The counts did not load'), findsOneWidget);
       await tester.tap(find.text('Try again'));
       await _settle(tester);
 
-      // Saved for later after 2 of 4: the others are kept as 0, and 0 is not
-      // what should be there.
-      final saved = [
-        for (final i in _items)
-          i.copyWith(variance: i.countedQty - i.expectedQty),
-      ];
+      // As an app from before kept it after 2 of 4: the others stand as 0, and 0
+      // is not what should be there.
+      StockTakeModel old(String name, String status) => StockTakeModel.fromMap({
+        'name': name,
+        'status': status,
+        'items': [
+          for (final i in _items)
+            {
+              'productId': i.productId,
+              'productName': i.productName,
+              'expectedQty': i.expectedQty,
+              'countedQty': i.countedQty,
+              'variance': i.countedQty - i.expectedQty,
+            },
+        ],
+      }, name);
       shop.store.sendTakes([
-        take('Front shelf', items: saved),
-        take('Back shelf', items: saved, status: StockTakeStatus.completed),
+        old('Front shelf', 'inProgress'),
+        old('Back shelf', 'completed'),
       ]);
       await _settle(tester);
       expect(
@@ -756,132 +919,37 @@ void main() {
         _on(tester, _card('Back shelf')),
         containsAllInOrder(['Done', '3', 'did not match']),
       );
-      await tester.tap(find.text('Front shelf'));
+      expect(
+        _on(tester, _card('Front shelf')).join(' '),
+        contains('2 of 4 counted'),
+      );
+      // A finished one opens too, and shows what was missing.
+      await tester.tap(find.text('Back shelf'));
       await tester.pumpAndSettle();
       expect(shop.opened.single.$1, AppRoutes.stockTakeCount);
+      expect((shop.opened.single.$2! as StockTakeModel).isDone, isTrue);
     });
 
     test('are called counts, also when something goes wrong', () async {
-      final store = PretendStore()..refuses = StateError('no');
+      final store = PretendStore();
       final counts = StockTakeProvider(databaseService: store)
-        ..initialize(companyId: 'c1');
+        ..initialize(companyId: 'c1')
+        ..open('c1');
       addTearDown(counts.dispose);
-      final said = <String?>[];
       store.breakTakes();
       await Future<void>.delayed(Duration.zero);
-      said.add(counts.loadError);
-      await counts.addStockTake(take('A'));
-      said.add(counts.errorMessage);
-      await counts.updateStockTake(take('A'));
-      said.add(counts.errorMessage);
-      await counts.completeStockTake(
-        stockTake: take('A', at: 'Main Store'),
-        userId: 'u1',
-        userName: 'Owner',
-      );
-      said.add(counts.errorMessage);
-      expect(said, [
-        'Could not load the counts.',
-        'Could not start the count.',
-        'Could not save the count.',
-        'Could not finish the count.',
-      ]);
-    });
-  });
-
-  testWidgets('Buy again says why, and orders as many as you say', (
-    tester,
-  ) async {
-    final shop = CareShop()
-      ..products = [
-        product('nuts', 'Salted Peanuts 200g', left: 4, cost: 40),
-        product('soap', 'Neem Soap 100g', left: 90),
-      ]
-      ..sold = [_sold('nuts', 20)]
-      ..vendors = [
-        VendorModel(
-          id: 'v',
-          name: 'Ganesh Traders',
-          createdAt: _now,
-          updatedAt: _now,
-        ),
-      ];
-    await shop.pump(tester, const ReorderSuggestionsScreen());
-    expect(find.text('1 item to buy'), findsOneWidget);
-    expect(find.text('4 left, limit 10. Sells about 2 a day.'), findsOneWidget);
-
-    await tester.tap(find.text('to buy'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '50');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Order 1 item'), findsNothing);
-    await tester.tap(find.text('Salted Peanuts 200g'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Order 1 item'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ganesh Traders'));
-    await tester.pumpAndSettle();
-    expect(find.text('₹2,000.00'), findsOneWidget);
-    expect(shop.orders, isEmpty, reason: 'not before the question is answered');
-    await tester.tap(find.text('Make the order'));
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
-    expect(shop.orders.single.vendorId, 'v');
-    expect(shop.orders.single.items.single.quantity, 50);
-    expect(shop.opened.single, (AppRoutes.purchaseOrderDetail, 'po-1'));
-  });
-
-  testWidgets('Buy again does not wait for the limit, nor buy twice', (
-    tester,
-  ) async {
-    List<StockTransactionModel> everyDay(String id, int pieces) => [
-      for (var ago = 1; ago <= 60; ago++)
-        StockTransactionModel(
-          id: '$id$ago',
-          productId: id,
-          type: TransactionType.stockOut,
-          quantity: pieces,
+      expect(counts.loadError, 'Could not load the counts.');
+      expect(
+        await counts.finish(
+          take('A', at: 'Main Store'),
+          usualPlace: 'Shop',
           userId: 'u1',
-          date: dayFromNow(-ago),
+          userName: 'Owner',
         ),
-    ];
-    final shop = CareShop()
-      ..products = [
-        product('nuts', 'Salted Peanuts 200g', left: 60),
-        product('soap', 'Neem Soap 100g', left: 60),
-        product('mixer', 'Mixer Grinder 500W', left: 3),
-      ]
-      ..sold = [...everyDay('nuts', 20), ...everyDay('soap', 20)];
-    shop.orders.add(
-      PurchaseOrderModel(
-        id: 'o',
-        vendorId: 'v',
-        status: POStatus.sent,
-        items: [POItem(productId: 'soap', quantity: 500)],
-        expectedDate: _now,
-        createdAt: _now,
-        updatedAt: _now,
-      ),
-    );
-    await shop.pump(tester, const ReorderSuggestionsScreen());
-    // Sixty are far above the limit of ten, and gone in three days. The mixer
-    // is under it, but nobody wants one.
-    expect(find.text('1 item to buy'), findsOneWidget);
-    expect(find.text('60 left. Sells about 20 a day.'), findsOneWidget);
-    expect(find.text('Lasts 3 days'), findsOneWidget);
-    expect(find.text('Neem Soap 100g'), findsNothing, reason: 'on its way');
-    expect(
-      find.text('Going by what you sold, and how long the supplier takes.'),
-      findsOneWidget,
-    );
-
-    shop.products = [shop.products.last];
-    await shop.pump(tester, const ReorderSuggestionsScreen());
-    expect(
-      find.text('What you have will last until the supplier can come.'),
-      findsOneWidget,
-    );
+        isNull,
+      );
+      expect(counts.errorMessage, 'This count was deleted.');
+    });
   });
 
   group('Serial numbers', () {
@@ -956,7 +1024,7 @@ void main() {
     'Labels: what is low, how many of each, and the button to print',
     (tester) async {
       await CareShop().pump(tester, const LabelPrintScreen());
-      expect(find.textContaining('Print '), findsNothing);
+      expect(find.textContaining(RegExp(r'^Print \d')), findsNothing);
       await tester.tap(find.text('Add low stock'));
       await _settle(tester);
       // The mixer and the gift box; there are enough peanuts.
@@ -970,46 +1038,6 @@ void main() {
       expect(find.text('Print 2 labels'), findsOneWidget);
     },
   );
-
-  testWidgets('Categories: a name only once, and deleting asks first', (
-    tester,
-  ) async {
-    final shop = CareShop()
-      ..categories = [CategoryModel(id: 'a', name: 'Snacks', createdAt: _now)];
-    await shop.pump(tester, const CategoryScreen());
-    await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
-    final add = find.widgetWithText(ElevatedButton, 'Add');
-    await tester.tap(add);
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a name'), findsOneWidget);
-    final name = find.widgetWithText(TextFormField, 'Name *');
-    await tester.enterText(name, 'Snacks');
-    await tester.tap(add);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('A category with this name already exists'),
-      findsOneWidget,
-    );
-    await tester.enterText(name, 'Soap');
-    await tester.tap(add);
-    await _settle(tester);
-    expect(find.text('Added!'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
-    expect(find.text('Categories (2)'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Show menu').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Delete "Soap"?'), findsOneWidget);
-    expect(shop.categories, hasLength(2));
-    await tester.tap(find.text('Delete'));
-    await _settle(tester);
-    expect(shop.categories.single.name, 'Snacks');
-    await tester.pump(const Duration(seconds: 2));
-  });
 
   testWidgets('Favorites wait for the products before they say "none"', (
     tester,

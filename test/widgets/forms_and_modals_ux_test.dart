@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/theme.dart';
-import 'package:stock_management/screens/billing/record_payment_sheet.dart';
 import 'package:stock_management/utils/dialogs.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/custom_text_field.dart';
@@ -245,38 +244,6 @@ void main() {
       );
       final tf = tester.widget<TextField>(find.byType(TextField));
       expect(tf.scrollPadding.bottom, greaterThanOrEqualTo(100));
-    });
-
-    testWidgets('RecordPaymentSheet fits 360px with keyboard and quick pills', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      for (final b in Brightness.values) {
-        await tester.pumpWidget(
-          _host(
-            const Scaffold(
-              body: RecordPaymentSheet(
-                invoiceId: 'inv-1',
-                invoiceNumber: 'INV-101',
-                amountDue: 1000,
-              ),
-            ),
-            brightness: b,
-            keyboard: 260,
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('50%'));
-        await tester.pump();
-        final amountField = tester.widget<TextFormField>(
-          find.byType(TextFormField).first,
-        );
-        expect(amountField.controller?.text, '500.00');
-        expect(tester.takeException(), isNull);
-      }
     });
   });
 }

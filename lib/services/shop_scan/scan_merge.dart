@@ -87,6 +87,9 @@ const Map<String, String> _inEnglish = {
   'anda': 'egg', 'eggs': 'egg', 'shahad': 'honey', 'biskut': 'biscuit',
   'bhujiya': 'bhujia', 'machis': 'matchbox', 'maachis': 'matchbox',
   'arhar': 'toor', 'tuvar': 'toor', 'tur': 'toor',
+  // One and many of the same thing.
+  'biscuits': 'biscuit', 'soaps': 'soap', 'noodle': 'noodles',
+  'cakes': 'cake', 'creams': 'cream', 'oils': 'oil', 'cookies': 'cookie',
 };
 
 /// What a product is called, ready to be compared.
@@ -138,6 +141,8 @@ class NameKey {
     // A dropped letter is a misspelling ("Exel"). A changed one in a short
     // word is usually another word ("coke", "cake").
     final shorter = math.min(a.length, b.length);
+    // One bar and many bars. "XS" is not many of "X".
+    if (shorter >= 3 && (a == '${b}s' || b == '${a}s')) return true;
     if (shorter < (a.length == b.length ? 6 : 4)) return false;
     return _editsWithinOne(a, b);
   }
@@ -227,6 +232,22 @@ bool _sameNames(
     return backed && (likeness >= _sameName || !clear && likeness >= 0.5);
   }
   return likeness >= _sameName;
+}
+
+/// A name with its maker, taken apart once to be compared with many.
+class GoodsName {
+  GoodsName(String name, String brand) : _key = _namesOf(name, brand);
+
+  final ({NameKey whole, NameKey name}) _key;
+
+  Set<String> get words => _key.whole.words;
+
+  /// How alike the two are, 0 to 1, or null when they are of two things.
+  /// [backed] when the size or the price says so too.
+  double? likeness(GoodsName other, {required bool backed}) =>
+      _sameNames(_key, other._key, backed: backed, clear: true)
+      ? _key.whole.likeness(other._key.whole)
+      : null;
 }
 
 bool _isItsBrand(({NameKey whole, NameKey name}) key) =>

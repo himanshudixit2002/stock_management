@@ -1,10 +1,45 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../models/billing_settings_model.dart';
+import '../models/customer_model.dart';
 import '../models/invoice_model.dart';
+import '../models/product_model.dart';
 import '../models/recurring_invoice_model.dart';
+import '../services/bill_origin.dart' show BillNotDueException;
 import '../services/database_service.dart';
+import '../utils/bill_sums.dart';
 import '../utils/error_helpers.dart';
-import '../utils/invoice_totals.dart';
+
+/// What the shop brings to a bill that a schedule makes: how it charges, who the
+/// customer is by now, and where the goods leave from.
+///
+/// A schedule can be years old. It keeps the goods and their prices; everything
+/// else is as it is on the day of the bill, the GST rate of the goods with it.
+class ScheduleShop {
+  const ScheduleShop({
+    required this.settings,
+    this.customer,
+    this.product,
+    this.place = 'Main',
+  });
+
+  final BillingSettings settings;
+  final CustomerModel? Function(String id)? customer;
+  final ProductModel? Function(String id)? product;
+  final String place;
+
+  /// A schedule never asked for a rate. What it has is the usual one of the day
+  /// it was written, also for goods with a rate of their own.
+  InvoiceItem _asToday(InvoiceItem item) =>
+      switch (product?.call(item.productId)) {
+        null => item,
+        final known => item.copyWith(
+          taxRate: gstRateOf(known, settings),
+          hsnCode: item.hsnCode.isEmpty ? known.hsnCode : null,
+          unit: known.baseUnit,
+        ),
+      };
+}
 
 /// The outcome of a "generate everything due" run.
 class RecurringRunResult {
@@ -12,6 +47,7 @@ class RecurringRunResult {
     required this.generated,
     required this.skipped,
     required this.failures,
+    this.short = const {},
   });
 
   /// Invoice ids created by this run.
@@ -24,6 +60,10 @@ class RecurringRunResult {
   /// Schedule titles that could not be generated, with the reason.
   final Map<String, String> failures;
 
+  /// Things of which the shop had fewer than it billed. The bills are made, and
+  /// somebody should count.
+  final Set<String> short;
+
   int get count => generated.length;
 
   bool get isClean => failures.isEmpty;
@@ -31,7 +71,10 @@ class RecurringRunResult {
 
 /// Recurring billing schedules.
 class RecurringInvoiceProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  RecurringInvoiceProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<RecurringInvoiceModel> _schedules = [];
   bool _isLoading = false;
@@ -50,7 +93,8 @@ class RecurringInvoiceProvider extends ChangeNotifier {
 
   /// Value of everything currently due, so the banner can say what generating
   /// would actually bill.
-  double get dueValue => due.fold(0.0, (acc, s) => acc + _totalOf(s));
+  double dueValue(ScheduleShop shop) =>
+      due.fold(0.0, (acc, s) => acc + totalOf(s, shop));
 
   RecurringInvoiceModel? byId(String id) {
     final idx = _schedules.indexWhere((s) => s.id == id);
@@ -124,41 +168,12 @@ class RecurringInvoiceProvider extends ChangeNotifier {
     RecurringInvoiceStatus status,
   ) => update(schedule.copyWith(status: status, updatedAt: DateTime.now()));
 
-  /// Issues the invoice [schedule] owes. Returns its id, or null when the
-  /// schedule was not due.
-  Future<String?> generateOne({
-    required RecurringInvoiceModel schedule,
-    required String invoicePrefix,
-    required String userId,
-    required String userName,
-  }) async {
-    if (_isBusy) return null;
-    _isBusy = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      return await _generate(
-        schedule: schedule,
-        invoicePrefix: invoicePrefix,
-        userId: userId,
-        userName: userName,
-      );
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not make that bill.');
-      return null;
-    } finally {
-      _isBusy = false;
-      notifyListeners();
-    }
-  }
-
-  /// Issues every invoice currently due.
+  /// Makes every bill that is due now.
   ///
-  /// Sequential rather than concurrent on purpose: invoice numbers come from a
-  /// shared counter, and racing several allocations against it is how two
-  /// invoices end up with the same number.
+  /// One after the other on purpose: the numbers come from one row, and two at
+  /// once would only wait for each other.
   Future<RecurringRunResult> generateAllDue({
-    required String invoicePrefix,
+    required ScheduleShop shop,
     required String userId,
     required String userName,
   }) async {
@@ -171,22 +186,22 @@ class RecurringInvoiceProvider extends ChangeNotifier {
 
     final generated = <String>[];
     final failures = <String, String>{};
+    final short = <String>{};
     var skipped = 0;
 
     try {
       for (final schedule in due) {
         try {
-          final id = await _generate(
+          final made = await _make(
             schedule: schedule,
-            invoicePrefix: invoicePrefix,
+            shop: shop,
             userId: userId,
             userName: userName,
           );
-          if (id == null) {
-            skipped++;
-          } else {
-            generated.add(id);
-          }
+          generated.add(made.id);
+          short.addAll(made.short);
+        } on BillNotDueException {
+          skipped++;
         } catch (e) {
           failures[_labelOf(schedule)] = friendlyError(
             e,
@@ -203,100 +218,94 @@ class RecurringInvoiceProvider extends ChangeNotifier {
       generated: generated,
       skipped: skipped,
       failures: failures,
+      short: short,
     );
   }
 
-  Future<String?> _generate({
+  /// The bill, its goods and the next day of the schedule, in one step.
+  ///
+  /// The goods go out as with any bill. They used to stay in the stock for ever.
+  /// The customer gets them every week whether they were counted right or not, so
+  /// a bill is made also when the shop has too few on paper. What was missing is
+  /// told, to be counted.
+  Future<({String id, List<String> short})> _make({
     required RecurringInvoiceModel schedule,
-    required String invoicePrefix,
+    required ScheduleShop shop,
     required String userId,
     required String userName,
   }) async {
-    // Allocated before the transaction: the counter lives in its own document
-    // and reading it inside would widen the transaction for no benefit. If the
-    // transaction then finds the schedule already generated, the number is
-    // simply not used — a gap in the sequence, which is the cheaper failure.
-    final number = await _databaseService.getNextInvoiceNumber(invoicePrefix);
-    return _databaseService.generateRecurringInvoice(
-      schedule: schedule,
-      invoiceNumber: number,
+    final bills = _databaseService.bills;
+    final id = bills.newId();
+    final bill = buildInvoice(
+      schedule,
+      schedule.nextRunAt,
+      shop: shop,
       userId: userId,
       userName: userName,
-      build: (issueDate, invoiceNumber) =>
-          buildInvoice(schedule, issueDate, invoiceNumber, userId, userName),
+    ).copyWith(id: id);
+    final origin = _databaseService.scheduleOrigin(schedule);
+    if (bill.isDraft) {
+      await _databaseService.enforceBillLimit();
+      await bills.putDown(bill, origin: origin);
+      return (id: id, short: const <String>[]);
+    }
+    final made = await bills.post(
+      invoice: bill,
+      saleId: id,
+      invoicePrefix: shop.settings.invoicePrefix,
+      defaultLocation: shop.place,
+      actingUserId: userId,
+      actingUserName: userName,
+      allowShortStock: true,
+      origin: origin,
+      action: 'recurring_invoice_generated',
     );
+    return (id: id, short: made.corrected);
   }
 
-  /// The invoice [schedule] would produce on [issueDate].
+  /// The bill [schedule] makes on [issueDate]. It has no number until it is
+  /// saved.
   ///
-  /// Public so the editor can preview the exact document the schedule will
-  /// issue, rather than approximating it.
+  /// Public so the editor can show the very bill, rather than something like it.
   static InvoiceModel buildInvoice(
     RecurringInvoiceModel schedule,
-    DateTime issueDate,
-    String invoiceNumber,
-    String userId,
-    String userName,
-  ) {
-    final totals = _totalsFor(schedule);
+    DateTime issueDate, {
+    required ScheduleShop shop,
+    String userId = '',
+    String userName = '',
+  }) {
     final now = DateTime.now();
-    return InvoiceModel(
-      id: '',
-      invoiceType: InvoiceType.sales,
-      invoiceNumber: invoiceNumber,
-      customerId: schedule.customerId,
-      customerName: schedule.customerName,
-      customerPhone: schedule.customerPhone,
-      customerAddress: schedule.customerAddress,
-      status: schedule.issueStatus,
-      items: schedule.items,
-      discountPercent: schedule.discountPercent,
-      discountAmount: schedule.discountAmount,
-      taxLabel: schedule.taxLabel,
-      subtotal: totals.subtotal,
-      totalDiscount: totals.totalDiscount,
-      invoiceDiscount: totals.invoiceDiscount,
-      totalTax: totals.totalTax,
-      grandTotal: totals.grandTotal,
-      amountDue: totals.grandTotal,
-      invoiceDate: issueDate,
-      dueDate: issueDate.add(Duration(days: schedule.paymentTermDays)),
-      notes: schedule.notes,
-      termsText: schedule.termsText,
-      createdBy: userId,
-      createdByName: userName,
-      createdAt: now,
-      updatedAt: now,
-    );
-  }
-
-  static InvoiceTotals _totalsFor(RecurringInvoiceModel schedule) {
-    return calculateInvoiceTotals(
-      lines: schedule.items
-          .map(
-            (i) => InvoiceTotalsLineInput(
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              lineDiscountPercent: i.discountPercent,
-              lineTaxRate: i.taxRate,
-            ),
-          )
-          .toList(),
-      invoiceDiscountPercent: schedule.discountPercent,
-      invoiceDiscountAmount: schedule.discountAmount,
-      taxEnabled: schedule.items.any((i) => i.taxRate > 0),
-      discountEnabled:
-          schedule.discountPercent > 0 ||
-          schedule.discountAmount > 0 ||
-          schedule.items.any((i) => i.discountPercent > 0),
+    final customer = shop.customer?.call(schedule.customerId);
+    return withSums(
+      InvoiceModel(
+        id: '',
+        invoiceNumber: '',
+        customerId: schedule.customerId,
+        customerName: customer?.name ?? schedule.customerName,
+        customerPhone: customer?.phone ?? schedule.customerPhone,
+        customerAddress: customer?.address ?? schedule.customerAddress,
+        customerGstin: customer?.gstin ?? '',
+        status: schedule.issueStatus,
+        items: schedule.items.map(shop._asToday).toList(),
+        discountPercent: schedule.discountPercent,
+        discountAmount: schedule.discountAmount,
+        invoiceDate: issueDate,
+        dueDate: issueDate.add(Duration(days: schedule.paymentTermDays)),
+        notes: schedule.notes,
+        termsText: schedule.termsText,
+        createdBy: userId,
+        createdByName: userName,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      shop: shop.settings,
+      partyState: customer?.state ?? '',
     );
   }
 
   /// What one run of [schedule] would bill.
-  static double totalOf(RecurringInvoiceModel schedule) =>
-      _totalsFor(schedule).grandTotal;
-
-  double _totalOf(RecurringInvoiceModel schedule) => totalOf(schedule);
+  static double totalOf(RecurringInvoiceModel schedule, ScheduleShop shop) =>
+      buildInvoice(schedule, schedule.nextRunAt, shop: shop).grandTotal;
 
   static String _labelOf(RecurringInvoiceModel schedule) =>
       schedule.title.isNotEmpty

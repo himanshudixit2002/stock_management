@@ -45,6 +45,20 @@ class _SlowProducts extends TestProducts {
   }
 }
 
+/// The internet was slow at the start: the first page has to stand in for all.
+class _Part extends TestProducts {
+  _Part(super.items);
+  bool asked = false;
+  @override
+  bool get isOnlyPart => !asked;
+  @override
+  Future<void> loadAnalytics({bool force = false}) async {
+    if (!force) return;
+    asked = true;
+    notifyListeners();
+  }
+}
+
 void main() {
   setUpAll(setupFirebaseForTests);
 
@@ -105,6 +119,9 @@ void main() {
       expect(find.byType(Dismissible), findsNothing);
       expect(find.text('±'), findsNothing);
       await tester.longPress(find.text('Masala Chai 250g'));
+      await tester.pumpAndSettle();
+      expect(find.text('Change prices'), findsNothing);
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       expect(find.text('Edit'), findsNothing);
       expect(find.text('Delete'), findsNothing);
@@ -244,6 +261,121 @@ void main() {
     });
   });
 
+  group('picking many on a phone', () {
+    testWidgets('begins beside the number, and the ticks add up', (
+      tester,
+    ) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const ProductListScreen());
+      final n = app.products.products.length;
+      await tester.tap(find.byKey(const Key('pick-many')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap to pick'), findsOneWidget);
+      expect(find.text('Pick all $n'), findsOneWidget);
+      // Nothing to do yet with none of them.
+      await tester.tap(find.text('Change prices'));
+      await tester.pumpAndSettle();
+      expect(app.opened, isEmpty);
+
+      // The search is still there, and what was ticked stays ticked.
+      await tester.enterText(find.byKey(const Key('product-search')), 'chai');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(find.text('Pick these 1'), findsOneWidget);
+      await tester.tap(find.text('Masala Chai 250g'));
+      await tester.enterText(find.byKey(const Key('product-search')), 'coffee');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('pick-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 picked'), findsOneWidget);
+      expect(find.text('Untick these 1'), findsOneWidget);
+      await tester.tap(find.text('Change prices'));
+      await tester.pumpAndSettle();
+      expect(app.opened.single.$1, AppRoutes.changePrices);
+      expect(app.opened.single.$2, {'chai', 'coffee'});
+
+      // Back without a change: the ticks are still there.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('2 picked'), findsOneWidget);
+      // After a change they have done their work.
+      await tester.tap(find.text('Change prices'));
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Products'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a long press begins with that one, and More does more with it',
+      (tester) async {
+        final app = ProductTestApp();
+        await app.pump(tester, const ProductListScreen());
+        await tester.longPress(find.text('Masala Chai 250g'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 picked'), findsOneWidget);
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        expect(find.text('Change together'), findsOneWidget);
+        await tester.tap(find.text('Edit'));
+        await tester.pumpAndSettle();
+        expect(app.opened.single.$1, AppRoutes.editProduct);
+        expect((app.opened.single.$2! as ProductModel).id, 'chai');
+      },
+    );
+
+    testWidgets('back lets go of the ticks, not of the page, and gives them '
+        'back', (tester) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const ProductListScreen());
+      await tester.tap(find.byKey(const Key('pick-many')));
+      await tester.pumpAndSettle();
+      final some = app.products.products.take(3).toList();
+      for (final p in some) {
+        await tester.tap(find.text(p.name));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('3 picked'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Products'), findsOneWidget);
+      expect(find.byType(ProductListScreen), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 picked'), findsOneWidget);
+    });
+
+    testWidgets('a part of the list is not called all', (tester) async {
+      final products = _Part(shopProducts());
+      final app = ProductTestApp(products: products);
+      await app.pump(tester, const ProductListScreen());
+      expect(
+        find.textContaining('of your products are here. The internet was slow'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('pick-many')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pick-all')), findsNothing);
+      await tester.tap(find.text('Load the rest'));
+      await tester.pumpAndSettle();
+      expect(products.asked, isTrue);
+      expect(find.byKey(const Key('pick-all')), findsOneWidget);
+    });
+
+    testWidgets('shows only what the role allows', (tester) async {
+      await ProductTestApp(
+        user: staffWithout({
+          AppPermissions.editProducts,
+          AppPermissions.bulkEdit,
+        }),
+      ).pump(tester, const ProductListScreen());
+      await tester.longPress(find.text('Masala Chai 250g'));
+      await tester.pumpAndSettle();
+      expect(find.text('Change prices'), findsNothing);
+      expect(find.text('Labels'), findsOneWidget);
+    });
+  });
+
   testWidgets('clearing the filters keeps the search', (tester) async {
     final app = ProductTestApp();
     await app.pump(tester, const ProductListScreen());
@@ -278,6 +410,7 @@ void main() {
         user: staffWithout({
           AppPermissions.editProducts,
           AppPermissions.viewReports,
+          AppPermissions.viewCosts,
         }),
       );
       await app.pump(tester, const ProductListScreen(), size: _laptop);
@@ -337,56 +470,58 @@ void main() {
   });
 
   group('picking many', () {
-    testWidgets('changes their prices together, and back', (tester) async {
+    testWidgets('hands the picked ones to Change prices', (tester) async {
       final app = ProductTestApp();
       await app.pump(tester, const ProductListScreen(), size: _laptop);
       await tester.tap(find.bySemanticsLabel('Pick Masala Chai 250g'));
       await tester.tap(find.bySemanticsLabel('Pick mango Drink 1L'));
       await tester.pumpAndSettle();
       expect(find.text('2 picked'), findsOneWidget);
-
       await tester.tap(find.text('Change prices'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('prices-amount')), '10');
-      await tester.pumpAndSettle();
-      expect(find.text('₹140 → ₹154'), findsOneWidget);
-      expect(find.text('₹70 → ₹77'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('prices-save')));
-      // Not pumpAndSettle: the undo message counts itself down and would be gone.
-      for (var i = 0; i < 4; i++) {
-        await tester.pump(const Duration(milliseconds: 250));
-      }
-      expect(app.products.patches.single, {
-        'chai': {'sellingPrice': 154.0},
-        'mango': {'sellingPrice': 77.0},
-      });
-      expect(find.text('2 picked'), findsNothing);
-
-      await tester.tap(find.text('Undo'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(app.products.patches.last, {
-        'chai': {'sellingPrice': 140.0},
-        'mango': {'sellingPrice': 70.0},
-      });
-      await tester.pumpAndSettle(const Duration(seconds: 6));
+      expect(app.opened.single.$1, AppRoutes.changePrices);
+      expect(app.opened.single.$2, {'chai', 'mango'});
     });
 
-    testWidgets('hands the picked ones to Edit together', (tester) async {
+    testWidgets('in a table the ticks add up, over any search', (tester) async {
       final app = ProductTestApp();
-      await app.pump(tester, const ProductListScreen());
-      await tester.longPress(find.text('Masala Chai 250g'));
+      await app.pump(tester, const ProductListScreen(), size: _laptop);
+      await tester.tap(find.bySemanticsLabel('Pick Masala Chai 250g'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pick many'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('mango Drink 1L'));
+      expect(find.text('1 picked'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('product-search')), 'coffee');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('pick-all')));
       await tester.pumpAndSettle();
       expect(find.text('2 picked'), findsOneWidget);
-      await tester.drag(find.text('Change prices'), const Offset(-200, 0));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit together'));
+      // Behind the dots where the head of the page has no room for it.
+      if (find.text('Change together').evaluate().isEmpty) {
+        await tester.tap(find.byTooltip('More for these'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Change together'));
       await tester.pumpAndSettle();
       expect(app.opened.single.$1, AppRoutes.bulkEdit);
-      expect(app.opened.single.$2, {'chai', 'mango'});
+      expect(app.opened.single.$2, {'chai', 'coffee'});
+    });
+
+    testWidgets('with Shift, all from one tick to the next', (tester) async {
+      final app = ProductTestApp();
+      await app.pump(tester, const ProductListScreen(), size: _laptop);
+      final shown = app.products.products;
+      await tester.tap(find.bySemanticsLabel('Pick ${shown[1].name}'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.bySemanticsLabel('Pick ${shown[4].name}'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('4 picked'), findsOneWidget);
+      // The last box emptied ends it: they are always there in a table.
+      for (final p in shown.sublist(1, 5)) {
+        await tester.tap(find.bySemanticsLabel('Pick ${p.name}'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Products'), findsOneWidget);
     });
   });
 

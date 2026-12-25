@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../models/product_model.dart';
 import '../services/shop_scan/spoken_name.dart';
 import '../services/shop_scan/spoken_value.dart';
+import 'category_tree.dart';
 import 'goods_words.dart';
 
 /// Normalized free-text: lowercase, trim, collapse whitespace.
@@ -189,7 +190,7 @@ bool productPassesSearchFilters(ProductModel p, ProductSearchFilters f) {
     }
   }
   if (f.categorySubstr != null && f.categorySubstr!.isNotEmpty) {
-    if (!p.categoryName.toLowerCase().contains(f.categorySubstr!)) {
+    if (!p.categoryWords.toLowerCase().contains(f.categorySubstr!)) {
       return false;
     }
   }
@@ -408,8 +409,8 @@ class _Doc {
       barcode = compactProductToken(p.barcode),
       fields = [
         ('Company', _shared(p.company)),
-        ('Category', _shared(p.categoryName)),
-        ('Sub-category', _shared(p.size)),
+        ('Category', _shared(p.categoryWords)),
+        ('Size or type', _shared(p.size)),
         (
           'Supplier',
           _shared(
@@ -420,7 +421,7 @@ class _Doc {
             ].join(' '),
           ),
         ),
-        ('Location', _shared(p.locationQuantities.keys.join(' '))),
+        ('Place', _shared(p.locationQuantities.keys.join(' '))),
         ('Description', _shared(p.description)),
       ] {
     var at = 0;
@@ -450,7 +451,11 @@ class _Doc {
   }
 }
 
-final Expando<_Doc> _docs = Expando();
+Expando<_Doc> _docs = Expando();
+
+/// The shelves the [_docs] were read with. A product on a small shelf is found by
+/// the name of the big one, so other shelves mean reading again.
+CategoryTree _docsOn = CategoryTree.now;
 
 /// Brands, categories and suppliers repeat across a catalogue: read once.
 final Map<String, List<String>> _read = {};
@@ -522,6 +527,11 @@ class _Index {
   static final List<_Index> _kept = [];
 
   static _Index of(List<ProductModel> catalog) {
+    if (!identical(_docsOn, CategoryTree.now)) {
+      _docsOn = CategoryTree.now;
+      _docs = Expando();
+      _kept.clear();
+    }
     for (final index in _kept) {
       if (index.holds(catalog)) return index;
     }
@@ -809,11 +819,10 @@ class _Hit {
   return nameOnly ? (_Hit(p, tier, sum, _someWords), missed) : (null, 2);
 }
 
-/// Whether a typed number is this product's price, cost or count.
+/// Whether a typed number is this product's price or count. Never its cost: a
+/// helper who may not see that could find it by trying numbers.
 bool _isFigure(ProductModel p, double? n) {
-  return n != null &&
-      n > 0 &&
-      (n == p.sellingPrice || n == p.costPrice || n == p.quantity);
+  return n != null && n > 0 && (n == p.sellingPrice || n == p.quantity);
 }
 
 /// Applies [parsed] to [catalog], ranks by relevance, returns top [limit] items.

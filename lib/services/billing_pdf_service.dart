@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -7,13 +8,19 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../models/invoice_model.dart';
 import '../models/billing_settings_model.dart';
+import '../models/khata_model.dart';
 import '../models/purchase_order_model.dart';
+import '../models/quotation_model.dart';
 import '../utils/whatsapp_share.dart';
 import 'excel_service.dart';
 import 'file_helper.dart' as file_helper;
+import '../utils/bill_foot.dart';
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
 import '../utils/invoice_print_format.dart';
+import '../utils/khata.dart';
+import '../utils/khata_words.dart';
+import '../utils/statement_days.dart';
 import '../utils/upi_payment_helper.dart';
 import 'thermal_receipt_pdf.dart';
 import 'thermal_receipt_text.dart';
@@ -35,13 +42,24 @@ class BillingPdfService {
   }
 
   String _fmt(double v, String symbol) => Money.withSymbol(symbol, v);
+  String _signed(double v, String symbol) =>
+      v < 0 ? '- ${_fmt(-v, symbol)}' : _fmt(v, symbol);
 
   // ==================== A4 INVOICE PDF ====================
 
+  /// A quotation on the same paper as a bill, with its own name and the day until
+  /// which the prices hold. [paper] is what `quotationPaper` made of it.
+  Future<ExportResult> generateQuotationPdf(
+    QuotationModel quotation,
+    InvoiceModel paper,
+    BillingSettings bs,
+  ) => generateInvoicePdf(paper, bs, quotation: quotation);
+
   Future<ExportResult> generateInvoicePdf(
     InvoiceModel invoice,
-    BillingSettings bs,
-  ) async {
+    BillingSettings bs, {
+    QuotationModel? quotation,
+  }) async {
     final sym = Money.symbolOrFallback(bs.currencySymbol);
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
@@ -52,9 +70,9 @@ class BillingPdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(40),
         build: (context) => [
-          _buildHeader(invoice, bs, sym),
+          _buildHeader(invoice, bs, sym, quotation),
           pw.SizedBox(height: 20),
-          _buildCustomerBlock(invoice),
+          _buildCustomerBlock(invoice, isOffer: quotation != null),
           pw.SizedBox(height: 16),
           _buildItemsTable(invoice, bs, sym),
           pw.SizedBox(height: 12),
@@ -91,12 +109,19 @@ class BillingPdfService {
     final bytes = await pdf.save();
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     return ExportResult(
-      'invoice_${invoice.invoiceNumber}_$timestamp.pdf',
+      '${quotation == null ? 'invoice' : 'quotation'}'
+      '_${invoice.invoiceNumber}_$timestamp.pdf',
       bytes,
     );
   }
 
-  pw.Widget _buildHeader(InvoiceModel invoice, BillingSettings bs, String sym) {
+  pw.Widget _buildHeader(
+    InvoiceModel invoice,
+    BillingSettings bs,
+    String sym,
+    QuotationModel? quotation,
+  ) {
+    final until = quotation?.validUntil;
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -159,7 +184,7 @@ class BillingPdfService {
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
             pw.Text(
-              invoice.typeLabel.toUpperCase(),
+              quotation != null ? 'QUOTATION' : invoice.typeLabel.toUpperCase(),
               style: pw.TextStyle(
                 fontSize: 20,
                 fontWeight: pw.FontWeight.bold,
@@ -176,46 +201,58 @@ class BillingPdfService {
               'Date: ${_dateFormat.format(invoice.invoiceDate)}',
               style: const pw.TextStyle(fontSize: 9),
             ),
-            pw.Text(
-              'Due: ${_dateFormat.format(invoice.dueDate)}',
-              style: const pw.TextStyle(fontSize: 9),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 3,
+            if (quotation == null)
+              pw.Text(
+                'Due: ${_dateFormat.format(invoice.dueDate)}',
+                style: const pw.TextStyle(fontSize: 9),
+              )
+            else if (until != null)
+              pw.Text(
+                'Good until: ${_dateFormat.format(until)}',
+                style: const pw.TextStyle(fontSize: 9),
               ),
-              decoration: pw.BoxDecoration(
-                color: invoice.isPaid
-                    ? PdfColors.green100
-                    : invoice.isOverdue
-                    ? PdfColors.red100
-                    : PdfColors.blue100,
-                borderRadius: pw.BorderRadius.circular(4),
-              ),
-              child: pw.Text(
-                invoice.statusLabel.toUpperCase(),
-                style: pw.TextStyle(
-                  fontSize: 8,
-                  fontWeight: pw.FontWeight.bold,
+            // How an offer stands is for the shop, not for its paper.
+            if (quotation == null) pw.SizedBox(height: 6),
+            if (quotation == null)
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: pw.BoxDecoration(
                   color: invoice.isPaid
-                      ? PdfColors.green800
+                      ? PdfColors.green100
                       : invoice.isOverdue
-                      ? PdfColors.red800
-                      : PdfColors.blue800,
+                      ? PdfColors.red100
+                      : PdfColors.blue100,
+                  borderRadius: pw.BorderRadius.circular(4),
+                ),
+                child: pw.Text(
+                  invoice.statusLabel.toUpperCase(),
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    fontWeight: pw.FontWeight.bold,
+                    color: invoice.isPaid
+                        ? PdfColors.green800
+                        : invoice.isOverdue
+                        ? PdfColors.red800
+                        : PdfColors.blue800,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ],
     );
   }
 
-  pw.Widget _buildCustomerBlock(InvoiceModel invoice) {
+  pw.Widget _buildCustomerBlock(InvoiceModel invoice, {bool isOffer = false}) {
     final isVendorSide = invoice.isVendorSide;
-    final partyLabel = isVendorSide ? 'Bill From:' : 'Bill To:';
+    final partyLabel = isVendorSide
+        ? 'Bill From:'
+        : isOffer
+        ? 'For:'
+        : 'Bill To:';
     final partyName = invoice.partyName;
     final phone = isVendorSide ? '' : invoice.customerPhone;
     final address = isVendorSide ? '' : invoice.customerAddress;
@@ -391,8 +428,20 @@ class BillingPdfService {
         ),
       );
     }
-    if (bs.enablePaymentTracking && !invoice.isNonTaxDocument) {
+    if (invoice.isCreditNote) {
+      // This paper gives money back or takes it off. It used to say "Amount Due"
+      // in red, and asked the customer for what we owe them.
+      if (invoice.amountPaid > 0.005) {
+        rows.add(_totalRow('Money Given Back', _fmt(invoice.amountPaid, sym)));
+      }
+    } else if (bs.enablePaymentTracking && !invoice.isNonTaxDocument) {
       rows.add(_totalRow('Amount Paid', _fmt(invoice.amountPaid, sym)));
+      for (final (label, amount) in takenOff(invoice)) {
+        rows.add(_totalRow(label, _signed(amount, sym)));
+      }
+      if (invoice.letGoAmount >= 0.005) {
+        rows.add(_totalRow('Let go', _fmt(invoice.letGoAmount, sym)));
+      }
       rows.add(
         _totalRow(
           'Amount Due',
@@ -403,6 +452,10 @@ class BillingPdfService {
               : PdfColors.green700,
         ),
       );
+    }
+
+    for (final (label, amount) in billFoot(invoice)) {
+      rows.add(_totalRow(label, _fmt(amount, sym)));
     }
 
     return pw.Row(
@@ -715,186 +768,60 @@ class BillingPdfService {
     );
   }
 
-  // ==================== CUSTOMER STATEMENT PDF ====================
+  // ==================== STATEMENT PDF ====================
 
-  Future<ExportResult> generateCustomerStatement({
-    required String customerName,
-    required List<InvoiceModel> invoices,
-    required DateTime startDate,
-    required DateTime endDate,
-    required BillingSettings bs,
-  }) async {
-    final sym = Money.symbolOrFallback(bs.currencySymbol);
-    final font = await _loadFont();
-    final theme = pw.ThemeData.withFont(base: font, bold: font);
-    final pdf = pw.Document(theme: theme);
-
-    final filtered =
-        invoices
-            .where(
-              (i) =>
-                  !i.isCancelled &&
-                  !i.invoiceDate.isBefore(startDate) &&
-                  !i.invoiceDate.isAfter(endDate.add(const Duration(days: 1))),
-            )
-            .toList()
-          ..sort((a, b) => a.invoiceDate.compareTo(b.invoiceDate));
-
-    double runningBalance = 0;
-    final rows = <List<String>>[];
-    for (final inv in filtered) {
-      runningBalance += inv.amountDue;
-      rows.add([
-        _dateFormat.format(inv.invoiceDate),
-        inv.invoiceNumber,
-        inv.statusLabel,
-        _fmt(inv.grandTotal, sym),
-        _fmt(inv.amountPaid, sym),
-        _fmt(inv.amountDue, sym),
-        _fmt(runningBalance, sym),
-      ]);
-    }
-
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(40),
-        build: (context) => [
-          pw.Text(
-            'Customer Statement',
-            style: pw.TextStyle(
-              fontSize: 18,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.teal,
-            ),
-          ),
-          pw.SizedBox(height: 8),
-          if (bs.businessName.isNotEmpty)
-            pw.Text(
-              bs.businessName,
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
-            ),
-          pw.SizedBox(height: 12),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'Customer: $customerName',
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    'Period: ${_dateFormat.format(startDate)} - ${_dateFormat.format(endDate)}',
-                    style: const pw.TextStyle(fontSize: 9),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 16),
-          pw.TableHelper.fromTextArray(
-            headers: [
-              'Date',
-              'Invoice #',
-              'Status',
-              'Total',
-              'Paid',
-              'Due',
-              'Balance',
-            ],
-            data: rows,
-            headerStyle: pw.TextStyle(
-              fontSize: 8,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.white,
-            ),
-            headerDecoration: const pw.BoxDecoration(color: PdfColors.teal),
-            cellStyle: const pw.TextStyle(fontSize: 8),
-            cellHeight: 22,
-            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-          ),
-          pw.SizedBox(height: 12),
-          pw.Row(
-            children: [
-              pw.Spacer(),
-              pw.Container(
-                padding: const pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  color: PdfColors.grey100,
-                  borderRadius: pw.BorderRadius.circular(4),
-                ),
-                child: pw.Text(
-                  'Left to pay: ${_fmt(runningBalance, sym)}',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
+  /// The rows of a statement: the day, what it was, what was billed, what was
+  /// paid, and what was left after it. What was struck through is not on paper.
+  @visibleForTesting
+  static List<List<String>> statementRows(
+    StatementDays days,
+    DateTime from,
+    KhataWords words,
+  ) {
+    String money(int paise) =>
+        Money.withSymbol(words.symbol, fromPaise(paise.abs()));
+    String left(int paise) => paise < 0 ? '- ${money(paise)}' : money(paise);
+    return [
+      if (days.before != 0)
+        [
+          'Before ${_dateFormat.format(from)}',
+          'From before',
+          '',
+          '',
+          left(days.before),
         ],
-        footer: (context) => _buildFooter(bs, context),
-      ),
-    );
-
-    final bytes = await pdf.save();
-    final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-    return ExportResult(
-      'statement_${customerName.replaceAll(' ', '_')}_$timestamp.pdf',
-      bytes,
-    );
+      for (final line in days.lines)
+        if (!line.struck)
+          [
+            line.isUndated ? '' : _dateFormat.format(line.at),
+            [
+              words.title(line),
+              if (line.kind == KhataLineKind.bill)
+                whatWasIn(line.bill!, most: 3),
+            ].where((s) => s.isNotEmpty).join(': '),
+            if (line.gave > 0) money(line.gave) else '',
+            if (line.got > 0) money(line.got) else '',
+            left(line.left),
+          ],
+    ];
   }
 
-  // ==================== VENDOR STATEMENT PDF ====================
-
-  Future<ExportResult> generateVendorStatement({
-    required String vendorName,
-    required List<InvoiceModel> invoices,
-    required DateTime startDate,
-    required DateTime endDate,
+  /// The khata of somebody from one day to another, on paper.
+  Future<ExportResult> generateStatement({
+    required KhataSide side,
+    required String name,
+    required StatementDays days,
+    required DateTime from,
+    required DateTime to,
     required BillingSettings bs,
   }) async {
     final sym = Money.symbolOrFallback(bs.currencySymbol);
+    final words = KhataWords(side, sym);
+    final customer = side == KhataSide.customer;
     final font = await _loadFont();
     final theme = pw.ThemeData.withFont(base: font, bold: font);
     final pdf = pw.Document(theme: theme);
-
-    final filtered =
-        invoices
-            .where(
-              (i) =>
-                  !i.isCancelled &&
-                  !i.invoiceDate.isBefore(startDate) &&
-                  !i.invoiceDate.isAfter(endDate.add(const Duration(days: 1))),
-            )
-            .toList()
-          ..sort((a, b) => a.invoiceDate.compareTo(b.invoiceDate));
-
-    double runningBalance = 0;
-    final rows = <List<String>>[];
-    for (final inv in filtered) {
-      runningBalance += inv.amountDue;
-      rows.add([
-        _dateFormat.format(inv.invoiceDate),
-        inv.invoiceNumber,
-        inv.statusLabel,
-        _fmt(inv.grandTotal, sym),
-        _fmt(inv.amountPaid, sym),
-        _fmt(inv.amountDue, sym),
-        _fmt(runningBalance, sym),
-      ]);
-    }
+    final left = days.left;
 
     pdf.addPage(
       pw.MultiPage(
@@ -902,7 +829,7 @@ class BillingPdfService {
         margin: const pw.EdgeInsets.all(40),
         build: (context) => [
           pw.Text(
-            'Supplier Statement',
+            customer ? 'Customer Statement' : 'Supplier Statement',
             style: pw.TextStyle(
               fontSize: 18,
               fontWeight: pw.FontWeight.bold,
@@ -919,41 +846,37 @@ class BillingPdfService {
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'Supplier: $vendorName',
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
+              pw.Expanded(
+                child: pw.Text(
+                  '${customer ? 'Customer' : 'Supplier'}: $name',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
                   ),
-                ],
+                ),
               ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    'Period: ${_dateFormat.format(startDate)} - ${_dateFormat.format(endDate)}',
-                    style: const pw.TextStyle(fontSize: 9),
-                  ),
-                ],
+              pw.Text(
+                '${_dateFormat.format(from)} to ${_dateFormat.format(to)}',
+                style: const pw.TextStyle(fontSize: 9),
               ),
             ],
           ),
           pw.SizedBox(height: 16),
           pw.TableHelper.fromTextArray(
-            headers: [
-              'Date',
-              'Bill #',
-              'Status',
-              'Total',
-              'Paid',
-              'Due',
-              'Balance',
-            ],
-            data: rows,
+            headers: ['Date', 'What', 'Billed', 'Paid', 'Left'],
+            data: statementRows(days, from, words),
+            columnWidths: const {
+              0: pw.FixedColumnWidth(78),
+              1: pw.FlexColumnWidth(),
+              2: pw.FixedColumnWidth(74),
+              3: pw.FixedColumnWidth(74),
+              4: pw.FixedColumnWidth(80),
+            },
+            cellAlignments: const {
+              2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
+            },
             headerStyle: pw.TextStyle(
               fontSize: 8,
               fontWeight: pw.FontWeight.bold,
@@ -975,7 +898,12 @@ class BillingPdfService {
                   borderRadius: pw.BorderRadius.circular(4),
                 ),
                 child: pw.Text(
-                  'Left to pay: ${_fmt(runningBalance, sym)}',
+                  // Read by the other side too, so not "you hold for them".
+                  left > 0
+                      ? 'Left to pay: ${_fmt(fromPaise(left), sym)}'
+                      : left < 0
+                      ? 'Kept for later: ${_fmt(fromPaise(-left), sym)}'
+                      : 'Nothing is left to pay',
                   style: pw.TextStyle(
                     fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
@@ -984,15 +912,29 @@ class BillingPdfService {
               ),
             ],
           ),
+          if (customer &&
+              left > 0 &&
+              UpiPaymentHelper.isValidVpa(bs.upiId)) ...[
+            pw.SizedBox(height: 8),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'UPI: ${bs.upiId.trim()}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ),
+          ],
         ],
-        footer: (context) => _buildFooter(bs, context),
+        // What the shop writes under its bills is about goods, not about a khata.
+        footer: (context) =>
+            _buildFooter(bs.copyWith(invoiceFooter: ''), context),
       ),
     );
 
     final bytes = await pdf.save();
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     return ExportResult(
-      'vendor_statement_${vendorName.replaceAll(' ', '_')}_$timestamp.pdf',
+      'statement_${name.replaceAll(RegExp(r'\s+'), '_')}_$timestamp.pdf',
       bytes,
     );
   }
@@ -1147,6 +1089,26 @@ class BillingPdfService {
 
   Future<void> shareInvoice(InvoiceModel invoice, BillingSettings bs) async {
     final result = await generateInvoicePdf(invoice, bs);
+    await file_helper.saveAndShareFile(result.fileName, result.bytes);
+  }
+
+  Future<void> printQuotation(
+    QuotationModel quotation,
+    InvoiceModel paper,
+    BillingSettings bs,
+  ) async {
+    final result = await generateQuotationPdf(quotation, paper, bs);
+    await Printing.layoutPdf(
+      onLayout: (_) async => Uint8List.fromList(result.bytes),
+    );
+  }
+
+  Future<void> shareQuotation(
+    QuotationModel quotation,
+    InvoiceModel paper,
+    BillingSettings bs,
+  ) async {
+    final result = await generateQuotationPdf(quotation, paper, bs);
     await file_helper.saveAndShareFile(result.fileName, result.bytes);
   }
 

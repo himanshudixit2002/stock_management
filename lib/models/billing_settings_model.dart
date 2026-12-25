@@ -12,6 +12,10 @@ class BillingSettings {
   final double defaultTaxRate;
   final bool taxInclusive;
   final bool enableRoundOff;
+
+  /// At the foot of a bill what else the customer owes: "This bill 540, from
+  /// before 1,650, in all 2,190".
+  final bool showDuesOnBill;
   final String invoicePrefix;
   final int nextInvoiceNumber;
   final int defaultPaymentTermDays;
@@ -81,6 +85,7 @@ class BillingSettings {
     this.defaultTaxRate = 0,
     this.taxInclusive = false,
     this.enableRoundOff = false,
+    this.showDuesOnBill = true,
     this.invoicePrefix = 'INV',
     this.nextInvoiceNumber = 1,
     this.defaultPaymentTermDays = 0,
@@ -126,6 +131,7 @@ class BillingSettings {
       defaultTaxRate: safeDouble(map['defaultTaxRate']),
       taxInclusive: safeBool(map['taxInclusive']),
       enableRoundOff: safeBool(map['enableRoundOff']),
+      showDuesOnBill: safeBool(map['showDuesOnBill'], true),
       invoicePrefix: safeString(map['invoicePrefix'], 'INV'),
       nextInvoiceNumber: safeInt(map['nextInvoiceNumber'], 1),
       defaultPaymentTermDays: safeInt(map['defaultPaymentTermDays']),
@@ -185,6 +191,7 @@ class BillingSettings {
     'defaultTaxRate': defaultTaxRate,
     'taxInclusive': taxInclusive,
     'enableRoundOff': enableRoundOff,
+    'showDuesOnBill': showDuesOnBill,
     'invoicePrefix': invoicePrefix,
     'nextInvoiceNumber': nextInvoiceNumber,
     'defaultPaymentTermDays': defaultPaymentTermDays,
@@ -231,6 +238,7 @@ class BillingSettings {
     double? defaultTaxRate,
     bool? taxInclusive,
     bool? enableRoundOff,
+    bool? showDuesOnBill,
     String? invoicePrefix,
     int? nextInvoiceNumber,
     int? defaultPaymentTermDays,
@@ -274,6 +282,7 @@ class BillingSettings {
       defaultTaxRate: defaultTaxRate ?? this.defaultTaxRate,
       taxInclusive: taxInclusive ?? this.taxInclusive,
       enableRoundOff: enableRoundOff ?? this.enableRoundOff,
+      showDuesOnBill: showDuesOnBill ?? this.showDuesOnBill,
       invoicePrefix: invoicePrefix ?? this.invoicePrefix,
       nextInvoiceNumber: nextInvoiceNumber ?? this.nextInvoiceNumber,
       defaultPaymentTermDays:

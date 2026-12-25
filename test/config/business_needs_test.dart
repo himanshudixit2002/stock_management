@@ -126,8 +126,25 @@ void main() {
         'expenses',
       }, current: _gates({}));
       expect(hidden, isNot(contains('expenses')));
-      expect(hidden, isNot(contains('dayBook')));
     });
+  });
+
+  test('whoever makes bills has a day book, and may still hide it', () {
+    expect(
+      _gates({'billing'}).hiddenFeatures,
+      isNot(anyOf(contains('dayBook'), contains('closeDay'))),
+    );
+    // Hidden before there was a diary: it stays hidden, until somebody asks.
+    final before = _gates({'billing'});
+    final hidden = BusinessNeeds.hiddenFeaturesFor(
+      {'billing', 'expenses'},
+      current: FeatureGateState(
+        billing: true,
+        hiddenFeatures: {...before.hiddenFeatures, 'dayBook'},
+      ),
+    );
+    expect(hidden, contains('dayBook'));
+    expect(hidden, isNot(contains('expenses')));
   });
 
   test('home shortcuts are real and lead with selling', () {

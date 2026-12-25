@@ -11,6 +11,7 @@ import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -244,7 +245,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
 
   Future<void> _issueParts(ServiceJobModel job) async {
     final locations = context.read<SettingsProvider>().locations;
-    var location = locations.isNotEmpty ? locations.first : 'Main';
+    var location = defaultStockLocation(context.read<SettingsProvider>());
 
     final confirmed = await showSheet<bool>(
       context: context,

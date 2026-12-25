@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +9,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
+import '../../utils/stock_places.dart';
 
 const unknownProduct = 'Unknown product';
 
@@ -66,7 +65,7 @@ String dayHeading(DateTime date) {
 extension ProductPlaces on ProductModel {
   /// "28 pcs in Main Store, 2 pcs kept aside". With more than one place the sum
   /// comes first and the places last, because a card has room for two lines:
-  /// "32 pcs in all, 2 pcs kept aside, 28 pcs in Main Store, 4 pcs in Warehouse".
+  /// "32 pcs in all, 2 pcs kept aside, 28 pcs in Main Store, 4 pcs on the way".
   String get placesLine {
     final held = heldQuantity > 0
         ? '${formatQuantity(heldQuantity)} kept aside'
@@ -77,62 +76,53 @@ extension ProductPlaces on ProductModel {
         if (count > 0) place: count,
     };
     if (places.values.singleOrNull == quantity) {
-      return [
-        '${formatQuantity(quantity)} in ${places.keys.single}',
-        ?held,
-      ].join(', ');
+      return [_standing(places.keys.single, quantity), ?held].join(', ');
     }
     return [
       '${formatQuantity(quantity)} in ${places.isEmpty ? 'stock' : 'all'}',
       ?held,
       for (final MapEntry(key: place, value: count) in places.entries)
-        '${formatQuantity(count)} in $place',
+        _standing(place, count),
     ].join(', ');
   }
+
+  /// "28 pcs in Main Store", "4 pcs on the way".
+  String _standing(String place, int count) => isShelf(place)
+      ? '${formatQuantity(count)} in $place'
+      : '${formatQuantity(count)} ${placeWords(place).toLowerCase()}';
 
   /// How many can leave [place].
   ///
   /// What is kept aside there stays, and so does what is kept aside without a
-  /// place, which is how the app keeps things aside. The form used to promise
-  /// all 28 of a shop where 28 were kept aside, and saving it then failed.
-  ///
-  /// The goods of a [hold] may leave. What is kept in [place] for somebody else
-  /// still stays: it went out with them, and an order had nothing left to send.
-  int freeAt(String place, [StockHoldModel? hold]) {
-    if (hold == null) {
-      return math.min(availableAtLocation(place), availableQuantity);
-    }
-    final others =
-        (heldLocationQuantities[place] ?? 0) -
-        (hold.location == place ? hold.remainingQuantity : 0);
-    return math.max(0, (locationQuantities[place] ?? 0) - math.max(0, others));
-  }
+  /// place. The form used to promise all 28 of a shop where 28 were kept aside,
+  /// and saving it then failed.
+  int freeAt(String place) => availableAtLocation(place);
 
   /// "28 pcs there now, 26 pcs can leave", for a list of places.
-  String thereNow(String place, [StockHoldModel? hold]) {
+  String thereNow(String place) {
     final here = locationQuantities[place] ?? 0;
-    final free = freeAt(place, hold);
+    final free = freeAt(place);
     return free == here
         ? '${formatQuantity(here)} there now'
         : '${formatQuantity(here)} there now, ${formatQuantity(free)} can leave';
   }
 
   /// What is wrong when more is asked for than can leave [place].
-  String onlyFrom(String place, [StockHoldModel? hold]) {
-    final free = freeAt(place, hold);
+  String onlyFrom(String place) {
+    final free = freeAt(place);
     if (free > 0) return 'Only ${formatQuantity(free)} can leave $place.';
-    if ((locationQuantities[place] ?? 0) <= 0) {
-      return 'There is nothing in $place.';
-    }
-    return hold == null
-        ? 'What is in $place is kept aside. Free it first.'
-        : 'What is in $place is kept aside for others.';
+    return (locationQuantities[place] ?? 0) <= 0
+        ? 'There is nothing in $place.'
+        : 'What is in $place is kept aside for somebody.';
   }
 
   /// Why there is no place to take it from.
-  String get noPlaceLine => quantity > 0 && availableQuantity == 0
-      ? 'All of it is kept aside. Free it first.'
-      : 'There is no stock of this product in any place.';
+  String get noPlaceLine {
+    if (shelves.isEmpty && onTheRoad > 0) return whyNoShelf(roadPlace)!;
+    return shelfQuantity > 0 && sellableQuantity == 0
+        ? 'All of it is kept aside for somebody.'
+        : 'There is no stock of this product in any place.';
+  }
 }
 
 final _billCode = RegExp(r'\b(?:INV|BILL)\s*#\s*');
@@ -188,8 +178,8 @@ extension StockChangeWords on StockTransactionModel {
         .trim()
         .replaceFirst(_correctionPrefix, '')
         .replaceAll(_billCode, 'bill ')
-        .replaceAll(_salesOrderCode, 'sales order')
-        .replaceAll(_purchaseOrderCode, 'purchase order')
+        .replaceAll(_salesOrderCode, 'customer order')
+        .replaceAll(_purchaseOrderCode, 'list to a supplier')
         .replaceAllMapped(_returnCode, (match) => match[1]!)
         .replaceAll(' — ', ', ');
     // What a correction is called when nobody gave a reason.

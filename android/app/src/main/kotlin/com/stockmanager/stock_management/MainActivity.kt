@@ -1,5 +1,6 @@
 package com.stockmanager.stock_management
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -24,5 +25,15 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         ShopMedia(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         DeviceId(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        phoneBook = PhoneBook(flutterEngine.dartExecutor.binaryMessenger, this)
+    }
+
+    private var phoneBook: PhoneBook? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (phoneBook?.onResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 }

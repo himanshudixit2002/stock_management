@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/default_location.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -10,8 +11,17 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/return_provider.dart';
+import '../../providers/vendor_provider.dart';
+import '../../models/vendor_model.dart';
+import '../../services/buy_lists.dart';
+import '../../services/give_back_service.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/give_back.dart';
+import '../../utils/give_back_ui.dart';
+import '../../utils/needs_internet.dart';
+import '../../utils/new_names.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -27,10 +37,11 @@ import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
-import '../../utils/validators.dart';
 import '../pos/widgets/pos_ui.dart';
+import '../returns/widgets/back_on_shelf.dart';
 import 'stock_words.dart';
 import 'widgets/stock_desk.dart';
+import '../buying/put_on_list.dart';
 
 class DamageReportScreen extends StatefulWidget {
   final ProductModel? product;
@@ -68,7 +79,21 @@ class _DamageReportScreenState extends State<DamageReportScreen>
   /// Where the last one was, on a computer. It is chosen again when the next
   /// product is there too.
   String? _keptPlace;
+
+  /// Its supplier takes it back. Then it is no loss: it waits for their next van.
+  bool _goesBack = false;
   bool _isLoading = false;
+
+  /// Who brings the chosen product, or null.
+  VendorModel? get _supplier {
+    final product = _selectedProduct;
+    if (product == null || !context.read<SettingsProvider>().vendorsEnabled) {
+      return null;
+    }
+    final suppliers = context.read<VendorProvider>().getVendorIdMap();
+    return suppliers[BuyLists.supplierOf(product, suppliers)];
+  }
+
   bool get _hasUnsavedChanges =>
       _quantityController.text.trim().isNotEmpty ||
       _locationController.text.trim().isNotEmpty ||
@@ -86,13 +111,13 @@ class _DamageReportScreenState extends State<DamageReportScreen>
     return _selectedProduct!.freeAt(_selectedLocation);
   }
 
-  /// The place of [product], when there is no choice to make.
-  static String _onlyPlaceOf(ProductModel? product) =>
-      product?.locationQuantities.entries
-          .where((e) => e.value > 0)
-          .singleOrNull
-          ?.key ??
-      '';
+  /// The place of [product], when there is no choice to make, or when this phone
+  /// was said to stand in one of them.
+  String _onlyPlaceOf(ProductModel? product) {
+    final places = product?.shelves.keys ?? const <String>[];
+    final here = defaultStockLocation(context.read<SettingsProvider>());
+    return places.singleOrNull ?? (places.contains(here) ? here : '');
+  }
 
   @override
   void initState() {
@@ -150,6 +175,10 @@ class _DamageReportScreenState extends State<DamageReportScreen>
 
     final qty = int.tryParse(_quantityController.text);
     if (qty == null || qty <= 0) return;
+    if (_supplier case final supplier? when _goesBack) {
+      await _layAside(supplier, qty);
+      return;
+    }
     if (!await yesByEnter(context, () => _confirmDamage(qty)) || !mounted) {
       return;
     }
@@ -224,6 +253,78 @@ class _DamageReportScreenState extends State<DamageReportScreen>
     }
   }
 
+  /// Nothing is lost while they take it back, so nothing is asked: Undo is there.
+  String _lineId = '';
+  String _lineIsFor = '';
+
+  Future<void> _layAside(VendorModel supplier, int qty) async {
+    final user = context.read<AuthProvider>().currentUser;
+    final product = _selectedProduct!;
+    if (user == null || isWithoutInternet(context)) return;
+    setState(() => _isLoading = true);
+    final returns = context.read<ReturnProvider>();
+    // The same for the same thing, so that a second press after a lost answer lays
+    // it down once.
+    final what = '${product.id} $qty $_selectedLocation ${supplier.id}';
+    if (what != _lineIsFor) _lineId = returns.newLineId();
+    _lineIsFor = what;
+    final lineId = _lineId;
+    final reason = _reasonController.text.trim();
+    final laid = await returns.layDown(
+      supplierId: supplier.id,
+      supplierName: supplier.name,
+      things: [
+        ToGiveBack(
+          id: lineId,
+          productId: product.id,
+          name: product.name,
+          quantity: qty,
+          why: reason == 'Expired' ? BackWhy.old : BackWhy.broken,
+          note: reason == 'Expired' ? '' : reason,
+          place: _selectedLocation,
+          unit: product.baseUnit,
+        ),
+      ],
+      startPlace: _selectedLocation,
+      userId: user.uid,
+      userName: user.name,
+    );
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (!laid) {
+      showErrorSnackBar(
+        context,
+        returns.errorMessage ?? 'Could not write this down.',
+      );
+      return;
+    }
+    // Two more of the same are another line.
+    _lineIsFor = '';
+    HapticFeedback.mediumImpact();
+    showStockAfter(context);
+    final next = widget.product == null && FormSides.fitsIn(context);
+    final navigator = Navigator.of(context);
+    offerBackOnShelf(
+      navigator.context,
+      words: '${product.formatQuantity(qty)} of ${product.name}',
+      supplierId: supplier.id,
+      supplierName: supplier.name,
+      lineId: lineId,
+      pieces: qty,
+    );
+    _quantityController.clear();
+    _reasonController.clear();
+    setState(() {
+      if (widget.product == null) _selectedProduct = null;
+      _selectedLocation = '';
+      _selectedReason = null;
+      _goesBack = false;
+      _submitted = false;
+      _formKey = GlobalKey<FormState>();
+    });
+    next ? cursorTo(searchFocus) : navigator.pop();
+  }
+
   void _showLowStockBanner(
     BuildContext context,
     ProductModel product,
@@ -248,7 +349,7 @@ class _DamageReportScreenState extends State<DamageReportScreen>
           TextButton(
             onPressed: () {
               messenger.hideCurrentMaterialBanner();
-              navigator.pushNamed(AppRoutes.createPurchaseOrder);
+              putOnList(navigator.context, [product]);
             },
             child: const Text('Order more'),
           ),
@@ -334,19 +435,12 @@ class _DamageReportScreenState extends State<DamageReportScreen>
       }
     }
 
-    final products = allProducts
-        .where(
-          (p) =>
-              p.quantity > 0 && p.locationQuantities.values.any((q) => q > 0),
-        )
-        .toList();
+    final products = [
+      for (final p in allProducts)
+        if (p.quantity > 0 && p.shelves.isNotEmpty) p,
+    ];
 
-    final productLocations =
-        _selectedProduct?.locationQuantities.entries
-            .where((e) => e.value > 0)
-            .map((e) => e.key)
-            .toList() ??
-        [];
+    final productLocations = _selectedProduct?.shelves.keys.toList() ?? [];
 
     // After each change they are loaded again, and for a moment there are none.
     final loading = allProducts.isEmpty && productProvider.isLoading;
@@ -386,9 +480,9 @@ class _DamageReportScreenState extends State<DamageReportScreen>
           title: 'No Stock Available',
           subtitle:
               'You have no stock, so there is nothing to mark as damaged.',
-          buttonText: 'Go to Stock In',
+          buttonText: 'Goods came in',
           onButtonPressed: () =>
-              Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
+              Navigator.pushReplacementNamed(context, AppRoutes.goodsIn),
         ),
       );
     }
@@ -503,6 +597,17 @@ class _DamageReportScreenState extends State<DamageReportScreen>
           return null;
         },
       ),
+      if (_supplier case final supplier?)
+        SwitchListTile(
+          key: const Key('damage-goes-back'),
+          contentPadding: EdgeInsets.zero,
+          title: Text('${supplier.name} takes it back'),
+          subtitle: const Text(
+            'Then it waits for their next van, and is no loss',
+          ),
+          value: _goesBack,
+          onChanged: (on) => setState(() => _goesBack = on),
+        ),
     ];
     final why = FormSection(
       title: 'What happened',
@@ -525,7 +630,11 @@ class _DamageReportScreenState extends State<DamageReportScreen>
               const SizedBox(height: 12),
             ],
             ShimmerButton(
-              label: _isLoading ? 'Saving…' : 'Report Damage',
+              label: _isLoading
+                  ? 'Saving…'
+                  : _goesBack && _supplier != null
+                  ? 'Keep it for their van'
+                  : 'Report Damage',
               icon: Icons.report_rounded,
               onPressed: _isLoading || exceedsStock ? null : _reportDamage,
             ),
@@ -668,11 +777,13 @@ class _DamageReportScreenState extends State<DamageReportScreen>
                     setState(() => _selectedLocation = place ?? '');
                     if (place != null) quantityFocus.requestFocus();
                   },
-                  onNew: () async {
-                    final place = await _newPlace();
-                    if (place == null || !mounted) return;
-                    setState(() => _selectedLocation = place);
-                  },
+                  onNew: !mayAddPlace(context)
+                      ? null
+                      : () async {
+                          final place = await askNewPlace(context);
+                          if (place == null || !mounted) return;
+                          setState(() => _selectedLocation = place);
+                        },
                   help: _selectedLocation.isEmpty
                       ? null
                       : '${product.formatQuantity(_availableAtLocation)} '
@@ -728,19 +839,6 @@ class _DamageReportScreenState extends State<DamageReportScreen>
     return qty > _availableAtLocation ? _tooMany(_selectedProduct) : null;
   }
 
-  /// The name of a place that was just added, or null.
-  Future<String?> _newPlace() {
-    final settings = context.read<SettingsProvider>();
-    return showAddNameDialog(
-      context,
-      title: 'Add new location',
-      labelText: 'Location name',
-      hint: 'e.g. Main Warehouse',
-      validator: validateLocationName,
-      onAdd: (name) => settings.addLocation(name),
-    );
-  }
-
   /// What is wrong when more is asked for than there is.
   String _tooMany(ProductModel? product) => product == null
       ? 'Choose the product first.'
@@ -759,10 +857,10 @@ class _DamageReportScreenState extends State<DamageReportScreen>
       onTap: () async {
         final result = await showSearchablePicker(
           context: context,
-          title: 'Location',
+          title: 'Place',
           selectedValue: _selectedLocation.isEmpty ? null : _selectedLocation,
-          addNewLabel: 'Add new location',
-          addNewValue: '__create_new__',
+          addNewLabel: mayAddPlace(context) ? 'A new place' : null,
+          addNewValue: mayAddPlace(context) ? '__create_new__' : null,
           items: places.map((loc) {
             return PickerItem(
               value: loc,
@@ -778,7 +876,7 @@ class _DamageReportScreenState extends State<DamageReportScreen>
         );
         if (result == null || !context.mounted) return;
         if (result == '__create_new__') {
-          final newName = await _newPlace();
+          final newName = await askNewPlace(context);
           if (newName != null && mounted) {
             setState(() => _selectedLocation = newName);
           }
@@ -788,11 +886,11 @@ class _DamageReportScreenState extends State<DamageReportScreen>
       },
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: 'Location *',
+          labelText: 'Place *',
           prefixIcon: const Icon(Icons.location_on_rounded),
           suffixIcon: _selectedLocation.isNotEmpty
               ? IconButton(
-                  tooltip: 'Clear location',
+                  tooltip: 'Clear the place',
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => setState(() => _selectedLocation = ''),
                 )
@@ -805,7 +903,7 @@ class _DamageReportScreenState extends State<DamageReportScreen>
               : null,
         ),
         child: Text(
-          _selectedLocation.isEmpty ? 'Select location' : _selectedLocation,
+          _selectedLocation.isEmpty ? 'Choose the place' : _selectedLocation,
           style: TextStyle(
             color: _selectedLocation.isNotEmpty
                 ? AppTheme.textPri(context)

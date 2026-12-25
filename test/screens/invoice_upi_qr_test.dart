@@ -107,7 +107,8 @@ void main() {
     expect(find.byType(UpiQrView), findsOneWidget);
     expect(find.text('shop@okaxis'), findsOneWidget);
     expect(find.text('WhatsApp Reminder'), findsOneWidget);
-    expect(find.textContaining('Amount due'), findsOneWidget);
+    // With what is left to pay on it.
+    expect(find.text('Scan to pay ₹320.00'), findsOneWidget);
   });
 
   testWidgets('unpaid invoice without UPI still offers a WhatsApp reminder', (

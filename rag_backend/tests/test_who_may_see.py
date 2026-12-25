@@ -217,14 +217,53 @@ def test_the_owner_sees_every_one_of_them(priced):
 
 @pytest.mark.parametrize("line", ["aaj ka profit", "tea ka kharid rate", "what sells at a loss", "how much do i earn on each tea"])
 def test_they_are_told_whom_to_ask(priced, line):
-    assert "View Reports" in Talk(can=STAFF)(line)["answer"]
+    assert "See buying prices" in Talk(can=STAFF)(line)["answer"]
 
 
 def test_who_changes_prices_sees_the_buying_price_and_not_the_profit_of_the_shop(priced):
     """As in the app: "You buy at" is on the page of a product, the profit on the Reports page."""
-    editor = (*STAFF, "canEditProducts")
+    editor = (*STAFF, "canEditProducts", "canViewCosts")
     assert "31.37" in Talk(can=editor)("tea ka kharid rate")["answer"]
     assert "40.89" not in everything(Talk(can=editor)("aaj ka profit")) and "40.89" not in everything(Talk(can=editor)("sales this month"))
+
+
+def test_who_sees_the_reports_without_the_buying_prices_hears_no_profit(priced):
+    """The two are different switches now, and profit is one step from what goods cost."""
+    clerk = (*STAFF, "canViewReports", "canEditProducts")
+    for line in ASKS:
+        assert not prices_in(Talk(can=clerk)(line)), line
+
+
+@pytest.mark.parametrize("role, own, sees", [
+    # Saved before there was a switch for it: as it was.
+    ({"canEditProducts": True}, {}, True), ({"canViewReports": True}, None, True), ({"canStockIn": True}, {}, False),
+    ({"canStockIn": True}, {"canViewReports": True}, True), (None, None, False),
+    # Said for the role, and said for one person.
+    ({"canViewReports": True, "canViewCosts": False}, {}, False), ({"canViewCosts": True}, {}, True),
+    ({"canViewCosts": True}, {"canViewCosts": False}, False), ({"canViewCosts": False}, {"canViewCosts": True}, True),
+    ({"canViewCosts": False, "canViewReports": True}, {"canStockIn": True}, False),
+])
+def test_who_sees_what_goods_cost(role, own, sees):
+    import who
+
+    assert who.sees_costs(role, own) is sees
+
+
+def test_the_switch_of_the_role_counts_on_the_server_too(api, cloud):
+    from conftest import saved
+
+    cloud.open("asha_shop", saved("Old Mug", 40, 90, 61.19), transactions=[moved("tea", 2, days=d) for d in range(1, 40)])
+    cloud.member("asha_shop", "ravi", *STAFF, "canViewReports")
+    import auth
+
+    assert auth._permissions_for("ravi", "asha_shop").get("canViewCosts") is True
+
+
+def test_nobody_changes_a_buying_price_they_do_not_see(priced):
+    form = {"do": "price", "things": [{"name": "Tea"}], "buying": True, "amount": 33}
+    refused = Talk(can=(*STAFF, "canEditProducts"))("tea ka kharid rate 33 karo", maybe=form)
+    assert not refused["pending_action"] and not prices_in(refused)
+    assert Talk(can=(*STAFF, "canEditProducts", "canViewCosts"))("tea ka kharid rate 33 karo", maybe=form)["pending_action"]
 
 
 def test_the_card_for_damage_leaves_the_loss_out(priced):
@@ -260,5 +299,5 @@ def test_every_permission_is_one_the_app_knows():
 
     with open(REPOSITORY / "lib" / "config" / "permissions.dart", encoding="utf-8") as handle:
         known = set(re.findall(r"= '(can\w+)';", handle.read()))
-    used = {*changes.NEEDS.values(), *(p for a in actions.ACTIONS for p in (a.permission, a.also) if p), *who.BILLS, *who.PROFIT, *who.COSTS, *who.EXPENSES, *who.ORDER}
+    used = {*changes.NEEDS.values(), *(p for a in actions.ACTIONS for p in (a.permission, a.also) if p), *who.BILLS, *who.COSTS, *who.EXPENSES, *who.ORDER}
     assert len(known) > 80 and used <= known, used - known

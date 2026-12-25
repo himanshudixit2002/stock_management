@@ -257,7 +257,7 @@ void main() {
         ('shop.phone', 'koi nahi'),
         ('shop.address', 'none'),
         ('bill.lastLine', 'nothing'),
-        ('stock.brands', 'I do not need brands'),
+        ('stock.brands', 'I do not need companies'),
         ('helpers.invite', 'no'),
         ('helpers.invite', 'I work alone'),
         ('helpers.invite', 'main akela hoon'),

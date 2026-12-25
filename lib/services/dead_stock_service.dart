@@ -1,8 +1,20 @@
+import '../models/invoice_model.dart';
 import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 
 /// How stale a product's demand is.
-enum MovementBand { fresh, slowing, stale, dead, neverSold, justIn }
+enum MovementBand {
+  fresh,
+  slowing,
+  stale,
+  dead,
+  neverSold,
+  justIn,
+
+  /// No sale since the first change that is loaded, and nobody can say what was
+  /// before it.
+  notKnown,
+}
 
 /// One product, ranked by how long its stock has sat still.
 class DeadStockEntry {
@@ -48,6 +60,7 @@ class DeadStockReport {
     required this.staleValue,
     required this.bandCounts,
     required this.transactionsCovered,
+    this.knownFrom,
   });
 
   /// Every analysed product, worst first.
@@ -64,11 +77,11 @@ class DeadStockReport {
   final double staleValue;
   final Map<MovementBand, int> bandCounts;
 
-  /// How many transactions the analysis actually saw. The transaction stream is
-  /// capped, so a workspace with a long history may be judged on a partial
-  /// window — the screen says so rather than quietly reporting everything as
-  /// dead.
+  /// How many sales the analysis actually saw, on bills and in the stock history.
   final int transactionsCovered;
+
+  /// Since when every sale is known. Null when all of them are.
+  final DateTime? knownFrom;
 
   /// Capital tied up in stock that has stopped moving, as a share of the total.
   double get problemShare {
@@ -112,9 +125,14 @@ class DeadStockService {
   static bool _isOutbound(StockTransactionModel t) =>
       t.type == TransactionType.stockOut;
 
+  /// [bills] are all there ever were. [transactions] can be only the newest
+  /// ones: [knownFrom] is the first moment they tell of. In a busy shop that is a
+  /// week ago, and "never sold" was said of what had sold ten days before.
   static DeadStockReport analyse({
     required List<ProductModel> products,
     required List<StockTransactionModel> transactions,
+    Iterable<InvoiceModel> bills = const [],
+    DateTime? knownFrom,
     int windowDays = defaultWindowDays,
     int staleAfterDays = defaultStaleAfterDays,
     int deadAfterDays = defaultDeadAfterDays,
@@ -129,19 +147,38 @@ class DeadStockService {
     final lastSale = <String, DateTime>{};
     final unitsInWindow = <String, int>{};
     var covered = 0;
+    void sold(String productId, DateTime at) {
+      final previous = lastSale[productId];
+      if (previous == null || at.isAfter(previous)) lastSale[productId] = at;
+    }
 
     for (final t in transactions) {
       if (!_isOutbound(t)) continue;
       covered++;
-      final previous = lastSale[t.productId];
-      if (previous == null || t.date.isAfter(previous)) {
-        lastSale[t.productId] = t.date;
-      }
+      sold(t.productId, t.date);
       if (!t.date.isBefore(windowStart)) {
         unitsInWindow[t.productId] =
             (unitsInWindow[t.productId] ?? 0) + t.quantity;
       }
     }
+
+    DateTime? firstBill;
+    for (final b in bills) {
+      if (!b.isSales || b.isDraft || b.isCancelled) continue;
+      covered++;
+      if (firstBill == null || b.invoiceDate.isBefore(firstBill)) {
+        firstBill = b.invoiceDate;
+      }
+      for (final item in b.items) {
+        if (item.productId.isNotEmpty) sold(item.productId, b.invoiceDate);
+      }
+    }
+    // A shop that wrote bills before the first change that is loaded: its bills
+    // tell what was sold then.
+    final from =
+        knownFrom != null && firstBill != null && firstBill.isBefore(knownFrom)
+        ? null
+        : knownFrom;
 
     final entries = <DeadStockEntry>[];
     final counts = <MovementBand, int>{};
@@ -159,6 +196,9 @@ class DeadStockService {
         staleAfterDays: staleAfterDays,
         deadAfterDays: deadAfterDays,
         daysInShop: now.difference(product.createdAt).inDays,
+        daysKnown: from == null || !product.createdAt.isBefore(from)
+            ? null
+            : now.difference(from).inDays,
       );
       final value = product.costPrice * product.quantity;
 
@@ -201,6 +241,7 @@ class DeadStockService {
       staleValue: staleValue,
       bandCounts: counts,
       transactionsCovered: covered,
+      knownFrom: from,
     );
   }
 
@@ -209,8 +250,16 @@ class DeadStockService {
     required int staleAfterDays,
     required int deadAfterDays,
     required int daysInShop,
+    int? daysKnown,
   }) {
     if (daysSinceLastSale == null) {
+      if (daysKnown != null) {
+        // Not sold in all the days that are known. Whether it ever was, nobody
+        // can say, and for so long at least it was not.
+        if (daysKnown >= deadAfterDays) return MovementBand.dead;
+        if (daysKnown >= staleAfterDays) return MovementBand.stale;
+        return MovementBand.notKnown;
+      }
       // Put on the shelf this week, it has not failed to sell yet.
       return daysInShop < staleAfterDays ~/ 2
           ? MovementBand.justIn
@@ -225,6 +274,7 @@ class DeadStockService {
   static int _bandRank(MovementBand band) => switch (band) {
     MovementBand.fresh => 0,
     MovementBand.justIn => 0,
+    MovementBand.notKnown => 0,
     MovementBand.slowing => 1,
     MovementBand.stale => 2,
     MovementBand.dead => 3,
@@ -238,6 +288,7 @@ class DeadStockService {
     MovementBand.dead => 'Dead',
     MovementBand.neverSold => 'Never sold',
     MovementBand.justIn => 'New',
+    MovementBand.notKnown => 'Not known',
   };
 
   static String bandDescription(MovementBand band) => switch (band) {
@@ -247,5 +298,6 @@ class DeadStockService {
     MovementBand.dead => 'Not sold for a long time. Your money is stuck here',
     MovementBand.neverSold => 'Never went out',
     MovementBand.justIn => 'Too new to say',
+    MovementBand.notKnown => 'Older sales are not loaded, so nobody can say',
   };
 }

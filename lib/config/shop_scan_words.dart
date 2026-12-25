@@ -369,7 +369,7 @@ class ShopScanWords {
   );
   String get details => _t('More details', 'और जानकारी', 'Aur jaankari');
   String get name => _t('Name', 'नाम', 'Naam');
-  String get brand => _t('Brand', 'कंपनी', 'Company');
+  String get brand => _t('Company', 'कंपनी', 'Company');
   String get size => _t('Size', 'साइज़', 'Size');
   String get category =>
       _t('Type of product', 'किस तरह का सामान', 'Kis tarah ka saamaan');

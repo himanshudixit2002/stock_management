@@ -1,8 +1,11 @@
+import '../utils/helper_discount.dart' as reductions;
 import '../utils/invoice_totals.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 import '../utils/unit_conversion.dart';
 import 'billing_settings_model.dart';
 import 'customer_model.dart';
+import 'pos_slip.dart';
 import 'product_model.dart';
 
 /// Money off, as a share of the price or as an amount.
@@ -60,14 +63,15 @@ class PosLine {
     this.listPrice = 0,
     this.priceEdited = false,
     this.discount = PosDiscount.none,
-    this.location = '',
+    String location = '',
     this.taxRate,
     this.hsnCode = '',
     this.costPrice = 0,
     this.baseUnit = 'pcs',
     this.packUnit = '',
     this.unitsPerPack = 1,
-  });
+    this.fromSlip = false,
+  }) : _location = location;
 
   factory PosLine.forProduct(
     ProductModel product, {
@@ -75,6 +79,7 @@ class PosLine {
     required int quantity,
     required double unitPrice,
     required String location,
+    bool fromSlip = false,
   }) => PosLine(
     id: id,
     productId: product.id,
@@ -89,6 +94,7 @@ class PosLine {
     baseUnit: product.baseUnit,
     packUnit: product.packUnit,
     unitsPerPack: product.unitsPerPack,
+    fromSlip: fromSlip,
   );
 
   final String id;
@@ -103,7 +109,10 @@ class PosLine {
   final double listPrice;
   final bool priceEdited;
   final PosDiscount discount;
-  final String location;
+  final String _location;
+
+  /// The shelf it is taken from, under the name that has today.
+  String get location => PlaceNames.now.of(_location);
 
   /// Null follows the workspace's default rate.
   final double? taxRate;
@@ -113,6 +122,10 @@ class PosLine {
   final String packUnit;
   final int unitsPerPack;
 
+  /// Tied up for the person of this bill. The price was agreed on that day and
+  /// stays, whatever the shop asks today.
+  final bool fromSlip;
+
   bool get isCustom => productId.isEmpty;
   bool get hasPack => unitsPerPack > 1;
   double get gross => quantity * unitPrice;
@@ -121,11 +134,8 @@ class PosLine {
 
   /// How far below the list price this line is sold, counting a changed price
   /// and a discount together, so neither can be used to get around a limit.
-  double get reductionPercent {
-    final full = quantity * listPrice;
-    if (full <= 0 || net >= full) return 0;
-    return (full - net) / full * 100;
-  }
+  double get reductionPercent =>
+      reductions.reductionPercent(usual: quantity * listPrice, asked: net);
 
   double rateFor(BillingSettings settings) =>
       settings.enableTax ? (taxRate ?? settings.defaultTaxRate) : 0;
@@ -161,6 +171,7 @@ class PosLine {
     baseUnit: baseUnit,
     packUnit: packUnit,
     unitsPerPack: unitsPerPack,
+    fromSlip: fromSlip,
   );
 
   factory PosLine.fromMap(Map<String, dynamic> map) => PosLine(
@@ -179,6 +190,7 @@ class PosLine {
     baseUnit: safeString(map['baseUnit'], 'pcs'),
     packUnit: safeString(map['packUnit']),
     unitsPerPack: safeInt(map['unitsPerPack'], 1),
+    fromSlip: safeBool(map['fromSlip']),
   );
 
   Map<String, dynamic> toMap() => {
@@ -197,6 +209,7 @@ class PosLine {
     'baseUnit': baseUnit,
     'packUnit': packUnit,
     'unitsPerPack': unitsPerPack,
+    if (fromSlip) 'fromSlip': true,
   };
 }
 
@@ -212,6 +225,9 @@ class PosCart {
     this.discount = PosDiscount.none,
     this.note = '',
     this.label = '',
+    this.collectedBy = '',
+    this.slip,
+    this.lent = const [],
   });
 
   /// Becomes the invoice's id, which is what stops one bill being saved twice.
@@ -229,6 +245,15 @@ class PosCart {
   /// What the cashier calls a held bill, when they name it.
   final String label;
 
+  /// Who takes the goods, when the customer sent somebody.
+  final String collectedBy;
+
+  /// The name slip of this customer, when their goods are on the bill.
+  final PosSlip? slip;
+
+  /// What may go with this bill although it is kept for somebody else.
+  final List<PosLent> lent;
+
   bool get isEmpty => lines.isEmpty;
   bool get isNotEmpty => lines.isNotEmpty;
   bool get hasCustomer => customerId.isNotEmpty;
@@ -240,6 +265,14 @@ class PosCart {
         (l) =>
             l.productId == productId &&
             (location == null || l.location == location),
+      )
+      .fold(0, (total, line) => total + line.quantity);
+
+  /// How many of the goods tied up for this customer are on the bill, of one
+  /// product and from one place.
+  int fromSlipOf(String productId, String location) => lines
+      .where(
+        (l) => l.fromSlip && l.productId == productId && l.location == location,
       )
       .fold(0, (total, line) => total + line.quantity);
 
@@ -273,8 +306,7 @@ class PosCart {
     final full = lines.fold(0.0, (t, l) => t + l.quantity * l.listPrice);
     final afterLines = lines.fold(0.0, (t, l) => t + l.net);
     final net = afterLines * (1 - discount.percentOf(afterLines) / 100);
-    if (full <= 0 || net >= full) return 0;
-    return (full - net) / full * 100;
+    return reductions.reductionPercent(usual: full, asked: net);
   }
 
   PosCart copyWith({
@@ -282,6 +314,9 @@ class PosCart {
     PosDiscount? discount,
     String? note,
     String? label,
+    String? collectedBy,
+    PosSlip? slip,
+    List<PosLent>? lent,
   }) => PosCart(
     id: id,
     createdAt: createdAt,
@@ -292,6 +327,43 @@ class PosCart {
     discount: discount ?? this.discount,
     note: note ?? this.note,
     label: label ?? this.label,
+    collectedBy: collectedBy ?? this.collectedBy,
+    slip: slip ?? this.slip,
+    lent: lent ?? this.lent,
+  );
+
+  /// The same bill under another [id].
+  PosCart renumbered(String id) => PosCart(
+    id: id,
+    createdAt: createdAt,
+    lines: lines,
+    customerId: customerId,
+    customerName: customerName,
+    customerPhone: customerPhone,
+    discount: discount,
+    note: note,
+    label: label,
+    collectedBy: collectedBy,
+    slip: slip,
+    lent: lent,
+  );
+
+  /// Without the goods of the slip. They stay tied up.
+  PosCart withoutSlip() => PosCart(
+    id: id,
+    createdAt: createdAt,
+    lines: [
+      for (final line in lines)
+        if (!line.fromSlip) line,
+    ],
+    customerId: customerId,
+    customerName: customerName,
+    customerPhone: customerPhone,
+    discount: discount,
+    note: note,
+    label: label,
+    collectedBy: collectedBy,
+    lent: lent,
   );
 
   PosCart withCustomer(CustomerModel? customer) => PosCart(
@@ -304,6 +376,8 @@ class PosCart {
     discount: discount,
     note: note,
     label: label,
+    slip: slip,
+    lent: lent,
   );
 
   factory PosCart.fromMap(Map<String, dynamic> map) => PosCart(
@@ -321,6 +395,13 @@ class PosCart {
     discount: PosDiscount.fromMap(map['discount']),
     note: safeString(map['note']),
     label: safeString(map['label']),
+    collectedBy: safeString(map['collectedBy']),
+    slip: map['slip'] is Map ? PosSlip.fromMap(safeMap(map['slip'])) : null,
+    lent: [
+      if (map['lent'] is List)
+        for (final some in map['lent'] as List)
+          if (some is Map) PosLent.fromMap(safeMap(some)),
+    ],
   );
 
   Map<String, dynamic> toMap() => {
@@ -333,6 +414,9 @@ class PosCart {
     'discount': discount.toMap(),
     'note': note,
     'label': label,
+    if (collectedBy.isNotEmpty) 'collectedBy': collectedBy,
+    if (slip case final slip?) 'slip': slip.toMap(),
+    if (lent.isNotEmpty) 'lent': [for (final some in lent) some.toMap()],
   };
 }
 

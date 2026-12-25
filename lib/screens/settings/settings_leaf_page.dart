@@ -118,7 +118,7 @@ class _SettingsLeafPageState extends State<SettingsLeafPage>
   }
 }
 
-/// Team, roles and the partner directories.
+/// Customers and suppliers.
 class SettingsTeamScreen extends StatelessWidget {
   const SettingsTeamScreen({super.key, this.focusId});
 
@@ -127,19 +127,12 @@ class SettingsTeamScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsLeafPage(
     focusId: focusId,
-    icon: Icons.groups_rounded,
-    title: 'Staff, customers and suppliers',
-    subtitle: 'Who works here and who you trade with',
-    accent: AppTheme.primary(context),
-    emptyMessage: 'Ask an admin for permission to manage people.',
+    icon: Icons.handshake_rounded,
+    title: 'Customers and suppliers',
+    subtitle: 'Who you trade with',
+    accent: AppTheme.indigo(context),
+    emptyMessage: 'Ask the owner if you need to see them.',
     groups: const [
-      SettingsLeafGroup(
-        title: 'Staff',
-        subtitle:
-            'A role decides what someone can do. Special permissions are for '
-            'one person.',
-        leafIds: ['team.users', 'team.roles', 'team.overrides'],
-      ),
       SettingsLeafGroup(
         title: 'Customers and suppliers',
         leafIds: ['team.vendors', 'team.customers'],
@@ -158,21 +151,24 @@ class SettingsDataScreen extends StatelessWidget {
   Widget build(BuildContext context) => SettingsLeafPage(
     focusId: focusId,
     icon: Icons.dataset_rounded,
-    title: 'Import, export and tools',
-    subtitle: 'Excel files and changes in bulk',
+    title: 'Lists and tools',
+    subtitle: 'Bring a list, take one out, change many',
     accent: AppTheme.violet(context),
-    emptyMessage: 'Ask an admin for import or export permission.',
+    emptyMessage: 'Ask the owner if you need these.',
     groups: const [
       SettingsLeafGroup(
-        title: 'Excel files',
-        leafIds: ['data.import', 'data.update', 'data.export'],
+        title: 'Your lists',
+        leafIds: ['data.import', 'data.export'],
       ),
       SettingsLeafGroup(title: 'Check for mistakes', leafIds: ['data.health']),
       SettingsLeafGroup(
         title: 'Many products at once',
         leafIds: ['data.bulkStockIn', 'data.bulkEdit'],
       ),
-      SettingsLeafGroup(title: 'Business', leafIds: ['data.companySwitcher']),
+      SettingsLeafGroup(
+        title: 'More than one shop',
+        leafIds: ['data.companySwitcher'],
+      ),
     ],
   );
 }

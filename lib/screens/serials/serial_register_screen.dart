@@ -132,7 +132,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewSerials,
-      featureName: 'Serial Numbers',
+      featureName: 'Serial numbers',
       child: Builder(builder: _buildContent),
     );
   }
@@ -191,7 +191,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
 
     return AppScreenScaffold(
       icon: Icons.qr_code_2_rounded,
-      title: 'Serial Numbers',
+      title: 'Serial numbers',
       // Only the newest 500 are loaded; the rest are found by their number.
       subtitle: switch (loaded) {
         0 => null,

@@ -75,7 +75,8 @@ void main() {
   ) async {
     await pumpInvoice(tester);
 
-    await tester.tap(find.byTooltip('Print Invoice'));
+    await tester.ensureVisible(find.text('Print'));
+    await tester.tap(find.text('Print'));
     await tester.pumpAndSettle();
 
     expect(find.text('Print format'), findsOneWidget);

@@ -80,8 +80,8 @@ class AddProductsWays extends StatelessWidget {
         if (onExcel case final excel?)
           AppListRow(
             icon: Icons.upload_file_rounded,
-            title: 'Excel file',
-            subtitle: 'Bring a list from Tally, Vyapar or Excel',
+            title: 'Bring your list',
+            subtitle: 'From Excel, Tally, Vyapar, WhatsApp or a notebook',
             onTap: excel,
           ),
         if (onScanBarcode case final scanBarcode?)
@@ -141,6 +141,7 @@ Future<void> showAddProductsSheet(BuildContext context) async {
                 AppTheme.spacingMD,
               ),
               child: Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   'How do you want to add products?',

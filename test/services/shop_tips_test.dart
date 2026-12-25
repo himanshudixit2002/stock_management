@@ -81,10 +81,12 @@ List<ShopTip> _tips(
   List<StockTransactionModel> moves, {
   List<BatchModel> batches = const [],
   List<PurchaseOrderModel> orders = const [],
+  bool seesCosts = true,
 }) => shopTips(
   StockPlan.of(products, moves, purchaseOrders: orders, now: _now),
   transactions: moves,
   batches: batches,
+  seesCosts: seesCosts,
   now: _now,
 );
 
@@ -296,6 +298,17 @@ void main() {
         _product('Maggi', at: {'Shop': 6}, cost: 90),
       ], _sells('Maggi', 3)).single,
       isA<BelowCostTip>(),
+    );
+    // Whoever does not see what goods cost hears the next thing.
+    expect(
+      _tips(
+        [
+          _product('Maggi', at: {'Shop': 6}, cost: 90),
+        ],
+        _sells('Maggi', 3),
+        seesCosts: false,
+      ).single,
+      isA<BuyTip>(),
     );
   });
 

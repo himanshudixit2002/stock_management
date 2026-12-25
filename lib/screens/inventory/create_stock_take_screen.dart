@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
+import '../../utils/category_tree.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
 import '../../models/category_model.dart';
@@ -11,16 +15,18 @@ import '../../providers/product_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/category_provider.dart';
+import '../../services/stock_count_service.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/product_visuals.dart';
-import '../../widgets/success_overlay.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/name_order.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/searchable_picker.dart';
@@ -37,13 +43,37 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   static const double _deskWidth = 784;
 
   final _formKey = GlobalKey<FormState>();
-  // A count needs a name, and the day is the one everybody would give it.
-  final _nameController = TextEditingController(
-    text: 'Count on ${AppDates.of('d MMM').format(DateTime.now())}',
-  );
-  String? _selectedLocation;
+
+  // A corrected number is written to one place, so the first one is chosen
+  // already. Goods that lie in two could not be counted together.
+  late String _place = _usualPlace();
   String? _selectedCategory;
   bool _isSaving = false;
+
+  // A count needs a name, and place and day are the ones everybody would give
+  // it.
+  late final _nameController = TextEditingController(text: _usualName);
+
+  String _usualPlace() {
+    final settings = context.read<SettingsProvider>();
+    final stocked = context.read<ProductProvider>().availableLocations;
+    final usual = defaultStockLocation(settings);
+    // Where nothing stands there is nothing to count.
+    return stocked.isEmpty || stocked.contains(usual) ? usual : stocked.first;
+  }
+
+  String get _usualName => [
+    _place,
+    ?_selectedCategory,
+    AppDates.of('d MMM').format(DateTime.now()),
+  ].join(', ');
+
+  /// The name goes along with the choice, until somebody writes one.
+  void _choose(VoidCallback choice) => setState(() {
+    final wasUsual = _nameController.text.trim() == _usualName;
+    choice();
+    if (wasUsual) _nameController.text = _usualName;
+  });
 
   @override
   void dispose() {
@@ -51,44 +81,44 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
     super.dispose();
   }
 
-  /// What the count will hold: everything, or only one place or one category.
-  List<ProductModel> _toCount(List<ProductModel> all) {
-    var chosen = all.toList();
-    if (_selectedLocation != null && _selectedLocation!.isNotEmpty) {
-      chosen = chosen
-          .where((p) => p.locationQuantities.containsKey(_selectedLocation))
-          .toList();
-    }
-    if (_selectedCategory != null && _selectedCategory!.isNotEmpty) {
-      chosen = chosen
-          .where((p) => p.categoryName == _selectedCategory)
-          .toList();
-    }
-    return chosen;
-  }
+  /// In a new shop nothing has a number yet, and the first count gives it one:
+  /// then every product is on it.
+  late final bool _nothingYet = context
+      .read<ProductProvider>()
+      .analyticsProducts
+      .every((p) => p.quantity <= 0);
 
-  Future<void> _pickLocation(List<String> locations) async {
+  bool _standsIn(ProductModel p, String place) =>
+      _nothingYet ||
+      p.locationQuantities.containsKey(place) ||
+      // From a list, and nobody has said where they are.
+      StockCountService.stockIn(p, place) > 0;
+
+  /// What the count will hold: everything, or only one place or one category.
+  List<ProductModel> _toCount(List<ProductModel> all) => [
+    for (final p in all)
+      if (_standsIn(p, _place) &&
+          (_selectedCategory == null || p.isInCategory(_selectedCategory!)))
+        p,
+  ];
+
+  Future<void> _pickPlace(List<String> places) async {
     final result = await showSearchablePicker(
       context: context,
-      title: 'Location',
-      selectedValue: _selectedLocation,
+      title: 'Where?',
+      selectedValue: _place,
       items: [
-        const PickerItem(
-          value: '__all__',
-          label: 'All locations',
-          icon: Icons.public_rounded,
-        ),
-        for (final loc in locations)
+        for (final place in places)
           PickerItem(
-            value: loc,
-            label: loc,
+            value: place,
+            label: place,
             icon: Icons.location_on_outlined,
             iconColor: AppTheme.primary(context),
           ),
       ],
     );
     if (result == null || !mounted) return;
-    setState(() => _selectedLocation = result == '__all__' ? null : result);
+    _choose(() => _place = result);
   }
 
   Future<void> _pickCategory(List<CategoryModel> categories) async {
@@ -102,10 +132,14 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
           label: 'All categories',
           icon: Icons.public_rounded,
         ),
-        for (final cat in categories)
+        for (final cat in CategoryTree(categories).inOrder)
           PickerItem(
             value: cat.name,
             label: cat.name,
+            subtitle: switch (CategoryTree(categories).parentOf(cat.id)) {
+              final big? => 'On ${big.name}',
+              null => null,
+            },
             leading: ProductAvatar(
               look: ProductLook.named(cat.name, category: cat.name),
               size: 36,
@@ -114,7 +148,7 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
       ],
     );
     if (result == null || !mounted) return;
-    setState(() => _selectedCategory = result == '__all__' ? null : result);
+    _choose(() => _selectedCategory = result == '__all__' ? null : result);
   }
 
   Future<void> _create() async {
@@ -125,54 +159,52 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
     final user = auth.currentUser;
 
     final items = _toCount(context.read<ProductProvider>().analyticsProducts)
-        .map(
-          (p) => StockTakeItem(
-            productId: p.id,
-            productName: p.name,
-            // What is in that place, when only one place is counted. With all
-            // of it there, ten on the shelf and forty in the warehouse read
-            // "40 missing", although the shelf was right.
-            expectedQty: _selectedLocation == null
-                ? p.quantity
-                : p.locationQuantities[_selectedLocation] ?? 0,
-            countedQty: 0,
-            variance: 0,
-          ),
-        )
-        .toList();
+      // As they stand on the shelf: snacks beside snacks.
+      ..sort((a, b) {
+        final kind = compareNames(a.categoryName, b.categoryName);
+        return kind != 0 ? kind : compareNames(a.name, b.name);
+      });
 
-    final stockTake = StockTakeModel(
-      id: '',
-      name: _nameController.text.trim(),
-      status: StockTakeStatus.inProgress,
-      locationFilter: _selectedLocation ?? '',
-      categoryFilter: _selectedCategory ?? '',
-      createdBy: user?.uid ?? '',
-      createdByName: user?.name ?? '',
-      startedAt: DateTime.now(),
-      items: items,
+    final count = await context.read<StockTakeProvider>().start(
+      StockTakeModel(
+        id: '',
+        name: _nameController.text.trim(),
+        status: StockTakeStatus.inProgress,
+        locationFilter: _place,
+        categoryFilter: _selectedCategory ?? '',
+        createdBy: user?.uid ?? '',
+        createdByName: user?.name ?? '',
+        startedAt: DateTime.now(),
+        items: [
+          for (final p in items)
+            StockTakeItem(
+              productId: p.id,
+              productName: p.name,
+              // What is in that place. With all of it there, ten on the shelf
+              // and forty in the warehouse read "40 missing", although the
+              // shelf was right.
+              expectedQty: StockCountService.stockIn(p, _place),
+            ),
+        ],
+      ),
     );
 
-    final success = await context.read<StockTakeProvider>().addStockTake(
-      stockTake,
-    );
-
-    if (mounted) {
+    if (!mounted) return;
+    if (count == null) {
       setState(() => _isSaving = false);
-      if (success) {
-        showSuccessOverlay(
-          context,
-          message:
-              'Count started with ${items.length == 1 ? '1 item' : '${items.length} items'}',
-        );
-      } else {
-        showErrorSnackBar(
-          context,
-          context.read<StockTakeProvider>().errorMessage ??
-              'Could not start the count',
-        );
-      }
+      showErrorSnackBar(
+        context,
+        context.read<StockTakeProvider>().errorMessage ??
+            'Could not start the count.',
+      );
+      return;
     }
+    // Straight to the shelf.
+    unawaited(
+      Navigator.of(
+        context,
+      ).pushReplacementNamed(AppRoutes.stockTakeCount, arguments: count),
+    );
   }
 
   @override
@@ -188,25 +220,46 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
     final settings = context.watch<SettingsProvider>();
     final categories = context.watch<CategoryProvider>().categories;
     final products = context.watch<ProductProvider>();
-    final locations = settings.locations.isNotEmpty
-        ? settings.locations
-        : products.availableLocations;
-    final toCount = _toCount(products.analyticsProducts);
-    // A corrected number is written to one place. For goods that lie in two,
-    // nobody could say which, and the finished count was refused.
-    final spread = _selectedLocation != null
-        ? 0
-        : toCount
-              .where(
-                (p) =>
-                    p.locationQuantities.values.where((q) => q > 0).length > 1,
-              )
-              .length;
+    // Also a place that has goods and is not in the settings any more.
+    final places = {
+      ...settings.locations,
+      ...products.availableLocations,
+    }.toList();
+    final all = products.analyticsProducts;
+    final toCount = _toCount(all);
+    // Only kinds that stand in this place.
+    final counts = <String, int>{};
+    for (final p in all) {
+      if (p.categoryName.isEmpty || !_standsIn(p, _place)) continue;
+      counts[p.categoryName] = (counts[p.categoryName] ?? 0) + 1;
+    }
+    final kinds = [
+      for (final MapEntry(:key, :value) in counts.entries) (key, value),
+    ]..sort((a, b) => compareNames(a.$1, b.$1));
     final loading =
         products.analyticsProducts.isEmpty &&
         (products.isLoading || products.isLoadingAnalytics);
 
     final desk = Desk.of(context);
+    final button = _isSaving
+        ? SizedBox(
+            height: 52,
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppTheme.primary(context),
+                ),
+              ),
+            ),
+          )
+        : ShimmerButton(
+            label: 'Start the count',
+            // A count of nothing cannot be filled later.
+            onPressed: toCount.isEmpty ? null : _create,
+          );
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -220,6 +273,28 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
             title: 'New count',
           ),
         ),
+        // Everything is chosen already, so the way on is in view.
+        bottomNavigationBar: desk
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    10,
+                    Responsive.horizontalPadding(context),
+                    14,
+                  ),
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
+                      ),
+                      child: button,
+                    ),
+                  ),
+                ),
+              ),
         body: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -236,68 +311,48 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
                   FormSection(
                     title: 'What to count',
                     icon: Icons.fact_check_rounded,
+                    gap: 16,
                     children: [
-                      ResponsiveFormRow(
-                        stackedSpacing: 12,
-                        children: [
-                          _PickField(
-                            label: 'Location',
-                            icon: Icons.location_on_outlined,
-                            value: _selectedLocation ?? 'All locations',
-                            onTap: () => _pickLocation(locations),
-                          ),
-                          _PickField(
-                            label: 'Category',
-                            icon: Icons.category_outlined,
-                            value: _selectedCategory ?? 'All categories',
-                            onTap: () => _pickCategory(categories),
-                          ),
-                        ],
-                      ),
+                      if (places.length > 1)
+                        _Choices(
+                          title: 'Where?',
+                          options: [
+                            for (final place in places)
+                              (
+                                place,
+                                all.where((p) => _standsIn(p, place)).length,
+                              ),
+                          ],
+                          selected: _place,
+                          onSelected: (place) =>
+                              _choose(() => _place = place ?? _place),
+                          onMore: () => _pickPlace(places),
+                        ),
+                      if (kinds.length > 1)
+                        _Choices(
+                          title: 'What?',
+                          all: 'Everything',
+                          options: kinds,
+                          selected: _selectedCategory,
+                          onSelected: (kind) =>
+                              _choose(() => _selectedCategory = kind),
+                          onMore: () => _pickCategory(categories),
+                        ),
                       TextFormField(
                         controller: _nameController,
                         decoration: const InputDecoration(
-                          labelText: 'Name of this count *',
+                          labelText: 'Name of this count',
                           hintText: 'Like: Front shelf, March',
                           prefixIcon: Icon(Icons.edit_outlined),
                         ),
-                        validator: (v) =>
-                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Write a name'
+                            : null,
                       ),
                     ],
                   ),
-                  _ToCount(
-                    products: toCount,
-                    loading: loading,
-                    all: _selectedLocation == null && _selectedCategory == null,
-                    spread: spread,
-                  ),
-                  const SizedBox(height: 20),
-                  _isSaving
-                      ? SizedBox(
-                          height: 52,
-                          child: Center(
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppTheme.primary(context),
-                              ),
-                            ),
-                          ),
-                        )
-                      : spread > 0
-                      ? ShimmerButton(
-                          label: 'Choose a place',
-                          icon: Icons.location_on_rounded,
-                          onPressed: () => _pickLocation(locations),
-                        )
-                      : ShimmerButton(
-                          label: 'Start the count',
-                          // A count of nothing cannot be filled later.
-                          onPressed: toCount.isEmpty ? null : _create,
-                        ),
+                  _ToCount(products: toCount, loading: loading),
+                  if (desk) ...[const SizedBox(height: 20), button],
                   const SizedBox(height: 24),
                 ],
               ),
@@ -309,59 +364,76 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   }
 }
 
-/// A choice from a list, drawn like the field that is typed in.
-class _PickField extends StatelessWidget {
-  const _PickField({
-    required this.label,
-    required this.icon,
-    required this.value,
-    required this.onTap,
+/// One of a few, each with how much there is of it. More than fit on two lines
+/// open as a list.
+class _Choices extends StatelessWidget {
+  const _Choices({
+    required this.title,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    required this.onMore,
+    this.all,
   });
 
-  final String label;
-  final IconData icon;
-  final String value;
-  final VoidCallback onTap;
+  final String title;
+
+  /// The word for all of them, where that is a choice.
+  final String? all;
+  final List<(String name, int count)> options;
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+  final VoidCallback onMore;
+
+  static const int _most = 7;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-    child: InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        suffixIcon: const Icon(Icons.expand_more_rounded),
-      ),
-      child: Text(
-        value,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final fits = options.length <= _most;
+    final shown = [
+      ...options.take(fits ? _most : _most - 1),
+      // The one from the list stays in view.
+      if (!fits)
+        for (final option in options.skip(_most - 1))
+          if (option.$1 == selected) option,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (all case final all?)
+              ChoiceChip(
+                label: Text(all),
+                selected: selected == null,
+                onSelected: (_) => onSelected(null),
+              ),
+            for (final (name, count) in shown)
+              ChoiceChip(
+                label: Text('$name $count'),
+                selected: selected == name,
+                onSelected: (_) => onSelected(name),
+              ),
+            if (!fits) ActionChip(label: const Text('More'), onPressed: onMore),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// How much there is to count with what was chosen, and the first of it.
 class _ToCount extends StatelessWidget {
-  const _ToCount({
-    required this.products,
-    required this.loading,
-    required this.all,
-    required this.spread,
-  });
+  const _ToCount({required this.products, required this.loading});
 
   final List<ProductModel> products;
 
   /// The products are still on their way, so "nothing" would be wrong.
   final bool loading;
-
-  /// Everything was chosen, not one place or one category.
-  final bool all;
-
-  /// How many of them lie in more than one place.
-  final int spread;
 
   static const double _toy = 42;
   static const double _gap = 8;
@@ -384,14 +456,9 @@ class _ToCount extends StatelessWidget {
           loading
               ? 'Your products are loading.'
               : products.isEmpty
-              ? all
-                    ? 'Add your products first.'
-                    : 'Choose another location or category.'
-              : spread > 0
-              ? '${spread == 1 ? 'One of them is' : '$spread of them are'} in '
-                    'more than one place. Count one place at a time.'
-              : 'You see the number that should be there, and write the number '
-                    'you find.',
+              ? 'Choose another place, or add your products first.'
+              : 'Count as many as you like. What you leave out stays as it is, '
+                    'and the shop can stay open.',
           style: TextStyle(
             fontSize: 13,
             height: 1.4,

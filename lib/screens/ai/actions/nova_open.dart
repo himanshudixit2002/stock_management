@@ -78,13 +78,13 @@ class NovaOpen {
     ),
     NovaScreen(
       'createPurchaseOrder',
-      'New Purchase Order',
+      'Something to buy',
       AppRoutes.createPurchaseOrder,
       permission: AppPermissions.createPurchaseOrders,
     ),
     NovaScreen(
       'createSalesOrder',
-      'New Sales Order',
+      'New customer order',
       AppRoutes.createSalesOrder,
       permission: AppPermissions.createSalesOrders,
     ),
@@ -99,12 +99,40 @@ class NovaOpen {
   /// What people call screens, beyond the name on them, and names they used to
   /// have. Written as [_plain] leaves them, without the words of [_filler].
   static const Map<String, List<String>> _alsoCalled = {
+    'stockOut': ['stock out', 'issue stock', 'maal gaya'],
     'invoices': ['invoices', 'invoice', 'bills', 'bill list'],
+    'whereIsIt': [
+      'warehouse zones',
+      'warehouse zone',
+      'zones',
+      'racks',
+      'rack list',
+    ],
+    'categories': [
+      'categories',
+      'category',
+      'category list',
+      'companies',
+      'company list',
+      'brands',
+      'brand list',
+      'places',
+      'locations',
+      'godowns',
+    ],
     'paymentsLedger': ['payments', 'payment list'],
     'taxSummary': ['gst', 'gst report', 'tax report'],
     'dayBook': ['day book', 'daybook', 'cash book', 'day book and cash'],
-    'registerSessions': ['register', 'cash drawer', 'shift', 'shifts'],
-    'transactionHistory': ['history', 'transactions', 'stock history'],
+    'registerSessions': ['register', 'register shifts', 'cash drawer', 'shift'],
+    'closeDay': ['close day', 'day end', 'end of day', 'close shop'],
+    'transactionHistory': [
+      'history',
+      'full history',
+      'transactions',
+      'stock history',
+    ],
+    'activityTimeline': ['activity timeline', 'activity', 'timeline'],
+    'dashboard': ['dashboard'],
     'profitLoss': ['p and l', 'pnl', 'profit', 'profit and loss'],
     'valuationTrends': [
       'valuation',
@@ -123,7 +151,16 @@ class NovaOpen {
     'requisitions': ['requisitions', 'requisition'],
     'vendorScorecard': ['vendor scorecard', 'supplier scorecard'],
     'variantGenerator': ['variants', 'product variants'],
-    'aging': ['aging', 'ageing', 'aging report'],
+    'changePrices': ['raise prices', 'bulk price', 'price increase'],
+    'aging': [
+      'aging',
+      'ageing',
+      'aging report',
+      'credit',
+      'udhaar',
+      'late payments',
+      'credit control',
+    ],
     'fastPos': ['pos', 'counter', 'fast billing'],
     'barcodeScanner': ['scanner', 'scan'],
     'adjust': [
@@ -134,7 +171,10 @@ class NovaOpen {
       'stock correction',
       'stock sudhar',
     ],
-    'reorder': [
+    'purchaseOrders': [
+      'purchase orders',
+      'purchase order',
+      'buy again',
       'reorder',
       'reorder list',
       'reorder suggestions',
@@ -153,6 +193,8 @@ class NovaOpen {
     'batchTracking': ['batches', 'batch', 'batch tracking'],
     'expiryAlerts': ['expiry', 'expiring items'],
     'hold': [
+      'keep stock aside',
+      'keep aside',
       'hold stock',
       'stock hold',
       'reserve stock',
@@ -160,6 +202,7 @@ class NovaOpen {
       'maal alag rakho',
     ],
     'release': [
+      'free or send',
       'release',
       'release hold',
       'release stock',
@@ -179,9 +222,17 @@ class NovaOpen {
     'billingReports': ['billing report'],
     'abcAnalysis': ['abc analysis', 'abc'],
     'deadStock': ['dead stock', 'slow stock'],
-    'priceHistory': ['price history'],
+    'priceHistory': ['price history', 'price changes', 'old prices'],
     'damageHistory': ['damage history'],
-    'userManagement': ['users', 'team', 'staff'],
+    'userManagement': [
+      'user management',
+      'users',
+      'team',
+      'staff',
+      'helpers',
+      'special permissions',
+    ],
+    'roles': ['roles', 'roles and permissions', 'jobs'],
     'shopScan': [
       'shop scan',
       'scan my shop',
@@ -190,8 +241,21 @@ class NovaOpen {
       'shelf scan',
       'dukaan scan',
     ],
-    'excelImport': ['import', 'excel import'],
-    'excelExport': ['export', 'excel export'],
+    'excelImport': [
+      'import',
+      'excel import',
+      'import from excel',
+      'update from excel',
+      'excel update',
+      'bring my list',
+    ],
+    'excelExport': [
+      'export',
+      'excel export',
+      'export to excel',
+      'take my list out',
+      'file for my ca',
+    ],
     'labelPrint': ['labels', 'print labels', 'barcode labels'],
     'recurringInvoices': ['recurring invoices', 'recurring bills'],
     'boms': [
@@ -204,13 +268,13 @@ class NovaOpen {
     ],
     'serviceJobs': ['service jobs', 'repairs'],
     'shipments': ['shipments', 'deliveries'],
-    'creditControl': ['credit', 'udhaar'],
-    'transferOrders': ['transfers'],
+    'transfer': ['transfer', 'transfer stock', 'move stock'],
+    'transferOrders': ['transfers', 'transfer orders', 'parcels'],
     'vendors': ['vendors', 'supplier list'],
     'createInvoice': ['new invoice', 'create invoice', 'create bill'],
     'createPurchaseOrder': ['new po', 'create purchase order'],
     'addProduct': ['add product', 'add new product'],
-    'companies': ['companies', 'change company'],
+    'companies': ['change company'],
     'setup': ['setup', 'set up', 'setup guide', 'shop setup'],
     'everything': ['everything', 'app tour', 'features', 'feature list'],
   };
@@ -239,8 +303,12 @@ class NovaOpen {
     ..._extra,
   ];
 
-  static NovaScreen? byId(String id) =>
-      screens.where((s) => s.id == id).firstOrNull;
+  /// The server says a page by the id it always had, also when that page is a part
+  /// of another one by now.
+  static NovaScreen? byId(String id) {
+    final now = FeatureMap.nowCalled(id);
+    return screens.where((s) => s.id == now).firstOrNull;
+  }
 
   /// The screens [text] could mean, best first. Null when it is not asking to
   /// open anything; empty when it is, but nothing is called that.
@@ -274,15 +342,15 @@ class NovaOpen {
     ];
   }
 
+  static String _closed(NovaScreen screen) =>
+      'You may not open **${screen.label}**. Ask the owner if you need it.';
+
   /// Why [screen] cannot be opened by this person, or null when it can.
   static String? blocked(NovaScreen screen, FeatureVisibility who) {
     final entry = screen.entry;
     if (entry == null) {
       final needed = screen.permission;
-      return needed == null || who.has(needed)
-          ? null
-          : "You cannot open **${screen.label}**. An admin can give "
-                'it to you.';
+      return needed == null || who.has(needed) ? null : _closed(screen);
     }
     return switch (resolveFeatureAccess(
       entry,
@@ -291,9 +359,7 @@ class NovaOpen {
       plan: who.plan,
     )) {
       FeatureAccess.available => null,
-      FeatureAccess.needsPermission =>
-        "You cannot open **${screen.label}**. An admin can give it "
-            'to you.',
+      FeatureAccess.needsPermission => _closed(screen),
       FeatureAccess.featureOff =>
         '**${screen.label}** is turned off for this business.',
       FeatureAccess.needsPlan =>

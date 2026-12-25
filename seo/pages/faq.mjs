@@ -47,7 +47,7 @@ const groups = [
       },
       {
         q: 'Does it make GSTR-1, GSTR-3B and Tally files?',
-        a: `Yes. Tax Summary makes ${whole('GSTR-1')} and ${whole('GSTR-3B')} Excel files, and Tally XML. From a bill you can also get an ${whole('e-invoice')} or ${whole('e-way bill')} file. The app does not upload or file anything. You or your CA do that.`,
+        a: `Yes. Tax summary makes ${whole('GSTR-1')} and ${whole('GSTR-3B')} Excel files, and Tally XML. From a bill you can also get an ${whole('e-invoice')} or ${whole('e-way bill')} file. The app does not upload or file anything. You or your CA do that.`,
       },
       {
         q: 'Can I send the bill on WhatsApp?',
@@ -55,7 +55,7 @@ const groups = [
       },
       {
         q: 'Can I see who owes me money?',
-        a: 'Yes. Credit Control shows what each customer owes, and how late it is. You can send a reminder on WhatsApp, or make a statement as a PDF. In a new shop you may have to switch on Credit Control in Settings.',
+        a: 'Yes. Every customer has a khata: what you gave, what you got, and what is left. The page Who owes shows how late each one is. You can send a reminder on WhatsApp, the page as a picture, or a statement as a PDF.',
       },
     ],
   },
@@ -72,11 +72,11 @@ const groups = [
       },
       {
         q: 'Can I bring my list from Excel?',
-        a: 'Yes. Import from Excel reads .xlsx and .csv files. You can also change many products in Excel, or take the whole list out. This is in every plan.',
+        a: 'Yes. Bring your list reads .xlsx and .csv files, and lists you paste from WhatsApp. You can also change many products in Excel, or take the whole list out. This is in every plan.',
       },
       {
         q: 'Can I move from Vyapar or myBillBook?',
-        a: 'Yes, also from TallyPrime or Khatabook. Save the product and party lists there as Excel or CSV, and bring them in. A backup file cannot be read. Old bills stay in the old app, and opening balances are saved only as a note.',
+        a: 'Yes, also from TallyPrime or Khatabook. Save the product and party lists there as Excel or CSV, and bring them in. A backup file cannot be read. Old bills stay in the old app. What people still owe you comes along as the first line of their khata.',
       },
     ],
   },

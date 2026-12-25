@@ -39,6 +39,7 @@ class NotificationRouting {
     'invoice' => AppRoutes.invoiceDetail,
     'purchase_order' => AppRoutes.purchaseOrderDetail,
     'sales_order' => AppRoutes.salesOrderDetail,
+    'person' => AppRoutes.staffPermissions,
     _ => null,
   };
 
@@ -46,7 +47,8 @@ class NotificationRouting {
   static String? _listRoute(String entityType) => switch (entityType) {
     'low_stock_list' => AppRoutes.lowStock,
     'expiry_list' => AppRoutes.expiryAlerts,
-    'invoice_list' => AppRoutes.invoices,
+    // "7 bills are late" opened all bills of the shop.
+    'invoice_list' => AppRoutes.aging,
     'purchase_order_list' => AppRoutes.purchaseOrders,
     'batch' => AppRoutes.expiryAlerts,
     'notification_list' => AppRoutes.notifications,
@@ -77,11 +79,7 @@ class NotificationRouting {
         Navigator.pushNamed(context, AppRoutes.lowStock);
         return;
       }
-      Navigator.pushNamed(
-        context,
-        AppRoutes.productDetail,
-        arguments: product,
-      );
+      Navigator.pushNamed(context, AppRoutes.productDetail, arguments: product);
       return;
     }
 

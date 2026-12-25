@@ -104,6 +104,10 @@
       "kind": "switch",
       "about": "Round the bill to a full rupee. No small change to look for."
     },
+    "sell.duesOnBill": {
+      "kind": "switch",
+      "about": "What they owe, on every bill. Under the total: this bill, from before, and in all."
+    },
     "sell.discounts": {
       "kind": "switch",
       "about": "Give discounts. On one item or on the whole bill."
@@ -123,7 +127,7 @@
     },
     "sell.autoOrder": {
       "kind": "switch",
-      "about": "Make a sales order for every bill. For shops that check goods going out against orders."
+      "about": "Make a customer order for every bill. For shops that check goods going out against orders."
     },
     "gst.number": {
       "kind": "text",
@@ -267,7 +271,7 @@
     },
     "stock.brands": {
       "kind": "list",
-      "about": "Brands you sell. Then you can see how much of each brand you sold."
+      "about": "Companies you sell. Then you can see how much of each company you sold."
     },
     "stock.sizes": {
       "kind": "list",
@@ -298,7 +302,7 @@
     },
     "buy.autoOrder": {
       "kind": "switch",
-      "about": "Make a purchase order for every supplier bill. For shops that check goods coming in against orders."
+      "about": "Also write a list for every supplier bill. Only if you compare each bill with a list. Most shops do not."
     },
     "money.prices": {
       "kind": "switch",
@@ -352,7 +356,7 @@
     },
     "alert.po_overdue": {
       "kind": "switch",
-      "about": "Tell me: late purchase orders. The goods you ordered did not come in time."
+      "about": "Tell me: goods that are late. What you asked a supplier for did not come in time."
     },
     "home.today": {
       "kind": "switch",
@@ -398,6 +402,7 @@
     "sell.helperDiscount": "How much discount may a helper give without asking you?",
     "sell.beyondStock": "If the app says \"none left\" but it is on the shelf, may it be sold?",
     "sell.roundOff": "Should 99.60 become 100 on the bill?",
+    "sell.duesOnBill": "Shall a bill also say what they owe from before?",
     "sell.discounts": "Do you give discounts?",
     "credit": "Do customers buy on credit and pay later?",
     "sell.creditDays": "How many days do people get to pay you?",
@@ -406,7 +411,7 @@
     "price_lists": "Do some customers get special prices?",
     "recurring": "Do you send some customers the same bill every month?",
     "till_shifts": "Do your cashiers work in shifts with a cash drawer?",
-    "sell.autoOrder": "Should every bill also make a sales order?",
+    "sell.autoOrder": "Should every bill also make a customer order?",
     "gst": "Do you charge GST?",
     "gst.number": "What is your GST number?",
     "shop.state": "Which state is your shop in?",
@@ -430,7 +435,7 @@
     "stock.categories": "What kinds of things do you sell?",
     "stock.units": "How do you count your stock?",
     "stock.places": "Where do you keep your stock?",
-    "stock.brands": "Which brands do you sell?",
+    "stock.brands": "Which companies do you sell? Tata, Parle…",
     "variants": "Do you sell the same item in many sizes or colours?",
     "stock.sizes": "Which sizes do you have?",
     "stock.lowLimit": "When should I say \"buy more\"?",
@@ -441,14 +446,14 @@
     "locations": "Do you keep stock in more than one place?",
     "wastage": "Does some of your stock get damaged or spoiled?",
     "counting": "Do you count your stock regularly?",
-    "reserve": "Do you keep stock aside until a customer collects it?",
+    "reserve": "Do people ask you to keep something for them till they come?",
     "stock.packs": "Do you buy in boxes and sell in pieces?",
     "suppliers": "Do you order stock from suppliers?",
     "approvals": "Do your staff ask you before things are bought?",
     "repairs": "Do you repair or service things for customers?",
     "manufacturing": "Do you make products from raw material?",
     "job_work": "Do you send material to outside workers?",
-    "buy.autoOrder": "Should every supplier bill also make a purchase order?",
+    "buy.autoOrder": "Should every supplier bill also be kept as a list you sent?",
     "profit": "Do you want to see your profit?",
     "expenses": "Do you want to record expenses like rent and salaries?",
     "commission": "Do you pay salespeople a commission?",
@@ -464,7 +469,7 @@
     "alert.batch_expiring": "Should I tell you about stock that expires soon?",
     "alert.batch_expired": "Should I tell you about expired stock?",
     "alert.invoice_overdue": "Should I tell you about late invoices?",
-    "alert.po_overdue": "Should I tell you about late purchase orders?",
+    "alert.po_overdue": "Should I tell you about goods that are late?",
     "home.today": "Should Home show \"Sold today\"?",
     "home.quickActions": "Should Home show \"Quick actions\"?",
     "home.stats": "Should Home show \"At a glance\"?",

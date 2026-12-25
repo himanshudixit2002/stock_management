@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import facts as fact_layer
 import pytest
-from conftest import SHOP, Talk, ago, bill, customers, moved, saved, sold, words_of
+from conftest import SHOP, Talk, ago, bill, customers, ist, moved, saved, sold, words_of
 from facts import FactStore, InventoryFacts, fact_store
 
 
@@ -367,3 +367,15 @@ def test_what_a_product_is_counted_in(cloud):
     cloud.open(SHOP, saved("Tile", 500, unit="box", baseUnit="pcs", packUnit="box", unitsPerPack=10), saved("Loose Rice", 50, unit="kg", baseUnit=None))
     facts = fact_store.get(SHOP)
     assert [(p.unit, p.has_pack) for p in (facts.by_id("tile"), facts.by_id("loose_rice"))] == [("pcs", True), ("kg", False)]
+
+
+@pytest.mark.parametrize("reason, vendor, counts", [
+    ("", "", True), ("Sold", "", True), ("SO #a1b2c3", "", True), ("Sold", "v1", True), ("Given to Sharma ji, was kept aside", "", True),
+    ("Cancelled PO #a1b2c3", "", False), ("Cancelled BILL #44", "", False), ("Supplier Return #a1b2c3", "", False), ("Assembly build — Gift hamper", "", False),
+    ("Used in job work JW-7", "", False), ("Service job SJ-12", "", False), ("Used in the shop", "", False), ("Given free, 25 Dec", "", False),
+    ("Back to the supplier", "", False), ("", "v1", False),
+])
+def test_only_goods_somebody_bought_count_as_sold(reason, vendor, counts):
+    move = fact_layer.Move(ist(2026, 12, 24), "cup", "Cup", "stock_out", 3, -3, reason, unit_cost=5.0, vendor_id=vendor)
+    lines = fact_layer.loose_sales_from([move], set(), {"cup": 20.0})
+    assert [ln.paid for ln in lines] == ([60.0] if counts else [])

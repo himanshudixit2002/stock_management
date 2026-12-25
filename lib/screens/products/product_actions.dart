@@ -56,9 +56,7 @@ class ProductRights {
       delete: can(AppPermissions.deleteProducts),
       stock: QuickStockMode.allowed(user).isNotEmpty,
       prices: settings.pricingEnabled,
-      costs:
-          settings.pricingEnabled &&
-          (can(AppPermissions.editProducts) || can(AppPermissions.viewReports)),
+      costs: settings.pricingEnabled && (user?.seesCosts ?? false),
       labels: FeatureVisibility.watch(context).allowsId('labelPrint'),
       bulk: can(AppPermissions.bulkEdit),
     );
@@ -78,7 +76,7 @@ class ProductRights {
   final bool labels;
   final bool bulk;
 
-  bool get canPick => edit || bulk;
+  bool get canPick => edit || bulk || stock || labels;
 
   /// The actions for a menu, in order. [picking] offers to start a selection.
   List<ProductAction> menu({bool picking = false}) => [
@@ -218,30 +216,48 @@ ProductModel copyOfProduct(ProductModel product) => product.copyWith(
   barcode: '',
 );
 
-/// Asks, deletes, and says how it went. True when the product is gone.
+/// Deletes, with a way back. Asks first only when there is something in the shop
+/// still. True when the product is gone.
 Future<bool> confirmDeleteProduct(
   BuildContext context,
   ProductModel product,
 ) async {
-  final kept = product.heldQuantity > 0
-      ? ' ${product.formatQuantity(product.heldQuantity)} of it is kept aside.'
-      : '';
-  final have = product.quantity > 0
-      ? 'You still have ${product.formatQuantity(product.quantity)}.$kept '
-      : '';
-  final yes = await showConfirmDialog(
-    context,
-    title: 'Delete ${product.name}?',
-    message:
-        '${have}It will go from your list. Old bills and stock history stay. '
-        'You cannot undo this.',
-  );
-  if (!yes || !context.mounted) return false;
+  if (product.quantity > 0) {
+    final kept = product.heldQuantity > 0
+        ? ' ${product.formatQuantity(product.heldQuantity)} of it is kept aside.'
+        : '';
+    final yes = await showConfirmDialog(
+      context,
+      title: 'Delete ${product.name}?',
+      message:
+          'You still have ${product.formatQuantity(product.quantity)}.$kept '
+          'Old bills and stock history stay.',
+    );
+    if (!yes || !context.mounted) return false;
+  }
   final products = context.read<ProductProvider>();
-  final deleted = await products.deleteProduct(product.id);
+  final user = context.read<AuthProvider>().currentUser;
+  final uid = user?.uid ?? '';
+  final name = user?.name ?? '';
+  final deleted = await products.deleteProduct(
+    product.id,
+    userId: uid,
+    userName: name,
+  );
   if (!context.mounted) return deleted;
   if (deleted) {
-    showSuccessSnackBar(context, '${product.name} deleted');
+    // The page of the product closes, and its context with it.
+    final list = Navigator.of(context).context;
+    showUndoSnackBar(context, '${product.name} deleted', () async {
+      final back = await products.undoDelete(userId: uid, userName: name);
+      if (!list.mounted) return;
+      back
+          ? showSuccessSnackBar(list, '${product.name} is back')
+          : showErrorSnackBar(
+              list,
+              products.errorMessage ?? 'Could not bring it back.',
+            );
+    });
   } else {
     // This used to close without a word, as if it had worked.
     showErrorSnackBar(

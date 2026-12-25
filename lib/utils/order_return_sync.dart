@@ -39,8 +39,12 @@ SalesOrderModel applyCustomerReturnToSalesOrder(
   return so.copyWith(items: newItems, updatedAt: updatedAt);
 }
 
-/// Decreases [POItem.receivedQuantity] from vendor return lines (by [ReturnItem.productId]),
-/// floored at zero. Adjusts [POStatus] like a partial unreceive.
+/// Counts what goes back to the supplier in [POItem.returnedQuantity] (by
+/// [ReturnItem.productId]), and no more than came.
+///
+/// The order stays as it was. It used to open again for every broken piece that
+/// went back: late every day, counted as on its way, and with a button that
+/// took the good ones out of the stock.
 PurchaseOrderModel applyVendorReturnToPurchaseOrder(
   PurchaseOrderModel po,
   List<ReturnItem> returnItems,
@@ -63,32 +67,10 @@ PurchaseOrderModel applyVendorReturnToPurchaseOrder(
     final line = newItems[i];
     final rem = toRemove[line.productId] ?? 0;
     if (rem <= 0) continue;
-    final sub = rem < line.receivedQuantity ? rem : line.receivedQuantity;
+    final sub = rem < line.kept ? rem : line.kept;
     if (sub <= 0) continue;
-    newItems[i] = line.copyWith(receivedQuantity: line.receivedQuantity - sub);
+    newItems[i] = line.copyWith(returnedQuantity: line.returnedQuantity + sub);
     toRemove[line.productId] = rem - sub;
   }
-
-  final allFulfilled =
-      newItems.isNotEmpty &&
-      newItems.every((l) => l.quantity > 0 && l.receivedQuantity >= l.quantity);
-
-  var newStatus = po.status;
-  if (!allFulfilled) {
-    if (po.status == POStatus.received || po.status == POStatus.partial) {
-      final anyReceived = newItems.any((l) => l.receivedQuantity > 0);
-      newStatus = anyReceived ? POStatus.partial : POStatus.sent;
-    }
-  } else {
-    newStatus = POStatus.received;
-  }
-
-  final clearReceived = !allFulfilled && po.receivedDate != null;
-
-  return po.copyWith(
-    items: newItems,
-    status: newStatus,
-    updatedAt: updatedAt,
-    clearReceivedDate: clearReceived,
-  );
+  return po.copyWith(items: newItems, updatedAt: updatedAt);
 }

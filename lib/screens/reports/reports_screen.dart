@@ -24,6 +24,7 @@ import '../../utils/responsive.dart';
 import '../../utils/stock_worth.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -31,6 +32,7 @@ import '../../widgets/provider_error_banner.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'report_data.dart';
 import 'widgets/gst_question.dart';
+import 'widgets/older_note.dart';
 import 'widgets/report_kit.dart';
 import 'widgets/share_day_sheet.dart';
 
@@ -54,7 +56,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   void initState() {
     super.initState();
-    loadExpenses(context);
+    loadForReports(context);
   }
 
   @override
@@ -127,6 +129,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final notes = _stack([
           if (showMoney && GstQuestion.isOpen(context, book.report))
             GstQuestion(report: book.report),
+          if (showMoney) ?olderNote(context, book.report),
           _Notes(book: book, showMoney: showMoney),
         ]);
         final best = _BestSellers(report: book.report, showMoney: showMoney);
@@ -242,6 +245,7 @@ class _Header extends StatelessWidget {
             if (!isTab) const BackButton(),
             Expanded(
               child: Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   'Reports',
@@ -291,7 +295,7 @@ class SoldCard extends StatelessWidget {
     final report = book.report;
     final range = report.range;
     final symbol = Money.symbolOf(context);
-    final pieces = report.products.fold(0, (a, p) => a + p.count);
+    final pieces = report.products.fold(0.0, (a, p) => a + p.pieces);
     final change = report.changeFrom(book.before);
     final label = !showMoney
         ? 'Pieces sold'
@@ -321,7 +325,7 @@ class SoldCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           TweenAnimationBuilder<double>(
-            tween: Tween(end: showMoney ? report.total : pieces.toDouble()),
+            tween: Tween(end: showMoney ? report.total : pieces),
             duration: reduceMotion(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 600),
@@ -457,38 +461,30 @@ class _Tiles extends StatelessWidget {
     final report = book.report;
     final vis = FeatureVisibility.watch(context);
     final symbol = Money.symbolOf(context);
-    final owed = context.select<BillingProvider, (double, int)>((b) {
-      var sum = 0.0;
-      final people = <String>{};
-      for (final i in b.invoices) {
-        if (!i.isSales) continue;
-        final due = i.outstanding;
-        if (due <= 0) continue;
-        sum += due;
-        people.add(i.partyId.isEmpty ? i.partyName : i.partyId);
-      }
-      return (sum, people.length);
-    });
+    // As on "Who owes": with the old balance, and less what they gave before.
+    final dues = oweBook(context);
+    final owing = dues.people.where((p) => p.owesUs).length;
     void open(String route) => Navigator.pushNamed(context, route);
     final back = report.givenBackTotal;
     return TileGrid(
       tiles: [
-        FigureTile(
-          icon: Icons.savings_rounded,
-          label: 'You earned',
-          value: reportMoney(symbol, report.grossProfit),
-          color: report.grossProfit < 0
-              ? AppTheme.danger(context)
-              : AppTheme.success(context),
-          hint: report.isEmpty
-              ? null
-              : report.profitIsRough
-              ? 'At most. Some buying prices are missing'
-              : '${report.margin.toStringAsFixed(1)}% of sales',
-          onTap: vis.allowsId('profitLoss')
-              ? () => open(AppRoutes.profitLoss)
-              : null,
-        ),
+        if (vis.has(AppPermissions.viewCosts))
+          FigureTile(
+            icon: Icons.savings_rounded,
+            label: 'You earned',
+            value: reportMoney(symbol, report.grossProfit),
+            color: report.grossProfit < 0
+                ? AppTheme.danger(context)
+                : AppTheme.success(context),
+            hint: report.isEmpty
+                ? null
+                : report.profitIsRough
+                ? 'At most. Some buying prices are missing'
+                : '${report.margin.toStringAsFixed(1)}% of sales',
+            onTap: vis.allowsId('profitLoss')
+                ? () => open(AppRoutes.profitLoss)
+                : null,
+          ),
         FigureTile(
           icon: Icons.receipt_long_rounded,
           label: 'Bills',
@@ -516,13 +512,13 @@ class _Tiles extends StatelessWidget {
         FigureTile(
           icon: Icons.schedule_rounded,
           label: 'To collect',
-          value: reportMoney(symbol, owed.$1),
-          color: owed.$1 > 0.5 ? AppTheme.warning(context) : null,
-          hint: owed.$2 == 0
+          value: reportMoney(symbol, dues.total),
+          color: dues.total > 0.5 ? AppTheme.warning(context) : null,
+          hint: owing == 0
               ? 'Nobody owes you'
-              : owed.$2 == 1
+              : owing == 1
               ? 'From 1 customer'
-              : 'From ${owed.$2} customers',
+              : 'From $owing customers',
           onTap: vis.allowsId('aging') ? () => open(AppRoutes.aging) : null,
         ),
       ],
@@ -575,6 +571,7 @@ class _Notes extends StatelessWidget {
               ),
       _ => null,
     };
+    final costs = vis.has(AppPermissions.viewCosts);
     final rows = [
       // Up or down in all is said right under the sale already.
       for (final note
@@ -584,6 +581,13 @@ class _Notes extends StatelessWidget {
                     n.productId.isNotEmpty ||
                     (n.kind != ReportNoteKind.up &&
                         n.kind != ReportNoteKind.down),
+              )
+              // What was lost on an item says what it cost.
+              .where(
+                (n) =>
+                    costs ||
+                    (n.kind != ReportNoteKind.loss &&
+                        n.kind != ReportNoteKind.damage),
               )
               .take(5))
         _NoteRow(
@@ -699,14 +703,17 @@ class _BestSellers extends StatefulWidget {
 }
 
 class _BestSellersState extends State<_BestSellers> {
-  _Rank _rank = _Rank.pieces;
+  _Rank _rank = _Rank.money;
 
   @override
   Widget build(BuildContext context) {
     final symbol = Money.symbolOf(context);
+    final costs = FeatureVisibility.watch(
+      context,
+    ).has(AppPermissions.viewCosts);
     final rank = widget.showMoney ? _rank : _Rank.pieces;
     num of(ReportRow r) => switch (rank) {
-      _Rank.pieces => r.count,
+      _Rank.pieces => r.pieces,
       _Rank.money => r.sold,
       _Rank.profit => r.profit,
     };
@@ -735,7 +742,7 @@ class _BestSellersState extends State<_BestSellers> {
         children: [
           if (widget.showMoney) ...[
             _Segments(
-              labels: const ['Pieces', 'Money', 'Profit'],
+              labels: ['Pieces', 'Money', if (costs) 'Profit'],
               selected: rank.index,
               onSelect: (i) => setState(() => _rank = _Rank.values[i]),
             ),
@@ -749,7 +756,7 @@ class _BestSellersState extends State<_BestSellers> {
               name: r.name,
               share: top <= 0 ? 0 : of(r) / top,
               value: switch (rank) {
-                _Rank.pieces => '${r.count} sold',
+                _Rank.pieces => '${r.amount} sold',
                 _Rank.money => reportMoney(symbol, r.sold),
                 _Rank.profit => reportMoney(symbol, r.profit),
               },
@@ -1020,6 +1027,7 @@ class _AllReports extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vis = FeatureVisibility.watch(context);
+    final costs = vis.has(AppPermissions.viewCosts);
     final symbol = Money.symbolOf(context);
     final worth = StockWorth.of(
       context.watch<ProductProvider>().analyticsProducts,
@@ -1028,14 +1036,13 @@ class _AllReports extends StatelessWidget {
     String? live(String id) => !showMoney
         ? null
         : switch (id) {
-            'profitLoss' when book.expensesCounted && !report.isEmpty =>
+            'profitLoss'
+                when costs && book.expensesCounted && !report.isEmpty =>
               '${report.netProfit < 0 ? 'Short by' : 'Kept'} '
                   '${reportMoney(symbol, report.netProfit.abs())}',
-            'damageHistory' when report.damageLoss > 0.5 => reportMoney(
-              symbol,
-              report.damageLoss,
-            ),
-            'valuationTrends' when worth.amount > 0 => reportMoney(
+            'damageHistory' when costs && report.damageLoss > 0.5 =>
+              reportMoney(symbol, report.damageLoss),
+            'valuationTrends' when costs && worth.amount > 0 => reportMoney(
               symbol,
               worth.amount,
             ),
@@ -1049,7 +1056,7 @@ class _AllReports extends StatelessWidget {
       for (final (title, ids) in kReportGroups)
         if ([
               for (final id in ids)
-                if (FeatureMap.getById(id) case final e? when vis.allows(e)) e,
+                if (FeatureMap.getById(id) case final e? when vis.lists(e)) e,
             ]
             case final entries when entries.isNotEmpty)
           ReportCard(
@@ -1058,7 +1065,15 @@ class _AllReports extends StatelessWidget {
             child: Column(
               children: [
                 for (final e in entries)
-                  _ReportRowLink(entry: e, live: live(e.id)),
+                  _ReportRowLink(
+                    entry: e,
+                    live: live(e.id),
+                    // Its page begins with what was paid. This is not that.
+                    words: e.id == 'valuationTrends' && worth.atSellingPrice
+                        ? 'What it will sell for. Some buying prices are '
+                              'missing'
+                        : null,
+                  ),
               ],
             ),
           ),
@@ -1070,6 +1085,7 @@ class _AllReports extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
             child: Semantics(
+              container: true,
               header: true,
               child: Text(
                 'All reports',
@@ -1112,10 +1128,13 @@ class _AllReports extends StatelessWidget {
 }
 
 class _ReportRowLink extends StatelessWidget {
-  const _ReportRowLink({required this.entry, this.live});
+  const _ReportRowLink({required this.entry, this.live, this.words});
 
   final FeatureEntry entry;
   final String? live;
+
+  /// In place of what it is about, when [live] needs a word.
+  final String? words;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1144,7 +1163,7 @@ class _ReportRowLink extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      entry.subtitle,
+                      live == null ? entry.subtitle : words ?? entry.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

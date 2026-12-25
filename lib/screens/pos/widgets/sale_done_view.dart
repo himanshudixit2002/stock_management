@@ -13,11 +13,15 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/billing_provider.dart';
 import '../../../services/billing_pdf_service.dart';
 import '../../../services/day_sales.dart';
+import '../../../utils/khata.dart' show isNewMoney;
 import '../../../utils/invoice_print_format.dart';
+import '../../../utils/shop_bills.dart';
+import '../../../utils/shop_clock.dart';
 import '../../../utils/whatsapp_share_ui.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_elephant.dart';
 import '../../../widgets/burst.dart';
+import '../../../widgets/khata/khata_data.dart' show withOldDues;
 import 'payment_sheet.dart';
 import 'pos_ui.dart';
 import 'product_panel.dart' show PosKeyCap;
@@ -35,6 +39,7 @@ class PosSaleDone extends StatefulWidget {
     this.keyHints = false,
     this.took,
     this.goods = const [],
+    this.rest,
   });
 
   final PosPaid paid;
@@ -55,6 +60,9 @@ class PosSaleDone extends StatefulWidget {
 
   /// What was sold, for the elephant to carry.
   final List<String> goods;
+
+  /// What is left of the slip this bill was made of.
+  final Widget? rest;
 
   @override
   State<PosSaleDone> createState() => _PosSaleDoneState();
@@ -112,7 +120,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
 
   Future<void> _print() => _run(
     () => BillingPdfService().printByFormat(
-      _invoice,
+      withOldDues(context, _invoice),
       widget.settings,
       widget.format,
     ),
@@ -122,7 +130,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
 
   Future<void> _share() => _run(
     () => BillingPdfService().shareReceipt(
-      _invoice,
+      withOldDues(context, _invoice),
       widget.settings,
       widthMm: widget.format.widthMm ?? 80,
     ),
@@ -167,17 +175,27 @@ class _PosSaleDoneState extends State<PosSaleDone> {
 
   /// The day with this sale in it, or null for somebody who may not see it.
   DaySales? get _day {
-    final mayLook =
-        context.watch<AuthProvider>().currentUser?.hasPermission(
-          AppPermissions.viewInvoices,
-        ) ??
-        false;
-    if (!mayLook) return null;
-    final bills = context.watch<BillingProvider>().invoices;
+    final user = context.watch<AuthProvider>().currentUser;
+    if (user == null || !user.hasPermission(AppPermissions.viewInvoices)) {
+      return null;
+    }
+    final bills = watchShopBills(context);
     // The list of bills can be a moment behind the sale just made.
-    final here = bills.any((i) => i.invoiceNumber == _invoice.invoiceNumber);
-    return DaySales.of([...bills, if (!here) _invoice], now: DateTime.now());
+    final here = bills.any((i) => i.id == _invoice.id);
+    return DaySales.of(
+      [...bills, if (!here) _invoice],
+      now: ShopClock.now(),
+      by: user.hasPermission(AppPermissions.viewReports) ? null : user.uid,
+    );
   }
+
+  /// Whether nobody in the shop sold anything today before this.
+  bool get _isFirstOfDay =>
+      DaySales.of(
+        readShopBills(context).where((i) => i.id != _invoice.id),
+        now: ShopClock.now(),
+      ).bills ==
+      0;
 
   @override
   Widget build(BuildContext context) {
@@ -278,9 +296,20 @@ class _PosSaleDoneState extends State<PosSaleDone> {
               const SizedBox(height: 16),
               PosChangeDue(amount: widget.paid.change, symbol: widget.symbol),
             ],
+            if (widget.rest case final rest?) ...[
+              const SizedBox(height: 16),
+              rest,
+            ],
             if (_day case final day?) ...[
               const SizedBox(height: 14),
-              _DaySoFar(day: day, symbol: widget.symbol),
+              _DaySoFar(
+                day: day,
+                symbol: widget.symbol,
+                own: !context.read<AuthProvider>().currentUser!.hasPermission(
+                  AppPermissions.viewReports,
+                ),
+                isBohni: !_first && _isFirstOfDay,
+              ),
             ],
             if (_problem != null) ...[
               const SizedBox(height: 14),
@@ -331,12 +360,25 @@ class _PosSaleDoneState extends State<PosSaleDone> {
   }
 
   String _howPaid(double due) {
-    final methods = {for (final p in _invoice.payments) p.methodLabel};
+    final held = _invoice.payments
+        .where((p) => !isNewMoney(p))
+        .fold(0.0, (sum, p) => sum + p.amount);
+    final methods = {
+      for (final p in _invoice.payments)
+        if (isNewMoney(p)) p.methodLabel,
+    };
+    final left = due > 0 ? '${fullMoney(widget.symbol, due)} still due' : '';
+    if (held > 0) {
+      if (methods.isEmpty && left.isEmpty) return 'all of it given before';
+      return [
+        '${fullMoney(widget.symbol, held)} of it given before',
+        if (methods.isNotEmpty) '${methods.join(' and ')} now',
+        if (left.isNotEmpty) left,
+      ].join(', ');
+    }
     if (methods.isEmpty) return 'to be paid later';
     final by = methods.join(' and ');
-    return due > 0
-        ? '$by, ${fullMoney(widget.symbol, due)} still due'
-        : 'paid by $by';
+    return due > 0 ? '$by, $left' : 'paid by $by';
   }
 
   Widget _action(
@@ -457,25 +499,39 @@ class _SoldScene extends StatelessWidget {
 
 /// "Today so far ₹1,240, 14 bills": the day adds up in front of the cashier.
 class _DaySoFar extends StatelessWidget {
-  const _DaySoFar({required this.day, required this.symbol});
+  const _DaySoFar({
+    required this.day,
+    required this.symbol,
+    required this.own,
+    required this.isBohni,
+  });
 
   final DaySales day;
   final String symbol;
+
+  /// Only the bills of whoever stands here.
+  final bool own;
+
+  /// The first sale of the day, which is said to bring its luck.
+  final bool isBohni;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
       Icon(
-        Icons.trending_up_rounded,
+        isBohni ? Icons.storefront_rounded : Icons.trending_up_rounded,
         size: 20,
         color: AppTheme.primary(context),
       ),
       const SizedBox(width: 10),
       Expanded(
         child: Text(
-          'Today so far ${shortMoney(symbol, day.sold)}, '
-          '${day.bills == 1 ? '1 bill' : '${day.bills} bills'}'
-          '${day.isBestOfWeek ? '. Best day of the week!' : ''}',
+          isBohni
+              ? 'Bohni! The first sale of today.'
+              : '${own ? 'You sold' : 'Today so far'} '
+                    '${shortMoney(symbol, day.sold)}${own ? ' today' : ''}, '
+                    '${day.bills == 1 ? '1 bill' : '${day.bills} bills'}'
+                    '${day.isBestOfWeek ? '. Best day of the week!' : ''}',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,

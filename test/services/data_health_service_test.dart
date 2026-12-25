@@ -55,9 +55,7 @@ void main() {
 
     test('flags more reserved than on hand', () {
       // What damage/transfer/adjustment could produce before the held guard.
-      final checks = scan(
-        products: [_product(quantity: 5, heldQuantity: 8)],
-      );
+      final checks = scan(products: [_product(quantity: 5, heldQuantity: 8)]);
       expect(_findings(checks, 'held_exceeds_on_hand'), hasLength(1));
       expect(
         _findings(checks, 'held_exceeds_on_hand').first.severity,
@@ -102,14 +100,15 @@ void main() {
       expect(_findings(checks, 'held_without_stock'), isEmpty);
     });
 
-    test('flags a location name Firestore would read as a field path', () {
-      // "Rack 1.2" is exactly what the old dotted-path write destroyed.
+    test('flags a place whose name an Excel file would take apart', () {
       final checks = scan(
-        products: [_product(locations: {'Rack 1.2': 10})],
+        products: [
+          _product(locations: {'Shop: old, back': 10, 'Rack 1.2': 4}),
+        ],
       );
       final found = _findings(checks, 'unsafe_location_name');
       expect(found, hasLength(1));
-      expect(found.first.detail, contains('Rack 1.2'));
+      expect(found.first.detail, contains('Shop: old, back'));
     });
 
     test('flags a hold left behind by a cancelled order', () {
@@ -211,7 +210,6 @@ void main() {
       expect(_findings(checks, 'invoice_missing_product'), isEmpty);
     });
   });
-
 
   group('holds the product does not reflect', () {
     final now = DateTime(2026, 1, 1);

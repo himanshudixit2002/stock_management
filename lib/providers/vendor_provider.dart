@@ -5,7 +5,7 @@ import '../models/stock_transaction_model.dart';
 import '../utils/error_helpers.dart';
 import '../utils/validators.dart';
 import '../services/database_service.dart';
-import '../services/stock_plan.dart';
+import '../services/unsent_changes.dart';
 
 class VendorProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -118,6 +118,29 @@ class VendorProvider extends ChangeNotifier {
     }
   }
 
+  /// Writes down somebody who came and is on no list yet. Their number and the
+  /// rest can follow on their own page.
+  VendorModel addByName(
+    String name, {
+    required String userId,
+    required String userName,
+  }) {
+    final now = DateTime.now();
+    final vendor = _databaseService.addVendorByName(
+      VendorModel(
+        id: '',
+        name: name.trim(),
+        createdAt: now,
+        updatedAt: now,
+        createdBy: userId,
+        createdByName: userName,
+      ),
+    );
+    _vendors = [..._vendors, vendor];
+    notifyListeners();
+    return vendor;
+  }
+
   Future<bool> updateVendor(VendorModel vendor) async {
     if (_isLoading) return false;
     if (!_validateVendorPhone(vendor.phone)) return false;
@@ -140,6 +163,21 @@ class VendorProvider extends ChangeNotifier {
     }
   }
 
+  /// Into the lists again, or out of them.
+  Future<bool> setHidden(String id, {required bool hidden}) async {
+    _errorMessage = null;
+    return UnsentChanges.instance.keep(() async {
+      try {
+        await _databaseService.setVendorHidden(id, hidden: hidden);
+        return true;
+      } catch (e) {
+        _errorMessage = friendlyError(e, fallback: 'This could not be saved.');
+        notifyListeners();
+        return false;
+      }
+    }());
+  }
+
   Future<bool> deleteVendor(String vendorId) async {
     if (_isLoading) return false;
     _isLoading = true;
@@ -147,35 +185,6 @@ class VendorProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _databaseService.deleteVendor(vendorId);
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not save the supplier.',
-      );
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> bulkAssignVendor({
-    required List<String> productIds,
-    required String vendorId,
-    required String vendorName,
-  }) async {
-    if (_isLoading) return false;
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.bulkAssignVendor(
-        productIds: productIds,
-        vendorId: vendorId,
-        vendorName: vendorName,
-      );
       _isLoading = false;
       notifyListeners();
       return true;
@@ -211,48 +220,6 @@ class VendorProvider extends ChangeNotifier {
     return true;
   }
 
-  Stream<List<StockTransactionModel>> getVendorTransactions(String vendorId) {
-    return _databaseService.getVendorTransactions(vendorId);
-  }
-
-  Map<String, dynamic> vendorScorecard(
-    String vendorId,
-    List<StockTransactionModel> allTransactions,
-  ) {
-    final vendorTxns = allTransactions
-        .where((t) => t.vendorId == vendorId)
-        .toList();
-    final stockInTxns = vendorTxns
-        .where((t) => t.type == TransactionType.stockIn)
-        .toList();
-    final totalQty = stockInTxns.fold<int>(0, (s, t) => s + t.quantity);
-
-    DateTime? lastDate;
-    if (vendorTxns.isNotEmpty) {
-      lastDate = vendorTxns
-          .reduce((a, b) => a.date.isAfter(b.date) ? a : b)
-          .date;
-    }
-
-    final productCounts = <String, int>{};
-    for (final t in vendorTxns) {
-      final name = t.productName.isNotEmpty ? t.productName : t.productId;
-      productCounts[name] = (productCounts[name] ?? 0) + t.quantity;
-    }
-    final topProducts =
-        (productCounts.entries.toList()
-              ..sort((a, b) => b.value.compareTo(a.value)))
-            .take(5)
-            .toList();
-
-    return {
-      'totalTransactions': vendorTxns.length,
-      'totalQuantity': totalQty,
-      'lastTransactionDate': lastDate,
-      'topProducts': topProducts,
-    };
-  }
-
   List<MapEntry<String, int>> vendorsByTransactionVolume(
     List<StockTransactionModel> allTransactions,
   ) {
@@ -267,23 +234,6 @@ class VendorProvider extends ChangeNotifier {
       ..sort((a, b) => b.value.compareTo(a.value));
     return sorted;
   }
-
-  /// What to buy now from [vendorId], as [plan] says on every other page.
-  List<Map<String, dynamic>> generatePurchaseOrderDraft(
-    String vendorId,
-    StockPlan plan,
-  ) => [
-    for (final line in plan.toBuyFrom(vendorId))
-      {
-        'productId': line.product.id,
-        'productName': line.product.name,
-        'currentQty': line.product.availableQuantity,
-        'threshold': line.product.lowStockThreshold,
-        'suggestedOrderQty': line.demand.quantity,
-        'unit': line.product.baseUnit,
-        'why': line.why,
-      },
-  ];
 
   double weightedAverageCost(
     String productId,

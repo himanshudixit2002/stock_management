@@ -150,6 +150,9 @@ class VendorScorecardService {
 
     for (final order in orders) {
       if (order.status == POStatus.cancelled) continue;
+      // Written along with a bill, in the minute the bill was typed. It says
+      // nothing about how long the supplier took: everybody was late.
+      if (order.originInvoiceId.isNotEmpty) continue;
       if (order.createdAt.isBefore(cutoff)) continue;
       if (order.vendorId.isEmpty) continue;
       byVendor.putIfAbsent(order.vendorId, () => []).add(order);
@@ -229,7 +232,9 @@ class VendorScorecardService {
           leadTimeCount++;
         }
         for (final item in order.items) {
-          orderedUnits += item.quantity;
+          // What was asked for. The order itself shrinks to what came once the
+          // rest is not coming.
+          orderedUnits += item.asked;
           receivedUnits += item.receivedQuantity;
         }
       } else {
@@ -257,8 +262,9 @@ class VendorScorecardService {
     }
     final priceTrend = weight <= 0 ? 0.0 : weightedChange / weight;
 
-    final averageLeadTime =
-        leadTimeCount == 0 ? null : leadTimeSum / leadTimeCount;
+    final averageLeadTime = leadTimeCount == 0
+        ? null
+        : leadTimeSum / leadTimeCount;
 
     double? score;
     if (completed >= minimumOrdersToRate) {

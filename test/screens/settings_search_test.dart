@@ -14,7 +14,10 @@ void main() {
       // so a title-only search would never find it.
       const sub = 'Company profile, tax, numbering & terms';
       expect(settingsEntryMatches('Billing Settings', sub, 'tax'), isTrue);
-      expect(settingsEntryMatches('Billing Settings', sub, 'numbering'), isTrue);
+      expect(
+        settingsEntryMatches('Billing Settings', sub, 'numbering'),
+        isTrue,
+      );
     });
 
     test('does not match unrelated text', () {
@@ -34,7 +37,10 @@ void main() {
     });
 
     test('surrounding whitespace in the query is ignored', () {
-      expect(settingsEntryMatches('Manage Vendors', null, '  vendor  '), isTrue);
+      expect(
+        settingsEntryMatches('Manage Vendors', null, '  vendor  '),
+        isTrue,
+      );
     });
   });
 

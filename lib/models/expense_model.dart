@@ -59,6 +59,10 @@ class ExpenseModel {
   /// purely a label, since nothing here generates them.
   final bool isRecurring;
 
+  /// Whether the cash for it was taken from the drawer. Null when nobody was
+  /// asked: cash paid in a shop comes from the drawer.
+  final bool? fromDrawer;
+
   final String createdBy;
   final String createdByName;
   final DateTime createdAt;
@@ -79,6 +83,7 @@ class ExpenseModel {
     this.paidAt,
     this.notes = '',
     this.isRecurring = false,
+    this.fromDrawer,
     this.createdBy = '',
     this.createdByName = '',
     required this.createdAt,
@@ -154,6 +159,7 @@ class ExpenseModel {
         paidAt: map['paidAt'] == null ? null : safeTimestamp(map['paidAt']),
         notes: safeString(map['notes']),
         isRecurring: safeBool(map['isRecurring']),
+        fromDrawer: map['fromDrawer'] is bool ? map['fromDrawer'] : null,
         createdBy: safeString(map['createdBy']),
         createdByName: safeString(map['createdByName']),
         createdAt: safeTimestamp(map['createdAt']),
@@ -175,6 +181,7 @@ class ExpenseModel {
     if (paidAt != null) 'paidAt': Timestamp.fromDate(paidAt!),
     'notes': notes,
     'isRecurring': isRecurring,
+    'fromDrawer': ?fromDrawer,
     'createdBy': createdBy,
     'createdByName': createdByName,
     'createdAt': Timestamp.fromDate(createdAt),
@@ -196,6 +203,7 @@ class ExpenseModel {
     DateTime? paidAt,
     String? notes,
     bool? isRecurring,
+    bool? fromDrawer,
     String? createdBy,
     String? createdByName,
     DateTime? createdAt,
@@ -215,6 +223,7 @@ class ExpenseModel {
     paidAt: paidAt ?? this.paidAt,
     notes: notes ?? this.notes,
     isRecurring: isRecurring ?? this.isRecurring,
+    fromDrawer: fromDrawer ?? this.fromDrawer,
     createdBy: createdBy ?? this.createdBy,
     createdByName: createdByName ?? this.createdByName,
     createdAt: createdAt ?? this.createdAt,

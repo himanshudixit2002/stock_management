@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/error_helpers.dart';
@@ -87,6 +88,11 @@ class OfflineQueueService {
     _tail = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
+
+  /// Every widget test has a clock of its own. A lock from the one before would
+  /// wait for a clock that stands still.
+  @visibleForTesting
+  static void debugNewLock() => _tail = Future.value();
 
   Future<List<QueuedMutation>> loadAll() async {
     final prefs = await SharedPreferences.getInstance();

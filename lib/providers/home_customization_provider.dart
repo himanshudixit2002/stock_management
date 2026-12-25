@@ -130,7 +130,12 @@ class HomeCustomizationProvider extends ChangeNotifier {
       // Missing defaults used to be appended back up to six on every cold
       // start, so an action someone removed reappeared the next day.
       _selectedIds = saved
+          // "Free or send" is on Kept aside now.
+          .map((id) => id == 'release' ? 'holds' : id)
           .where((id) => HomeActionsRegistry.getById(id) != null)
+          // Two that are one by now stand there once.
+          .map(FeatureMap.nowCalled)
+          .toSet()
           .take(HomeActionsRegistry.maxActions)
           .toList();
     }
@@ -239,7 +244,11 @@ class HomeCustomizationProvider extends ChangeNotifier {
   /// any module an admin switched off. Quick actions checked only the first
   /// two, so a plan-locked or switched-off feature stayed on Home.
   static bool isActionAvailable(HomeAction action, FeatureVisibility vis) {
-    if (action.permissionKey != null && !vis.has(action.permissionKey!)) {
+    final entry = FeatureMap.getById(action.featureId);
+    // The page itself knows who may open it. Some ask for any of several rights.
+    if (entry == null &&
+        action.permissionKey != null &&
+        !vis.has(action.permissionKey!)) {
       return false;
     }
     if (!satisfiesFeatureGates(
@@ -251,7 +260,6 @@ class HomeCustomizationProvider extends ChangeNotifier {
     )) {
       return false;
     }
-    final entry = FeatureMap.getById(action.featureId);
     return entry == null || vis.allows(entry);
   }
 

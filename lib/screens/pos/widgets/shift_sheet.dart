@@ -83,8 +83,8 @@ class _PosShiftSheetState extends State<PosShiftSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const PosNotice(
-            'You can sell without a shift, but the sales will not be in the '
-            'cash count.',
+            'You can sell without a shift too. With one, you see at the end if '
+            'the cash of this counter is right.',
           ),
           if (_problem != null) ...[
             const SizedBox(height: 12),

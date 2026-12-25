@@ -78,7 +78,7 @@ ${smallTable(
   ['Where you scan', 'What happens'],
   [
     ['Fast POS', 'The item goes on the bill with its price, and the total goes up.'],
-    ['Barcode Scanner', 'The product comes up. You see how many are left. Add stock, take it out, or correct the count.'],
+    ['Scan a code', 'The product comes up. You see how many are left. Add stock, take it out, or correct the count.'],
     ['Products', 'The list shows this product. Open it to see its price and its history.'],
   ]
 )}
@@ -95,7 +95,7 @@ ${smallTable(
 <p>To find mistakes early, read <a href="/blog/stock-audit-cycle-counting">how often to count your stock</a>.</p>`,
   faqs: [
     { q: 'Which barcodes can the camera read?', a: 'The usual ones on packets: EAN-13, EAN-8, UPC-A and Code 128. It also reads QR codes. A USB scanner types in whatever it can read.' },
-    { q: 'What if two products have the same barcode?', a: 'This happens, for example with goods you packed again. Fast POS and the Barcode Scanner tell you, and you pick the right one.' },
+    { q: 'What if two products have the same barcode?', a: 'This happens, for example with goods you packed again. Fast POS and Scan a code tell you, and you pick the right one.' },
     { q: 'Can I scan without internet?', a: 'Yes. You can still find a product and sell in Fast POS. The bills are sent when the internet is back. Adding stock needs the internet. The app is not made for long times without internet.' },
     { q: 'Can I print barcode labels?', a: 'Yes. The app makes a PDF for A4 sheets: 12, 24 or 40 labels on a sheet, or 8 strips for the shelf. Choose Code 128, EAN-13 or QR. If your thermal printer needs another size, take your product list out as an Excel file. The barcodes are in it. They are not in the CSV file.' },
   ],
@@ -126,17 +126,17 @@ const lowStock = featurePage({
 <p>Open Low Stock to see everything that is under its limit. The most urgent is at the top. The app also tells you how many products are finished, because there you are losing sales today.</p>
 
 <h2 id="reorder">How much to buy</h2>
-<p>The page Buy again says how much to buy of each product that is low. It goes by what you really sold in the last weeks. When a product becomes slow, the number gets smaller, so your money does not get stuck in it.</p>
+<p>The page To buy says how much to buy of each product that is low. It goes by what you really sold in the last weeks. When a product becomes slow, the number gets smaller, so your money does not get stuck in it.</p>
 <p>You can change every number. Then make a <a href="/features/purchase-orders-and-sales-orders">purchase order</a> from it.</p>
 <p>The page How long stock lasts (a stock forecast) counts the days until each product is finished, if it keeps selling as it does now. So you see early if the supplier needs longer than that.</p>
 
 <h2 id="expiry">Goods with an expiry date</h2>
-<p>For medicines, food or cosmetics, save the batch number and the expiry date. Expiry Alerts warns you before the date comes. Then you can still sell the goods cheaper or give them back to the supplier.</p>
+<p>For medicines, food or cosmetics, save the batch number and the expiry date. Expiring soon warns you before the date comes. Then you can still sell the goods cheaper or give them back to the supplier.</p>
 
 <h2 id="tuning">Set many limits at once</h2>
 <ul>
-<li><b>Bulk Edit:</b> pick many products and give them all the same limit.</li>
-<li><b>Update from Excel:</b> take your list out to Excel, write the limits there, and bring it in again.</li>
+<li><b>Change together:</b> pick many products and say "enough for 7 days". Each one gets its own limit, by how much of it sells. Or give them all the same number.</li>
+<li><b>Bring your list:</b> take your list out to Excel, write the limits there, and bring it in again.</li>
 </ul>
 <p>Set the limit with care for the few products that bring most of your money. <a href="/blog/abc-analysis-inventory">ABC analysis</a> shows you which ones. The rest can stay on the usual limit.</p>`,
   faqs: [
@@ -189,7 +189,7 @@ ${smallTable(
 <h2 id="earned">What you earned</h2>
 <p>The app knows the price you paid and the price you charged. So <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can show what you earned.</p>`,
   faqs: [
-    { q: 'Can I make a purchase order from the low stock list?', a: 'Yes. Buy again suggests how much to buy and makes the purchase order. You can change it before you send it.' },
+    { q: 'Can I make a purchase order from the low stock list?', a: 'Yes. To buy puts what is low on the list of its supplier, and says how much. You can change it before you send it on WhatsApp.' },
     { q: 'Can I make a bill without an order?', a: 'Yes. A bill can come from a sales order, or you make one on its own.' },
     { q: 'Can I keep something aside without an order?', a: 'Yes, with Keep stock aside. The app notes who kept it aside and why. Free or send makes it free to sell again.' },
     { q: 'Can I see old buying prices?', a: 'Yes. When goods come in, the app keeps the price you paid. So you see how the price changed over time.' },
@@ -223,7 +223,7 @@ const billing = featurePage({
 
 <h2 id="tax">The GST on the bill</h2>
 <p>Each item can have its own GST rate. Your GSTIN is printed on the bill, and so is the HSN code if you entered one. A sale in your own state has CGST and SGST. A sale to another state has IGST.</p>
-<p>Tax Summary adds up the GST you took and the GST you paid, for each rate. Choose a month, a quarter or a financial year.</p>
+<p>Tax summary adds up the GST you took and the GST you paid, for each rate. Choose a month, a quarter or a financial year.</p>
 
 <h2 id="files">GSTR, Tally and e-invoice files</h2>
 ${smallTable(
@@ -236,14 +236,14 @@ ${smallTable(
     ['e-way bill JSON', 'One bill for the e-way bill portal'],
   ]
 )}
-<p>You find the first three in Tax Summary, and the last two on the bill itself. When the portal gives you an IRN or an e-way bill number, you can save it on the bill.</p>
+<p>You find the first three in Tax summary, and the last two on the bill itself. When the portal gives you an IRN or an e-way bill number, you can save it on the bill.</p>
 <div class="callout callout--warn"><p><b>The app does not file your GST return.</b> It makes the bills and the files. The GSTR files are for you and your CA, who files the return on the GST site. You upload the e-invoice and e-way bill files on their portals (IRP) yourself.</p></div>
 
 <h2 id="money">Who owes you</h2>
 <p>Write down each payment, also when the customer pays only a part. The app shows what is left.</p>
 <ul>
-<li><b>Late payments</b> (party ageing) shows who is late and for how long: up to 30, 60 or 90 days, or more. The money you will get and the money you must pay are kept apart.</li>
-<li><b>Credit Control:</b> give each customer a limit and a time to pay. The app warns you near the limit, or when a bill is 30 days late. It allows no new credit over the limit, at 60 days late, or when you stop the customer yourself.</li>
+<li><b>Who owes</b> (party ageing) shows who is late and for how long: up to 30, 60 or 90 days, or more. The money you will get and the money you must pay are kept apart.</li>
+<li><b>Udhaar limits:</b> give each customer a limit and a time to pay. The app warns you near the limit, or when a bill is 30 days late. It allows no new credit over the limit, at 60 days late, or when you stop the customer yourself.</li>
 <li><b>Statements:</b> the bills and payments of one customer or one supplier, as a PDF you can send.</li>
 </ul>
 <p>When money is due, send a reminder on WhatsApp.</p>
@@ -252,7 +252,7 @@ ${smallTable(
 <p>When you sell something, the app takes it out of the stock. It also knows what you paid when you <a href="/features/purchase-orders-and-sales-orders">bought the goods</a>. So <a href="/features/inventory-reports-and-analytics">Profit &amp; Loss</a> can show what each product earned.</p>`,
   faqs: [
     { q: 'Does SmartShelfKart file my GST return?', a: 'No. It makes the bills and the files. You or your CA file the return on the GST portal.' },
-    { q: 'Can I take my bills to Tally?', a: 'Yes. Tax Summary makes a Tally XML file for TallyPrime or Tally.ERP 9, and you import it in Tally yourself. There is no live link between the two. Drafts, cancelled bills, delivery challans and proformas are left out.' },
+    { q: 'Can I take my bills to Tally?', a: 'Yes. Tax summary makes a Tally XML file for TallyPrime or Tally.ERP 9, and you import it in Tally yourself. There is no live link between the two. Drafts, cancelled bills, delivery challans and proformas are left out.' },
     { q: 'Must I enter the GST rate each time?', a: 'No. You set your usual rate once. Change it only where an item has another rate.' },
     { q: 'How do I correct an invoice I already sent?', a: 'Make a credit note. It lowers what the customer owes. The old bill stays as it is, so an auditor can see both.' },
     { q: 'Can I put my shop name and GSTIN on the bill?', a: 'Yes. You enter your shop name, address and GSTIN once, in Settings under Bills and GST. They are then on every bill.' },
@@ -282,17 +282,17 @@ const reports = featurePage({
 ${smallTable(
   ['Report', 'What it tells you'],
   [
-    ['Dashboard', 'How your stock is doing'],
+    ['My shelves', 'How your stock is doing'],
     ['Profit &amp; Loss', 'What you really earned'],
     ['Best sellers (ABC analysis)', 'The few products that bring most of the money'],
     ['Stock value (valuation)', 'What all your goods are worth'],
-    ['Late payments (party ageing)', 'Who pays late, and by how many days'],
+    ['Who owes (party ageing)', 'Who pays late, and by how many days'],
     ['Stock not selling (dead stock)', 'What nobody buys, and the money stuck in it'],
     ['Damage report', 'What broke or spoiled, and where'],
-    ['Price changes (price history)', 'What you paid and charged before'],
+    ['What was changed (price history)', 'What you paid and charged before, and the way back'],
     ['Stock history (stock ledger)', 'Stock in and stock out of one product'],
-    ['Full History', 'Stock in and stock out of the whole shop'],
-    ['Audit Log', 'Who changed the stock, and when'],
+    ['Stock changes', 'What came in and went out, in the whole shop'],
+    ['Who did what', 'Who changed what, and when'],
   ]
 )}
 
@@ -305,10 +305,10 @@ ${smallTable(
 <h2 id="ledger">When a number looks wrong</h2>
 <p>Open the stock history of that product. It shows what came in and what went out, in order. Each line says why, from which bill or order, and who did it. Most of the time it is a delivery nobody wrote down, or a sale written down twice.</p>`,
   faqs: [
-    { q: 'Can I take the reports out to Excel?', a: 'Yes. The product list and the full report come out as Excel or CSV. Some other reports come out as CSV. Tax Summary makes Excel files for GSTR-1 and GSTR-3B, and an XML file for Tally.' },
+    { q: 'Can I take the reports out to Excel?', a: 'Yes. Your products, your customers and suppliers with what is still open, the bills of a month and the stock changes come out as Excel or CSV. Some other reports come out as CSV. Tax summary makes Excel files for GSTR-1 and GSTR-3B, and an XML file for Tally.' },
     { q: 'How does the app know what my stock is worth?', a: 'It takes what is in the shop now, at your buying price.' },
     { q: 'I keep goods in two places. Can I see both?', a: 'Yes. You see the stock of each place, and of all places together. When you move goods to another place, that is written down too.' },
-    { q: 'Can I see who changed something?', a: 'Yes. The Audit Log shows who changed the stock, and when. The Activity Timeline shows the same, day by day. The Price changes report shows who changed a price.' },
+    { q: 'Can I see who changed something?', a: 'Yes. Who did what shows who changed something, and when. Stock changes shows every piece that moved, day by day. What was changed shows who changed a price, and puts it back.' },
     { q: 'Does Nova give the same numbers?', a: 'Yes. <a href="/features/ai-inventory-assistant">Nova</a> uses the same bills and stock as the reports.' },
   ],
   links: [

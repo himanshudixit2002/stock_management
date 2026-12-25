@@ -7,6 +7,7 @@ import 'package:stock_management/models/budget_model.dart';
 import 'package:stock_management/models/category_model.dart';
 import 'package:stock_management/models/commission_plan_model.dart';
 import 'package:stock_management/models/customer_model.dart';
+import 'package:stock_management/models/drawer_move_model.dart';
 import 'package:stock_management/models/expense_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/price_list_model.dart';
@@ -31,6 +32,7 @@ import 'package:stock_management/providers/recurring_invoice_provider.dart';
 import 'package:stock_management/providers/register_session_provider.dart';
 import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
+import 'package:stock_management/providers/shop_day_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/services/commission_calculator.dart';
 import 'package:stock_management/services/expense_summary_service.dart';
@@ -84,22 +86,15 @@ class _Bills extends BillingProvider {
   @override
   String? get errorMessage => shop.refuses;
   @override
-  List<InvoiceModel> statementDocumentsForCustomer(String customerId) => [
-    for (final b in shop.bills)
-      if (b.customerId == customerId && (b.isSales || b.isCreditNote)) b,
-  ];
-  @override
   Future<bool> markAsCancelled(
     String id, {
     String userId = '',
     String userName = '',
-    String defaultLocation = 'Main',
+    String defaultLocation = '',
+    bool leaveGoods = false,
+    bool mayMoveStock = true,
+    bool mayKeepAside = false,
   }) => shop.save('cancelled $id');
-  @override
-  Future<String?> getNextInvoiceNumber(
-    String prefix, {
-    InvoiceType type = InvoiceType.sales,
-  }) async => shop.refuses == null ? 'NEW-10' : null;
   @override
   Future<String?> addInvoice(
     InvoiceModel incoming, {
@@ -108,6 +103,10 @@ class _Bills extends BillingProvider {
     String defaultLocation = 'Main',
     bool autoCreateStandaloneSalesOrder = false,
     bool autoCreateStandalonePurchaseOrder = false,
+    bool costsHaveGst = false,
+    bool mayMoveStock = true,
+    String prefix = '',
+    bool isNew = true,
   }) async => await shop.save(incoming) ? 'new' : null;
   @override
   Future<bool> recordPayment(String invoiceId, PaymentRecord payment) =>
@@ -168,12 +167,12 @@ class _Schedules extends RecurringInvoiceProvider {
   Future<bool> update(RecurringInvoiceModel schedule) => shop.save(schedule);
   @override
   Future<RecurringRunResult> generateAllDue({
-    required String invoicePrefix,
+    required ScheduleShop shop,
     required String userId,
     required String userName,
   }) async {
     final made = [for (final s in due) s.id];
-    await shop.save('made $made');
+    await this.shop.save('made $made');
     return RecurringRunResult(generated: made, skipped: 0, failures: const {});
   }
 }
@@ -203,6 +202,11 @@ class _Expenses extends ExpenseProvider {
   @override
   ExpenseSummary summaryFor({DateTime? from, DateTime? to}) =>
       ExpenseSummaryService.summarise(shop.expenses, from: from, to: to);
+  @override
+  Future<String?> addExpense(ExpenseModel expense) async =>
+      await shop.save(expense) ? 'new' : null;
+  @override
+  Future<bool> updateExpense(ExpenseModel expense) => shop.save(expense);
 }
 
 class _Budgets extends BudgetProvider {
@@ -273,8 +277,40 @@ class _Tills extends RegisterSessionProvider {
     required RegisterTally tally,
     required String userId,
     required String userName,
+    Map<int, int> pad = const {},
     String notes = '',
   }) => shop.save('counted $countedCash, expected ${tally.expectedCash}');
+}
+
+class _Day extends ShopDayProvider {
+  _Day(this.shop);
+  final MoneyShop shop;
+  final _written = <DrawerMove>[];
+  @override
+  List<DrawerMove> get notes => _written;
+  @override
+  void ensureLoaded({required String companyId, required bool mayRead}) {}
+  @override
+  String newNoteId() => '${DrawerMove.idPrefix}${_written.length}';
+  @override
+  String newExpenseId() => 'expense';
+  @override
+  Future<bool> write(DrawerMove note) async {
+    if (!await shop.save(note)) return false;
+    _written.add(note);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> takeBack(DrawerMove note) async {
+    _written.remove(note);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> writeExpense(ExpenseModel expense) => shop.save(expense);
 }
 
 class _Commissions extends CommissionProvider {
@@ -323,6 +359,9 @@ class MoneyShop {
 
   /// Everything the pages wrote, in order: a model, or a few words about it.
   final saved = <Object>[];
+
+  /// Cash out of the drawer, and how the days ended.
+  late ShopDayProvider dayEnd = _Day(this);
 
   Future<bool> save(Object what) async {
     if (refuses != null) return false;
@@ -710,6 +749,8 @@ class MoneyShop {
           ChangeNotifierProvider<CommissionProvider>(
             create: (_) => _Commissions(this),
           ),
+          // One for all pages that are shown, so the app must not throw it away.
+          ChangeNotifierProvider<ShopDayProvider>.value(value: dayEnd),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,

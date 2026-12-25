@@ -46,7 +46,7 @@ void main() {
   testWidgets('a signed-out person is asked to sign in', (tester) async {
     await open(tester, null);
     expect(find.text('Sign in first'), findsOneWidget);
-    expect(find.textContaining('Ask your admin'), findsNothing);
+    expect(find.textContaining('Ask the owner'), findsNothing);
     expect(find.text('the products'), findsNothing);
 
     await tester.tap(find.text('Sign in'));
@@ -61,7 +61,7 @@ void main() {
     expect(find.text('front page'), findsOneWidget);
   });
 
-  testWidgets('staff without the permission are sent to their admin', (
+  testWidgets('staff without the permission are sent to the owner', (
     tester,
   ) async {
     await open(
@@ -75,8 +75,8 @@ void main() {
         },
       ),
     );
-    expect(find.text('No Permission'), findsOneWidget);
-    expect(find.textContaining('Ask your admin'), findsOneWidget);
+    expect(find.text('This room is closed'), findsOneWidget);
+    expect(find.textContaining('Ask the owner'), findsOneWidget);
     expect(find.text('Sign in first'), findsNothing);
   });
 }

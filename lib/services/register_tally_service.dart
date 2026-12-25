@@ -1,5 +1,11 @@
+import '../models/drawer_move_model.dart';
+import '../models/expense_model.dart';
 import '../models/invoice_model.dart';
+import '../models/khata_model.dart';
+import '../models/pos_cart.dart' show roundMoney;
 import '../models/register_session_model.dart';
+import 'cash_drawer.dart';
+import 'shop_money.dart';
 
 /// What a shift took, and what the drawer should therefore hold.
 class RegisterTally {
@@ -14,6 +20,7 @@ class RegisterTally {
     required this.takingsByMethod,
     required this.movementTotal,
     required this.expectedCash,
+    this.drawer,
   });
 
   final double openingFloat;
@@ -38,11 +45,14 @@ class RegisterTally {
   /// Takings keyed by payment method, in the spelling the tills used.
   final Map<String, double> takingsByMethod;
 
-  /// Net of drops and payouts.
+  /// All other cash: to suppliers, for expenses, taken home, change put in.
   final double movementTotal;
 
   /// Float + cash takings + movements. What should be in the drawer.
   final double expectedCash;
+
+  /// The same, line by line.
+  final CashDrawer? drawer;
 
   double get totalTakings => cashTakings + otherTakings;
 
@@ -84,70 +94,85 @@ class RegisterTallyService {
     return normalised.contains('cash');
   }
 
-  /// Sales documents stamped with [sessionId].
-  static List<InvoiceModel> invoicesForSession(
-    List<InvoiceModel> invoices,
-    String sessionId,
-  ) {
-    if (sessionId.isEmpty) return const [];
-    return invoices.where((i) => i.registerSessionId == sessionId).toList();
-  }
-
+  /// The shift from the bills and the money of the whole shop.
+  ///
+  /// The shift belongs to the counter and not to whoever opened it: while no
+  /// other counter is open, every bill and all cash of that time are its own.
+  /// [all] are all shifts, to know whether one was.
   static RegisterTally tally({
     required RegisterSessionModel session,
-    required List<InvoiceModel> invoices,
+    required Iterable<InvoiceModel> invoices,
+    Iterable<ExpenseModel> expenses = const [],
+    Iterable<DrawerMove> notes = const [],
+    Iterable<ReceiptModel> slips = const [],
+    Iterable<RegisterSessionModel> all = const [],
+    Map<String, bool> told = const {},
   }) {
-    final scoped = session.id.isEmpty
-        ? const <InvoiceModel>[]
-        : invoicesForSession(invoices, session.id);
+    // Not saved yet, so nothing can belong to it.
+    if (session.id.isEmpty) return RegisterTally.empty;
+    final span = DrawerSpan.ofShift(session, all: all, told: told);
+    // A day more than needed: the clock of another phone can be behind.
+    final from = session.openedAt.subtract(const Duration(days: 1));
+    bool near(DateTime at) => at.isAfter(from);
+    final drawer = CashDrawer.of(
+      span,
+      start: session.openingFloat,
+      money: shopMoney(
+        bills: invoices,
+        expenses: expenses,
+        shifts: [session],
+        notes: notes,
+        slips: slips,
+        when: near,
+      ),
+    );
 
-    var cashTakings = 0.0;
-    var otherTakings = 0.0;
     var creditSales = 0.0;
     var salesTotal = 0.0;
     var refundTotal = 0.0;
-    final byMethod = <String, double>{};
-
-    for (final invoice in scoped) {
-      if (invoice.isCancelled) continue;
-      // A credit note rung up at the till is money going the other way, so its
-      // payments are refunds out of the same drawer.
-      final sign = invoice.isCreditNote ? -1.0 : 1.0;
-
-      if (invoice.isCreditNote) {
-        refundTotal += invoice.grandTotal;
+    var bills = 0;
+    for (final bill in invoices) {
+      if (bill.isCancelled || bill.isDraft || !near(bill.invoiceDate)) continue;
+      if (!bill.isSales && !bill.isCreditNote) continue;
+      final here = span.holds(
+        MoneyMove(
+          id: bill.id,
+          at: bill.invoiceDate,
+          what: MoneyFor.bill,
+          amount: bill.grandTotal,
+          way: '',
+          by: bill.createdBy,
+          counter: bill.registerSessionId,
+        ),
+      );
+      if (here != true) continue;
+      if (bill.isCreditNote) {
+        // Goods coming back, and no bill.
+        refundTotal += bill.grandTotal;
       } else {
-        salesTotal += invoice.grandTotal;
-        creditSales += invoice.outstanding;
-      }
-
-      for (final payment in invoice.payments) {
-        final amount = payment.amount * sign;
-        final method = payment.method.trim().isEmpty
-            ? 'cash'
-            : payment.method.trim().toLowerCase();
-        byMethod[method] = (byMethod[method] ?? 0) + amount;
-        if (isCashMethod(payment.method)) {
-          cashTakings += amount;
-        } else {
-          otherTakings += amount;
-        }
+        bills++;
+        salesTotal += bill.grandTotal;
+        creditSales += bill.outstanding;
       }
     }
 
-    final movementTotal = session.movementTotal;
-
+    double paid(bool cash) => drawer.byWay.entries.fold(
+      0.0,
+      (sum, e) => isCashMethod(e.key) == cash ? sum + e.value : sum,
+    );
+    final cashTakings = paid(true);
     return RegisterTally(
       openingFloat: session.openingFloat,
       cashTakings: cashTakings,
-      otherTakings: otherTakings,
-      creditSales: creditSales,
-      salesTotal: salesTotal,
-      refundTotal: refundTotal,
-      invoiceCount: scoped.where((i) => !i.isCancelled).length,
-      takingsByMethod: byMethod,
-      movementTotal: movementTotal,
-      expectedCash: session.openingFloat + cashTakings + movementTotal,
+      otherTakings: paid(false),
+      creditSales: roundMoney(creditSales),
+      salesTotal: roundMoney(salesTotal),
+      refundTotal: roundMoney(refundTotal),
+      invoiceCount: bills,
+      takingsByMethod: drawer.byWay,
+      movementTotal: roundMoney(drawer.change - cashTakings),
+      expectedCash: drawer.shouldBe ?? session.openingFloat,
+      drawer: drawer,
     );
   }
 }

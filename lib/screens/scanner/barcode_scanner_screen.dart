@@ -15,6 +15,7 @@ import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/product_search.dart';
 import '../../utils/responsive.dart';
+import '../../utils/slip_words.dart' show slipIdIn;
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/glass_panel.dart';
@@ -24,6 +25,7 @@ import '../../widgets/record_card.dart';
 import '../../widgets/success_check_animation.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/debouncer.dart';
+import '../stock/widgets/slips_here.dart' show slipOfCode;
 
 const _kRecentScansKey = 'barcode_recent_scans';
 const _kMaxRecentScans = 10;
@@ -158,8 +160,27 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
 
   void _lookup() {
     final query = _controller.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty || _openedSlip(query)) return;
     _lookupByQuery(query);
+  }
+
+  /// Opens what is tied up, when [code] is the tag of a bundle or the number on it.
+  /// A product with the same code comes first.
+  bool _openedSlip(String code) {
+    final slip = slipOfCode(context, code);
+    final id = slip?.id ?? slipIdIn(code);
+    if (id == null) return false;
+    if (slipIdIn(code) == null &&
+        productsMatchingBarcodeOrName(
+          context.read<ProductProvider>().analyticsProducts,
+          code,
+        ).isNotEmpty) {
+      return false;
+    }
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      context.pushAppRoute(AppRoutes.nameSlip, extra: id);
+    }
+    return true;
   }
 
   void _onSearchChanged(String value) {
@@ -189,6 +210,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     }
 
     _triggerDetectPulse();
+    if (_openedSlip(rawValue)) return;
 
     final products = context.read<ProductProvider>().analyticsProducts;
     final matches = productsMatchingBarcodeOrName(products, rawValue);
@@ -491,7 +513,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
         title: const AppBarTitleRow(
           icon: Icons.qr_code_scanner_rounded,
           color: AppTheme.primaryColor,
-          title: 'Barcode Scanner',
+          title: 'Scan a code',
         ),
         actions: [
           if (!kIsWeb)

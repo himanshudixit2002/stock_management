@@ -329,7 +329,7 @@ class _ModuleCategoryState extends State<_ModuleCategory> {
     final meta = FeatureMap.categoryMeta[widget.category]!;
     final accent = FeatureMap.categoryColor(widget.category, context);
     final shown = widget.entries
-        .where((e) => !widget.gates.hiddenFeatures.contains(e.id))
+        .where((e) => !FeatureMap.isHidden(e.id, widget.gates.hiddenFeatures))
         .length;
 
     if (Desk.of(context)) {

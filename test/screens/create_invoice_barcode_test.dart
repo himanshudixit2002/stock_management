@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
+import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
@@ -60,7 +61,9 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider()),
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: _FakeAuthProvider(),
+          ),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider(create: (_) => BillingProvider()),
           ChangeNotifierProvider(create: (_) => CustomerProvider()),
@@ -75,7 +78,9 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const CreateInvoiceScreen(),
+          home: const CreateInvoiceScreen(
+            start: NewBillStart(kind: InvoiceType.purchase),
+          ),
           onGenerateRoute: (settings) {
             if (settings.name == AppRoutes.barcodeScanner) {
               final code = settings.arguments is BarcodeScannerArgs
@@ -135,10 +140,7 @@ void main() {
     final qtyFields = tester.widgetList<TextFormField>(
       find.byType(TextFormField),
     );
-    expect(
-      qtyFields.any((field) => field.controller?.text == '2'),
-      isTrue,
-    );
+    expect(qtyFields.any((field) => field.controller?.text == '2'), isTrue);
   });
 
   testWidgets('scanning an unknown barcode shows Item not found', (
@@ -151,7 +153,9 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider()),
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: _FakeAuthProvider(),
+          ),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider(create: (_) => BillingProvider()),
           ChangeNotifierProvider(create: (_) => CustomerProvider()),
@@ -166,7 +170,9 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const CreateInvoiceScreen(),
+          home: const CreateInvoiceScreen(
+            start: NewBillStart(kind: InvoiceType.purchase),
+          ),
           onGenerateRoute: (settings) {
             if (settings.name == AppRoutes.barcodeScanner) {
               return MaterialPageRoute<String>(

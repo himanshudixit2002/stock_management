@@ -114,6 +114,46 @@ void main() {
       expect(report.spendActual, 20000);
     });
 
+    test(
+      'the bill counts in place of its list, and an open list not at all',
+      () {
+        InvoiceModel paper(
+          String id,
+          InvoiceType type,
+          double net,
+          double tax,
+        ) => InvoiceModel(
+          id: id,
+          invoiceType: type,
+          invoiceNumber: id,
+          customerId: '',
+          vendorId: 'gupta',
+          status: InvoiceStatus.sent,
+          totalTax: tax,
+          grandTotal: net + tax,
+          invoiceDate: DateTime(2026, 3, 9),
+          dueDate: DateTime(2026, 3, 9),
+          createdAt: DateTime(2026, 3, 9),
+          updatedAt: DateTime(2026, 3, 9),
+        );
+        final bought = BudgetVarianceService.purchasesIn(
+          invoices: [
+            paper('b1', InvoiceType.purchase, 10000, 1800),
+            // Goods that went back.
+            paper('d1', InvoiceType.debitNote, 500, 90),
+          ],
+          orders: [
+            purchase(total: 9000).copyWith(invoiceId: 'b1'),
+            purchase(total: 700),
+            purchase(total: 300, status: POStatus.draft),
+          ],
+          from: DateTime(2026, 3),
+          to: DateTime(2026, 4),
+        );
+        expect(bought, 10000 - 500 + 700);
+      },
+    );
+
     test('an expense line with no head covers every head', () {
       final report = BudgetVarianceService.analyse(
         budget: budget(

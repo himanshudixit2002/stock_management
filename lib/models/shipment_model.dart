@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 /// Where a shipment is in the pick-pack-ship sequence.
 enum ShipmentStatus { draft, picking, packed, dispatched, delivered, cancelled }
@@ -48,7 +49,8 @@ class ShipmentLine {
   bool get isFullyPicked =>
       orderedQuantity > 0 && pickedQuantity >= orderedQuantity;
 
-  bool get isFullyPacked => packedQuantity >= pickedQuantity && pickedQuantity > 0;
+  bool get isFullyPacked =>
+      packedQuantity >= pickedQuantity && pickedQuantity > 0;
 
   factory ShipmentLine.fromMap(Map<String, dynamic> map) => ShipmentLine(
     productId: safeString(map['productId']),
@@ -58,7 +60,7 @@ class ShipmentLine {
     orderedQuantity: safeInt(map['orderedQuantity']),
     pickedQuantity: safeInt(map['pickedQuantity']),
     packedQuantity: safeInt(map['packedQuantity']),
-    location: safeString(map['location']),
+    location: PlaceNames.now.of(safeString(map['location'])),
   );
 
   Map<String, dynamic> toMap() => {
@@ -204,10 +206,9 @@ class ShipmentModel {
   Map<int, int> get dispatchByOrderIndex => {
     for (final line in lines)
       if (line.orderItemIndex >= 0 && line.packedQuantity > 0)
-        line.orderItemIndex:
-            (lines
-                .where((l) => l.orderItemIndex == line.orderItemIndex)
-                .fold(0, (acc, l) => acc + l.packedQuantity)),
+        line.orderItemIndex: (lines
+            .where((l) => l.orderItemIndex == line.orderItemIndex)
+            .fold(0, (acc, l) => acc + l.packedQuantity)),
   };
 
   String get statusLabel => statusLabelOf(status);
@@ -216,7 +217,7 @@ class ShipmentModel {
     ShipmentStatus.draft => 'Draft',
     ShipmentStatus.picking => 'Picking',
     ShipmentStatus.packed => 'Packed',
-    ShipmentStatus.dispatched => 'Dispatched',
+    ShipmentStatus.dispatched => 'Sent',
     ShipmentStatus.delivered => 'Delivered',
     ShipmentStatus.cancelled => 'Cancelled',
   };
@@ -254,7 +255,7 @@ class ShipmentModel {
                 .map((e) => ShipmentLine.fromMap(Map<String, dynamic>.from(e)))
                 .toList()
           : const [],
-      location: safeString(map['location']),
+      location: PlaceNames.now.of(safeString(map['location'])),
       packageCount: safeInt(map['packageCount'], 1),
       weightKg: safeDouble(map['weightKg']),
       carrier: safeString(map['carrier']),

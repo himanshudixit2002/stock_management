@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../config/permissions.dart';
+import '../config/shop_rooms.dart';
 import '../models/role_model.dart';
+import '../models/user_model.dart';
 import '../utils/error_helpers.dart';
 
 class RoleProvider extends ChangeNotifier {
@@ -18,6 +20,24 @@ class RoleProvider extends ChangeNotifier {
   List<RoleModel> get roles => _roles;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// The roles somebody can be given. The ones made for one person only are not
+  /// among them.
+  List<RoleModel> get jobs => [
+    for (final role in roles)
+      if (!role.isOwnKey) role,
+  ];
+
+  /// What somebody does here: "At the counter", or "Cashier" when the owner named
+  /// a role so. Empty when it is not one of this shop's.
+  String nameOf(String roleId, {String role = ''}) {
+    if (roleId.isEmpty) return role.isEmpty ? '' : UserModel.labelOfRole(role);
+    var found = getRoleById(roleId);
+    if (found != null && found.isOwnKey) {
+      found = getRoleById(found.basedOn) ?? found;
+    }
+    return ShopRooms.nameOf(found?.id ?? roleId, found?.name ?? '');
+  }
 
   RoleModel? getRoleById(String roleId) {
     final idx = _roles.indexWhere((r) => r.id == roleId);
@@ -98,7 +118,9 @@ class RoleProvider extends ChangeNotifier {
         final merged = Map<String, bool>.from(currentPerms);
         for (final key in AppPermissions.allKeys) {
           if (!merged.containsKey(key)) {
-            merged[key] = defaultPerms[key] ?? false;
+            merged[key] = key == AppPermissions.viewCosts
+                ? AppPermissions.costsIn(merged)
+                : defaultPerms[key] ?? false;
             changed = true;
           }
         }
@@ -179,60 +201,13 @@ class RoleProvider extends ChangeNotifier {
     return ok;
   }
 
-  Future<bool> updateRole(RoleModel role) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    var ok = false;
-    try {
-      await _rolesRef.doc(role.id).update({
-        'name': role.name,
-        'description': role.description,
-        'permissions': role.permissions,
-        'updatedAt': Timestamp.now(),
-      });
-      ok = true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not update the role.');
-    }
-    _isLoading = false;
-    notifyListeners();
-    return ok;
-  }
-
-  Future<bool> deleteRole(String roleId) async {
-    final role = getRoleById(roleId);
-    if (role == null) return false;
-    if (role.isSystem) {
-      // The rules keep built-in roles; say so instead of failing silently.
-      _errorMessage = 'Built-in roles cannot be deleted.';
-      notifyListeners();
-      return false;
-    }
-
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _rolesRef.doc(roleId).delete();
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not delete the role.');
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
   Future<RoleModel?> duplicateRole(RoleModel source, String newName) async {
     final now = DateTime.now();
     final dup = RoleModel(
       id: '',
       name: newName,
       description: 'Copy of ${source.name}',
-      permissions: Map<String, bool>.from(source.permissions),
+      permissions: source.permissionsToCopy,
       isSystem: false,
       companyId: _companyId,
       createdAt: now,
@@ -260,14 +235,17 @@ class RoleProvider extends ChangeNotifier {
     Map<String, bool>? overrides,
   }) {
     final role = getRoleById(roleId);
-    final base = role?.permissions ?? AppPermissions.allFalse();
-    if (overrides == null || overrides.isEmpty) return base;
-    final allowed = AppPermissions.allKeys.toSet();
-    final filtered = <String, bool>{
-      for (final e in overrides.entries)
-        if (allowed.contains(e.key)) e.key: e.value,
-    };
-    if (filtered.isEmpty) return base;
-    return {...base, ...filtered};
+    return withSpecial(
+      role?.permissions ?? AppPermissions.allFalse(),
+      overrides,
+    );
+  }
+
+  /// The rights of a role, with what was allowed or stopped for one person.
+  static Map<String, bool> withSpecial(
+    Map<String, bool> base,
+    Map<String, bool>? overrides,
+  ) {
+    return AppPermissions.withSpecial(base, overrides);
   }
 }

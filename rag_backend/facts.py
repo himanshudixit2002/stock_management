@@ -33,6 +33,7 @@ import demand
 import expenses
 import local_shop
 import money
+import place_names
 import units
 import who
 
@@ -160,6 +161,8 @@ class ProductFact:
     barcode: str
     name: str
     category: str = "General"
+    # The big category, when it stands on a small shelf of it: "Cream" is on "Biscuits".
+    big_category: str = ""
     brand: str = ""
     size: str = ""
     # Every quantity is counted in this.
@@ -201,6 +204,15 @@ class ProductFact:
     reorder_point: int = 0
     suggested_reorder_qty: int = 0
     needs_reorder: bool = False
+
+    @property
+    def counts_in(self) -> str:
+        """The category to add it up by."""
+        return self.big_category or self.category
+
+    def is_in(self, categories: Iterable[str]) -> bool:
+        """Whether it is in one of these. Whoever says "biscuits" means its small shelves too."""
+        return self.category in categories or (bool(self.big_category) and self.big_category in categories)
 
     @property
     def stock_value(self) -> float:
@@ -348,6 +360,8 @@ class InventoryFacts:
     vendors: List[Dict[str, str]] = field(default_factory=list)
     categories: List[Dict[str, str]] = field(default_factory=list)
     configured_locations: List[str] = field(default_factory=list)
+    # What places were called once, or closed ones: {name: the place that is meant by it now}.
+    places_before: Dict[str, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
     currency: str = ""
     # Whether the shop writes its buying prices with GST in them. None: not said.
@@ -514,6 +528,7 @@ class Move:
     unit_cost: Optional[float] = None
     # For a change of unit, "1 box is 10 pcs now": the ten.
     factor: int = 1
+    vendor_id: str = ""
 
 
 _UNDO = "Undo"
@@ -537,7 +552,7 @@ def moves_from(rows: Iterable[Dict[str, Any]]) -> List[Move]:
         }.get(kind, _int(row.get("quantityDelta")) if kind in {"adjustment", "unit_conversion"} else 0)
         found.append(Move(
             at, pid, _text(row.get("productName")), kind, n, change, _text(row.get("reason")), _text(row.get("location")),
-            _cost(row.get("unitCostAtSale")), max(1, _int(row.get("factor"), 1)),
+            _cost(row.get("unitCostAtSale")), max(1, _int(row.get("factor"), 1)), _text(row.get("vendorId")),
         ))
     found.sort(key=lambda m: m.at, reverse=True)
     gone: set = set()
@@ -557,6 +572,20 @@ def moves_from(rows: Iterable[Dict[str, Any]]) -> List[Move]:
                 gone.add(j)
                 break
     return [m for i, m in enumerate(found) if i not in gone]
+
+
+def big_categories(categories: List[Dict[str, Any]]) -> Dict[str, str]:
+    """The name of the big category, by the id of each small one. Two levels, as in the app."""
+    known = {_text(c.get("id")): c for c in categories}
+    found = {}
+    for cid, c in known.items():
+        big = known.get(_text(c.get("parentId")))
+        above = known.get(_text(big.get("parentId"))) if big else None
+        if above and _text(above.get("id")) not in {cid, _text(big.get("id"))}:
+            big = above
+        if big and _text(big.get("id")) != cid and _text(big.get("name")):
+            found[cid] = _text(big.get("name"))
+    return found
 
 
 def product_from(
@@ -792,11 +821,28 @@ def invoice_from(
     return fact
 
 
+# The same words as in lib/utils/gone_without_bill.dart: goods that left a shelf and were not sold.
+_NOT_SOLD = re.compile(
+    r"^(Cancelled (PO|BILL) #|Supplier Return #|Assembly (build|unbuild)\b|Used in job work\b|Service job\b"
+    r"|Used in the shop\b|Given free\b|Back to the supplier\b)",
+    re.IGNORECASE,
+)
+_SOLD = re.compile(r"^(sold|sale|bika|becha)\b", re.IGNORECASE)
+
+
+def may_be_a_sale(m: Move) -> bool:
+    reason = m.reason.strip()
+    if _NOT_SOLD.match(reason):
+        return False
+    # Goods that go out to a supplier are given back, unless it says otherwise.
+    return not m.vendor_id or bool(_SOLD.match(reason))
+
+
 def loose_sales_from(moves: Iterable[Move], bill_numbers: set, prices: Dict[str, float]) -> List[SaleLine]:
     """Goods taken out of stock without a bill, at the selling price of today."""
     out = []
     for m in moves:
-        if m.kind != "stock_out" or m.reason.startswith(_UNDO):
+        if m.kind != "stock_out" or m.reason.startswith(_UNDO) or not may_be_a_sale(m):
             continue
         said = _BILL_IN_REASON.search(m.reason)
         if said and said[1].strip().lower() in bill_numbers:
@@ -859,7 +905,7 @@ def _read_database(company: Any, now: datetime, past: Optional[_Past] = None) ->
         # Only the fields that are used: a busy shop has thousands of these.
         "transactions": lambda: _docs(
             where("transactions", "date", ">=", since).order_by("date", direction="DESCENDING").limit(MAX_MOVES)
-            .select(["productId", "productName", "type", "quantity", "quantityDelta", "date", "reason", "location", "unitCostAtSale", "factor"])
+            .select(["productId", "productName", "type", "quantity", "quantityDelta", "date", "reason", "location", "unitCostAtSale", "vendorId", "factor"])
         ),
         "invoices": lambda: _docs(
             where("invoices", "invoiceDate", ">=", bills_since)
@@ -868,7 +914,7 @@ def _read_database(company: Any, now: datetime, past: Optional[_Past] = None) ->
         "unpaid": lambda: _docs(where("invoices", "status", "in", list(UNPAID)).limit(MAX_BILLS).select(_BILL_FIELDS)),
         "customers": lambda: _docs(company.collection("customers").select(["name", "phone"]).limit(MAX_PRODUCTS)),
         "vendors": lambda: _docs(company.collection("vendors").select(["name", "phone", "leadTimeDays"]).limit(1000)),
-        "categories": lambda: _docs(company.collection("categories").select(["name"]).limit(500)),
+        "categories": lambda: _docs(company.collection("categories").select(["name", "parentId"]).limit(500)),
         "batches": lambda: _docs(where("batches", "quantity", ">", 0).limit(MAX_PRODUCTS)),
         "purchaseOrders": lambda: _docs(where("purchaseOrders", "status", "in", ["sent", "partial", "draft"]).limit(500)),
     }
@@ -939,6 +985,8 @@ def facts_from(company_id: str, raw: Dict[str, Any], now: datetime, version: int
     settings = company.get("settings") if isinstance(company.get("settings"), dict) else {}
     billing = settings.get("billing") if isinstance(settings.get("billing"), dict) else {}
     includes = billing.get("costIncludesTax")
+    called = place_names.PlaceNames(settings)
+    raw = called.read(raw)
     vendors = {_text(v.get("id")): v for v in raw.get("vendors") or []}
 
     moves = moves_from(raw.get("transactions") or [])
@@ -970,8 +1018,10 @@ def facts_from(company_id: str, raw: Dict[str, Any], now: datetime, version: int
         product_from(p, by_product.get(_text(p.get("id")), []), vendors, coming.get(_text(p.get("id")), 0), shop_days, now, usual)
         for p in raw.get("products") or []
     ]
-    for product in products:
+    big = big_categories(raw.get("categories") or [])
+    for product, p in zip(products, raw.get("products") or []):
         product.drafted = drafted.get(product.id, 0)
+        product.big_category = big.get(_text(p.get("categoryId")), "")
 
     documents = {_text(i.get("id")): i for i in [*(raw.get("unpaid") or []), *(raw.get("invoices") or [])]}
     names = {_text(c.get("id")): _text(c.get("name")) for c in [*(raw.get("customers") or []), *vendors.values()]}
@@ -996,6 +1046,7 @@ def facts_from(company_id: str, raw: Dict[str, Any], now: datetime, version: int
             {"id": _text(c.get("id")), "name": _text(c.get("name"))} for c in raw.get("categories") or [] if _text(c.get("name"))
         ],
         configured_locations=[str(v).strip() for v in settings.get("locations") or [] if str(v).strip()],
+        places_before=called.before,
         currency=_text(billing.get("currencySymbol"), money.DEFAULT_SYMBOL),
         costs_include_tax=includes if isinstance(includes, bool) else None,
     ).index()

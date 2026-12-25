@@ -316,7 +316,7 @@ class PosPlaceSheet extends StatelessWidget {
   );
 }
 
-/// Bills put aside, waiting for their customer to come back.
+/// Bills that were put down, waiting for their customer to come back.
 class PosHeldBillsSheet extends StatelessWidget {
   const PosHeldBillsSheet({
     super.key,
@@ -332,6 +332,10 @@ class PosHeldBillsSheet extends StatelessWidget {
   static final _time = DateFormat('h:mm a');
   static final _day = DateFormat('d MMM, h:mm a');
 
+  /// The same for a bill that may have nothing on it.
+  static String nameOr(PosCart bill) =>
+      bill.isEmpty ? bill.customerName : nameOf(bill);
+
   static String nameOf(PosCart bill) {
     if (bill.label.isNotEmpty) return bill.label;
     if (bill.customerName.isNotEmpty) return bill.customerName;
@@ -346,13 +350,13 @@ class PosHeldBillsSheet extends StatelessWidget {
     builder: (context, _) {
       final now = DateTime.now();
       return PosPanel(
-        title: 'On hold',
+        title: 'Bills to finish',
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
         child: pos.held.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'No bills on hold.',
+                  'No bill waits here.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textSec(context)),
                 ),
@@ -386,7 +390,7 @@ class PosHeldBillsSheet extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Delete this held bill',
+                            tooltip: 'Delete this bill',
                             onPressed: () => _discard(context, bill),
                             icon: const Icon(Icons.delete_outline_rounded),
                           ),
@@ -404,7 +408,7 @@ class PosHeldBillsSheet extends StatelessWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete this held bill?'),
+        title: const Text('Delete this bill?'),
         content: Text('${nameOf(bill)} cannot be brought back.'),
         actions: [
           TextButton(
@@ -422,11 +426,30 @@ class PosHeldBillsSheet extends StatelessWidget {
   }
 }
 
-/// Names a bill while putting it aside.
+/// What becomes of a bill whose customer is not ready.
+enum PosWait {
+  /// The bill waits at this counter. Its goods can be sold.
+  bill,
+
+  /// The goods are tied up with a name.
+  goods,
+}
+
+/// Names a bill while putting it aside. Closes with what it is called, or with
+/// [PosWait.goods] when the goods shall be kept for them.
+///
+/// Both were called "hold", and many thought the goods of such a bill were kept.
 class PosHoldSheet extends StatefulWidget {
-  const PosHoldSheet({super.key, required this.suggestion});
+  const PosHoldSheet({
+    super.key,
+    required this.suggestion,
+    this.mayKeep = false,
+  });
 
   final String suggestion;
+
+  /// Whether this person may tie goods up for somebody.
+  final bool mayKeep;
 
   @override
   State<PosHoldSheet> createState() => _PosHoldSheetState();
@@ -443,22 +466,47 @@ class _PosHoldSheetState extends State<PosHoldSheet> {
 
   @override
   Widget build(BuildContext context) => PosPanel(
-    title: 'Hold this bill',
+    title: 'Finish later',
     footer: FilledButton(
       key: const Key('pos-hold-confirm'),
       style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
-      onPressed: () => Navigator.pop(context, _label.text),
-      child: const Text('Hold and start the next'),
+      onPressed: () => Navigator.pop<Object>(context, _label.text),
+      child: const Text('Put it down, next customer'),
     ),
-    child: TextField(
-      controller: _label,
-      autofocus: true,
-      textCapitalization: TextCapitalization.sentences,
-      onSubmitted: (value) => Navigator.pop(context, value),
-      decoration: InputDecoration(
-        labelText: 'Name it, if that helps',
-        hintText: widget.suggestion,
-      ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _label,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          onSubmitted: (value) => Navigator.pop<Object>(context, value),
+          decoration: InputDecoration(
+            labelText: 'Name it, if that helps',
+            hintText: widget.suggestion,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Only the bill waits, at this counter. Its goods can still be sold to '
+          'others.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+        if (widget.mayKeep) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const Key('pos-hold-goods'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: () => Navigator.pop<Object>(context, PosWait.goods),
+            icon: const Icon(Icons.sell_rounded, size: 19),
+            label: const Text('Keep the goods for them'),
+          ),
+        ],
+      ],
     ),
   );
 }

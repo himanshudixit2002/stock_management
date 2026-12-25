@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/category_tree.dart';
 import '../utils/parse_helpers.dart';
 
 /// What a commission is a percentage *of*.
@@ -108,10 +109,18 @@ class CommissionPlanModel {
     return true;
   }
 
-  /// The rate for a category: its override when there is one, else the default.
-  double percentFor(String categoryId) {
-    for (final rate in categoryRates) {
-      if (rate.categoryId == categoryId) return rate.percent;
+  /// The rate for a category: its own, that of the big one it is part of, or the
+  /// default.
+  double percentFor(String categoryId) =>
+      percentOn(categoryId, inside: CategoryTree.now.bigIdOf(categoryId));
+
+  /// The same for a category that is part of the one with the id [inside], or is
+  /// going to be.
+  double percentOn(String categoryId, {String inside = ''}) {
+    for (final id in {categoryId, inside}) {
+      for (final rate in categoryRates) {
+        if (rate.categoryId == id) return rate.percent;
+      }
     }
     return defaultPercent;
   }

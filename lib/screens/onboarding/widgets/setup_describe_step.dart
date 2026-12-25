@@ -121,6 +121,7 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
+          container: true,
           header: true,
           child: Text(
             'What do you sell?',

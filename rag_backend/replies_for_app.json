@@ -156,7 +156,7 @@
     "icon": "order"
    },
    {
-    "label": "Buy again",
+    "label": "To buy",
     "open": "reorder",
     "icon": "open"
    }
@@ -1650,7 +1650,7 @@
     "tool": "create_purchase_order",
     "result": {
      "success": true,
-     "po_id": "PO-1798172979-87a2",
+     "po_id": "PO-1798204533-a369",
      "supplier": "",
      "total_cost": 1200.0,
      "lines": [
@@ -1890,7 +1890,7 @@
   "latency_ms": 12
  },
  "hello": {
-  "answer": "Good morning! Nova here. **Fortune Sunflower Oil 1L** and 11 more need ordering. Shall I order?",
+  "answer": "Good evening! Nova here. **Fortune Sunflower Oil 1L** and 11 more need ordering. Shall I order?",
   "intent": "KNOWLEDGE",
   "answered_by": "deterministic",
   "response_kind": "prose",
@@ -1917,7 +1917,7 @@
   "actions": null,
   "evidence": null,
   "speech": {
-   "text": "Good morning! Nova here. Fortune Sunflower Oil 1L and 11 more need ordering.",
+   "text": "Good evening! Nova here. Fortune Sunflower Oil 1L and 11 more need ordering.",
    "lang": "en-IN"
   },
   "expects_reply": true,

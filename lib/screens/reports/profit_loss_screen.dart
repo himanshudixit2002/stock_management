@@ -9,6 +9,7 @@ import '../../providers/expense_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/tax_name.dart';
 import '../../widgets/desk/record_pane.dart';
@@ -17,6 +18,7 @@ import '../pos/widgets/pos_ui.dart';
 import 'report_data.dart';
 import 'reports_screen.dart' show RankRow;
 import 'widgets/gst_question.dart';
+import 'widgets/older_note.dart';
 import 'widgets/report_kit.dart';
 import 'widgets/share_day_sheet.dart';
 
@@ -35,13 +37,17 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
   @override
   void initState() {
     super.initState();
-    loadExpenses(context);
+    loadForReports(context);
   }
 
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.viewReports,
-    child: ReportScope(builder: _page),
+    child: PermissionGate(
+      permission: AppPermissions.viewCosts,
+      featureName: 'Profit and loss',
+      child: ReportScope(builder: _page),
+    ),
   );
 
   Widget _page(BuildContext context) {
@@ -52,6 +58,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       if (GstQuestion.isOpen(context, report)) GstQuestion(report: report),
     ];
     final notices = [
+      ?olderNote(context, report),
       if (report.salesWithoutCost > 0.5)
         PosNotice(
           '${reportMoney(symbol, report.salesWithoutCost)} of these sales '
@@ -90,7 +97,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       if (book.expensesCounted) _expenses(context, report, symbol),
     ];
     return ReportPage(
-      title: 'Profit & Loss',
+      title: 'Profit and loss',
       maxWidth: across == 1 ? 860 : ReportPage.widest,
       actions: [
         const HideAmountsButton(),
@@ -204,8 +211,12 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
     final rows = <Widget>[
       _Step(
         name: r.returned > 0.005
-            ? 'Customers paid, less ${exactMoney(symbol, r.returned)} returned'
-            : 'Customers paid',
+            ? 'You sold, less ${exactMoney(symbol, r.returned)} returned'
+            : 'You sold',
+        // Goods given on credit are sold too.
+        hint: r.onCredit > 0.5
+            ? '${exactMoney(symbol, r.onCredit)} of it is still to be paid'
+            : null,
         amount: r.sold,
         symbol: symbol,
       ),
@@ -235,6 +246,13 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
           name: 'Damaged or spoiled',
           hint: r.damagePieces == 1 ? '1 piece' : '${r.damagePieces} pieces',
           amount: -r.damageLoss,
+          symbol: symbol,
+        ),
+      if (r.letGo.abs() > 0.005)
+        _Step(
+          name: r.letGo > 0 ? 'Let go' : 'Let go by suppliers',
+          hint: r.letGo > 0 ? 'Customers need not pay it any more' : null,
+          amount: -r.letGo,
           symbol: symbol,
         ),
       if (book.expensesCounted) ...[
@@ -315,7 +333,9 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       value: loss
           ? 'Lost ${reportMoney(symbol, -p.profit)}'
           : reportMoney(symbol, p.profit),
-      hint: '${p.count} pieces, sold ${reportMoney(symbol, p.sold)}',
+      hint:
+          '${goodsCount(p.unit, p.count, pieces: true)}, '
+          'sold ${reportMoney(symbol, p.sold)}',
       onTap: products[p.id] == null
           ? null
           : () => openRecord(

@@ -64,7 +64,7 @@ void main() {
       expect(plan.items.single.name, 'Crocin');
       expect(plan.items.single.quantity, 50);
       // Left empty by the assistant, filled from the kind of business.
-      expect(plan.locations, ['Dispensary']);
+      expect(plan.locations, ['Shop']);
     });
 
     test('works it out on the device when the assistant fails', () async {

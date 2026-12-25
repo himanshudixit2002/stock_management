@@ -8,8 +8,6 @@ import 'package:stock_management/models/service_job_model.dart';
 import 'package:stock_management/providers/bom_provider.dart';
 import 'package:stock_management/screens/dashboard/dashboard_screen.dart';
 import 'package:stock_management/screens/excel/excel_export_screen.dart';
-import 'package:stock_management/screens/excel/excel_import_screen.dart';
-import 'package:stock_management/screens/excel/excel_update_screen.dart';
 import 'package:stock_management/screens/jobwork/create_job_work_screen.dart';
 import 'package:stock_management/screens/jobwork/job_work_detail_screen.dart';
 import 'package:stock_management/screens/jobwork/job_work_list_screen.dart';
@@ -25,12 +23,11 @@ import 'package:stock_management/screens/settings/plan_features_screen.dart';
 import 'package:stock_management/screens/settings/unit_conversions_screen.dart';
 import 'package:stock_management/screens/settings/widgets/setting_rows.dart';
 import 'package:stock_management/services/database_service.dart';
-import 'package:stock_management/services/excel_service.dart';
 import 'package:stock_management/widgets/animations.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import '../../helpers/screen_shots.dart';
-import '../products/product_test_app.dart' show shopProduct, staffWithout;
+import '../products/product_test_app.dart' show staffWithout;
 import 'make_test_app.dart';
 
 /// The number boxes named [label], from top to bottom.
@@ -194,9 +191,7 @@ void main() {
         ]);
         await show(const CreateServiceJobScreen(), ['Save repair']);
 
-        await show(const ExcelExportScreen(), ['Make the file']);
-        await show(const ExcelImportScreen(), ['Choose a file']);
-        await show(const ExcelUpdateScreen(), ['Get the file']);
+        await show(const ExcelExportScreen(), ['Save on this phone']);
 
         await show(const HomeCustomizationScreen(), [
           'What Home shows',
@@ -457,62 +452,6 @@ void main() {
     });
   });
 
-  testWidgets('another choice of file takes the ready one away', (
-    tester,
-  ) async {
-    await MakeTestApp().pump(tester, const ExcelExportScreen());
-    await tester.tap(find.text('Categories'));
-    await tester.pumpAndSettle();
-    await tester.tap(_button('Make the file'));
-    // "File ready!" goes by itself.
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    expect(find.text('Your file is ready'), findsOneWidget);
-    expect(_button('Save or share it'), findsOneWidget);
-
-    await tester.tap(find.text('Everything'));
-    await tester.pumpAndSettle();
-    expect(find.text('Your file is ready'), findsNothing);
-    expect(_button('Make the file'), findsOneWidget);
-  });
-
-  testWidgets('a changed file is shown before anything is saved', (
-    tester,
-  ) async {
-    final goods = makeGoods();
-    final file = await ExcelService().exportProductsForUpdate([
-      goods[0].copyWith(name: 'Cotton Cloth, wide', sellingPrice: 120),
-      goods[1],
-      shopProduct('', 'Red Shirt'),
-      shopProduct('gone', 'Lost Shirt'),
-    ]);
-    willPick(file.fileName, file.bytes);
-    await MakeTestApp(goods: goods).pump(
-      tester,
-      const ExcelUpdateScreen(),
-      size: const Size(320, 2400),
-      letters: 1.4,
-    );
-    await tester.tap(find.text('I have the changed file'));
-    await tester.pumpAndSettle();
-
-    expectFits(tester);
-    for (final word in ['Changed', 'New', 'Wrong', 'Red Shirt', 'Lost Shirt']) {
-      expect(find.text(word), findsOneWidget, reason: word);
-    }
-    expect(find.text('1 product is the same as before.'), findsOneWidget);
-    expect(_button('Save 1 change and 1 new'), findsOneWidget);
-
-    expect(find.text('Name, Selling Price'), findsOneWidget);
-    await tester.tap(find.text('Name, Selling Price'));
-    await tester.pumpAndSettle();
-    expect(find.text('Cotton Cloth'), findsOneWidget);
-    expect(find.text('100.0'), findsOneWidget);
-    expect(find.text('120.0'), findsOneWidget);
-    expectFits(tester);
-  });
-
   testWidgets('what one could do from the Dashboard is in its menu', (
     tester,
   ) async {
@@ -530,17 +469,17 @@ void main() {
     await tester.pumpAndSettle();
     expectFits(tester);
     for (final (label, there) in [
-      ('Stock In', true),
-      ('Stock Out', true),
-      ('Transfer', true),
+      ('Goods came in', true),
+      ('Goods went out', true),
+      ('Send to another place', true),
       ('Damage', false),
       ('Add a product', true),
-      ('Import from Excel', true),
-      ('Export to Excel', false),
+      ('Bring your list', true),
+      ('Take your list out', false),
     ]) {
       expect(find.text(label), there ? findsOneWidget : findsNothing);
     }
-    await tester.tap(find.text('Transfer'));
+    await tester.tap(find.text('Send to another place'));
     await tester.pumpAndSettle();
     expect(app.opened, [(AppRoutes.stockTransfer, null)]);
   });
@@ -593,7 +532,7 @@ void main() {
       Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showManageCompaniesSheet(context),
+            onPressed: () => showManageSizesSheet(context),
             child: const Text('Open'),
           ),
         ),
@@ -601,24 +540,24 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('2 companies'), findsOneWidget);
+    expect(find.text('2 sizes'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Acme');
+    await tester.enterText(find.byType(TextField), '250g');
     await tester.tap(_button('Add'));
     await tester.pumpAndSettle();
-    expect(find.text('"Acme" is already there'), findsOneWidget);
+    expect(find.text('You have "250g" already.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Parle');
+    await tester.enterText(find.byType(TextField), 'Red');
     await tester.tap(_button('Add'));
     await tester.pumpAndSettle();
-    expect(find.text('"Acme" is already there'), findsNothing);
-    expect(app.settings.kept, ['Acme', 'Tata', 'Parle']);
+    expect(find.text('You have "250g" already.'), findsNothing);
+    expect(app.settings.sizes, ['250g', '500g', 'Red']);
 
     await tester.tap(find.byTooltip('Remove').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
-    expect(app.settings.kept, ['Tata', 'Parle']);
+    expect(app.settings.sizes, ['500g', 'Red']);
   });
 
   testWidgets('box and pcs can be read on the smallest phone', (tester) async {

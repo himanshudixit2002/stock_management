@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/notification_engine.dart';
+import '../../services/khata_service.dart';
+import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/supplier_list_ui.dart';
 import '../../utils/desk.dart';
 import '../../utils/notification_routing.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
-import '../../utils/whatsapp_share_ui.dart';
 import '../../providers/notification_provider.dart';
 import '../../models/app_notification_model.dart';
 import '../../models/batch_model.dart';
@@ -29,8 +32,11 @@ import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/records.dart';
+import '../../widgets/khata/khata_remind.dart';
+import '../../widgets/khata/take_money_sheet.dart';
 import '../search/panel_sliver.dart';
 import '../settings/settings_page_shell.dart';
+import '../buying/put_on_list.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -146,6 +152,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       batches: _batches(),
       invoices: _invoices(),
       purchaseOrders: _orders(),
+      symbol: Money.symbolOf(context, listen: false),
       force: true,
     );
     if (!mounted) return;
@@ -206,7 +213,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         onButtonPressed: _rescan,
         subtitle:
             'You see alerts here when stock is low or finished, a batch is '
-            'about to expire, an invoice is late or an order is late. Choose '
+            'about to expire, a payment is late or an order is late. Choose '
             'the ones you want in Settings.',
       ),
       actions: [
@@ -287,6 +294,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     bool isAdmin,
   ) {
     final productOf = _productOf();
+    context.watch<BillingProvider>();
     // Beside an open record there is room for the button but not for its words.
     final words = MediaQuery.sizeOf(context).width >= 900;
     final letters = MediaQuery.textScalerOf(context).scale(1);
@@ -331,16 +339,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           cell: (context, n) => Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              if (_canShare(n))
+              if (_actionOf(n) case final action?)
                 if (words)
                   Flexible(
-                    child: _ShareButton(n, onPressed: () => _shareNudge(n)),
+                    child: _ActionButton(action, onPressed: () => _act(n)),
                   )
                 else
                   IconButton(
-                    tooltip: _ShareButton.wordsFor(n),
-                    icon: const Icon(Icons.chat_rounded, size: 20),
-                    onPressed: () => _shareNudge(n),
+                    tooltip: action,
+                    icon: Icon(
+                      action == 'I have paid'
+                          ? Icons.check_circle_rounded
+                          : Icons.chat_rounded,
+                      size: 20,
+                    ),
+                    onPressed: () => _act(n),
                   ),
               // On a phone one wipes the alert away.
               if (isAdmin)
@@ -470,33 +483,43 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     isOpening: _openingId == n.id,
     onTap: () =>
         Desk.of(context) ? _openBeside(n, provider) : _handleTap(n, provider),
-    onShare: _canShare(n) ? () => _shareNudge(n) : null,
+    action: _actionOf(n),
+    onAction: () => _act(n),
     onDelete: () async {
       HapticFeedback.mediumImpact();
       return provider.delete(n.id);
     },
   );
 
-  bool _canShare(AppNotificationModel n) {
-    return n.type == AlertType.invoiceOverdue ||
-        n.type == AlertType.lowStock ||
-        n.type == AlertType.outOfStock;
+  /// The bill an alert is about, when it is here.
+  InvoiceModel? _billOf(AppNotificationModel n) =>
+      n.type != AlertType.invoiceOverdue || n.entityId.isEmpty
+      ? null
+      : _invoices().where((i) => i.id == n.entityId).firstOrNull;
+
+  /// What can be done about an alert at once, in words. Null when there is
+  /// nothing: "7 bills are late" is not one message to one person.
+  String? _actionOf(AppNotificationModel n) {
+    if (n.type == AlertType.lowStock || n.type == AlertType.outOfStock) {
+      if (!BuyRights.of(context, listen: false).write) return null;
+      return n.entityId.isEmpty ? 'What to buy' : 'Put on the list';
+    }
+    final bill = _billOf(n);
+    if (bill == null || bill.outstanding <= 0) return null;
+    if (bill.isSales) return 'Remind on WhatsApp';
+    final may =
+        context.read<AuthProvider>().currentUser?.hasPermission(
+          AppPermissions.recordPayments,
+        ) ??
+        false;
+    // The shop owes this one. A reminder would ask the supplier for it.
+    return bill.isPurchase && may ? 'I have paid' : null;
   }
 
-  Future<void> _shareNudge(AppNotificationModel n) async {
-    if (n.type == AlertType.invoiceOverdue) {
-      InvoiceModel? invoice;
-      try {
-        invoice = context.read<BillingProvider>().getInvoiceById(n.entityId);
-      } catch (_) {}
-      if (invoice == null) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invoice is no longer available.')),
-        );
-        return;
-      }
-      await sharePaymentNudgeOnWhatsApp(context, invoice);
+  Future<void> _act(AppNotificationModel n) async {
+    if (_billOf(n) case final bill?) {
+      if (bill.isSales) return remindOfBill(context, bill);
+      await showTakeMoney(context, KhataParty.ofBill(bill), first: bill.id);
       return;
     }
 
@@ -516,7 +539,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         );
         return;
       }
-      await shareLowStockNudgeOnWhatsApp(context, products: [product]);
+      await putOnList(context, [product]);
       return;
     }
 
@@ -528,7 +551,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
       return;
     }
-    await shareLowStockNudgeOnWhatsApp(context, products: low);
+    await Navigator.of(context).pushNamed(AppRoutes.purchaseOrders);
   }
 
   Future<void> _handleTap(
@@ -664,7 +687,10 @@ class _AlertRow extends StatelessWidget {
   final bool canDelete;
   final bool isOpening;
   final VoidCallback onTap;
-  final VoidCallback? onShare;
+
+  /// What can be done about it at once, in words.
+  final String? action;
+  final VoidCallback onAction;
   final Future<bool> Function() onDelete;
 
   const _AlertRow({
@@ -678,7 +704,8 @@ class _AlertRow extends StatelessWidget {
     required this.isOpening,
     required this.onTap,
     required this.onDelete,
-    this.onShare,
+    required this.onAction,
+    this.action,
   });
 
   @override
@@ -719,7 +746,7 @@ class _AlertRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 12, 14, onShare == null ? 12 : 4),
+        padding: EdgeInsets.fromLTRB(14, 12, 14, action == null ? 12 : 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -751,18 +778,19 @@ class _AlertRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(notification.message, style: quiet),
                   ],
-                  if (onShare == null) ...[
-                    const SizedBox(height: 2),
-                    Text(relativeTime, style: quiet),
-                  ] else
+                  if (action case final action?)
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(relativeTime, style: quiet),
-                        _ShareButton(notification, onPressed: onShare),
+                        _ActionButton(action, onPressed: onAction),
                       ],
-                    ),
+                    )
+                  else ...[
+                    const SizedBox(height: 2),
+                    Text(relativeTime, style: quiet),
+                  ],
                 ],
               ),
             ),
@@ -850,16 +878,11 @@ class _AlertPicture extends StatelessWidget {
 }
 
 /// What can be done about an alert at once.
-class _ShareButton extends StatelessWidget {
-  const _ShareButton(this.notification, {required this.onPressed});
+class _ActionButton extends StatelessWidget {
+  const _ActionButton(this.words, {required this.onPressed});
 
-  final AppNotificationModel notification;
-  final VoidCallback? onPressed;
-
-  static String wordsFor(AppNotificationModel n) =>
-      n.type == AlertType.invoiceOverdue
-      ? 'Write on WhatsApp'
-      : 'Order on WhatsApp';
+  final String words;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => TextButton(
@@ -874,7 +897,7 @@ class _ShareButton extends StatelessWidget {
         fontWeight: FontWeight.w600,
       ),
     ),
-    child: Text(wordsFor(notification)),
+    child: Text(words),
   );
 }
 

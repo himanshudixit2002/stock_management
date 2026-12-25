@@ -4,6 +4,7 @@ import '../config/constants.dart';
 import '../models/company_model.dart';
 import '../models/company_plan_model.dart';
 import '../models/role_model.dart';
+import 'key_service.dart';
 
 /// One subcollection a workspace owns.
 ///
@@ -17,6 +18,7 @@ class CompanyCollection {
     this.label, {
     this.orderBy = 'createdAt',
     this.isModule = false,
+    this.nested = const [],
   });
 
   /// The Firestore collection id under `companies/{id}`.
@@ -34,6 +36,10 @@ class CompanyCollection {
   /// to the core records every workspace has. Only these are counted on the
   /// module tab — counting products there would just repeat the overview.
   final bool isModule;
+
+  /// Collections under each of its documents. Firestore keeps those when the
+  /// document is deleted, so a purge has to empty them first.
+  final List<String> nested;
 }
 
 /// Who performed a platform action, for the audit trail.
@@ -610,11 +616,20 @@ class SuperAdminService {
     CompanyCollection('priceHistory', 'Price history', orderBy: 'timestamp'),
     CompanyCollection('warehouseZones', 'Warehouse zones'),
     CompanyCollection('invoices', 'Invoices'),
+    CompanyCollection('khata', 'Khatas', orderBy: 'updatedAt'),
+    CompanyCollection('receipts', 'Money slips', orderBy: 'date'),
+    CompanyCollection(
+      'imports',
+      'Lists brought in',
+      orderBy: 'at',
+      nested: ['parts'],
+    ),
     CompanyCollection('billingSequences', 'Billing sequences', orderBy: ''),
     CompanyCollection('roles', 'Roles'),
     CompanyCollection('invites', 'Invites'),
     CompanyCollection('feedback', 'Feedback'),
     CompanyCollection('members', 'Members', orderBy: ''),
+    CompanyCollection('keys', 'Keys of helpers', orderBy: 'givenAt'),
     CompanyCollection(
       'removedMembers',
       'Removed members',
@@ -703,26 +718,45 @@ class SuperAdminService {
     // company doc still exists: the join-code rules resolve through it, and
     // reading the permanent code afterwards would be impossible.
     await _releaseJoinCodes(companyId);
+    await KeyService.dropTags(companyId, firestore: _firestore);
     await _detachMembers(companyId, onProgress: onProgress);
 
-    for (final name in companySubcollections) {
-      final collection = _companies.doc(companyId).collection(name);
+    for (final kind in companyCollections) {
+      final collection = _companies.doc(companyId).collection(kind.name);
       var deleted = 0;
       while (true) {
         final snap = await collection.limit(kFirestoreBatchLimit).get();
         if (snap.docs.isEmpty) break;
+        for (final below in kind.nested) {
+          for (final doc in snap.docs) {
+            await _drain(doc.reference.collection(below));
+          }
+        }
         final batch = _firestore.batch();
         for (final doc in snap.docs) {
           batch.delete(doc.reference);
         }
         await batch.commit();
         deleted += snap.docs.length;
-        onProgress?.call(name, deleted);
+        onProgress?.call(kind.name, deleted);
         // A short page means the collection is drained.
         if (snap.docs.length < kFirestoreBatchLimit) break;
       }
     }
     await _companies.doc(companyId).delete();
+  }
+
+  Future<void> _drain(CollectionReference<Map<String, dynamic>> all) async {
+    while (true) {
+      final snap = await all.limit(kFirestoreBatchLimit).get();
+      if (snap.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+      if (snap.docs.length < kFirestoreBatchLimit) return;
+    }
   }
 
   /// Removes every join code that still resolves to [companyId].

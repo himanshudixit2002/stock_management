@@ -428,7 +428,7 @@ void main() {
           text: 1.4,
           dark: dark,
         );
-        await tester.tap(find.byTooltip('Low Stock'));
+        await tester.tap(find.byTooltip('Low stock'));
         await tester.pumpAndSettle();
         expect(find.byType(LowStockList), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -451,7 +451,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
       await _ordinary().pump(tester, size: const Size(390, 844));
-      await tester.tap(find.byTooltip('Low Stock'));
+      await tester.tap(find.byTooltip('Low stock'));
       await tester.pumpAndSettle();
       await shoot(tester, 'dashboard_low');
     });
@@ -460,7 +460,7 @@ void main() {
   group('the page', () {
     testWidgets('says how the stock is doing', (tester) async {
       await _Shop().pump(tester);
-      expect(find.text('Dashboard'), findsOneWidget);
+      expect(find.text('My shelves'), findsOneWidget);
       expect(find.text('12,35,067 pieces'), findsOneWidget);
       expect(find.text('8 products of 4 kinds'), findsOneWidget);
       expect(
@@ -521,7 +521,7 @@ void main() {
 
     testWidgets('has the same behind the button on top', (tester) async {
       await _Shop().pump(tester);
-      await tester.tap(find.byTooltip('Low Stock'));
+      await tester.tap(find.byTooltip('Low stock'));
       await tester.pumpAndSettle();
       expect(find.text('2 finished, 1 running low'), findsOneWidget);
     });

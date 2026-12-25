@@ -27,6 +27,7 @@ import writes
 from bill_sums import Bill, Row, say
 from bill_units import FIXED, LOOSE, PACKS, SINGLES, measured, name_of, unit_of
 from facts import ProductFact, fact_store
+from place_names import PlaceNames
 
 MAX_BILL_LINES = 500
 MAX_BILL_QTY = 1_000_000
@@ -519,6 +520,7 @@ def _add_all(
             counter = room
 
         now = datetime.now(timezone.utc)
+        called = PlaceNames(company.get("settings"))
         results: List[Dict[str, Any]] = []
         changed: Dict[str, Dict[str, Any]] = {}
         history: List[Dict[str, Any]] = []
@@ -537,10 +539,10 @@ def _add_all(
             if not units.same_label(counted_in, product.unit):
                 return _refused(f"{product.name} is counted in {counted_in} now, not in {product.unit}. Please scan the bill again.", "unit_changed")
             old = int(data.get("quantity", 0) or 0)
-            places = {str(k): int(v or 0) for k, v in (data.get("locationQuantities") or {}).items()}
+            places = called.counts(data.get("locationQuantities"))
             if places and sum(places.values()) != old:
                 return _refused(f"{product.name} totals disagree with its locations. Fix that first.")
-            place = (step["location"] or "").strip()
+            place = called.of((step["location"] or "").strip())
             if not places and old > 0:
                 place = ""                       # stock without a place: naming one would make the rest disappear
             updated, problem = writes._plan_location_changes(places, {}, qty, place or None)
@@ -628,6 +630,17 @@ def _keep_names(company_id: str, supplier: str, planned: List[Dict[str, Any]]) -
         if bill_match.key_of(step["printed"]) != bill_match.key_of(name):
             pairs.append((step["printed"], product.id if product else str(step.get("product_id") or "")))
     bill_match.remember(_firestore_client(), company_id, supplier, pairs)
+
+
+def keep_names(company_id: str, supplier: str, names: Sequence[Tuple[str, str]]) -> int:
+    """What was which product on a bill that the app put into the stock itself. Only products of this shop count."""
+    ours = {p.id: p.name for p in fact_store.get(company_id).products}
+    pairs = [
+        (printed, pid) for printed, pid in names
+        if pid in ours and bill_match.key_of(printed) != bill_match.key_of(ours[pid])
+    ]
+    bill_match.remember(_firestore_client(), company_id, supplier, pairs)
+    return len(pairs)
 
 
 def commit_bill(

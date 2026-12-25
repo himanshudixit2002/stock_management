@@ -5,18 +5,49 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
-import '../models/product_model.dart';
-import '../models/purchase_order_model.dart';
+import '../models/name_slip.dart';
+import '../models/quotation_model.dart';
+import '../models/transfer_order_model.dart';
 import '../providers/billing_settings_provider.dart';
 import '../providers/customer_provider.dart';
+import '../providers/product_provider.dart';
+import '../providers/settings_provider.dart';
 import '../providers/vendor_provider.dart';
 import '../services/billing_pdf_service.dart';
+import 'currency.dart';
 import 'dialogs.dart';
-import 'shop_plan.dart';
+import 'parcel_words.dart';
+import 'slip_money.dart';
+import 'slip_words.dart';
 import 'whatsapp_share.dart';
+import '../widgets/khata/khata_data.dart' show withOldDues;
 import '../widgets/show_sheet.dart';
 
 const _languagePrefKey = 'whatsapp_share_language';
+
+/// The language messages are written in. Asked for once: with ten people to
+/// remind, the question came ten times.
+Future<WhatsAppShareLanguage?> whatsAppLanguage(BuildContext context) async {
+  final prefs = await SharedPreferences.getInstance();
+  final saved = prefs.getString(_languagePrefKey);
+  if (saved != null) {
+    return saved == 'hinglish'
+        ? WhatsAppShareLanguage.hinglish
+        : WhatsAppShareLanguage.english;
+  }
+  if (!context.mounted) return null;
+  return chooseWhatsAppLanguage(context);
+}
+
+/// The language somebody has chosen, without asking. Null when nobody has.
+Future<WhatsAppShareLanguage?> chosenWhatsAppLanguage() async {
+  final prefs = await SharedPreferences.getInstance();
+  return switch (prefs.getString(_languagePrefKey)) {
+    null => null,
+    'hinglish' => WhatsAppShareLanguage.hinglish,
+    _ => WhatsAppShareLanguage.english,
+  };
+}
 
 /// Offers English or Hinglish, highlighting the last choice.
 Future<WhatsAppShareLanguage?> chooseWhatsAppLanguage(
@@ -86,58 +117,76 @@ String partyPhoneForInvoice(BuildContext context, InvoiceModel invoice) {
       return '';
     }
   }
-  if (invoice.customerPhone.trim().isNotEmpty) return invoice.customerPhone;
-  try {
-    return context
-            .read<CustomerProvider>()
-            .getCustomerById(invoice.customerId)
-            ?.phone ??
-        '';
-  } catch (_) {
-    return '';
-  }
+  return customerPhoneNow(context, invoice.customerId, invoice.customerPhone);
 }
 
-String vendorPhoneForOrder(BuildContext context, PurchaseOrderModel order) {
+/// The number a customer has today. The one [onTheBill] is from the day of the
+/// bill, and may belong to somebody else by now.
+String customerPhoneNow(BuildContext context, String id, String onTheBill) {
   try {
-    return context
-            .read<VendorProvider>()
-            .getVendorById(order.vendorId)
-            ?.phone ??
-        '';
+    final now = context.read<CustomerProvider>().getCustomerById(id)?.phone;
+    if (now != null && now.trim().isNotEmpty) return now;
   } catch (_) {
-    return '';
+    // Shown outside the app's own providers.
   }
+  return onTheBill;
 }
 
-String vendorPhoneForProduct(BuildContext context, ProductModel product) {
-  final vendorId = product.preferredVendorId.isNotEmpty
-      ? product.preferredVendorId
-      : product.lastVendorId;
-  if (vendorId.isEmpty) return '';
-  try {
-    return context.read<VendorProvider>().getVendorById(vendorId)?.phone ?? '';
-  } catch (_) {
-    return '';
-  }
-}
-
-Future<void> _runShare(
+/// True when WhatsApp was opened.
+Future<bool> _runShare(
   BuildContext context,
   Future<bool> Function(WhatsAppShareLanguage language) action,
 ) async {
-  final language = await chooseWhatsAppLanguage(context);
-  if (language == null || !context.mounted) return;
+  final language = await whatsAppLanguage(context);
+  if (language == null || !context.mounted) return false;
   try {
     final ok = await action(language);
     if (!ok && context.mounted) {
       showErrorSnackBar(context, 'Could not open WhatsApp share.');
     }
+    return ok;
   } catch (e) {
     if (context.mounted) {
       showErrorSnackBar(context, 'WhatsApp share failed: $e');
     }
+    return false;
   }
+}
+
+/// Sends the prices of [quotation], with the PDF where the phone can attach one.
+/// [paper] is what `quotationPaper` made of it. Says whether WhatsApp opened.
+Future<bool> shareQuotationOnWhatsApp(
+  BuildContext context,
+  QuotationModel quotation, {
+  required InvoiceModel paper,
+  required BillingSettings settings,
+}) async {
+  var sent = false;
+  await _runShare(context, (language) async {
+    final message = WhatsAppShare.buildQuotationMessage(
+      quotation.copyWith(customerPhone: paper.customerPhone),
+      settings,
+      language: language,
+    );
+    if (kIsWeb) {
+      return sent = await WhatsAppShare.shareText(
+        phone: paper.customerPhone,
+        message: message,
+      );
+    }
+    final pdf = await BillingPdfService().generateQuotationPdf(
+      quotation,
+      paper,
+      settings,
+    );
+    return sent = await WhatsAppShare.shareDocument(
+      phone: paper.customerPhone,
+      message: message,
+      pdfBytes: pdf.bytes,
+      fileName: pdf.fileName,
+    );
+  });
+  return sent;
 }
 
 Future<void> shareInvoiceOnWhatsApp(
@@ -147,16 +196,17 @@ Future<void> shareInvoiceOnWhatsApp(
 }) {
   final bs = settings ?? context.read<BillingSettingsProvider>().settings;
   final phone = partyPhoneForInvoice(context, invoice);
+  final paper = withOldDues(context, invoice);
   return _runShare(context, (language) async {
     final message = WhatsAppShare.buildInvoiceMessage(
-      invoice,
+      paper,
       bs,
       language: language,
     );
     if (kIsWeb) {
       return WhatsAppShare.shareText(phone: phone, message: message);
     }
-    final pdf = await BillingPdfService().generateInvoicePdf(invoice, bs);
+    final pdf = await BillingPdfService().generateInvoicePdf(paper, bs);
     return WhatsAppShare.shareDocument(
       phone: phone,
       message: message,
@@ -188,7 +238,6 @@ Future<void> shareCustomerReminderOnWhatsApp(
   required String phone,
   required String customerName,
   required double totalDue,
-  required int overdueCount,
 }) {
   final bs = context.read<BillingSettingsProvider>().settings;
   return _runShare(context, (language) async {
@@ -196,65 +245,71 @@ Future<void> shareCustomerReminderOnWhatsApp(
         ? WhatsAppShare.buildCustomerReminderMessage(
             customerName: customerName,
             totalDue: totalDue,
-            overdueCount: overdueCount,
             bs: bs,
             language: language,
           )
-        : WhatsAppShare.withReferralFooter(
-            language == WhatsAppShareLanguage.hinglish
-                ? 'Namaste $customerName, aapke business ke liye dhanyavaad!'
-                : 'Hi $customerName, thank you for your business with '
-                      '${bs.businessName.isNotEmpty ? bs.businessName : 'us'}!',
-            language: language,
-          );
+        // Nothing to ask for: open the chat, the rest is typed there.
+        : WhatsAppShare.greeting(customerName, bs, language);
     return WhatsAppShare.shareText(phone: phone, message: message);
   });
 }
 
-Future<void> sharePurchaseOrderOnWhatsApp(
+/// Tells whoever waits at the other end what is coming, to count along.
+Future<void> shareParcelOnWhatsApp(
   BuildContext context,
-  PurchaseOrderModel order,
+  TransferOrderModel parcel,
 ) {
-  final bs = context.read<BillingSettingsProvider>().settings;
-  final phone = vendorPhoneForOrder(context, order);
-  return _runShare(context, (language) async {
-    final message = WhatsAppShare.buildPurchaseOrderMessage(
-      order,
-      bs,
-      language: language,
-    );
-    if (kIsWeb) {
-      return WhatsAppShare.shareText(phone: phone, message: message);
-    }
-    final pdf = await BillingPdfService().generatePurchaseOrderPdf(order, bs);
-    return WhatsAppShare.shareDocument(
-      phone: phone,
-      message: message,
-      pdfBytes: pdf.bytes,
-      fileName: pdf.fileName,
-    );
-  });
+  final products = context.read<ProductProvider>();
+  return _runShare(
+    context,
+    (language) => WhatsAppShare.shareText(
+      phone: '',
+      message: parcel.message(
+        language: language,
+        amountOf: (line) => parcelAmount(
+          line.sentQuantity > 0 ? line.sentQuantity : line.quantity,
+          line.unit,
+          products.productById(line.productId),
+        ),
+      ),
+    ),
+  );
 }
 
-Future<void> shareLowStockNudgeOnWhatsApp(
-  BuildContext context, {
-  required List<ProductModel> products,
-  String phone = '',
+/// Tells somebody what is kept for them, till when, and what is left to pay. It
+/// opens their own chat.
+///
+/// With [wanted] somebody else asks for the same thing, and they are asked if they
+/// still want it. True when WhatsApp was opened.
+Future<bool> shareSlipOnWhatsApp(
+  BuildContext context,
+  NameSlip slip, {
+  bool wanted = false,
 }) {
-  if (products.isEmpty) return Future.value();
-  final bs = context.read<BillingSettingsProvider>().settings;
-  final resolvedPhone = phone.isNotEmpty
-      ? phone
-      : vendorPhoneForProduct(context, products.first);
-  final lines = [
-    for (final p in products) productPlan(context, p, listen: false),
-  ];
-  return _runShare(context, (language) async {
-    final message = WhatsAppShare.buildLowStockNudgeMessages(
-      lines: lines,
-      bs: bs,
-      language: language,
-    );
-    return WhatsAppShare.shareText(phone: resolvedPhone, message: message);
-  });
+  final products = context.read<ProductProvider>();
+  final business = context
+      .read<BillingSettingsProvider>()
+      .settings
+      .businessName;
+  final shop = business.isNotEmpty
+      ? business
+      : context.read<SettingsProvider>().company?.companyName ?? '';
+  final money = SlipMoney.of(context, listen: false);
+  final symbol = Money.symbolOf(context, listen: false);
+  return _runShare(
+    context,
+    (language) => WhatsAppShare.shareText(
+      phone: slip.phone,
+      message: slip.message(
+        shop: shop,
+        symbol: symbol,
+        total: money.totalToPay(slip),
+        given: money.givenFor(slip),
+        wanted: wanted,
+        language: language,
+        amountOf: (id, many) =>
+            parcelAmount(many, '', products.productById(id)),
+      ),
+    ),
+  );
 }

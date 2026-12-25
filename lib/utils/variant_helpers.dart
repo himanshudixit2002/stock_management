@@ -41,8 +41,13 @@ class VariantHelpers {
     return attributes.entries.map((e) => '${e.key}: ${e.value}').join(' · ');
   }
 
-  static String variantSkuName(String baseName, Map<String, String> attributes) {
-    final vals = attributes.values.where((v) => v.trim().isNotEmpty).join(' / ');
+  static String variantSkuName(
+    String baseName,
+    Map<String, String> attributes,
+  ) {
+    final vals = attributes.values
+        .where((v) => v.trim().isNotEmpty)
+        .join(' / ');
     return vals.isEmpty ? baseName.trim() : '${baseName.trim()} - $vals';
   }
 

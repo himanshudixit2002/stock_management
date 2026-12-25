@@ -27,6 +27,7 @@ class PickerItem {
   });
 }
 
+/// [find] looks for what was typed in a way of its own, best first.
 Future<String?> showSearchablePicker({
   required BuildContext context,
   required List<PickerItem> items,
@@ -35,6 +36,7 @@ Future<String?> showSearchablePicker({
   String searchHint = 'Type to narrow list',
   String? addNewLabel,
   String? addNewValue,
+  List<PickerItem> Function(String words)? find,
 }) {
   return showSheet<String>(
     context: context,
@@ -54,6 +56,7 @@ Future<String?> showSearchablePicker({
       searchHint: searchHint,
       addNewLabel: addNewLabel,
       addNewValue: addNewValue,
+      find: find,
     ),
   );
 }
@@ -66,7 +69,12 @@ class _SearchablePickerSheet extends StatefulWidget {
     required this.searchHint,
     required this.addNewLabel,
     required this.addNewValue,
+    required this.find,
   });
+
+  /// What fits the words that were typed, best first. Without it, whatever has
+  /// them in its name.
+  final List<PickerItem> Function(String words)? find;
 
   final List<PickerItem> items;
   final String? selectedValue;
@@ -92,8 +100,10 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
   @override
   Widget build(BuildContext context) {
     final selectableItems = widget.items.where((i) => !i.isAction).toList();
-    final filtered = _search.isEmpty
+    final filtered = _search.trim().isEmpty
         ? selectableItems
+        : widget.find != null
+        ? widget.find!(_search)
         : selectableItems.where((item) {
             final q = _search.toLowerCase();
             if (item.label.toLowerCase().contains(q)) return true;

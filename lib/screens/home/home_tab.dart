@@ -13,18 +13,21 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/billing_provider.dart';
 import '../../providers/favorites_provider.dart';
 import '../../providers/home_customization_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_clock.dart';
 import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
+import 'day_list_card.dart';
 import 'desk_home.dart';
 import 'getting_started_card.dart';
 import 'home_sections.dart';
@@ -45,8 +48,14 @@ import 'whats_new_card.dart';
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key});
 
+  // "Good morning" and the date, on a computer that is never closed.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: ShopClock.instance,
+    builder: (context, _) => _home(context),
+  );
+
+  Widget _home(BuildContext context) {
     final user = context.select<AuthProvider, UserModel?>((a) => a.currentUser);
     if (user == null) return const SizedBox.shrink();
 
@@ -80,6 +89,13 @@ class HomeTab extends StatelessWidget {
     // no favorites or tip) put the gap above themselves only when they do; a
     // fixed gap left an empty band where they rendered nothing.
     const gap = 16.0;
+    // Until the first bill the list of the day comes first, and "Make a bill"
+    // stands in the card above it. Then the counter is what one comes back for.
+    final waits = layout.isSectionVisible(HomeSection.today);
+    final today = ShopClock.today;
+    final isMorning = !context.select<BillingProvider, bool>(
+      (b) => b.invoices.any((i) => i.isSales && !i.invoiceDate.isBefore(today)),
+    );
     final sections = <(Widget, bool)>[
       if (vis.has(AppPermissions.manageCompanySettings) && !vis.tailored)
         (const SetupInviteCard(bottomGap: gap), true),
@@ -89,6 +105,7 @@ class HomeTab extends StatelessWidget {
         (const GettingStartedCard(bottomGap: gap), true),
       if (layout.isSectionVisible(HomeSection.today) && TodayCard.shownTo(vis))
         (const TodayCard(), false),
+      if (waits && isMorning) (const DayListCard(topGap: gap), true),
       // Set up once, and with more left to choose. After the day's sale: that is
       // what the owner came to see.
       if (vis.has(AppPermissions.manageCompanySettings) && vis.tailored)
@@ -108,6 +125,7 @@ class HomeTab extends StatelessWidget {
           ),
           false,
         ),
+      if (waits && !isMorning) (const DayListCard(topGap: gap), true),
       (const WhatsNewCard(topGap: gap), true),
       if (layout.isSectionVisible(HomeSection.stats))
         (const QuickStats(), false),
@@ -237,6 +255,8 @@ class HomeTab extends StatelessWidget {
               waiting: [
                 if (admin && !vis.tailored)
                   const SetupInviteCard(bottomGap: 16),
+                if (layout.isSectionVisible(HomeSection.today))
+                  const DayListCard(bottomGap: 16),
                 if (user.isAdmin &&
                     layout.isSectionVisible(HomeSection.gettingStarted))
                   const GettingStartedCard(bottomGap: 16),
@@ -292,7 +312,7 @@ class HomeTab extends StatelessWidget {
         ),
         const SizedBox(width: 14),
         Text(
-          DateFormat('EEEE, d MMMM').format(DateTime.now()),
+          DateFormat('EEEE, d MMMM').format(ShopClock.now()),
           style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
       ],
@@ -448,7 +468,7 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  static String _greeting() => switch (DateTime.now().hour) {
+  static String _greeting() => switch (ShopClock.now().hour) {
     < 12 => 'Good morning',
     < 17 => 'Good afternoon',
     _ => 'Good evening',

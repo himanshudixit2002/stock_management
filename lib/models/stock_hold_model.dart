@@ -1,28 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 enum StockHoldStatus { active, partiallyConsumed, consumed, released, expired }
 
-enum StockHoldSourceType { manual, salesOrder, invoice }
-
-/// A single line item used when creating multiple manual holds in one batch
-/// (one challan, many products).
-class StockHoldBatchItem {
-  final String productId;
-  final String productName;
-  final int quantity;
-
-  /// The unit [quantity] was typed in, when known. The hold is refused if the
-  /// product has since been converted to count in another one.
-  final String? expectedBaseUnit;
-
-  const StockHoldBatchItem({
-    required this.productId,
-    required this.productName,
-    required this.quantity,
-    this.expectedBaseUnit,
-  });
-}
+/// Why it is kept aside: for a sales order, or on a name slip.
+///
+/// An app from before reads `slip` as "by hand", so it shows it and can put it
+/// back. But its bills only eat what says `manual`, and leave a slip alone.
+enum StockHoldSourceType { manual, salesOrder, invoice, slip }
 
 class StockHoldModel {
   final String id;
@@ -31,14 +17,37 @@ class StockHoldModel {
 
   /// The reserved location. Empty for location-less (product-level) manual
   /// holds, in which case the despatch location is chosen at despatch time.
-  final String location;
+  String get location => PlaceNames.now.of(_location);
+  final String _location;
   final int quantity;
   final int consumedQuantity;
   final int releasedQuantity;
   final StockHoldStatus status;
   final StockHoldSourceType sourceType;
+
+  /// The order, or the name slip that this is one line of.
   final String sourceId;
+
+  /// What stands on the paper. A slip has its own four digits here.
   final String challanNumber;
+
+  /// Whose it is. Empty on what was kept aside before there were names.
+  final String customerId;
+  final String customerName;
+  final String customerPhone;
+
+  /// What one piece costs them: fixed on the day it was tied up.
+  final double? price;
+
+  /// How many of [releasedQuantity] were sold to somebody else although they were
+  /// kept, and who did it last.
+  final int soldQuantity;
+  final String soldByName;
+  final DateTime? soldAt;
+
+  /// When they were last told that it waits for them, and by whom.
+  final DateTime? remindedAt;
+  final String remindedByName;
   final String reason;
   final String notes;
   final String createdBy;
@@ -51,7 +60,7 @@ class StockHoldModel {
     required this.id,
     required this.productId,
     this.productName = '',
-    this.location = '',
+    String location = '',
     required this.quantity,
     this.consumedQuantity = 0,
     this.releasedQuantity = 0,
@@ -59,6 +68,15 @@ class StockHoldModel {
     this.sourceType = StockHoldSourceType.manual,
     this.sourceId = '',
     this.challanNumber = '',
+    this.customerId = '',
+    this.customerName = '',
+    this.customerPhone = '',
+    this.price,
+    this.soldQuantity = 0,
+    this.soldByName = '',
+    this.soldAt,
+    this.remindedAt,
+    this.remindedByName = '',
     this.reason = '',
     this.notes = '',
     this.createdBy = '',
@@ -66,7 +84,7 @@ class StockHoldModel {
     required this.createdAt,
     required this.updatedAt,
     this.expiresAt,
-  });
+  }) : _location = location;
 
   int get remainingQuantity {
     final remaining = quantity - consumedQuantity - releasedQuantity;
@@ -80,7 +98,14 @@ class StockHoldModel {
   /// Manual holds can be unheld/despatched directly. Order-linked holds
   /// (sales order / invoice) must be managed through the order flow so their
   /// dispatched quantity and status stay in sync.
-  bool get isManual => sourceType == StockHoldSourceType.manual;
+  bool get isManual =>
+      sourceType == StockHoldSourceType.manual ||
+      sourceType == StockHoldSourceType.slip;
+
+  bool get isOpen =>
+      remainingQuantity > 0 &&
+      (status == StockHoldStatus.active ||
+          status == StockHoldStatus.partiallyConsumed);
 
   bool get isOrderLinked => !isManual;
 
@@ -108,6 +133,7 @@ class StockHoldModel {
     return switch (value) {
       'sales_order' => StockHoldSourceType.salesOrder,
       'invoice' => StockHoldSourceType.invoice,
+      'slip' => StockHoldSourceType.slip,
       _ => StockHoldSourceType.manual,
     };
   }
@@ -117,6 +143,7 @@ class StockHoldModel {
       StockHoldSourceType.manual => 'manual',
       StockHoldSourceType.salesOrder => 'sales_order',
       StockHoldSourceType.invoice => 'invoice',
+      StockHoldSourceType.slip => 'slip',
     };
   }
 
@@ -133,6 +160,19 @@ class StockHoldModel {
       sourceType: _sourceFromString(safeString(map['sourceType'], 'manual')),
       sourceId: safeString(map['sourceId']),
       challanNumber: safeString(map['challanNumber']),
+      customerId: safeString(map['customerId']),
+      customerName: safeString(map['customerName']),
+      customerPhone: safeString(map['customerPhone']),
+      price: map['price'] == null ? null : safeDouble(map['price']),
+      soldQuantity: safeInt(map['soldQuantity']),
+      soldByName: safeString(map['soldByName']),
+      soldAt: map['soldAt'] is Timestamp
+          ? (map['soldAt'] as Timestamp).toDate()
+          : null,
+      remindedAt: map['remindedAt'] is Timestamp
+          ? (map['remindedAt'] as Timestamp).toDate()
+          : null,
+      remindedByName: safeString(map['remindedByName']),
       reason: safeString(map['reason']),
       notes: safeString(map['notes']),
       createdBy: safeString(map['createdBy']),
@@ -157,6 +197,19 @@ class StockHoldModel {
       'sourceType': _sourceToString(sourceType),
       'sourceId': sourceId,
       'challanNumber': challanNumber,
+      if (customerId.isNotEmpty) 'customerId': customerId,
+      if (customerName.isNotEmpty) 'customerName': customerName,
+      if (customerPhone.isNotEmpty) 'customerPhone': customerPhone,
+      'price': ?price,
+      if (soldQuantity > 0) ...{
+        'soldQuantity': soldQuantity,
+        'soldByName': soldByName,
+        if (soldAt != null) 'soldAt': Timestamp.fromDate(soldAt!),
+      },
+      if (remindedAt != null) ...{
+        'remindedAt': Timestamp.fromDate(remindedAt!),
+        'remindedByName': remindedByName,
+      },
       'reason': reason,
       'notes': notes,
       'createdBy': createdBy,
@@ -179,6 +232,10 @@ class StockHoldModel {
     StockHoldSourceType? sourceType,
     String? sourceId,
     String? challanNumber,
+    String? customerId,
+    String? customerName,
+    String? customerPhone,
+    double? price,
     String? reason,
     String? notes,
     String? createdBy,
@@ -199,6 +256,15 @@ class StockHoldModel {
       sourceType: sourceType ?? this.sourceType,
       sourceId: sourceId ?? this.sourceId,
       challanNumber: challanNumber ?? this.challanNumber,
+      customerId: customerId ?? this.customerId,
+      customerName: customerName ?? this.customerName,
+      customerPhone: customerPhone ?? this.customerPhone,
+      price: price ?? this.price,
+      soldQuantity: soldQuantity,
+      soldByName: soldByName,
+      soldAt: soldAt,
+      remindedAt: remindedAt,
+      remindedByName: remindedByName,
       reason: reason ?? this.reason,
       notes: notes ?? this.notes,
       createdBy: createdBy ?? this.createdBy,

@@ -1326,6 +1326,23 @@ class ShopOptions {
       set: (s, on) => s.changeBill((now) => now.copyWith(enableRoundOff: on)),
     ),
     SwitchOption(
+      id: 'sell.duesOnBill',
+      part: SetupPart.selling,
+      title: 'What they owe, on every bill',
+      ask: 'Shall a bill also say what they owe from before?',
+      why: 'Under the total: this bill, from before, and in all.',
+      icon: Icons.menu_book_rounded,
+      asked: false,
+      covers: const ['showDuesOnBill'],
+      words: const [
+        'old balance on the bill', 'dues on the bill', //
+        'purana baaki on the bill', 'udhaar on the bill',
+      ],
+      need: 'credit',
+      get: (s) => s.bill.showDuesOnBill,
+      set: (s, on) => s.changeBill((now) => now.copyWith(showDuesOnBill: on)),
+    ),
+    SwitchOption(
       id: 'sell.discounts',
       part: SetupPart.selling,
       title: 'Give discounts',
@@ -1380,13 +1397,18 @@ class ShopOptions {
     SwitchOption(
       id: 'sell.autoOrder',
       part: SetupPart.selling,
-      title: 'Make a sales order for every bill',
-      ask: 'Should every bill also make a sales order?',
+      title: 'Make a customer order for every bill',
+      ask: 'Should every bill also make a customer order?',
       why: 'For shops that check goods going out against orders.',
       icon: Icons.outbox_rounded,
       asked: false,
       covers: const ['autoCreateSalesOrderForStandaloneSales'],
-      words: const ['sales order for every bill', 'automatic sales order'],
+      words: const [
+        'customer order for every bill',
+        'automatic customer order',
+        'sales order for every bill',
+        'automatic sales order',
+      ],
       need: 'billing',
       get: (s) => s.bill.autoCreateSalesOrderForStandaloneSales,
       set: (s, on) => s.changeBill(
@@ -1809,12 +1831,12 @@ class ShopOptions {
     ListOption(
       id: 'stock.brands',
       part: SetupPart.stock,
-      title: 'Brands you sell',
-      ask: 'Which brands do you sell?',
-      why: 'Then you can see how much of each brand you sold.',
+      title: 'Companies you sell',
+      ask: 'Which companies do you sell? Tata, Parle…',
+      why: 'Then you can see how much of each company you sold.',
       icon: Icons.sell_rounded,
-      one: 'brand',
-      none: 'I do not need brands',
+      one: 'company',
+      none: 'I do not need companies',
       words: const ['brand', 'brands', 'company', 'companies'],
       items: (s) => s.settings.companies,
       add: (s, names) =>
@@ -1932,14 +1954,15 @@ class ShopOptions {
     SwitchOption(
       id: 'buy.autoOrder',
       part: SetupPart.buying,
-      title: 'Make a purchase order for every supplier bill',
-      ask: 'Should every supplier bill also make a purchase order?',
-      why: 'For shops that check goods coming in against orders.',
+      title: 'Also write a list for every supplier bill',
+      ask: 'Should every supplier bill also be kept as a list you sent?',
+      why: 'Only if you compare each bill with a list. Most shops do not.',
       icon: Icons.move_to_inbox_rounded,
       asked: false,
       covers: const ['autoCreatePurchaseOrderForStandaloneBills'],
       words: const [
-        'purchase order for every supplier bill', 'automatic purchase order', //
+        'list for every supplier bill', 'automatic list', //
+        'purchase order for every supplier bill', 'automatic purchase order',
       ],
       need: 'suppliers',
       when: (s) => s.hasNeed('billing'),
@@ -2086,13 +2109,13 @@ class ShopOptions {
       title: 'People who work with you',
       ask: 'Does somebody work with you?',
       why:
-          'Give them their own sign-in. They see only what you allow, and you '
+          'Give them a key of their own. They see only what you allow, and you '
           'see who did what.',
       icon: Icons.group_add_rounded,
       picture: OptionPicture.helpers,
-      button: 'Add a helper',
+      button: 'Give a key',
       none: 'No, I work alone',
-      route: AppRoutes.userManagement,
+      route: AppRoutes.giveKey,
       words: const [
         'helper', 'helpers', 'staff', 'user', 'users', 'employee', //
         'employees', 'team',

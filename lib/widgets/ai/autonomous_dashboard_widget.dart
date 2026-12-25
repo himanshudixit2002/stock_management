@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/batch_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
@@ -86,6 +87,9 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
       plan,
       transactions: stock.allTransactions,
       batches: context.watch<BatchProvider>().batches,
+      seesCosts: context.select<AuthProvider, bool>(
+        (auth) => auth.currentUser?.seesCosts ?? false,
+      ),
     );
     return loading;
   }
@@ -142,6 +146,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Semantics(
+                          container: true,
                           header: true,
                           child: Text(
                             title,

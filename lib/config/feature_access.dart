@@ -79,15 +79,13 @@ FeatureAccess resolveFeatureAccess(
   // The plan is checked first: a feature the tier does not include cannot be
   // unlocked by a permission or a company switch, so that is the only useful
   // thing to say about it.
-  if (plan != null && !plan.allowsFeature(entry.id)) {
+  if (plan != null && !FeatureMap.isInPlan(entry.id, plan)) {
     return FeatureAccess.needsPlan;
   }
-  if (gates.hiddenFeatures.contains(entry.id) ||
+  if (FeatureMap.isHidden(entry.id, gates.hiddenFeatures) ||
       gates.blockedGatesFor(entry).isNotEmpty) {
     return FeatureAccess.featureOff;
   }
-  if (entry.permissionKey != null && permissions[entry.permissionKey] != true) {
-    return FeatureAccess.needsPermission;
-  }
+  if (!entry.isAllowedBy(permissions)) return FeatureAccess.needsPermission;
   return FeatureAccess.available;
 }

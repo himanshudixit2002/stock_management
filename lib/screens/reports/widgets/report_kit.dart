@@ -10,13 +10,15 @@ import '../../../utils/desk.dart';
 import '../../../utils/hidden_amounts.dart';
 import '../../../utils/report_range.dart';
 import '../../../utils/responsive.dart';
+import '../../../utils/shop_clock.dart';
 import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../../widgets/page_scaffold.dart';
 import '../../../widgets/truncated_data_banner.dart';
 import '../report_data.dart';
 
-/// Rebuilds when other days are chosen or amounts are hidden or shown.
+/// Rebuilds when other days are chosen, when amounts are hidden or shown, and when
+/// a new day begins.
 class ReportScope extends StatelessWidget {
   const ReportScope({super.key, required this.builder});
 
@@ -24,7 +26,11 @@ class ReportScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([ReportDays.instance, HiddenAmounts.instance]),
+    listenable: Listenable.merge([
+      ReportDays.instance,
+      HiddenAmounts.instance,
+      ShopClock.instance,
+    ]),
     builder: (context, _) => builder(context),
   );
 }
@@ -33,6 +39,12 @@ class ReportScope extends StatelessWidget {
 String reportMoney(String symbol, num value) => HiddenAmounts.instance.value
     ? '$symbol ${HiddenAmounts.dots}'
     : Money.short(symbol, value.round());
+
+/// `₹1.2L`, for a sum that only says how big it is.
+String compactReportMoney(String symbol, num value) =>
+    HiddenAmounts.instance.value
+    ? '$symbol ${HiddenAmounts.dots}'
+    : Money.compactWithSymbol(symbol, value);
 
 /// The same to the paisa, for a page where figures must add up.
 String exactMoney(String symbol, num value) => HiddenAmounts.instance.value
@@ -355,7 +367,9 @@ class ReportPage extends StatelessWidget {
               children: [
                 if (onlyLoadedStock)
                   const TruncatedDataBanner(padding: EdgeInsets.zero),
-                ...children,
+                for (final child in children)
+                  // What has nothing to say takes no room either.
+                  if (!(child is SizedBox && child.height == 0)) child,
               ],
             ),
           ),
@@ -748,6 +762,7 @@ class ReportCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Semantics(
+                        container: true,
                         header: true,
                         child: Text(
                           title!,

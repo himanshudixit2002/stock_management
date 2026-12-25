@@ -1,5 +1,6 @@
 import '../../models/invoice_model.dart';
 import '../../models/product_model.dart';
+import '../../utils/category_tree.dart';
 import '../../utils/product_search.dart';
 
 /// One way of narrowing the products on show: a category, or one of the lists
@@ -52,7 +53,7 @@ class PosCatalog {
       ..sort(_byName);
     _all = [...products]..sort(_byName);
     for (final product in _all) {
-      final name = product.categoryName.trim();
+      final name = product.bigCategoryName.trim();
       if (name.isEmpty) continue;
       _byCategory.putIfAbsent(name, () => []).add(product);
     }
@@ -123,7 +124,7 @@ class PosCatalog {
         p,
         p.name.toLowerCase(),
         compactProductToken(p.barcode),
-        '${p.company} ${p.categoryName} ${p.size}'.toLowerCase(),
+        '${p.company} ${p.categoryWords} ${p.size}'.toLowerCase(),
       ),
   ];
 

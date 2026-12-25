@@ -13,8 +13,9 @@ _allowed: ContextVar[FrozenSet[str]] = ContextVar("allowed", default=frozenset({
 
 # One of each is enough.
 BILLS = ("canViewInvoices",)
-PROFIT = ("canViewReports",)
-COSTS = ("canViewReports", "canEditProducts")        # product_page_view.dart, "You buy at"
+COSTS = ("canViewCosts",)                            # UserModel.seesCosts in the app
+# What the shop earned is on the Reports page, for whoever may see what goods cost.
+PROFIT = ("seesProfit",)
 EXPENSES = ("canViewExpenses", "canManageExpenses")
 ORDER = ("canCreatePurchaseOrders",)
 
@@ -22,13 +23,30 @@ ORDER = ("canCreatePurchaseOrders",)
 _ASKING: Dict[str, Tuple[Tuple[str, ...], ...]] = {
     **dict.fromkeys(("sales", "best_sellers", "slow_sellers", "bills", "buyers", "owed", "i_owe", "paid_in"), (BILLS,)),
     **dict.fromkeys(("cost", "profit_each", "loss", "low_profit", "high_profit"), (COSTS,)),
-    "earned": (BILLS, PROFIT), "spent": (EXPENSES,),
+    "earned": (BILLS, COSTS, ("canViewReports",)), "spent": (EXPENSES,),
 }
+
+
+def sees_costs(role: Any, own: Any) -> bool:
+    """Whether somebody with the rights of [role], and with what was set for them alone
+    ([own]), sees what goods cost. As ``AppPermissions.costsIn`` and ``withSpecial``.
+
+    Rights saved before this one existed do not name it. Then it is as it was: whoever may
+    edit products or see the reports sees them."""
+
+    def said(rights: Any) -> bool:
+        rights = rights if isinstance(rights, dict) else {}
+        named = rights.get("canViewCosts")
+        return named if isinstance(named, bool) else rights.get("canEditProducts") is True or rights.get("canViewReports") is True
+
+    named = own.get("canViewCosts") if isinstance(own, dict) else None
+    return named if isinstance(named, bool) else said(role) or said(own)
 
 
 def use(permissions: Any) -> None:
     """Answer somebody with [permissions] for the rest of this request."""
-    _allowed.set(frozenset(permissions or ()))
+    have = frozenset(permissions or ())
+    _allowed.set(have | {"seesProfit"} if {"canViewCosts", "canViewReports"} <= have else have)
 
 
 def may(*wanted: str) -> bool:

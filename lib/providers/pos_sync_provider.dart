@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/foundation.dart';
 
 import '../models/invoice_model.dart';
+import '../services/bill_origin.dart';
 import '../services/counter_sale_service.dart';
 import '../services/counter_stock_planner.dart';
 import '../services/database_service.dart';
@@ -48,6 +49,17 @@ class PosSaleOutcome {
   final bool alreadySaved;
 }
 
+/// No answer came, so nobody knows yet if the bill is saved. Pressing again is
+/// safe. Until then nothing on the bill may be worked out anew: the money that was
+/// given before may be used up by this very bill.
+class UnsureSaleException extends CounterSaleException {
+  const UnsureSaleException()
+    : super(
+        'The internet is slow, and it is not sure yet that the bill is saved. '
+        'Press again. It is saved only once.',
+      );
+}
+
 /// Saves counter sales, online or not, and sends the waiting ones.
 ///
 /// Lives above the counter screen so bills keep being sent after the cashier
@@ -66,6 +78,20 @@ class PosSyncProvider extends ChangeNotifier {
            ));
 
   static const operation = 'counterSale';
+
+  /// How the other kinds of waiting changes are sent, by their operation.
+  ///
+  /// They wait in the same queue on purpose: money taken without internet for a
+  /// bill that was made without internet has to go after that bill.
+  final _others = <String, Future<void> Function(QueuedMutation item)>{};
+
+  /// Lets [send] take care of waiting changes of kind [operation]. It throws a
+  /// connection error to wait on, or a [UserFacingException] that says what is
+  /// wrong.
+  void alsoSend(
+    String operation,
+    Future<void> Function(QueuedMutation item) send,
+  ) => _others[operation] = send;
 
   final OfflineQueueService _queue;
   final CounterSaleService Function(String companyId) _serviceFor;
@@ -89,13 +115,6 @@ class PosSyncProvider extends ChangeNotifier {
   bool get isSending => _sending;
   bool get isOnline => _online;
   int get attentionCount => _waiting.where((s) => s.needsAttention).length;
-
-  /// What a customer owes on bills that have not been sent yet.
-  double waitingDuesOf(String customerId) => customerId.isEmpty
-      ? 0
-      : _waiting
-            .where((s) => s.invoice.customerId == customerId)
-            .fold(0, (total, s) => total + s.invoice.outstanding);
 
   Future<void> bind({
     required String companyId,
@@ -154,6 +173,10 @@ class PosSyncProvider extends ChangeNotifier {
   ///
   /// [stockNow] is the counter's own view of the products on the bill. It is
   /// used to work out what is left after a sale made offline.
+  ///
+  /// A bill that is made from something, that pays with kept money, or that lies
+  /// there unfinished cannot wait on this device: somebody else may do the same
+  /// thing meanwhile, and there would be two. It says so, and can be tried again.
   Future<PosSaleOutcome> sell({
     required InvoiceModel invoice,
     required String invoicePrefix,
@@ -162,7 +185,20 @@ class PosSyncProvider extends ChangeNotifier {
     bool allowShortStock = false,
     void Function(Map<String, Map<String, int>> stock)? onStock,
     Map<String, Map<String, dynamic>> stockNow = const {},
+    BillOrigin? origin,
+    double useKept = 0,
+    String keptSlipId = '',
+    bool fromDraft = false,
+    DateTime? draftSeen,
+    String action = 'counter_sale',
   }) async {
+    final canWait = origin == null && useKept <= 0 && !fromDraft;
+    if (!_online && !canWait) {
+      throw const CounterSaleException(
+        'This bill needs the internet. It stays here as it is. Press again when '
+        'the internet is back.',
+      );
+    }
     if (_online) {
       try {
         final result = await _serviceFor(_companyId)
@@ -175,6 +211,12 @@ class PosSyncProvider extends ChangeNotifier {
               actingUserName: _userName,
               createSalesOrder: createSalesOrder,
               allowShortStock: allowShortStock,
+              origin: origin,
+              useKept: useKept,
+              keptSlipId: keptSlipId,
+              fromDraft: fromDraft,
+              draftSeen: draftSeen,
+              action: action,
             )
             .timeout(replyLimit);
         onStock?.call(result.stock);
@@ -184,6 +226,9 @@ class PosSyncProvider extends ChangeNotifier {
         );
       } catch (error) {
         if (!isConnectionError(error)) rethrow;
+        if (!canWait) {
+          throw const UnsureSaleException();
+        }
       }
     }
 
@@ -200,6 +245,7 @@ class PosSyncProvider extends ChangeNotifier {
           'prefix': invoicePrefix,
           'defaultLocation': defaultLocation,
           'createSalesOrder': createSalesOrder,
+          'action': action,
         },
         createdAt: invoice.createdAt,
       ),
@@ -250,6 +296,8 @@ class PosSyncProvider extends ChangeNotifier {
     try {
       return await _queue.flush(
         (item) async {
+          final other = _others[item.operation];
+          if (other != null) return other(item);
           if (item.operation != operation) {
             throw StateError('Unknown change: ${item.operation}');
           }
@@ -290,6 +338,7 @@ class PosSyncProvider extends ChangeNotifier {
             createSalesOrder:
                 safeBool(payload['createSalesOrder']) && _mayCreateOrders,
             goodsAlreadyGone: true,
+            action: safeString(payload['action'], 'counter_sale'),
           )
           .timeout(replyLimit * 2);
     } catch (error) {
@@ -323,6 +372,9 @@ class PosSyncProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// For what was just put in the queue although the device says it is online.
+  void tryAgainSoon() => _scheduleRetry();
+
   /// The device can report a connection that leads nowhere, so a bill that
   /// waited while "online" is tried again without being asked, less and less
   /// often.
@@ -339,20 +391,26 @@ class PosSyncProvider extends ChangeNotifier {
   static bool isConnectionError(Object error) {
     if (error is TimeoutException) return true;
     if (error is UserFacingException) return false;
-    if (error is FirebaseException) {
-      if (const {
-        'unavailable',
-        'deadline-exceeded',
-        'aborted',
-        'cancelled',
-        'network-request-failed',
-      }.contains(error.code)) {
-        return true;
-      }
+    if (error is FirebaseException && _notReached.contains(error.code)) {
+      return true;
     }
     final text = error.toString().toLowerCase();
     return text.contains('client is offline') ||
         text.contains('failed to fetch') ||
-        text.contains('network');
+        text.contains('network') ||
+        _notReached.contains(_codeIn.firstMatch(text)?[1]);
   }
+
+  static const _notReached = {
+    'unavailable',
+    'deadline-exceeded',
+    'aborted',
+    'cancelled',
+    'network-request-failed',
+  };
+
+  /// In a browser an error from inside a transaction comes back without its type:
+  /// "Error: Dart exception: [cloud_firestore/unavailable] Connection failed." Taken
+  /// for a refusal, the bill or the goods were kept nowhere.
+  static final _codeIn = RegExp(r'\[cloud_firestore/([a-z-]+)\]');
 }

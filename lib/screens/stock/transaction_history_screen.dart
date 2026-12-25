@@ -90,7 +90,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         return t.productName.toLowerCase().contains(q) ||
-            t.location.toLowerCase().contains(q) ||
+            t.place.toLowerCase().contains(q) ||
             t.userName.toLowerCase().contains(q) ||
             t.reason.toLowerCase().contains(q) ||
             // And as it stands on the card: "Bill INV-0006" for "INV #INV-0006".
@@ -144,7 +144,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         title: AppBarTitleRow(
           icon: Icons.history_rounded,
           color: AppTheme.primaryColor,
-          title: 'Full History',
+          title: 'Stock changes',
         ),
       ),
       body: DeskBody(
@@ -353,7 +353,7 @@ extension on _TransactionHistoryScreenState {
             ),
             line: [
               if (!Records.roomFor(context, 750)) AppDates.time.format(t.date),
-              if (!Records.roomFor(context, 860)) t.location,
+              if (!Records.roomFor(context, 860)) t.place,
               if (!Records.roomFor(context, 1000)) t.userName,
             ].where((w) => w.isNotEmpty).join(', '),
           ),
@@ -380,8 +380,8 @@ extension on _TransactionHistoryScreenState {
           'Place',
           flex: 2,
           from: 860,
-          by: (t) => t.location.isEmpty ? null : t.location.toLowerCase(),
-          cell: (_, t) => TextCell(t.location),
+          by: (t) => t.place.isEmpty ? null : t.place.toLowerCase(),
+          cell: (_, t) => TextCell(t.place),
         ),
         RecordColumn(
           'Who',
@@ -456,7 +456,7 @@ class _ChangeCard extends StatelessWidget {
     };
     final reason = change.plainReason;
     final facts = [
-      if (change.location.isNotEmpty) change.location,
+      if (change.place.isNotEmpty) change.place,
       // The last line says it already.
       if (reason.isNotEmpty && reason != 'Bill $bill') reason,
     ];

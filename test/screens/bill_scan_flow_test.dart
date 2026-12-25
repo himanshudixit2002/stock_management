@@ -3,10 +3,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/bill_scan_model.dart';
 import 'package:stock_management/screens/bills/bill_scan_flow.dart';
 import 'package:stock_management/services/bill_scan_service.dart';
+import 'package:stock_management/services/goods_from_photo.dart';
 
 /// A one-point PNG, so that a page can be drawn; [mark] tells pages apart.
 BillPage _photo(int mark) => BillPage(
@@ -20,20 +22,18 @@ BillPage _photo(int mark) => BillPage(
 
 final _pdf = BillPage(Uint8List.fromList(utf8.encode('%PDF-1.7 bill')));
 
-final _bill = BillScanResult(
+const _bill = BillScanResult(
   supplierName: 'Om Sai Agencies',
   billNumber: '7',
   billDate: '2026-12-19',
   totalAmount: 100,
   lines: [
     BillScanLine(
-      lineId: '1',
       rawName: 'Tea',
       qty: 5,
       unit: 'pcs',
       buyRate: 20,
       status: BillLineStatus.unmatched,
-      createNew: true,
     ),
   ],
 );
@@ -41,11 +41,21 @@ final _bill = BillScanResult(
 void main() {
   late List<int> asked;
   late List<List<BillPage>> scanned;
+  late List<RouteSettings> opened;
 
   setUp(() {
     asked = [];
     scanned = [];
+    opened = [];
   });
+
+  /// What was read stands in "Goods came in", with its pages to look at.
+  void expectList(int pages) {
+    expect(opened.single.name, AppRoutes.goodsIn);
+    final bill = opened.single.arguments! as BillOnPhoto;
+    expect(bill.scan, _bill);
+    expect(bill.pages, hasLength(pages));
+  }
 
   /// Opens the flow, and answers each time photos are asked for with the next
   /// of [answers].
@@ -62,12 +72,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        onGenerateRoute: (settings) {
+          opened.add(settings);
+          return MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('the list')),
+          );
+        },
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () => BillScanFlow.start(
                 context,
-                catalog: const [],
                 picker: (_, most) async {
                   asked.add(most);
                   return left.removeAt(0)();
@@ -102,7 +117,7 @@ void main() {
     await tester.tap(find.text('Read this bill'));
     await tester.pumpAndSettle();
     expect(scanned.single, hasLength(1));
-    expect(find.text('Review supplier bill'), findsOneWidget);
+    expectList(1);
   });
 
   for (final (code, again) in [('used_up', false), ('ocr_timeout', true)]) {
@@ -144,6 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(scanned.single, [one, two]);
     expect(asked, [6, 5]);
+    expectList(2);
   });
 
   testWidgets('changing one\'s mind about a second page keeps the first', (
@@ -227,6 +243,6 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(times, 2);
-    expect(find.text('Review supplier bill'), findsOneWidget);
+    expectList(1);
   });
 }

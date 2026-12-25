@@ -39,12 +39,8 @@ const int kBillPhotoQuality = 80;
 
 typedef BillScanFn = Future<BillScanResult> Function(List<BillPage> pages);
 
-typedef BillCommitFn = Future<BillCommitResult> Function(BillScanResult bill);
-
-/// Talks to `/api/bills/scan` and `/api/bills/commit`.
-///
-/// Scan never writes. Commit is a separate call the review screen makes only
-/// after the shopkeeper taps Confirm.
+/// Has a photo of a supplier's bill read. Scanning never writes: its lines are put on
+/// the list of a delivery, for a person to look at.
 class BillScanService {
   BillScanService({
     http.Client? client,
@@ -64,7 +60,7 @@ class BillScanService {
   static const int mostPages = 6;
 
   static const Duration scanTimeout = Duration(seconds: 90);
-  static const Duration commitTimeout = Duration(seconds: 45);
+  static const Duration namesTimeout = Duration(seconds: 20);
 
   /// Reads [pages], which are one bill, in order.
   Future<BillScanResult> scan(List<BillPage> pages) async {
@@ -113,66 +109,29 @@ class BillScanService {
     return http.Response.fromStream(await _client.send(request));
   }
 
-  Future<BillCommitResult> commit(BillScanResult bill) async {
-    final url = Uri.parse('${AiBackend.baseUrl}/api/bills/commit');
+  /// Tells the server which product each printed name was, so that the next bill
+  /// of [supplier] needs no choosing. Never fails: at worst it asks again.
+  Future<void> rememberNames(
+    String supplier,
+    Map<String, String> productOf,
+  ) async {
+    if (productOf.isEmpty) return;
     try {
-      final response = await _client
+      await _client
           .post(
-            url,
+            Uri.parse('${AiBackend.baseUrl}/api/bills/names'),
             headers: await _headers(),
             body: jsonEncode({
-              'supplier_name': bill.supplierName,
-              'printed_supplier': bill.printedSupplier,
-              'bill_number': bill.billNumber,
-              'bill_date': bill.billDate,
-              'idempotency_key': bill.idempotencyKey,
-              'lines': bill.lines.map((l) => l.toCommitJson()).toList(),
+              'supplier': supplier,
+              'names': [
+                for (final MapEntry(:key, :value) in productOf.entries)
+                  {'printed': key, 'product_id': value},
+              ],
             }),
           )
-          .timeout(commitTimeout);
-      final decoded = _decode(response.bodyBytes);
-      final detail = decoded['detail'] is Map
-          ? Map<String, dynamic>.from(decoded['detail'] as Map)
-          : null;
-      final added =
-          (decoded['added'] as num?)?.toInt() ??
-          (detail?['added'] as num?)?.toInt() ??
-          0;
-      final rawResults = (decoded['results'] ?? detail?['results']) as List?;
-      final results =
-          rawResults
-              ?.whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList() ??
-          const <Map<String, dynamic>>[];
-      if (response.statusCode != 200) {
-        final msg =
-            _messageFrom(decoded) ??
-            'Could not add this bill to stock (${response.statusCode}).';
-        return BillCommitResult(
-          success: false,
-          added: added,
-          message: msg,
-          error: _codeFrom(decoded) ?? msg,
-          results: results,
-        );
-      }
-      return BillCommitResult(
-        success: decoded['success'] == true,
-        added: added,
-        message: '${decoded['message'] ?? detail?['message'] ?? ''}',
-        error: (decoded['error'] ?? detail?['error'])?.toString(),
-        results: results,
-      );
-    } on BillScanException {
-      rethrow;
-    } on TimeoutException {
-      throw BillScanException(
-        'It took too long. Check your stock before you try again.',
-      );
+          .timeout(namesTimeout);
     } catch (e) {
-      debugPrint('Bill commit failed: ${e.runtimeType}');
-      throw BillScanException('Could not reach the assistant service.');
+      debugPrint('Bill names were not kept: ${e.runtimeType}');
     }
   }
 

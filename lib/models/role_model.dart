@@ -12,6 +12,12 @@ class RoleModel {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Whose own key this is, or empty for a role that several people can have.
+  final String personUid;
+
+  /// The role an own key began as.
+  final String basedOn;
+
   const RoleModel({
     required this.id,
     required this.name,
@@ -21,9 +27,25 @@ class RoleModel {
     required this.companyId,
     required this.createdAt,
     required this.updatedAt,
+    this.personUid = '',
+    this.basedOn = '',
   });
 
   bool hasPermission(String key) => permissions[key] ?? false;
+
+  /// Made for one person, because what they may do is like no role.
+  bool get isOwnKey => personUid.isNotEmpty;
+
+  /// The two that may do everything, whatever stands in [permissions]: neither
+  /// the app nor the database looks at a switch for them.
+  bool get isFull => fullIds.contains(id);
+
+  /// What another role takes over from this one. Not the rights that open all
+  /// the others: a copy of Admin was one more master key, under a harmless name.
+  Map<String, bool> get permissionsToCopy => {
+    ...permissions,
+    for (final key in AppPermissions.ownersOnly) key: false,
+  };
 
   int get enabledCount => permissions.values.where((v) => v).length;
   int get totalCount => AppPermissions.all.length;
@@ -35,6 +57,7 @@ class RoleModel {
       for (final entry in raw.entries) {
         perms[safeString(entry.key)] = safeBool(entry.value);
       }
+      perms[AppPermissions.viewCosts] = AppPermissions.costsIn(raw);
     }
 
     return RoleModel(
@@ -46,6 +69,8 @@ class RoleModel {
       companyId: safeString(map['companyId']),
       createdAt: safeTimestamp(map['createdAt']),
       updatedAt: safeTimestamp(map['updatedAt']),
+      personUid: safeString(map['personUid']),
+      basedOn: safeString(map['basedOn']),
     );
   }
 
@@ -57,6 +82,7 @@ class RoleModel {
     'companyId': companyId,
     'createdAt': Timestamp.fromDate(createdAt),
     'updatedAt': Timestamp.fromDate(updatedAt),
+    if (isOwnKey) ...{'personUid': personUid, 'basedOn': basedOn},
   };
 
   RoleModel copyWith({
@@ -78,6 +104,8 @@ class RoleModel {
       companyId: companyId ?? this.companyId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      personUid: personUid,
+      basedOn: basedOn,
     );
   }
 
@@ -89,6 +117,22 @@ class RoleModel {
   static const String managerRoleId = 'manager';
   static const String staffRoleId = 'staff';
   static const String viewerRoleId = 'viewer';
+  static const Set<String> fullIds = {ownerRoleId, adminRoleId};
+
+  /// What the ready roles are called. The role on an account ('admin', 'staff')
+  /// does not say it: the owner's is 'admin', and every role a shop made for
+  /// itself is 'staff'. Empty for one of those.
+  static String readyName(String roleId) => switch (roleId) {
+    ownerRoleId => 'Owner',
+    adminRoleId => 'Admin',
+    managerRoleId => 'Manager',
+    staffRoleId => 'Staff',
+    viewerRoleId => 'Viewer',
+    _ => '',
+  };
+
+  /// The id of the own key of [uid].
+  static String ownKeyId(String uid) => 'p_$uid';
 
   /// Maps a roles collection document id to the user document `role` field.
   static String userRoleFieldForRoleId(String roleId) {
@@ -142,6 +186,7 @@ class RoleModel {
           // Dashboard & Reports
           AppPermissions.viewDashboard: true,
           AppPermissions.viewReports: true,
+          AppPermissions.viewCosts: true,
           AppPermissions.viewAuditLog: true,
           AppPermissions.viewActivityTimeline: true,
           // Products & Categories
@@ -206,6 +251,7 @@ class RoleModel {
           AppPermissions.editInvoices: true,
           AppPermissions.deleteInvoices: true,
           AppPermissions.recordPayments: true,
+          AppPermissions.viewPriceLists: true,
           AppPermissions.useFastPos: true,
           // Import / Export
           AppPermissions.importData: true,
@@ -236,11 +282,14 @@ class RoleModel {
           AppPermissions.viewStockHolds: true,
           AppPermissions.viewReturns: true,
           AppPermissions.viewCustomers: true,
+          // Name and phone: somebody new stands at the counter.
+          AppPermissions.addCustomers: true,
           AppPermissions.viewVendors: true,
           AppPermissions.viewExpiryAlerts: true,
           AppPermissions.viewInvoices: true,
           AppPermissions.createInvoices: true,
           AppPermissions.recordPayments: true,
+          AppPermissions.viewPriceLists: true,
           AppPermissions.useFastPos: true,
           AppPermissions.exportData: true,
         },
@@ -257,6 +306,7 @@ class RoleModel {
           ...AppPermissions.allFalse(),
           AppPermissions.viewDashboard: true,
           AppPermissions.viewReports: true,
+          AppPermissions.viewCosts: true,
           AppPermissions.viewProducts: true,
           AppPermissions.viewPurchaseOrders: true,
           AppPermissions.viewSalesOrders: true,

@@ -420,7 +420,7 @@ class _FeatureRow extends StatelessWidget {
 
     final reason = switch (access) {
       FeatureAccess.available => null,
-      FeatureAccess.needsPermission => 'Ask an admin for access',
+      FeatureAccess.needsPermission => 'Ask the owner if you need it',
       FeatureAccess.featureOff =>
         offGate.isEmpty
             ? 'Switched off in What the app shows'

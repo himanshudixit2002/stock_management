@@ -15,24 +15,24 @@ class StockActionsMenu extends StatelessWidget {
   static const _all = [
     (
       permission: AppPermissions.stockIn,
-      route: AppRoutes.stockIn,
-      icon: Icons.add_circle_rounded,
+      route: AppRoutes.goodsIn,
+      icon: Icons.local_shipping_rounded,
       color: AppTheme.successColor,
-      label: 'Stock In',
+      label: 'Goods came in',
     ),
     (
       permission: AppPermissions.stockOut,
       route: AppRoutes.stockOut,
       icon: Icons.remove_circle_rounded,
       color: AppTheme.primaryColor,
-      label: 'Stock Out',
+      label: 'Goods went out',
     ),
     (
       permission: AppPermissions.transfer,
       route: AppRoutes.stockTransfer,
-      icon: Icons.swap_horiz_rounded,
+      icon: Icons.outbox_rounded,
       color: AppTheme.indigoColor,
-      label: 'Transfer',
+      label: 'Send to another place',
     ),
     (
       permission: AppPermissions.damage,
@@ -53,14 +53,14 @@ class StockActionsMenu extends StatelessWidget {
       route: AppRoutes.excelImport,
       icon: Icons.file_upload_rounded,
       color: AppTheme.infoColor,
-      label: 'Import from Excel',
+      label: 'Bring your list',
     ),
     (
       permission: AppPermissions.exportData,
       route: AppRoutes.excelExport,
       icon: Icons.file_download_rounded,
       color: AppTheme.infoColor,
-      label: 'Export to Excel',
+      label: 'Take your list out',
     ),
   ];
 

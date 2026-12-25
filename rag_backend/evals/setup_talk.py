@@ -25,12 +25,10 @@ import re
 import sys
 from typing import Any, Dict, List, Tuple
 
-# The other checks in this folder run without a model. This one is about it.
-os.environ.pop("OFFLINE_MODE", None)
+import practice
+import workspace_setup
 
-import model  # noqa: E402
-import practice  # noqa: E402
-import workspace_setup  # noqa: E402
+import model
 
 LINES = os.path.join(os.path.dirname(__file__), "setup_talk_lines.json")
 
@@ -105,6 +103,9 @@ def main() -> int:
     if not practice.real_is_allowed():
         print("This asks Google's paid model, about 40 rupees for every line once. If the owner agreed to that, put AI_REAL=1 in front.")
         return 2
+    # The other checks in this folder run without a model. This one is about it. Not above, where a test that only
+    # reads this file would lose it too.
+    os.environ.pop("OFFLINE_MODE", None)
     with open(LINES, encoding="utf-8") as handle:
         lines = json.load(handle)
     about = lambda line: [line.get("asking", ""), *line.get("want", {})]  # noqa: E731

@@ -58,7 +58,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewJobWork,
-      featureName: 'Job Work',
+      featureName: 'Job work',
       child: Builder(builder: _buildContent),
     );
   }
@@ -80,7 +80,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.handyman_rounded,
-      title: 'Job Work',
+      title: 'Job work',
       subtitle: [
         out == 1 ? '1 job is out' : '$out jobs are out',
         if (late > 0) '$late late',
@@ -109,7 +109,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
               title: 'Nothing out for job work',
               subtitle:
                   'Send material to someone outside, like a tailor or a polish '
-                  'shop. It still shows as yours, "At vendor", until it comes '
+                  'shop. It still shows as yours, "With a worker", until it comes '
                   'back.',
               buttonText: canManage ? 'New job' : null,
               onButtonPressed: canManage

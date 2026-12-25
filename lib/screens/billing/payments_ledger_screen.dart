@@ -1,132 +1,166 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../config/routes.dart';
+import '../../config/feature_visibility.dart';
+import '../../config/permissions.dart';
 import '../../config/theme.dart';
-import '../../models/invoice_model.dart';
+import '../../models/khata_model.dart';
+import '../../models/money_move_model.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/expense_provider.dart';
+import '../../providers/shop_day_provider.dart';
+import '../../services/day_book_service.dart';
+import '../../services/payment_lines.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/hidden_amounts.dart';
+import '../../utils/khata.dart' show fromPaise;
 import '../../utils/responsive.dart';
+import '../../utils/shop_clock.dart';
+import '../../utils/shop_drawer.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
-import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../day/widgets/open_money.dart';
+import '../pos/widgets/pos_ui.dart' show PosNotice;
+import '../reports/widgets/report_kit.dart' show HideAmountsButton, exactMoney;
 import 'widgets/desk_tools.dart';
 import 'widgets/row_amount.dart';
 
-/// One payment, lifted out of the invoice it is embedded in.
-class _LedgerEntry {
-  final PaymentRecord payment;
-  final InvoiceModel invoice;
-
-  const _LedgerEntry({required this.payment, required this.invoice});
-
-  bool get inbound => invoice.isSales;
-
-  /// A bill can be paid in parts, and an old payment may have no id.
-  String get id =>
-      '${invoice.id} ${payment.id} ${payment.date.millisecondsSinceEpoch}';
-}
-
-/// Every payment across every invoice, in one place.
+/// Every payment, whenever it was, in one list: the money side of the Day book.
 ///
-/// Payments are stored as an array on each invoice, so before this there was
-/// no way to see what came in during a period, or to find a mistyped one
-/// without opening invoices individually.
+/// It reads the same list of money as the Day book and the drawer, so a day comes
+/// to the same here and there. It used to go through the payments of each bill:
+/// money that paid three bills stood there three times, and the balance of the old
+/// book, money given before and the rent were missing.
 class PaymentsLedgerScreen extends StatefulWidget {
-  const PaymentsLedgerScreen({super.key});
+  const PaymentsLedgerScreen({super.key, this.tabs});
+
+  /// The other ways to look into the Day book, of which this is one.
+  final Widget? tabs;
 
   @override
   State<PaymentsLedgerScreen> createState() => _PaymentsLedgerScreenState();
 }
 
 class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
-  /// null = both; true = received (sales); false = paid out (purchases).
-  bool? _salesOnly;
-  String _method = '';
+  /// null = both; true = came in; false = went out.
+  bool? _cameIn;
+
+  /// One of the ways of paying, or empty for all.
+  String _way = '';
   DateTimeRange? _range;
 
   /// Only a computer has a box to type it in.
   String _search = '';
 
+  @override
+  void initState() {
+    super.initState();
+    loadDrawer(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<ShopDayProvider?>()?.loadPaidBefore());
+    });
+  }
+
   Future<void> _chooseDates() async {
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: ShopClock.today,
       initialDateRange: _range,
     );
     if (picked != null && mounted) setState(() => _range = picked);
   }
 
+  /// What this person may see. The sums of the shop are for whoever sees the
+  /// reports; anybody else has the single payments of the customers.
+  List<MoneyMove> _seen(BuildContext context, {required bool all}) {
+    final money = watchAllMoney(context);
+    if (all) return money;
+    final suppliers = KhataRights.of(context).seeSide(KhataSide.supplier);
+    return [
+      for (final m in money)
+        if (m.isFromCustomer || suppliers && m.what == MoneyFor.supplier) m,
+    ];
+  }
+
+  bool _isInRange(DateTime at) {
+    final range = _range;
+    if (range == null) return true;
+    // Until the end of the last day, not its midnight.
+    final end = range.end;
+    return !at.isBefore(range.start) &&
+        at.isBefore(DateTime(end.year, end.month, end.day + 1));
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([HiddenAmounts.instance, ShopClock.instance]),
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final billing = context.watch<BillingProvider>();
-    final invoices = billing.invoices;
     final hPad = Responsive.horizontalPadding(context);
+    final sums = FeatureVisibility.watch(
+      context,
+    ).has(AppPermissions.viewReports);
+    final slips = watchSlips(context);
+    final money = _seen(context, all: sums);
+    final ways = {
+      for (final way in DayBookService.standardAccounts)
+        if (money.any((m) => m.way == way && !m.isMoved))
+          way: DayBookService.accountLabel(way),
+    };
 
-    final entries = <_LedgerEntry>[];
-    for (final inv in invoices) {
-      if (inv.isCancelled) continue;
-      for (final p in inv.payments) {
-        entries.add(_LedgerEntry(payment: p, invoice: inv));
-      }
-    }
-    entries.sort((a, b) => b.payment.date.compareTo(a.payment.date));
-
-    final methods = <String, String>{
-      for (final e in entries) e.payment.method: e.payment.methodLabel,
-    }..remove('');
-
-    final filtered = entries.where((e) {
-      if (_salesOnly != null && e.invoice.isSales != _salesOnly) return false;
-      if (_method.isNotEmpty && e.payment.method != _method) return false;
-      if (_range != null) {
-        final d = e.payment.date;
-        if (d.isBefore(_range!.start)) return false;
-        // End of the selected end-day, not its midnight.
-        if (!d.isBefore(_range!.end.add(const Duration(days: 1)))) return false;
-      }
-      if (_search.isNotEmpty &&
-          !deskFinds(_search, [
-            e.invoice.partyName,
-            e.invoice.invoiceNumber,
-            e.payment.referenceNumber,
-            e.payment.amount.toStringAsFixed(2),
-          ])) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    final received = filtered
-        .where((e) => e.invoice.isSales)
-        .fold<double>(0, (s, e) => s + e.payment.amount);
-    final paidOut = filtered
-        .where((e) => !e.invoice.isSales)
-        .fold<double>(0, (s, e) => s + e.payment.amount);
+    // By way first and by slip then: of a slip that was paid in two ways, "Cash"
+    // shows the part that lies in the drawer.
+    final filtered = [
+      for (final line in paymentLines([
+        for (final m in money)
+          if ((_way.isEmpty || m.way == _way) && _isInRange(m.at)) m,
+      ], slips: slips))
+        if ((_cameIn == null || line.isIn == _cameIn) &&
+            (_search.isEmpty || deskFinds(_search, line.words)))
+          line,
+    ];
+    final (received, paidOut) = inAndOut(filtered);
+    final missing = sums ? missingMoney(context) : null;
     final range = _range;
     final symbol = Money.symbolOf(context);
+    final none = !money.any((m) => !m.isMoved);
     // Until the bills have come, none does not mean that there are none.
     final waiting =
-        invoices.isEmpty &&
+        billing.invoices.isEmpty &&
         (billing.isLoading ||
             (!billing.hasLoaded && billing.errorMessage == null));
     final desk = Desk.of(context);
+    final door = MoneyDoor.of(context);
+    void open(PaymentLine line) => door.open(
+      context,
+      line.move,
+      id: line.id,
+      expenses: context.read<ExpenseProvider>().expenses,
+    );
+    final days = _days(filtered, symbol, withSums: sums && _search.isEmpty);
 
     return PageScaffold(
       appBar: AppBar(
         title: AppBarTitleRow(
           icon: Icons.payments_rounded,
           color: AppTheme.successColor,
-          title: 'Payments',
+          title: widget.tabs == null ? 'Payments' : 'Day book',
           // On a computer the choice of days says it.
           subtitle: range == null || desk
               ? null
@@ -134,6 +168,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
                     '${AppDates.day.format(range.end)}',
         ),
         actions: [
+          if (!none) const HideAmountsButton(),
           if (!desk) ...[
             IconButton(
               tooltip: 'Date range',
@@ -162,10 +197,20 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.tabs case final tabs?)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 4),
+                    child: tabs,
+                  ),
                 if (billing.errorMessage != null)
                   ProviderErrorBanner(message: billing.errorMessage!),
-                if (desk && entries.isNotEmpty) _tools(methods),
-                if (!desk && entries.isNotEmpty) ...[
+                if (missing != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 4),
+                    child: PosNotice(missing),
+                  ),
+                if (desk && !none) _tools(ways),
+                if (!desk && !none && sums)
                   Padding(
                     padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 0),
                     // One height for both, also when one amount is so long that
@@ -177,7 +222,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
                           Expanded(
                             child: MetricCard(
                               label: 'Received',
-                              value: Money.short(symbol, received),
+                              value: exactMoney(symbol, fromPaise(received)),
                               icon: Icons.south_west_rounded,
                               color: AppTheme.successColor,
                               dense: true,
@@ -187,7 +232,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
                           Expanded(
                             child: MetricCard(
                               label: 'Paid out',
-                              value: Money.short(symbol, paidOut),
+                              value: exactMoney(symbol, fromPaise(paidOut)),
                               icon: Icons.north_east_rounded,
                               color: AppTheme.warningColor,
                               dense: true,
@@ -197,49 +242,56 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
                       ),
                     ),
                   ),
+                if (!desk && !none)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.symmetric(
                       horizontal: hPad,
                       vertical: 6,
                     ),
-                    child: Row(spacing: 8, children: _chips(methods)),
+                    child: Row(spacing: 8, children: _chips(ways)),
                   ),
-                ],
                 Expanded(
                   child: waiting
                       ? const ShimmerLoading(itemCount: 6)
                       : filtered.isEmpty
                       ? EmptyStateWidget(
                           icon: Icons.payments_rounded,
-                          title: entries.isEmpty
-                              ? 'No payments yet'
-                              : 'No payments found',
-                          subtitle: entries.isEmpty
-                              ? 'When a bill is paid, the payment shows here.'
+                          title: none ? 'No payments yet' : 'No payments found',
+                          subtitle: none
+                              ? 'When somebody pays, or you pay somebody, it '
+                                    'shows here.'
                               : 'Try All, or choose other dates.',
                         )
                       : desk
-                      ? _table(filtered, symbol, received, paidOut)
+                      ? _table(
+                          filtered,
+                          symbol,
+                          days,
+                          door,
+                          open,
+                          sums: sums ? (received, paidOut) : null,
+                        )
                       : ListView.builder(
                           padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 32),
                           itemCount: filtered.length,
-                          itemBuilder: (context, i) => _PaymentRow(
-                            entry: filtered[i],
-                            symbol: symbol,
-                            firstOfDay:
-                                i == 0 ||
-                                !DateUtils.isSameDay(
-                                  filtered[i - 1].payment.date,
-                                  filtered[i].payment.date,
-                                ),
-                            lastOfDay:
-                                i == filtered.length - 1 ||
-                                !DateUtils.isSameDay(
-                                  filtered[i].payment.date,
-                                  filtered[i + 1].payment.date,
-                                ),
-                          ),
+                          itemBuilder: (context, i) {
+                            final line = filtered[i];
+                            final first =
+                                i == 0 || filtered[i - 1].day != line.day;
+                            return _PaymentRow(
+                              line: line,
+                              symbol: symbol,
+                              dayName: first ? days[line.day] : null,
+                              isFirst: first,
+                              isLast:
+                                  i == filtered.length - 1 ||
+                                  filtered[i + 1].day != line.day,
+                              onOpen: door.opens(line.move)
+                                  ? () => open(line)
+                                  : null,
+                            );
+                          },
                         ),
                 ),
               ],
@@ -250,55 +302,87 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
     );
   }
 
-  List<Widget> _chips(Map<String, String> methods) => [
-    for (final (label, salesOnly) in const [
+  /// The name of each day, and what came in and went out on it: that is what one
+  /// compares with the drawer and the bank. Not while somebody looks for a name.
+  Map<DateTime, (String, String)> _days(
+    List<PaymentLine> lines,
+    String symbol, {
+    required bool withSums,
+  }) {
+    final byDay = <DateTime, List<PaymentLine>>{};
+    for (final line in lines) {
+      (byDay[line.day] ??= []).add(line);
+    }
+    String sums(List<PaymentLine> lines) {
+      final (came, went) = inAndOut(lines);
+      return [
+        if (came > 0) '${exactMoney(symbol, fromPaise(came))} in',
+        if (went > 0) '${exactMoney(symbol, fromPaise(went))} out',
+      ].join(', ');
+    }
+
+    return {
+      for (final MapEntry(key: day, value: lines) in byDay.entries)
+        day: (_dayName(day), withSums ? sums(lines) : ''),
+    };
+  }
+
+  static String _dayName(DateTime date) {
+    final today = ShopClock.today;
+    if (date == today) return 'Today';
+    if (date == DateTime(today.year, today.month, today.day - 1)) {
+      return 'Yesterday';
+    }
+    return AppDates.day.format(date);
+  }
+
+  List<Widget> _chips(Map<String, String> ways) => [
+    for (final (label, cameIn) in const [
       ('All', null),
       ('Received', true),
       ('Paid out', false),
     ])
       ChoiceChip(
         label: Text(label),
-        selected: _salesOnly == salesOnly,
-        onSelected: (_) => setState(() => _salesOnly = salesOnly),
+        selected: _cameIn == cameIn,
+        onSelected: (_) => setState(() => _cameIn = cameIn),
       ),
-    if (methods.isNotEmpty)
+    if (ways.isNotEmpty)
       Container(width: 1, height: 22, color: AppTheme.dividerStrongC(context)),
-    for (final MapEntry(key: method, value: label) in methods.entries)
+    for (final MapEntry(key: way, value: label) in ways.entries)
       FilterChip(
         label: Text(label),
-        selected: _method == method,
-        onSelected: (_) =>
-            setState(() => _method = _method == method ? '' : method),
+        selected: _way == way,
+        onSelected: (_) => setState(() => _way = _way == way ? '' : way),
       ),
   ];
 
   /// One line on a computer: a name or a reference to look for, which payments,
   /// and which days.
-  Widget _tools(Map<String, String> methods) => ListTools(
+  Widget _tools(Map<String, String> ways) => ListTools(
     search: DeskSearch(
       hint: 'Search name, bill, reference or amount',
       onChanged: (words) => setState(() => _search = words),
     ),
-    chips: _chips(methods),
+    chips: _chips(ways),
     end: _dayChoice(),
   );
 
   Widget _dayChoice() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = ShopClock.today;
     DateTimeRange days(DateTime from, DateTime to) =>
         DateTimeRange(start: from, end: to);
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
     final choices = <(String, DateTimeRange?)>[
       ('All days', null),
       ('Today', days(today, today)),
       ('Yesterday', days(yesterday, yesterday)),
-      ('This month', days(DateTime(now.year, now.month), today)),
+      ('This month', days(DateTime(today.year, today.month), today)),
       (
         'Last month',
         days(
-          DateTime(now.year, now.month - 1),
-          DateTime(now.year, now.month, 0),
+          DateTime(today.year, today.month - 1),
+          DateTime(today.year, today.month, 0),
         ),
       ),
     ];
@@ -333,137 +417,105 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
   }
 
   Widget _table(
-    List<_LedgerEntry> entries,
+    List<PaymentLine> lines,
     String symbol,
-    double received,
-    double paidOut,
-  ) {
-    // What came in and went out on each day stands over its payments: that is
-    // what one compares with the drawer and the bank.
-    final byDay = <DateTime, (double, double)>{};
-    for (final e in entries) {
-      final (came, went) =
-          byDay[DateUtils.dateOnly(e.payment.date)] ?? (0.0, 0.0);
-      byDay[DateUtils.dateOnly(e.payment.date)] = e.inbound
-          ? (came + e.payment.amount, went)
-          : (came, went + e.payment.amount);
-    }
-    final dayNames = {
-      for (final MapEntry(key: day, value: (came, went)) in byDay.entries)
-        day: [
-          _PaymentRow._dayName(day),
-          if (came > 0) '${Money.withSymbol(symbol, came)} in',
-          if (went > 0) '${Money.withSymbol(symbol, went)} out',
-        ].join(', '),
-    };
-    void open(_LedgerEntry e) => openRecord(
-      context,
-      AppRoutes.invoiceDetail,
-      arguments: e.invoice.id,
-      id: e.id,
-    );
-    Widget figure(
-      BuildContext context,
-      _LedgerEntry e,
-      bool inbound,
-    ) => FigureCell(
-      e.inbound == inbound ? Money.withSymbol(symbol, e.payment.amount) : null,
-      color: inbound ? AppTheme.success(context) : AppTheme.warning(context),
-    );
-    return Records<_LedgerEntry>(
-      records: entries,
-      idOf: (e) => e.id,
+    Map<DateTime, (String, String)> days,
+    MoneyDoor door,
+    ValueChanged<PaymentLine> open, {
+    required (int, int)? sums,
+  }) {
+    Widget figure(BuildContext context, PaymentLine line, bool isIn) =>
+        FigureCell(
+          line.isIn == isIn ? exactMoney(symbol, line.amount.abs()) : null,
+          color: isIn ? AppTheme.success(context) : AppTheme.warning(context),
+        );
+    return Records<PaymentLine>(
+      records: lines,
+      idOf: (line) => line.id,
       onOpen: open,
       top: 4,
-      groupOf: (e) => dayNames[DateUtils.dateOnly(e.payment.date)]!,
-      head: DeskSums([
-        DeskSum(
-          'Received',
-          Money.withSymbol(symbol, received),
-          color: AppTheme.success(context),
-        ),
-        DeskSum(
-          'Paid out',
-          Money.withSymbol(symbol, paidOut),
-          color: AppTheme.warning(context),
-        ),
-        DeskSum('Payments', '${entries.length}'),
-      ]),
-      card: (context, e) => _PaymentRow(
-        entry: e,
+      groupOf: (line) {
+        final (name, sums) = days[line.day]!;
+        return sums.isEmpty ? name : '$name, $sums';
+      },
+      head: sums == null
+          ? null
+          : DeskSums([
+              DeskSum(
+                'Received',
+                exactMoney(symbol, fromPaise(sums.$1)),
+                color: AppTheme.success(context),
+              ),
+              DeskSum(
+                'Paid out',
+                exactMoney(symbol, fromPaise(sums.$2)),
+                color: AppTheme.warning(context),
+              ),
+              DeskSum('Payments', '${lines.length}'),
+            ]),
+      card: (context, line) => _PaymentRow(
+        line: line,
         symbol: symbol,
-        firstOfDay: true,
-        lastOfDay: true,
-        named: false,
-        onOpen: () => open(e),
+        onOpen: door.opens(line.move) ? () => open(line) : null,
       ),
       columns: [
         RecordColumn(
           'Who',
           flex: 3,
-          by: (e) => e.invoice.partyName.trim().toLowerCase(),
-          cell: (context, e) {
-            final name = e.invoice.partyName.trim();
-            return NameCell(
-              name.isEmpty ? 'No name' : name,
-              picture: LetterBlock(
-                name.isEmpty ? e.invoice.invoiceNumber : name,
-                size: 36,
-              ),
-              line: [
-                if (!Records.roomFor(context, 700)) e.invoice.invoiceNumber,
-                if (!Records.roomFor(context, 860)) e.payment.methodLabel,
-                if (!Records.roomFor(context, 1000) &&
-                    e.payment.referenceNumber.isNotEmpty)
-                  'ref ${e.payment.referenceNumber}',
-              ].join(', '),
-            );
-          },
+          by: (line) => line.name.toLowerCase(),
+          cell: (context, line) => NameCell(
+            line.name,
+            picture: LetterBlock(line.name, size: 36),
+            line: [
+              if (!Records.roomFor(context, 700)) line.whatFor(symbol),
+              if (!Records.roomFor(context, 860)) line.ways,
+              if (!Records.roomFor(context, 1000) && line.reference.isNotEmpty)
+                'ref ${line.reference}',
+            ].where((words) => words.isNotEmpty).join(', '),
+          ),
         ),
         RecordColumn(
           'Day',
           width: 100,
           from: 1240,
-          by: (e) => e.payment.date,
-          cell: (_, e) => TextCell(AppDates.day.format(e.payment.date)),
+          by: (line) => line.at,
+          cell: (_, line) => TextCell(AppDates.day.format(line.at)),
         ),
         RecordColumn(
-          'Bill',
-          width: 112,
+          'What for',
+          flex: 2,
           from: 700,
-          by: (e) => e.invoice.invoiceNumber,
-          cell: (_, e) => TextCell(e.invoice.invoiceNumber),
+          by: (line) => line.whatFor(symbol),
+          cell: (_, line) => TextCell(line.whatFor(symbol)),
         ),
         RecordColumn(
           'Paid by',
           width: 116,
           from: 860,
-          by: (e) => e.payment.methodLabel,
-          cell: (_, e) => TextCell(e.payment.methodLabel),
+          by: (line) => line.ways,
+          cell: (_, line) => TextCell(line.ways),
         ),
-        if (entries.any((e) => e.payment.referenceNumber.isNotEmpty))
+        if (lines.any((line) => line.reference.isNotEmpty))
           RecordColumn(
             'Reference',
             width: 140,
             from: 1000,
-            by: (e) => e.payment.referenceNumber.isEmpty
-                ? null
-                : e.payment.referenceNumber,
-            cell: (_, e) => TextCell(e.payment.referenceNumber),
+            by: (line) => line.reference.isEmpty ? null : line.reference,
+            cell: (_, line) => TextCell(line.reference),
           ),
         RecordColumn(
           'In',
           width: 116,
           end: true,
-          by: (e) => e.inbound ? e.payment.amount : null,
-          cell: (context, e) => figure(context, e, true),
+          by: (line) => line.isIn ? line.paise : null,
+          cell: (context, line) => figure(context, line, true),
         ),
         RecordColumn(
           'Out',
           width: 116,
           end: true,
-          by: (e) => e.inbound ? null : e.payment.amount,
-          cell: (context, e) => figure(context, e, false),
+          by: (line) => line.isIn ? null : -line.paise,
+          cell: (context, line) => figure(context, line, false),
         ),
       ],
     );
@@ -475,81 +527,81 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
 /// row by row while it is scrolled.
 class _PaymentRow extends StatelessWidget {
   const _PaymentRow({
-    required this.entry,
+    required this.line,
     required this.symbol,
-    required this.firstOfDay,
-    required this.lastOfDay,
-    this.named = true,
-    this.onOpen,
+    required this.onOpen,
+    this.dayName,
+    this.isFirst = true,
+    this.isLast = true,
   });
 
-  /// False where the name of the day stands over it already.
-  final bool named;
-  final VoidCallback? onOpen;
-  final _LedgerEntry entry;
+  final PaymentLine line;
   final String symbol;
-  final bool firstOfDay;
-  final bool lastOfDay;
 
-  static String _dayName(DateTime date) {
-    final now = DateTime.now();
-    if (DateUtils.isSameDay(date, now)) return 'Today';
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    if (DateUtils.isSameDay(date, yesterday)) return 'Yesterday';
-    return AppDates.day.format(date);
-  }
+  /// Null when nothing stands behind it that this person may see.
+  final VoidCallback? onOpen;
+
+  /// The day and its sums, over the first of a day. Null where it stands over it
+  /// already.
+  final (String, String)? dayName;
+  final bool isFirst;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final invoice = entry.invoice;
-    final payment = entry.payment;
-    final inbound = invoice.isSales;
-    final name = invoice.partyName.trim();
     const corner = Radius.circular(AppTheme.radiusLG);
+    final what = [
+      line.ways,
+      line.whatFor(symbol),
+      if (line.reference.isNotEmpty) 'ref ${line.reference}',
+    ].where((words) => words.isNotEmpty).join(', ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (firstOfDay && named)
+        if (dayName case (final day, final sums))
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-            child: Text(
-              _dayName(payment.date),
-              style: Theme.of(context).textTheme.titleLarge,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text(day, style: Theme.of(context).textTheme.titleLarge),
+                if (sums.isNotEmpty)
+                  Text(
+                    sums,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppTheme.tabular,
+                      color: AppTheme.textSec(context),
+                    ),
+                  ),
+              ],
             ),
           ),
         Material(
           color: AppTheme.glassContent(context),
           clipBehavior: Clip.antiAlias,
           borderRadius: BorderRadius.vertical(
-            top: firstOfDay ? corner : Radius.zero,
-            bottom: lastOfDay ? corner : Radius.zero,
+            top: isFirst ? corner : Radius.zero,
+            bottom: isLast ? corner : Radius.zero,
           ),
           child: InkWell(
-            // The route takes the invoice id. Passing the model made the route
-            // builder's `as String?` cast throw, so tapping a payment failed.
-            onTap:
-                onOpen ??
-                () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.invoiceDetail,
-                  arguments: invoice.id,
-                ),
+            onTap: onOpen,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
-                  LetterBlock(
-                    name.isEmpty ? invoice.invoiceNumber : name,
-                    size: 40,
-                  ),
+                  LetterBlock(line.name, size: 40),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          name.isEmpty ? invoice.invoiceNumber : name,
+                          line.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -561,12 +613,7 @@ class _PaymentRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          [
-                            payment.methodLabel,
-                            if (name.isNotEmpty) invoice.invoiceNumber,
-                            if (payment.referenceNumber.isNotEmpty)
-                              'ref ${payment.referenceNumber}',
-                          ].join(', '),
+                          what,
                           style: TextStyle(
                             fontSize: 12.5,
                             height: 1.35,
@@ -578,11 +625,12 @@ class _PaymentRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   RowAmount(
-                    '${inbound ? '+' : '-'} ${Money.withSymbol(symbol, payment.amount)}',
+                    '${line.isIn ? '+' : '-'} '
+                    '${exactMoney(symbol, line.amount.abs())}',
                     style: AppTheme.display(
                       15,
                       weight: FontWeight.w700,
-                      color: inbound
+                      color: line.isIn
                           ? AppTheme.success(context)
                           : AppTheme.warning(context),
                     ),
@@ -592,7 +640,7 @@ class _PaymentRow extends StatelessWidget {
             ),
           ),
         ),
-        if (lastOfDay)
+        if (isLast)
           const SizedBox(height: 8)
         else
           ColoredBox(

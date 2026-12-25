@@ -33,7 +33,7 @@ def test_the_app_is_tested_with_what_this_server_sends():
 
 def test_every_page_it_offers_is_one_the_app_has():
     with open(os.path.join(ROOT, "handbook.json"), encoding="utf-8") as handle:
-        pages = {page["id"] for page in json.load(handle)["pages"]}
+        pages = {name for page in json.load(handle)["pages"] for name in (page["id"], *page.get("was", ()))}
     offered = {}
     for path in glob.glob(os.path.join(ROOT, "*.py")):
         with open(path, encoding="utf-8") as handle:

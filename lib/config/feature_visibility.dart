@@ -117,6 +117,9 @@ class FeatureVisibility {
     return entry != null && allows(entry);
   }
 
+  /// Whether [entry] has a line of its own in a menu: see [FeatureEntry.partOf].
+  bool lists(FeatureEntry entry) => FeatureMap.hasOwnLine(entry, allows);
+
   /// Names an entry used to have, and what people in a shop call it, by feature
   /// id: someone who learned "Ageing" should not have to learn it again.
   ///
@@ -125,22 +128,55 @@ class FeatureVisibility {
   /// a shelf: "banana" is Hindi for making, and a fruit.
   static const Map<String, String> _alsoCalled = {
     'shopScan': 'list my shop film scan shelf bulk add saamaan jodo',
+    'excelImport':
+        'import from excel update from excel spreadsheet csv tally vyapar '
+        'khatabook whatsapp paste a list rate list bulk upload '
+        'suchi laao list daalo सूची लाओ एक्सेल',
+    'excelExport':
+        'export to excel download my data csv backup file for my ca '
+        'accountant suchi nikalo list bahar सूची निकालो',
     'productTidy': 'missing price daam bharo complete incomplete',
-    'stockIn': 'maal aaya receive',
-    'stockOut': 'maal gaya issue',
+    'categories':
+        'categories category product groups brands brand companies company '
+        'locations location places godown rack arrange tidy '
+        'rename a place close a place '
+        'dukaan sajao khaana jagah श्रेणी कंपनी जगह',
+    'whereIsIt':
+        'warehouse zones warehouse zone bin aisle rack number find product '
+        'kahan hai kahaan rakha hai कहाँ है रैक',
+    'stockIn':
+        'stock in bulk stock in receive delivery van tempo supplier bill photo '
+        'maal aaya maal utaro माल आया',
+    'goodsCame':
+        'deliveries received history write prices taken back maal aaya',
+    'stockOut': 'stock out maal gaya nikla issue remove माल गया',
     'adjust':
         'adjust stock adjustment wrong number stock theek karo sahi karo '
         'स्टॉक ठीक करो',
-    'hold': 'hold stock hold reserve booking layaway alag rakho अलग रखो',
+    'transfer':
+        'transfer stock move stock shift maal bhejo bhejna godown se dukaan '
+        'bring from godown bring goods godown se lao माल भेजो गोदाम से लाओ',
+    'transferOrders':
+        'transfer orders transfers in transit parcel on the road receive '
+        'raste mein रास्ते में',
+    'hold':
+        'hold stock hold keep stock aside reserve booking layaway name slip '
+        'alag rakho अलग रखो',
     'release':
-        'release hold release stock release held stock unhold dispatch '
-        'despatch chhod do छोड़ दो',
+        'release hold release stock release held stock unhold free or send '
+        'dispatch despatch chhod do छोड़ दो',
     'stockHolds':
-        'stock holds hold dashboard held stock reserved stock booked '
+        'stock holds hold dashboard held stock reserved stock booked slips '
         'alag rakha maal अलग रखा माल',
-    'reorder':
-        'reorder suggestions reorder list order again buying list '
-        'maal mangwana maal mangao kharidna माल मंगाओ खरीदना',
+    'purchaseOrders':
+        'purchase orders purchase order buy again reorder suggestions reorder '
+        'list order again buying list supplier order '
+        'paste their answer supplier reply finished khatam '
+        'maal mangwana maal mangao kharidna माल मंगाओ खरीदना खत्म',
+    'returns':
+        'to give back give back broken goods old goods wrong goods wait for '
+        'supplier van debit note goods came back refund '
+        'maal wapas wapas karna toota maal माल वापस टूटा माल',
     'stockForecast':
         'future sales stock forecast demand prediction runway '
         'how long stock will last kitne din chalega kab khatam hoga '
@@ -155,22 +191,49 @@ class FeatureVisibility {
     'billingReports': 'billing reports',
     'abcAnalysis': 'abc analysis top products zyada bikne wala',
     'deadStock': 'dead stock slow stock nahi bikta',
-    'priceHistory': 'price history purana daam',
-    'dayBook': 'day book & cash book daybook roz ka hisaab',
+    'changePrices':
+        'bulk edit price raise increase decrease daam badhao badlo naya rate '
+        'mrp percent दाम बदलो भाव बढ़ाओ',
+    'priceHistory':
+        'price changes price history purana daam undo put back wapas '
+        'who changed deleted products पुराना दाम वापस',
+    'dayBook':
+        'day book & cash book daybook diary roz ka hisaab register shifts '
+        'cashier shift payments payment list money received paid out',
+    'transactionHistory':
+        'full history transactions stock history activity timeline',
+    'dashboard': 'dashboard overview my stock mera stock',
+    'closeDay':
+        'end of day day end closing shut shop count cash count drawer till '
+        'galla ginti dukaan band karo din ka hisaab गल्ला दुकान बंद',
     'valuationTrends': 'inventory valuation worth maal ki keemat',
     'aging':
-        'ageing aging report receivables payables overdue outstanding udhaar '
-        'baaki',
+        'late payments credit control credit limit ageing aging report '
+        'receivables payables overdue outstanding udhaar limit baaki khata '
+        'kiska kitna baaki उधार बाकी',
     'stockLedger': 'stock ledger movements',
-    'dataHealth': 'reconcile mismatch',
+    'dataHealth': 'data health check reconcile mismatch',
     'requisitions': 'requisitions indent',
     'vendorScorecard': 'vendor scorecard performance',
     'variantGenerator': 'product variants attributes size color',
-    'landedCosts': 'transport freight duty',
-    'recurringInvoices': 'repeat invoices recurring',
-    'creditControl': 'udhaar limit',
+    'landedCosts': 'landed costs landed cost transport bhada kiraya',
+    'recurringInvoices':
+        'billing schedules schedule repeat invoices recurring every month',
+    'salesOrders': 'sales orders sales order booking advance order',
+    'barcodeScanner': 'barcode scanner scan qr camera',
+    'expiryAlerts': 'expiry alerts expiry date expired old goods',
+    'auditLog': 'audit log history who changed',
+    'labelPrint': 'label printing barcode labels stickers',
+    'shipments': 'pick pack & ship pick, pack & ship shipments dispatch',
+    'serviceJobs': 'service & repairs service jobs repair warranty marammat',
+    'taxSummary': 'gst summary gst report',
     'expenses': 'kharcha',
-    'profitLoss': 'munafa',
+    'userManagement':
+        'user management users staff team helper employee invite special '
+        'permissions permission access rights password digits key login '
+        'naukar karigar kaam karne wale कर्मचारी चाबी',
+    'roles': 'roles & permissions role jobs job access rights kaam काम',
+    'profitLoss': 'profit & loss p&l munafa',
   };
 
   /// The other names of [featureId], for a page that searches a list of its own.
@@ -180,7 +243,7 @@ class FeatureVisibility {
   /// that start with it, then names that contain it, then descriptions and
   /// other names.
   ///
-  /// Search-only tools such as Late payments, Payments and Landed Costs are
+  /// Search-only tools such as Payments and Freight and duty are
   /// reached this way and nowhere else, which global search did not use to
   /// cover.
   List<FeatureEntry> searchFeatures(String query, {int limit = 5}) {
@@ -198,7 +261,7 @@ class FeatureVisibility {
     final ranked = [
       for (final e in FeatureMap.all)
         // The assistant's entry has no screen of its own to open.
-        if (e.id != 'aiAssistant' && rank(e) >= 0 && allows(e)) (rank(e), e),
+        if (e.id != 'aiAssistant' && rank(e) >= 0 && lists(e)) (rank(e), e),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     return [for (final (_, e) in ranked.take(limit)) e];
   }

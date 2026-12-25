@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,17 +5,19 @@ import '../../config/feature_visibility.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/invoice_model.dart';
+import '../../models/khata_model.dart';
 import '../../providers/billing_provider.dart';
-import '../../services/aging_service.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
+import '../../utils/khata.dart';
+import '../../utils/owe_round.dart';
 import '../../utils/tax_name.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/record_pane.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
-import '../reports/aging_screen.dart' show lateParts;
 import '../reports/report_data.dart';
 import '../reports/widgets/report_kit.dart';
 import '../reports/widgets/share_day_sheet.dart';
@@ -61,8 +61,8 @@ class BillingReportsScreen extends StatelessWidget {
             ReportColumns(
               shares: const [5, 5, 4],
               [
-                [_owed(context, billing.invoices, symbol)],
-                [..._who(context, billing.invoices, symbol)],
+                [_owed(context, symbol)],
+                [..._who(context, symbol)],
                 [
                   _received(context, report, symbol),
                   _tax(context, report, symbol),
@@ -74,10 +74,7 @@ class BillingReportsScreen extends StatelessWidget {
             ReportColumns(
               shares: const [5, 4],
               [
-                [
-                  _owed(context, billing.invoices, symbol),
-                  ..._who(context, billing.invoices, symbol),
-                ],
+                [_owed(context, symbol), ..._who(context, symbol)],
                 [
                   _received(context, report, symbol),
                   _tax(context, report, symbol),
@@ -87,7 +84,7 @@ class BillingReportsScreen extends StatelessWidget {
             ),
         ] else ...[
           _sales(context, report, symbol),
-          _owed(context, billing.invoices, symbol),
+          _owed(context, symbol),
           LayoutBuilder(
             builder: (context, box) {
               final cards = [
@@ -159,19 +156,12 @@ class BillingReportsScreen extends StatelessWidget {
 
   /// In all, not only of these days: a debt does not go away by choosing other
   /// dates.
-  Widget _owed(
-    BuildContext context,
-    List<InvoiceModel> invoices,
-    String symbol,
-  ) {
-    const service = AgingService();
-    final now = DateTime.now();
-    final collect = service.build(invoices, sales: true, asOf: now);
-    final pay = service.build(invoices, sales: false, asOf: now);
-    double sum(List<PartyAging> rows) => rows.fold(0, (a, r) => a + r.total);
-    final toCollect = sum(collect);
-    final toPay = sum(pay);
-    final late = service.totals(collect);
+  Widget _owed(BuildContext context, String symbol) {
+    final collect = oweBook(context);
+    final pay = oweBook(context, side: KhataSide.supplier);
+    final seesBuying = KhataRights.of(context).seeSide(KhataSide.supplier);
+    final owing = collect.people.where((p) => p.owesUs).length;
+    final paying = pay.people.where((p) => p.owesUs).length;
     final opens = FeatureVisibility.watch(context).allowsId('aging')
         ? () => Navigator.pushNamed(context, AppRoutes.aging)
         : null;
@@ -188,31 +178,32 @@ class BillingReportsScreen extends StatelessWidget {
               Expanded(
                 child: _Side(
                   label: 'To collect',
-                  value: reportMoney(symbol, toCollect),
-                  hint: collect.isEmpty
-                      ? 'Nobody owes you'
-                      : collect.length == 1
-                      ? '1 customer'
-                      : '${collect.length} customers',
+                  value: reportMoney(symbol, collect.total),
+                  hint: switch (owing) {
+                    0 => 'Nobody owes you',
+                    1 => '1 customer',
+                    _ => '$owing customers',
+                  },
                 ),
               ),
-              Expanded(
-                child: _Side(
-                  label: 'To pay',
-                  value: reportMoney(symbol, toPay),
-                  hint: pay.isEmpty
-                      ? 'You owe nobody'
-                      : pay.length == 1
-                      ? '1 supplier'
-                      : '${pay.length} suppliers',
+              if (seesBuying)
+                Expanded(
+                  child: _Side(
+                    label: 'To pay',
+                    value: reportMoney(symbol, pay.total),
+                    hint: switch (paying) {
+                      0 => 'You owe nobody',
+                      1 => '1 supplier',
+                      _ => '$paying suppliers',
+                    },
+                  ),
                 ),
-              ),
             ],
           ),
-          if (toCollect > 0.5) ...[
+          if (collect.total > 0.5) ...[
             const SizedBox(height: 14),
             Text(
-              'How late your customers are',
+              'How old it is',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -220,7 +211,10 @@ class BillingReportsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            SplitBar(symbol: symbol, parts: lateParts(context, late)),
+            SplitBar(
+              symbol: symbol,
+              parts: ageParts(context, agesOf(collect.people)),
+            ),
           ],
         ],
       ),
@@ -229,65 +223,58 @@ class BillingReportsScreen extends StatelessWidget {
 
   /// The biggest names behind those two sums. On a phone they are one page
   /// further, under "See who".
-  List<Widget> _who(
-    BuildContext context,
-    List<InvoiceModel> invoices,
-    String symbol,
-  ) {
-    const service = AgingService();
-    final now = DateTime.now();
+  List<Widget> _who(BuildContext context, String symbol) {
     final vis = FeatureVisibility.watch(context);
     if (!vis.allowsId('aging')) return const [];
-    Widget card(String title, List<PartyAging> rows, {required bool sales}) {
-      final late = {
-        for (final r in rows)
-          r.partyId: r.invoices
-              .map((i) => now.difference(i.dueDate).inDays)
-              .fold(0, math.max),
-      };
-      return ReportCard(
-        title: title,
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
-        child: Column(
-          children: [
-            for (final r in rows.take(6))
-              _Who(
-                name: r.partyName,
-                amount: reportMoney(symbol, r.total),
-                late: late[r.partyId]!,
-                onTap:
-                    sales &&
-                        vis.allowsId('customers') &&
-                        r.invoices.first.partyId.isNotEmpty
-                    ? () => openRecord(
-                        context,
-                        AppRoutes.customerDetail,
-                        arguments: r.partyId,
-                        id: r.partyId,
-                      )
-                    : null,
-              ),
-            if (rows.length > 6)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
-                child: AnswerLine(
-                  'And ${rows.length - 6} more',
-                  reportMoney(
-                    symbol,
-                    rows.skip(6).fold(0.0, (a, r) => a + r.total),
+    Widget card(String title, List<Owed> rows, {required bool sales}) =>
+        ReportCard(
+          title: title,
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+          child: Column(
+            children: [
+              for (final r in rows.take(6))
+                _Who(
+                  name: r.name,
+                  amount: reportMoney(symbol, r.total),
+                  late: r.daysLate,
+                  onTap:
+                      sales &&
+                          vis.allowsId('customers') &&
+                          (r.khata != null ||
+                              r.bills.any((b) => b.partyId.isNotEmpty))
+                      ? () => openRecord(
+                          context,
+                          AppRoutes.customerDetail,
+                          arguments: r.partyId,
+                          id: r.partyId,
+                        )
+                      : null,
+                ),
+              if (rows.length > 6)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
+                  child: AnswerLine(
+                    'And ${rows.length - 6} more',
+                    reportMoney(
+                      symbol,
+                      rows.skip(6).fold(0.0, (a, r) => a + r.total),
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      );
-    }
+            ],
+          ),
+        );
 
-    final collect = service.build(invoices, sales: true, asOf: now);
-    final pay = service.build(invoices, sales: false, asOf: now);
+    List<Owed> biggest(KhataSide side) => [
+      for (final p in oweBook(context, side: side).people)
+        if (p.owesUs) p,
+    ]..sort((a, b) => b.total.compareTo(a.total));
+    final collect = biggest(KhataSide.customer);
+    final pay = biggest(KhataSide.supplier);
     return [
       if (collect.isNotEmpty) card('Who owes you', collect, sales: true),
-      if (pay.isNotEmpty) card('Whom you owe', pay, sales: false),
+      if (pay.isNotEmpty && KhataRights.of(context).seeSide(KhataSide.supplier))
+        card('Whom you owe', pay, sales: false),
     ];
   }
 

@@ -188,7 +188,7 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
         title: 'No conversions yet',
         subtitle:
             'Say once that a box of tiles has 10 pieces. Every product in that '
-            'category, brand or sub-category follows it when you count, buy or '
+            'category, company or size follows it when you count, buy or '
             'sell.',
         buttonText: readOnly ? null : 'Add a conversion',
         onButtonPressed: readOnly ? null : () => _editRule(null),
@@ -242,7 +242,7 @@ class _UnitConversionsScreenState extends State<UnitConversionsScreen> {
 
   static const _whichWins =
       'If two conversions fit one product, the more exact one is used. '
-      'Sub-category comes first, then brand, then category.';
+      'Size comes first, then company, then category.';
 
   static bool _categoryMissing(
     UnitConversionRule rule,
@@ -693,15 +693,15 @@ class _RuleSheetState extends State<_RuleSheet> {
               ),
             ),
             _PickerField(
-              label: 'Brand',
+              label: 'Company',
               icon: Icons.business_rounded,
-              value: _company.isEmpty ? 'Any brand' : _company,
+              value: _company.isEmpty ? 'Any company' : _company,
               isAny: _company.isEmpty,
               onTap: () => _pick(
-                title: 'Brand',
+                title: 'Company',
                 selected: _company,
                 items: [
-                  const PickerItem(value: '', label: 'Any brand'),
+                  const PickerItem(value: '', label: 'Any company'),
                   for (final c in settings.companies)
                     PickerItem(
                       value: c,
@@ -713,15 +713,15 @@ class _RuleSheetState extends State<_RuleSheet> {
               ),
             ),
             _PickerField(
-              label: 'Sub-category',
+              label: 'Size or type',
               icon: Icons.label_rounded,
-              value: _size.isEmpty ? 'Any sub-category' : _size,
+              value: _size.isEmpty ? 'Any size or type' : _size,
               isAny: _size.isEmpty,
               onTap: () => _pick(
-                title: 'Sub-category',
+                title: 'Size or type',
                 selected: _size,
                 items: [
-                  const PickerItem(value: '', label: 'Any sub-category'),
+                  const PickerItem(value: '', label: 'Any size or type'),
                   for (final s in settings.sizes)
                     PickerItem(value: s, label: s, icon: Icons.label_rounded),
                 ],

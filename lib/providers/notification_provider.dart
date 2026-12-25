@@ -8,6 +8,7 @@ import '../models/purchase_order_model.dart';
 import '../services/database_service.dart';
 import '../services/notification_engine.dart';
 import '../services/notification_prefs.dart';
+import '../utils/currency.dart';
 import '../utils/error_helpers.dart';
 
 class NotificationProvider extends ChangeNotifier {
@@ -15,6 +16,9 @@ class NotificationProvider extends ChangeNotifier {
   final NotificationEngine _engine = const NotificationEngine();
 
   List<AppNotificationModel> _notifications = [];
+
+  /// Whose alerts these are: what one has read stays new for the others.
+  String _userId = '';
   bool _isLoading = false;
   String? _errorMessage;
   StreamSubscription? _subscription;
@@ -47,9 +51,10 @@ class NotificationProvider extends ChangeNotifier {
 
   bool _isRelevant(AppNotificationModel n) =>
       _relevantTypes == null ||
-      // Rows that are not engine alerts (no or unknown type) stay visible.
-      !AlertType.all.contains(n.type) ||
-      _relevantTypes!.contains(n.type);
+      _relevantTypes!.contains(n.type) ||
+      // Rows that are not engine alerts (no or unknown type) stay visible, all
+      // but who came into the shop.
+      (n.type != AlertType.personJoined && !AlertType.all.contains(n.type));
 
   List<AppNotificationModel> get notifications =>
       _notifications.where(_isRelevant).toList();
@@ -93,7 +98,8 @@ class NotificationProvider extends ChangeNotifier {
     }).toList();
   }
 
-  void initialize({required String companyId}) {
+  void initialize({required String companyId, String userId = ''}) {
+    if (userId.isNotEmpty) _userId = userId;
     _databaseService.setCompanyId(companyId);
     _subscription?.cancel();
     _isLoading = true;
@@ -104,7 +110,7 @@ class NotificationProvider extends ChangeNotifier {
         .getNotifications(limit: 100)
         .listen(
           (list) {
-            _notifications = list;
+            _notifications = [for (final n in list) n.seenBy(_userId)];
             _isLoading = false;
             _errorMessage = null;
             notifyListeners();
@@ -141,6 +147,7 @@ class NotificationProvider extends ChangeNotifier {
     _subscription?.cancel();
     _subscription = null;
     _notifications = [];
+    _userId = '';
     _relevantTypes = null;
     _isLoading = false;
     _errorMessage = null;
@@ -164,16 +171,19 @@ class NotificationProvider extends ChangeNotifier {
     List<PurchaseOrderModel> purchaseOrders = const [],
     Duration minInterval = const Duration(hours: 6),
     bool force = false,
+    String symbol = Money.fallbackSymbol,
     DateTime? now,
   }) async {
     if (_isScanning) return 0;
     if (!_prefsLoaded) await _loadPrefs();
 
     final at = now ?? DateTime.now();
-    if (!force && _lastScanAt != null && at.difference(_lastScanAt!) < minInterval) {
+    if (!force &&
+        _lastScanAt != null &&
+        at.difference(_lastScanAt!) < minInterval) {
       return 0;
     }
-    var config = _prefs.toScanConfig();
+    var config = _prefs.toScanConfig().copyWith(symbol: symbol);
     if (_relevantTypes != null) {
       // A member does not raise alerts nobody in their role can act on, and
       // whose data their role may not even have loaded.
@@ -226,16 +236,22 @@ class NotificationProvider extends ChangeNotifier {
 
   Future<void> markRead(String id) async {
     try {
-      await _databaseService.markNotificationRead(id);
+      await _databaseService.markNotificationsRead([id], _userId);
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: 'Could not mark as read.');
       notifyListeners();
     }
   }
 
+  /// Everything this person can see. What they cannot, they have not read.
   Future<void> markAllRead() async {
+    final ids = [
+      for (final n in notifications)
+        if (!n.isRead) n.id,
+    ];
+    if (ids.isEmpty) return;
     try {
-      await _databaseService.markAllNotificationsRead();
+      await _databaseService.markNotificationsRead(ids, _userId);
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: 'Could not mark all as read.');
       notifyListeners();

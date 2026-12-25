@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/billing_settings_model.dart';
+import '../../../models/invoice_model.dart';
 import '../../../models/pos_cart.dart';
 import '../../../providers/pos_sync_provider.dart';
+import '../../../services/bill_origin.dart' show SlipIsEmptyException;
 import '../../../services/counter_sale_service.dart';
 import '../../../services/credit_control_service.dart';
 import '../../../utils/error_helpers.dart';
@@ -37,6 +39,9 @@ class PosPaymentSheet extends StatefulWidget {
     required this.onChooseCustomer,
     required this.creditFor,
     required this.autoPrint,
+    this.heldOf,
+    this.saved,
+    this.sentBefore,
     required this.printFormat,
     required this.onPrintChanged,
     this.onSetUpUpi,
@@ -46,11 +51,24 @@ class PosPaymentSheet extends StatefulWidget {
   final PosController pos;
   final String symbol;
   final BillingSettings settings;
-  final Future<PosSaleOutcome> Function(List<PosTender> tenders) onSell;
+
+  /// Saves the sale. The second is how much of the customer's own money, that
+  /// lies here, pays for it.
+  final Future<PosSaleOutcome> Function(List<PosTender> tenders, double held)
+  onSell;
   final Future<void> Function() onChooseCustomer;
 
   /// How a customer's account stands with this much more owed.
   final CreditExposure? Function(double due) creditFor;
+
+  /// Money the shop holds for a customer, for any bill.
+  final double Function(String customerId)? heldOf;
+
+  /// This very bill among those of the shop, once it is there.
+  final InvoiceModel? saved;
+
+  /// Whom the customer sent before, the last one first.
+  final List<String> Function(String customerId)? sentBefore;
   final bool autoPrint;
   final InvoicePrintFormat printFormat;
   final void Function(bool autoPrint, InvoicePrintFormat format) onPrintChanged;
@@ -71,9 +89,15 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   late bool _autoPrint = widget.autoPrint;
   late InvoicePrintFormat _format = widget.printFormat;
 
+  /// Money of theirs that lies here pays first, unless somebody says no.
+  bool _usesHeld = true;
+
   bool _saving = false;
   String? _error;
   StockShortException? _short;
+
+  /// Nothing is tied up on the slip any more: somebody else was quicker.
+  bool _slipGone = false;
 
   /// Holds the keyboard whenever no field does, so Enter always finishes.
   final _panel = FocusNode(debugLabel: 'payment');
@@ -108,16 +132,48 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   double get _total => widget.pos.cart.totals(widget.settings).grandTotal;
   String _money(double value) => fullMoney(widget.symbol, value);
 
-  PosPaymentPlan get _plan => PosPaymentPlan(
-    total: _total,
-    mode: _mode,
-    received: _received.text.trim().isEmpty ? null : posAmountOf(_received),
-    reference: _reference.text.trim(),
-    parts: [
-      for (final (mode, amount) in _parts)
-        PosSplitPart(mode, posAmountOf(amount)),
-    ],
-  );
+  /// As it was when "Finish" was pressed, while the answer is missing: that very
+  /// bill may have used it up by now.
+  double? _heldThen;
+  double get _held =>
+      _heldThen ?? widget.heldOf?.call(widget.pos.cart.customerId) ?? 0;
+
+  @override
+  void didUpdateWidget(PosPaymentSheet old) {
+    super.didUpdateWidget(old);
+    _closeIfSaved();
+  }
+
+  /// The answer did not come, and the bill did: here it is, among the bills of
+  /// the shop.
+  void _closeIfSaved() {
+    final saved = widget.saved;
+    if (saved == null || _heldThen == null || _saving) return;
+    final paid = PosPaid(PosSaleOutcome(invoice: saved), _plan.change);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, paid);
+    });
+  }
+
+  PosPaymentPlan get _plan {
+    final total = _total;
+    final held = _usesHeld ? _held : 0.0;
+    // Nothing is left to pay: whatever was typed before does not count.
+    if (held > 0 && held >= total) {
+      return PosPaymentPlan(total: total, held: held, mode: PosPayMode.cash);
+    }
+    return PosPaymentPlan(
+      total: total,
+      held: held,
+      mode: _mode,
+      received: _received.text.trim().isEmpty ? null : posAmountOf(_received),
+      reference: _reference.text.trim(),
+      parts: [
+        for (final (mode, amount) in _parts)
+          PosSplitPart(mode, posAmountOf(amount)),
+      ],
+    );
+  }
 
   void _choose(PosPayMode mode) {
     setState(() {
@@ -146,7 +202,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       return;
     }
     if (plan.due > 0) {
-      final credit = widget.creditFor(plan.due);
+      final credit = _creditFor(plan);
       if (credit != null && credit.isBlocked) {
         setState(
           () => _error =
@@ -160,27 +216,48 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       _saving = true;
       _error = null;
       _short = null;
+      _slipGone = false;
+      _heldThen = _held;
     });
     try {
-      final outcome = await widget.onSell(plan.tenders);
+      final outcome = await widget.onSell(plan.tenders, plan.usedHeld);
       if (mounted) Navigator.pop(context, PosPaid(outcome, plan.change));
     } on StockShortException catch (error) {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _heldThen = null;
         _short = error;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        if (error is! UnsureSaleException) _heldThen = null;
+        _slipGone = error is SlipIsEmptyException;
         _error = friendlyError(
           error,
           fallback:
               'The sale was not saved, and stock did not change. Try again.',
         );
       });
+      _closeIfSaved();
     }
+  }
+
+  /// How they stand after this bill. Their money that it uses up was taken off
+  /// what they owe before.
+  CreditExposure? _creditFor(PosPaymentPlan plan) =>
+      widget.creditFor(roundMoney(plan.due + plan.usedHeld));
+
+  /// Goes on without the slip that is done.
+  void _leaveSlip() {
+    widget.pos.leaveSlip();
+    setState(() {
+      _error = null;
+      _slipGone = false;
+    });
+    if (widget.pos.cart.isEmpty) Navigator.pop(context);
   }
 
   /// Brings the bill down to what is really there.
@@ -243,9 +320,8 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   Widget _build(BuildContext context) {
     final plan = _plan;
     final cart = widget.pos.cart;
-    final credit = plan.due > 0 && cart.hasCustomer
-        ? widget.creditFor(plan.due)
-        : null;
+    final credit = plan.due > 0 && cart.hasCustomer ? _creditFor(plan) : null;
+    final held = _held;
     return PosPanel(
       title: 'Payment',
       footer: Column(
@@ -260,7 +336,12 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
             ),
             const SizedBox(height: 12),
           ] else if (_error != null) ...[
-            PosNotice(_error!, tone: PosTone.danger),
+            PosNotice(
+              _error!,
+              tone: PosTone.danger,
+              actionLabel: _slipGone ? 'Take its goods off this bill' : null,
+              onAction: _slipGone ? _leaveSlip : null,
+            ),
             const SizedBox(height: 12),
           ],
           ShimmerButton.child(
@@ -316,39 +397,42 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
-              label: 'To pay ${_money(plan.total)}',
+              label: 'To pay ${_money(plan.toPay)}',
               excludeSemantics: true,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  _money(plan.total),
+                  _money(plan.toPay),
                   style: AppTheme.display(36, color: AppTheme.textPri(context)),
                 ),
               ),
             ),
+            if (held > 0) ...[const SizedBox(height: 8), _heldCard(plan, held)],
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final mode in PosPayMode.values)
-                  PosChoice(
-                    key: Key('pos-mode-${mode.name}'),
-                    label: mode.label,
-                    selected: _mode == mode,
-                    onTap: () => _choose(mode),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            ...switch (_mode) {
-              PosPayMode.cash => _cash(context, plan),
-              PosPayMode.upi => _upi(context, plan),
-              PosPayMode.card || PosPayMode.bank => [_referenceField()],
-              PosPayMode.later => const <Widget>[],
-              PosPayMode.split => _split(context, plan),
-            },
+            if (plan.toPay > 0 || plan.usedHeld <= 0) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final mode in PosPayMode.values)
+                    PosChoice(
+                      key: Key('pos-mode-${mode.name}'),
+                      label: mode.label,
+                      selected: _mode == mode,
+                      onTap: () => _choose(mode),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              ...switch (_mode) {
+                PosPayMode.cash => _cash(context, plan),
+                PosPayMode.upi => _upi(context, plan),
+                PosPayMode.card || PosPayMode.bank => [_referenceField()],
+                PosPayMode.later => const <Widget>[],
+                PosPayMode.split => _split(context, plan),
+              },
+            ],
             if (plan.due > 0) ...[
               const SizedBox(height: 14),
               _dueCard(context, plan, credit),
@@ -360,6 +444,27 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       ),
     );
   }
+
+  /// "Keep it for the next bill" was said when they left it. This is that bill.
+  Widget _heldCard(PosPaymentPlan plan, double held) => PosNotice(
+    [
+      // Given for the goods of this very bill, when they were tied up.
+      if (widget.pos.cart.slip case final slip?)
+        '${slip.name} gave ${_money(held)} before.'
+      else
+        'You hold ${_money(held)} of theirs.',
+      if (_usesHeld)
+        plan.toPay <= 0
+            ? 'It pays this bill.'
+            : 'It is used first for this bill of ${_money(plan.total)}.',
+    ].join(' '),
+    tone: PosTone.success,
+    actionLabel: _usesHeld ? 'Keep it for another time' : 'Use it now',
+    onAction: () => setState(() {
+      _usesHeld = !_usesHeld;
+      _error = null;
+    }),
+  );
 
   // --- Cash ----------------------------------------------------------------
 
@@ -373,7 +478,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
           selected: _received.text.trim().isEmpty,
           onTap: () => setState(_received.clear),
         ),
-        for (final note in quickCashAmounts(plan.total))
+        for (final note in quickCashAmounts(plan.toPay))
           PosChoice(
             label: shortMoney(widget.symbol, note),
             selected:
@@ -394,7 +499,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       decoration: InputDecoration(
         labelText: 'Cash received',
         prefixText: '${widget.symbol} ',
-        hintText: plainNumber(plan.total),
+        hintText: plainNumber(plan.toPay),
       ),
     ),
     if (plan.change > 0) ...[
@@ -408,7 +513,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   List<Widget> _upi(BuildContext context, PosPaymentPlan plan) {
     final uri = UpiPaymentHelper.payloadForCustomerDue(
       settings: widget.settings,
-      amount: plan.total,
+      amount: plan.toPay,
       transactionNote: 'Bill ${widget.pos.cart.id.characters.take(6)}',
     );
     return [
@@ -510,6 +615,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
+        style: AppTheme.flushText,
         onPressed: () => setState(
           () => _parts.add((PosPayMode.card, TextEditingController())),
         ),
@@ -539,21 +645,77 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       );
     }
     final blocked = credit?.isBlocked ?? false;
-    return PosNotice(
-      [
-        '${cart.customerName} will owe ${_money(plan.due)} for this bill'
-            '${credit != null && credit.outstanding > plan.due + 0.01 ? ', ${_money(credit.outstanding)} in all' : ''}.',
-        if (credit != null && credit.reason.isNotEmpty) credit.reason,
-      ].join(' '),
-      tone: blocked
-          ? PosTone.danger
-          : (credit?.verdict == CreditVerdict.warning
-                ? PosTone.warning
-                : PosTone.info),
-      actionLabel: 'Change customer',
-      onAction: widget.onChooseCustomer,
+    final all = credit?.outstanding ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PosNotice(
+          [
+            '${cart.customerName} will owe ${_money(plan.due)} for this bill'
+                '${credit != null && (all - plan.due).abs() > 0.01 && all > 0 ? ', ${_money(all)} in all' : ''}.',
+            if (credit != null && credit.reason.isNotEmpty) credit.reason,
+          ].join(' '),
+          tone: blocked
+              ? PosTone.danger
+              : (credit?.verdict == CreditVerdict.warning
+                    ? PosTone.warning
+                    : PosTone.info),
+          actionLabel: 'Change customer',
+          onAction: widget.onChooseCustomer,
+        ),
+        if (!blocked) ...[const SizedBox(height: 10), _whoTook(context, cart)],
+      ],
     );
   }
+
+  /// "My son took it? I never got it." One tap now settles that quarrel.
+  Widget _whoTook(BuildContext context, PosCart cart) {
+    final names = {
+      ...?widget.sentBefore?.call(cart.customerId).take(4),
+      if (cart.collectedBy.isNotEmpty) cart.collectedBy,
+    };
+    void choose(String name) => setState(() => widget.pos.setCollectedBy(name));
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Who takes it?',
+          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+        ),
+        PosChoice(
+          label: 'Themselves',
+          selected: cart.collectedBy.isEmpty,
+          onTap: () => choose(''),
+        ),
+        for (final name in names)
+          PosChoice(
+            label: name,
+            selected: cart.collectedBy == name,
+            onTap: () => choose(name),
+          ),
+        PosChoice(
+          key: const Key('pos-somebody-else'),
+          label: names.isEmpty ? 'Somebody they sent' : 'Somebody else',
+          icon: Icons.add_rounded,
+          selected: false,
+          onTap: () async {
+            final name = await _askName();
+            if (name != null && name.trim().isNotEmpty && mounted) {
+              choose(name);
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<String?> _askName() => showPosPanel<String>(
+    context,
+    maxWidth: 400,
+    builder: (_) => const _NameSheet(),
+  );
 
   // --- Printing ------------------------------------------------------------
 
@@ -590,6 +752,48 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
           ],
         ),
     ],
+  );
+}
+
+class _NameSheet extends StatefulWidget {
+  const _NameSheet();
+
+  @override
+  State<_NameSheet> createState() => _NameSheetState();
+}
+
+class _NameSheetState extends State<_NameSheet> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _done() => Navigator.pop(context, _name.text.trim());
+
+  @override
+  Widget build(BuildContext context) => PosPanel(
+    title: 'Who takes it?',
+    footer: FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      onPressed: _done,
+      child: const Text('Write it on the bill'),
+    ),
+    child: TextField(
+      key: const Key('pos-took-name'),
+      controller: _name,
+      autofocus: true,
+      maxLength: 40,
+      textCapitalization: TextCapitalization.words,
+      onSubmitted: (_) => _done(),
+      decoration: const InputDecoration(
+        labelText: 'Name',
+        hintText: 'Ramu, their son',
+        counterText: '',
+      ),
+    ),
   );
 }
 

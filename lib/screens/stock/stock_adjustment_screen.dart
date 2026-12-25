@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../utils/default_location.dart';
+import '../../utils/stock_places.dart';
 import '../../utils/dialogs.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -27,6 +28,7 @@ import '../../widgets/record_card.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../config/permissions.dart';
 import 'stock_words.dart';
+import 'widgets/kept_short_notice.dart';
 import 'widgets/stock_desk.dart';
 
 class StockAdjustmentScreen extends StatefulWidget {
@@ -241,10 +243,10 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
             title: 'Correct stock',
           ),
         ),
-        body: const EmptyStateWidget(
+        body: EmptyStateWidget(
           icon: Icons.lock_outline_rounded,
-          title: 'You cannot open this',
-          subtitle: 'Only admins can correct stock. Ask your admin.',
+          title: 'You may not correct stock',
+          subtitle: '${auth.askOwner} if a number is wrong.',
         ),
       );
     }
@@ -284,8 +286,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
         body: EmptyStateWidget(
           icon: Icons.location_off_rounded,
           title: 'No places added yet',
-          subtitle: 'Add locations in Settings before you correct stock.',
-          buttonText: 'Add locations',
+          subtitle:
+              'Say in Settings where your goods lie, then you can correct stock.',
+          buttonText: 'Add a place',
           onButtonPressed: () {
             Navigator.pushNamed(
               context,
@@ -300,7 +303,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     final locQty = _selectedProduct?.locationQuantities ?? {};
     final seen = <String>{};
     final allLocations = <String>[];
-    for (final loc in locQty.keys) {
+    // Nobody can count what is on the way.
+    for (final loc in locQty.keys.where(isShelf)) {
       if (seen.add(loc.toLowerCase())) allLocations.add(loc);
     }
     for (final loc in locations) {
@@ -567,12 +571,12 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     List<String> places,
   ) {
     return FormField<String>(
-      validator: (_) => _selectedLocation == null ? 'Select a location' : null,
+      validator: (_) => _selectedLocation == null ? 'Choose the place.' : null,
       builder: (field) => GestureDetector(
         onTap: () async {
           final result = await showSearchablePicker(
             context: context,
-            title: 'Location',
+            title: 'Place',
             selectedValue: _selectedLocation,
             items: places.map((l) {
               final qty = product.locationQuantities[l];
@@ -601,13 +605,13 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
         },
         child: InputDecorator(
           decoration: InputDecoration(
-            labelText: 'Location *',
+            labelText: 'Place *',
             prefixIcon: const Icon(Icons.location_on_rounded),
             suffixIcon: const Icon(Icons.arrow_drop_down),
             errorText: field.errorText,
           ),
           child: Text(
-            _selectedLocation ?? 'Select location',
+            _selectedLocation ?? 'Choose the place',
             style: TextStyle(
               color: _selectedLocation != null
                   ? AppTheme.textPri(context)
@@ -694,6 +698,13 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                   : AppTheme.danger(context),
             ),
           ),
+          if (_selectedLocation case final place?)
+            KeptShortNotice(
+              product,
+              place: place,
+              counted: _actualQuantity,
+              padding: const EdgeInsets.only(top: 12),
+            ),
         ],
       ],
     );

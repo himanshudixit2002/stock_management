@@ -7,18 +7,16 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../models/product_model.dart';
-import '../../models/purchase_order_model.dart';
 import '../../models/return_model.dart';
 import '../../models/sales_order_model.dart';
-import '../../models/vendor_model.dart';
 import '../../providers/return_provider.dart';
 import '../../providers/customer_provider.dart';
-import '../../providers/vendor_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/sales_order_provider.dart';
-import '../../providers/purchase_order_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/give_back_ui.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -34,11 +32,12 @@ import '../../config/app_navigation.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/currency.dart';
-import '../orders/purchase_order_list_screen.dart' show PurchaseOrderCard;
 import '../orders/sales_order_list_screen.dart' show SalesOrderCard;
 import '../orders/widgets/order_kit.dart';
 import '../../widgets/show_sheet.dart';
 
+/// What a customer brings back. Goods that go back to a supplier wait on the pile
+/// for their van, see GiveBackScreen.
 class CreateReturnScreen extends StatefulWidget {
   const CreateReturnScreen({super.key});
 
@@ -102,7 +101,6 @@ typedef _Order = ({
 
 class _CreateReturnScreenState extends State<CreateReturnScreen> {
   final _formKey = GlobalKey<FormState>();
-  ReturnType _returnType = ReturnType.customerReturn;
   String? _selectedPartyId;
   String _selectedPartyName = '';
   String _relatedOrderId = '';
@@ -138,17 +136,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
     setState(() {
       _items[index].dispose();
       _items.removeAt(index);
-    });
-  }
-
-  void _switchReturnType(ReturnType type) {
-    // A second tap on the same one must not take away what is chosen.
-    if (type == _returnType) return;
-    setState(() {
-      _returnType = type;
-      _selectedPartyId = null;
-      _selectedPartyName = '';
-      _forgetOrder();
     });
   }
 
@@ -222,21 +209,11 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
 
     final returnModel = ReturnModel(
       id: '',
-      type: _returnType,
+      type: ReturnType.customerReturn,
       relatedOrderId: _relatedOrderId,
       relatedOrderSummary: _relatedOrderSummary,
-      customerId: _returnType == ReturnType.customerReturn
-          ? (_selectedPartyId ?? '')
-          : '',
-      customerName: _returnType == ReturnType.customerReturn
-          ? _selectedPartyName
-          : '',
-      vendorId: _returnType == ReturnType.vendorReturn
-          ? (_selectedPartyId ?? '')
-          : '',
-      vendorName: _returnType == ReturnType.vendorReturn
-          ? _selectedPartyName
-          : '',
+      customerId: _selectedPartyId ?? '',
+      customerName: _selectedPartyName,
       items: returnItems,
       status: ReturnStatus.pending,
       notes: _notesController.text.trim(),
@@ -305,7 +282,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   });
 
   void _showOrderLookup() {
-    final isCustomer = _returnType == ReturnType.customerReturn;
     final party = _selectedPartyId;
     final symbol = Money.symbolOf(context, listen: false);
     showSheet<void>(
@@ -320,30 +296,19 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         }
 
         final cards = <Widget>[
-          if (isCustomer)
-            for (final o in context.read<SalesOrderProvider>().orders)
-              if (party == null || o.customerId == party)
-                SalesOrderCard(
-                  order: o,
-                  symbol: symbol,
-                  goods: _goodsOfSale(o),
-                  onTap: () => choose(_saleOf(o, symbol)),
-                ),
-          if (!isCustomer)
-            for (final o in context.read<PurchaseOrderProvider>().orders)
-              if (party == null || o.vendorId == party)
-                PurchaseOrderCard(
-                  order: o,
-                  symbol: symbol,
-                  goods: _goodsOfPurchase(o),
-                  onTap: () => choose(_purchaseOf(o, symbol)),
-                ),
+          for (final o in context.read<SalesOrderProvider>().orders)
+            if (party == null || o.customerId == party)
+              SalesOrderCard(
+                order: o,
+                symbol: symbol,
+                goods: _goodsOfSale(o),
+                onTap: () => choose(_saleOf(o, symbol)),
+              ),
         ];
-        final who = isCustomer ? 'customer' : 'supplier';
         return SlideUpSheet(
           title: 'Which order?',
           subtitle: party == null
-              ? 'These are all orders. Choose the $who first to see only '
+              ? 'These are all orders. Choose the customer first to see only '
                     'theirs.'
               : null,
           child: SizedBox(
@@ -353,7 +318,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                     child: Text(
                       party == null
                           ? 'No orders yet.'
-                          : 'No orders of this $who yet.',
+                          : 'No orders of this customer yet.',
                       style: Theme.of(sheet).textTheme.bodyMedium,
                     ),
                   )
@@ -372,19 +337,10 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   static _Order _saleOf(SalesOrderModel o, String symbol) => (
     id: o.id,
     summary: _summaryOfSale(o),
-    words: _wordsOf('Sales order', o.createdAt, o.totalAmount, symbol),
+    words: _wordsOf('Customer order', o.createdAt, o.totalAmount, symbol),
     goods: '${orderNumber('SO', o.id)}: ${_goodsOfSale(o)}',
     partyId: o.customerId,
     partyName: o.customerName,
-  );
-
-  static _Order _purchaseOf(PurchaseOrderModel o, String symbol) => (
-    id: o.id,
-    summary: _summaryOfPurchase(o),
-    words: _wordsOf('Purchase order', o.createdAt, o.totalAmount, symbol),
-    goods: '${orderNumber('PO', o.id)}: ${_goodsOfPurchase(o)}',
-    partyId: o.vendorId,
-    partyName: o.vendorName,
   );
 
   static String _wordsOf(
@@ -406,17 +362,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   static String _goodsOfSale(SalesOrderModel o) =>
       _goodsOf([for (final i in o.items) (i.productName, '${i.quantity}')]);
 
-  static String _goodsOfPurchase(PurchaseOrderModel o) => _goodsOf([
-    for (final i in o.items)
-      (
-        i.productName,
-        // Only what came can go back.
-        i.receivedQuantity < i.quantity
-            ? '${i.quantity} (${i.receivedQuantity} came)'
-            : '${i.quantity}',
-      ),
-  ]);
-
   /// Saved with the return, so its words and the plain number of the total stay
   /// as they are.
   static String _summaryOfSale(SalesOrderModel o) {
@@ -431,34 +376,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
     final detail =
         '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${o.items.length} line(s)';
     return [
-      'Sales order · ${o.customerName.isNotEmpty ? o.customerName : 'Customer'} · ${o.statusLabel}',
+      'Customer order · ${o.customerName.isNotEmpty ? o.customerName : 'Customer'} · ${o.statusLabel}',
       '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
       if (preview.isNotEmpty) 'Lines: $preview$more',
       'Document ID: ${o.id}',
     ].join('\n');
   }
-
-  /// Saved with the return, as [_summaryOfSale] is.
-  static String _summaryOfPurchase(PurchaseOrderModel o) {
-    final preview = o.items
-        .take(4)
-        .map((i) {
-          final name = i.productName.isNotEmpty ? i.productName : i.productId;
-          return '$name ×${i.quantity} (rcvd ${i.receivedQuantity})';
-        })
-        .join(', ');
-    final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
-    final detail =
-        '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${o.items.length} line(s)';
-    return [
-      'Purchase order · ${o.vendorName.isNotEmpty ? o.vendorName : 'Supplier'} · ${o.statusLabel}',
-      '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
-      if (preview.isNotEmpty) 'Lines: $preview$more',
-      'Document ID: ${o.id}',
-    ].join('\n');
-  }
-
-  static const _addNew = '__create_new__';
 
   static List<PickerItem> _customerChoices(List<CustomerModel> customers) => [
     for (final c in customers)
@@ -470,14 +393,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       ),
   ];
 
-  static List<PickerItem> _vendorChoices(List<VendorModel> vendors) => [
-    for (final v in vendors)
-      PickerItem(
-        value: v.id,
-        label: v.name,
-        leading: LetterBlock(v.name, size: 36),
-      ),
-  ];
+  static const _addNew = '__create_new__';
 
   Future<void> _pickCustomer(List<CustomerModel> customers) async =>
       _setCustomer(
@@ -503,29 +419,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
     _choose(id: id, name: customer?.name ?? '');
   }
 
-  Future<void> _pickVendor(List<VendorModel> vendors) async => _setVendor(
-    await showSearchablePicker(
-      context: context,
-      title: 'Supplier',
-      selectedValue: _selectedPartyId,
-      addNewLabel: 'Add a new supplier',
-      addNewValue: _addNew,
-      items: _vendorChoices(vendors),
-    ),
-  );
-
-  Future<void> _setVendor(String? result) async {
-    if (!mounted) return;
-    var id = result;
-    if (result == _addNew) {
-      final added = await context.pushAppRoute(AppRoutes.addVendor);
-      id = added is String && added.isNotEmpty ? added : null;
-    }
-    if (id == null || !mounted) return;
-    final vendor = context.read<VendorProvider>().getVendorById(id);
-    _choose(id: id, name: vendor?.name ?? '');
-  }
-
   @override
   Widget build(BuildContext context) {
     return PermissionGate(
@@ -537,18 +430,22 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
 
   Widget _buildContent(BuildContext context) {
     final customers = context.watch<CustomerProvider>().activeCustomers;
-    final vendors = context.watch<VendorProvider>().activeVendors;
-    final isCustomer = _returnType == ReturnType.customerReturn;
     final side = Responsive.horizontalPadding(context);
 
-    final kinds = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _typeChip('From a customer', ReturnType.customerReturn),
-        _typeChip('To a supplier', ReturnType.vendorReturn),
-      ],
-    );
+    // Broken goods on their way to a supplier are another job: they wait for a van.
+    final toSupplier = !context.watch<SettingsProvider>().vendorsEnabled
+        ? null
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              onPressed: () => chooseWhoseVan(context),
+              icon: const Icon(Icons.local_shipping_rounded, size: 18),
+              label: const Text('Does it go back to a supplier?'),
+            ),
+          );
     final save = ShimmerButton(
       label: _isLoading ? 'Saving…' : 'Save return',
       icon: Icons.check_rounded,
@@ -569,37 +466,27 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         child: FormSides(
           sideWidth: orderSideWidth(context),
           main: [
-            kinds,
-            const SizedBox(height: 14),
+            ?toSupplier,
             OrderPanel(
               children: [
                 OrderFieldRow(
                   children: [
                     OrderFindField(
-                      // Another kind of return is another list.
-                      key: ValueKey(_returnType),
-                      label: isCustomer ? 'Customer' : 'Supplier',
-                      icon: isCustomer
-                          ? Icons.person_rounded
-                          : Icons.local_shipping_rounded,
+                      label: 'Customer',
+                      icon: Icons.person_rounded,
                       hint: 'Type a name',
                       items: [
-                        if (isCustomer)
-                          ..._customerChoices(customers)
-                        else
-                          ..._vendorChoices(vendors),
-                        PickerItem(
+                        ..._customerChoices(customers),
+                        const PickerItem(
                           value: _addNew,
-                          label: isCustomer
-                              ? 'Create new customer'
-                              : 'Add a new supplier',
+                          label: 'Create new customer',
                           isAction: true,
                         ),
                       ],
                       selected: _selectedPartyId,
                       name: _selectedPartyName,
                       autofocus: true,
-                      onPicked: isCustomer ? _setCustomer : _setVendor,
+                      onPicked: _setCustomer,
                     ),
                     _buildOrderField(orderPicture),
                   ],
@@ -647,17 +534,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
               title: 'Return details',
               icon: Icons.assignment_return_rounded,
               children: [
-                kinds,
+                ?toSupplier,
                 OrderPickField(
-                  label: isCustomer ? 'Customer' : 'Supplier',
-                  icon: isCustomer
-                      ? Icons.person_rounded
-                      : Icons.local_shipping_rounded,
+                  label: 'Customer',
+                  icon: Icons.person_rounded,
                   name: _selectedPartyName,
-                  hint: isCustomer ? 'Choose a customer' : 'Choose a supplier',
-                  onTap: () => isCustomer
-                      ? _pickCustomer(customers)
-                      : _pickVendor(vendors),
+                  hint: 'Choose a customer',
+                  onTap: () => _pickCustomer(customers),
                 ),
                 OrderPickField(
                   label: 'Order it came from (optional)',
@@ -708,19 +591,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   Widget _buildOrderField(Widget picture) {
     final symbol = Money.symbolOf(context);
     final party = _selectedPartyId;
-    final orders = _returnType == ReturnType.customerReturn
-        ? [
-            for (final o in context.watch<SalesOrderProvider>().orders)
-              if (party == null || o.customerId == party) _saleOf(o, symbol),
-          ]
-        : [
-            for (final o in context.watch<PurchaseOrderProvider>().orders)
-              if (party == null || o.vendorId == party) _purchaseOf(o, symbol),
-          ];
+    final orders = [
+      for (final o in context.watch<SalesOrderProvider>().orders)
+        if (party == null || o.customerId == party) _saleOf(o, symbol),
+    ];
     // Its day and its amount. What kind it is, the field says already.
     String short(String words) => words.split(', ').skip(1).join(', ');
     return OrderFindField(
-      key: ValueKey((_returnType, 'order')),
       label: 'Order it came from (optional)',
       icon: Icons.receipt_long_rounded,
       hint: 'Type a number or a product',
@@ -750,17 +627,11 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   /// What is on the chosen order, to put on the return with one click.
   List<Widget> _goodsOfOrder() {
     if (_relatedOrderId.isEmpty) return const [];
-    final ids = _returnType == ReturnType.customerReturn
-        ? context
-              .watch<SalesOrderProvider>()
-              .getOrderById(_relatedOrderId)
-              ?.items
-              .map((i) => i.productId)
-        : context
-              .watch<PurchaseOrderProvider>()
-              .getOrderById(_relatedOrderId)
-              ?.items
-              .map((i) => i.productId);
+    final ids = context
+        .watch<SalesOrderProvider>()
+        .getOrderById(_relatedOrderId)
+        ?.items
+        .map((i) => i.productId);
     final there = {for (final i in _items) i.productId};
     final products = [
       for (final p in context.watch<ProductProvider>().analyticsProducts)
@@ -876,13 +747,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
             onPicked: _put,
           ),
         ),
-        if (lines.isNotEmpty)
-          const OrderSmallPrint(
-            'Only good items go back to stock. The rest is written off.',
-          ),
+        if (lines.isNotEmpty) const OrderSmallPrint(_whatHappens),
       ],
     );
   }
+
+  static const _whatHappens =
+      'Only good items go back to stock. The rest is written off.';
 
   Widget _buildItem(int index) {
     final item = _items[index];
@@ -932,11 +803,11 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
             initialValue: item.condition,
             isDense: true,
             isExpanded: true,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Condition',
               isDense: true,
-              helperText:
-                  'Only good items go back to stock. The rest is written off.',
+              helperText: _whatHappens,
+              helperMaxLines: 3,
             ),
             items: [
               for (final c in _ReturnItemRow.conditions)
@@ -949,10 +820,4 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       ],
     );
   }
-
-  Widget _typeChip(String label, ReturnType type) => ChoiceChip(
-    label: Text(label),
-    selected: _returnType == type,
-    onSelected: (_) => _switchReturnType(type),
-  );
 }

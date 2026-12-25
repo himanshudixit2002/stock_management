@@ -22,6 +22,7 @@ class PackQuantityField extends StatefulWidget {
     this.autofocus = false,
     this.dense = false,
     this.onChanged,
+    this.onDone,
     this.validator,
   });
 
@@ -38,6 +39,9 @@ class PackQuantityField extends StatefulWidget {
 
   /// The new total in base units, after every edit.
   final ValueChanged<int>? onChanged;
+
+  /// The keyboard's own "Done", after the last number.
+  final VoidCallback? onDone;
 
   /// Checked against the total's text, as a plain quantity field's would be,
   /// so it slots into a [Form] in place of one.
@@ -138,6 +142,11 @@ class _PackQuantityFieldState extends State<PackQuantityField> {
     );
   }
 
+  ValueChanged<String>? get _submitted => switch (widget.onDone) {
+    null => null,
+    final done => (_) => done(),
+  };
+
   Widget _buildFields(BuildContext context, String? errorText) {
     final digits = [FilteringTextInputFormatter.digitsOnly];
     if (!_hasPack) {
@@ -146,6 +155,7 @@ class _PackQuantityFieldState extends State<PackQuantityField> {
         keyboardType: TextInputType.number,
         inputFormatters: digits,
         autofocus: widget.autofocus,
+        onSubmitted: _submitted,
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
@@ -190,6 +200,7 @@ class _PackQuantityFieldState extends State<PackQuantityField> {
                 controller: _pieces,
                 keyboardType: TextInputType.number,
                 inputFormatters: digits,
+                onSubmitted: _submitted,
                 decoration: InputDecoration(
                   labelText: '+ loose',
                   floatingLabelBehavior: FloatingLabelBehavior.always,

@@ -96,7 +96,7 @@ class GstExportService {
 
     for (final inv in invoices) {
       if (!_inPeriod(inv, period)) continue;
-      final split = _taxSplit(inv);
+      final split = taxOf(inv);
       final taxable = _r(inv.taxableTotal);
       final pos = inv.placeOfSupply.isNotEmpty
           ? inv.placeOfSupply
@@ -132,9 +132,11 @@ class GstExportService {
           _appendRow(b2c, row);
         }
         _accumulateHsn(hsnBuckets, inv);
-      } else if (inv.isCreditNote || inv.isDebitNote) {
+      } else if (inv.isCreditNote) {
+        // Only what customers brought back. A debit note is for goods that went
+        // back to a supplier; it lowers the input side of GSTR-3B.
         _appendRow(cdnr, [
-          inv.isCreditNote ? 'Credit Note' : 'Debit Note',
+          'Credit Note',
           inv.invoiceNumber,
           _dateFmt.format(inv.invoiceDate),
           inv.partyName,
@@ -244,7 +246,8 @@ class GstExportService {
     );
   }
 
-  static GstSplit _taxSplit(InvoiceModel inv) {
+  /// The tax on a bill, by who gets it. An older bill has only its sum.
+  static GstSplit taxOf(InvoiceModel inv) {
     if (inv.cgstTotal > 0 || inv.sgstTotal > 0 || inv.igstTotal > 0) {
       return GstSplit(
         cgst: _r(inv.cgstTotal),

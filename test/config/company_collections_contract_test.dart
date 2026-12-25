@@ -22,14 +22,18 @@ void main() {
       'plans',
       'publicConfig',
       'joinCodeIndex',
+      'keyTags',
       'platformAuditLogs',
       'superAdmins',
       'metadata',
     };
 
-    /// Every `.collection('x')` the app source mentions.
+    /// Every collection the app source mentions: `.collection('x')`, and
+    /// `_col('x')` or `_collection('x')`, as several services call it.
     Set<String> collectionsInSource() {
-      final pattern = RegExp(r"\.collection\('([A-Za-z]+)'\)");
+      final pattern = RegExp(
+        r"(?:\.collection|\b_col|\b_collection)\('([A-Za-z]+)'\)",
+      );
       final found = <String>{};
       for (final entity in Directory('lib').listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -41,12 +45,18 @@ void main() {
     }
 
     test('every collection the app writes under a company is catalogued', () {
-      final catalogued = SuperAdminService.companySubcollections.toSet();
-      final missing = collectionsInSource()
-          .difference(rootCollections)
-          .difference(catalogued)
-          .toList()
-        ..sort();
+      final catalogued = {
+        for (final kind in SuperAdminService.companyCollections) ...[
+          kind.name,
+          ...kind.nested,
+        ],
+      };
+      final missing =
+          collectionsInSource()
+              .difference(rootCollections)
+              .difference(catalogued)
+              .toList()
+            ..sort();
       expect(
         missing,
         isEmpty,
@@ -65,6 +75,30 @@ void main() {
           .where((name) => !inSource.contains(name))
           .toList();
       expect(stale, isEmpty, reason: 'stale catalog entries: $stale');
+    });
+
+    test('deleting one\'s own shop clears the same collections', () {
+      // AuthService has a list of its own: other rules, another order.
+      final source = File('lib/services/auth_service.dart').readAsStringSync();
+      Set<String> names(String of, String end) {
+        final from = source.indexOf(of);
+        expect(from, greaterThan(0), reason: of);
+        return {
+          for (final m in RegExp(
+            "'([A-Za-z]+)'",
+          ).allMatches(source.substring(from, source.indexOf(end, from))))
+            m[1]!,
+        };
+      }
+
+      expect(
+        names('_companyCollections = [', '];'),
+        SuperAdminService.companySubcollections.toSet(),
+      );
+      expect(names('_nestedCollections = {', '};'), {
+        for (final kind in SuperAdminService.companyCollections)
+          if (kind.nested.isNotEmpty) ...[kind.name, ...kind.nested],
+      });
     });
 
     test('collection names are unique', () {
@@ -91,10 +125,21 @@ void main() {
       // is missing from *both* the catalog and the code, and a module that was
       // dropped from the app entirely is a different conversation.
       const modules = [
-        'boms', 'serials', 'transferOrders', 'requisitions',
-        'recurringInvoices', 'priceLists', 'landedCosts',
-        'quotations', 'shipments', 'expenses', 'registerSessions',
-        'commissionPlans', 'budgets', 'serviceJobs', 'jobWorkOrders',
+        'boms',
+        'serials',
+        'transferOrders',
+        'requisitions',
+        'recurringInvoices',
+        'priceLists',
+        'landedCosts',
+        'quotations',
+        'shipments',
+        'expenses',
+        'registerSessions',
+        'commissionPlans',
+        'budgets',
+        'serviceJobs',
+        'jobWorkOrders',
       ];
       final catalogued = SuperAdminService.moduleCollections
           .map((c) => c.name)
@@ -113,10 +158,7 @@ void main() {
       for (final collection in SuperAdminService.companyCollections) {
         expect(
           collection.orderBy,
-          anyOf(
-            isEmpty,
-            matches(RegExp(r'^[a-zA-Z]+$')),
-          ),
+          anyOf(isEmpty, matches(RegExp(r'^[a-zA-Z]+$'))),
           reason: collection.name,
         );
       }

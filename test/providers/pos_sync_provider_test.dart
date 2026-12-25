@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/providers/pos_sync_provider.dart';
+import 'package:stock_management/services/bill_origin.dart';
 import 'package:stock_management/services/counter_sale_service.dart';
 import 'package:stock_management/services/offline_queue_service.dart';
 
@@ -33,6 +34,12 @@ class _FlakyService extends CounterSaleService {
     bool createSalesOrder = false,
     bool allowShortStock = false,
     bool goodsAlreadyGone = false,
+    BillOrigin? origin,
+    double useKept = 0,
+    String keptSlipId = '',
+    bool fromDraft = false,
+    DateTime? draftSeen,
+    String action = 'counter_sale',
   }) async {
     calls++;
     await before?.call();
@@ -50,6 +57,12 @@ class _FlakyService extends CounterSaleService {
       createSalesOrder: createSalesOrder,
       allowShortStock: allowShortStock,
       goodsAlreadyGone: goodsAlreadyGone,
+      origin: origin,
+      useKept: useKept,
+      keptSlipId: keptSlipId,
+      fromDraft: fromDraft,
+      draftSeen: draftSeen,
+      action: action,
     );
     if (loseReply) {
       throw FirebaseException(
@@ -59,6 +72,13 @@ class _FlakyService extends CounterSaleService {
     }
     return result;
   }
+}
+
+class _FromTheBrowser {
+  const _FromTheBrowser(this.words);
+  final String words;
+  @override
+  String toString() => 'Error: Dart exception: $words';
 }
 
 void main() {
@@ -151,7 +171,7 @@ void main() {
     expect(stock, {
       'tea': {'Main': 8},
     });
-    expect(sync.waitingDuesOf('cust'), 150);
+    expect(sync.waiting.single.invoice.outstanding, 150);
 
     sync.setOnline(true);
     await pumpEventQueue();
@@ -195,6 +215,33 @@ void main() {
     service.refuse = const CounterSaleException('Out of stock.');
     await expectLater(sell(bill('s1')), throwsA(isA<CounterSaleException>()));
     expect(sync.waiting, isEmpty);
+  });
+
+  // What Chrome gives back from a transaction that could not reach the server. It
+  // has no type any more, and was taken for a refusal: nothing was kept.
+  test('no connection is no connection, also when only its words are left', () {
+    for (final (code, isLine) in [
+      ('unavailable', true),
+      ('deadline-exceeded', true),
+      ('aborted', true),
+      ('permission-denied', false),
+      ('not-found', false),
+      ('failed-precondition', false),
+    ]) {
+      expect(
+        PosSyncProvider.isConnectionError(
+          _FromTheBrowser('[cloud_firestore/$code] Connection failed.'),
+        ),
+        isLine,
+        reason: code,
+      );
+    }
+    expect(
+      PosSyncProvider.isConnectionError(
+        Exception('This order is unavailable now.'),
+      ),
+      isFalse,
+    );
   });
 
   test('one bad bill is marked and does not hold up the rest', () async {
@@ -248,6 +295,76 @@ void main() {
       expect(tea['quantity'], 0);
     },
   );
+
+  group('a bill that cannot wait on this device', () {
+    // Made from something, or paid with kept money: on another phone somebody may
+    // do the same meanwhile, and there would be two.
+    Future<PosSaleOutcome> from({
+      BillOrigin? origin,
+      double useKept = 0,
+      bool fromDraft = false,
+    }) => sync.sell(
+      invoice: bill('s1', paid: 0),
+      invoicePrefix: 'INV-',
+      defaultLocation: 'Main',
+      origin: origin,
+      useKept: useKept,
+      fromDraft: fromDraft,
+      action: 'bill_made',
+    );
+    BillOrigin slip() => KeptGoodsOrigin(
+      companyId: 'c1',
+      firestore: db,
+      sourceType: 'slip',
+      sourceId: 'k1',
+    );
+
+    test('says that it needs the internet, and stays as it is', () async {
+      sync.setOnline(false);
+      for (final ask in [
+        () => from(origin: slip()),
+        () => from(useKept: 50),
+        () => from(fromDraft: true),
+      ]) {
+        await expectLater(
+          ask(),
+          throwsA(
+            isA<CounterSaleException>().having(
+              (e) => e.message,
+              'words',
+              contains('needs the internet'),
+            ),
+          ),
+        );
+      }
+      expect(sync.waiting, isEmpty);
+      expect(service.calls, 0);
+    });
+
+    test('after a lost answer the second press finds it', () async {
+      await company.collection('khata').doc('cust').set({'kept': 50});
+      service.loseReply = true;
+      await expectLater(
+        from(useKept: 50),
+        throwsA(
+          isA<CounterSaleException>().having(
+            (e) => e.message,
+            'words',
+            contains('Press again'),
+          ),
+        ),
+      );
+      expect(sync.waiting, isEmpty);
+
+      service.loseReply = false;
+      final again = await from(useKept: 50);
+      expect((again.alreadySaved, again.isWaiting), (true, false));
+      expect(again.invoice.amountPaid, 50);
+      expect(await count('invoices'), 1);
+      final khata = await company.collection('khata').doc('cust').get();
+      expect(khata['kept'], 0);
+    });
+  });
 
   test('a full queue refuses instead of dropping the oldest bill', () async {
     SharedPreferences.setMockInitialValues({});

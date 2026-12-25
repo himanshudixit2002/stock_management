@@ -7,6 +7,7 @@ import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/screens/products/add_edit_product_screen.dart';
 import 'package:stock_management/screens/products/product_detail_screen.dart';
 import 'package:stock_management/screens/products/product_tidy_screen.dart';
+import 'package:stock_management/screens/products/widgets/price_sheet.dart';
 import 'package:stock_management/screens/products/widgets/quick_stock_sheet.dart';
 import 'package:stock_management/widgets/barcode_view.dart';
 
@@ -516,6 +517,54 @@ void main() {
         find.textContaining('This is more than the MRP of ₹45'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a price of a sixth of a paisa stays what it is', (
+      tester,
+    ) async {
+      // ₹100 for a box of 12, shown as 8.33. Only the name is changed.
+      final product = shopProduct('bis', 'Biscuits', price: 100 / 12, cost: 7);
+      final app = ProductTestApp(items: [product]);
+      await app.pump(
+        tester,
+        AddEditProductScreen(product: product),
+        size: const Size(500, 2400),
+      );
+      await tester.enterText(find.byType(TextFormField).first, 'Biscuits 100g');
+      await tester.tap(find.text('Save'));
+      await _wait(tester);
+      expect(app.products.updated.single.name, 'Biscuits 100g');
+      expect(app.products.updated.single.sellingPrice, 100 / 12);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('what was paid is not shown to everybody', (tester) async {
+      final product = shopProduct('bis', 'Biscuits', price: 40, cost: 61);
+      for (final (user, shown) in [
+        (null, findsOneWidget),
+        (staffWithout({AppPermissions.viewCosts}), findsNothing),
+      ]) {
+        final app = ProductTestApp(items: [product], user: user);
+        await app.pump(
+          tester,
+          AddEditProductScreen(product: product),
+          size: const Size(500, 2400),
+        );
+        expect(find.byKey(const Key('form-cost')), shown);
+        await app.pump(
+          tester,
+          Material(child: PriceSheet(product: product)),
+          size: const Size(500, 1200),
+        );
+        expect(find.byKey(const Key('price-cost')), shown);
+        await tester.tap(find.byKey(const Key('price-save')));
+        await _wait(tester);
+        // Nor does it get lost on the way.
+        expect(app.products.updated.single.costPrice, 61);
+        await app.pump(tester, const ProductTidyScreen());
+        expect(find.textContaining('less than you paid'), shown);
+        expect(find.textContaining('₹61'), shown);
+      }
     });
 
     testWidgets('editing changes only what was changed', (tester) async {

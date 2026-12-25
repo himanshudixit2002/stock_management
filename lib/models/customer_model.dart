@@ -24,6 +24,10 @@ class CustomerModel {
   /// company's.
   final int paymentTermDays;
 
+  /// The day of the month on which they pay, 1 to 28: "on the 5th, when the
+  /// salary comes". Zero when they have none. Goes before [paymentTermDays].
+  final int payDay;
+
   /// Set by hand to stop further credit regardless of the limit — a disputed
   /// account, a cheque that bounced, a customer being wound up.
   final bool creditHold;
@@ -48,6 +52,7 @@ class CustomerModel {
     this.totalSpent = 0,
     this.creditLimit = 0,
     this.paymentTermDays = 0,
+    this.payDay = 0,
     this.creditHold = false,
     this.isActive = true,
     required this.createdAt,
@@ -74,6 +79,7 @@ class CustomerModel {
       totalSpent: safeDouble(map['totalSpent']),
       creditLimit: safeDouble(map['creditLimit']),
       paymentTermDays: safeInt(map['paymentTermDays']),
+      payDay: safeInt(map['payDay']).clamp(0, 28),
       creditHold: safeBool(map['creditHold']),
       isActive: safeBool(map['isActive'], true),
       createdAt: safeTimestamp(map['createdAt']),
@@ -96,6 +102,7 @@ class CustomerModel {
     'totalSpent': totalSpent,
     'creditLimit': creditLimit,
     'paymentTermDays': paymentTermDays,
+    if (payDay > 0) 'payDay': payDay,
     'creditHold': creditHold,
     'isActive': isActive,
     'createdAt': Timestamp.fromDate(createdAt),
@@ -118,6 +125,7 @@ class CustomerModel {
     double? totalSpent,
     double? creditLimit,
     int? paymentTermDays,
+    int? payDay,
     bool? creditHold,
     bool? isActive,
     DateTime? createdAt,
@@ -139,6 +147,7 @@ class CustomerModel {
       totalSpent: totalSpent ?? this.totalSpent,
       creditLimit: creditLimit ?? this.creditLimit,
       paymentTermDays: paymentTermDays ?? this.paymentTermDays,
+      payDay: payDay ?? this.payDay,
       creditHold: creditHold ?? this.creditHold,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,

@@ -15,6 +15,9 @@ import 'invoice_totals.dart';
 /// for money alone and [amount] is shared over every line of the bill, so each
 /// tax rate gives up its own part. Crediting the whole bill repeats its figures
 /// exactly, which is what makes the two cancel to the paisa in every report.
+///
+/// For a supplier's bill it is a debit note: goods that went back, taken off
+/// what the shop owes. As a credit note it took them off the shop's own sales.
 InvoiceModel buildCreditNote({
   required InvoiceModel source,
   required double amount,
@@ -58,8 +61,13 @@ InvoiceModel buildCreditNote({
 
   return InvoiceModel(
     id: '',
-    invoiceType: InvoiceType.creditNote,
+    invoiceType: source.isPurchase
+        ? InvoiceType.debitNote
+        : InvoiceType.creditNote,
     invoiceNumber: number,
+    vendorId: source.vendorId,
+    vendorName: source.vendorName,
+    vendorGstin: source.vendorGstin,
     customerId: source.customerId,
     customerName: source.customerName,
     customerPhone: source.customerPhone,

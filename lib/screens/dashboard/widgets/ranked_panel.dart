@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
+import '../../../utils/goods_count.dart';
 import '../../../utils/product_look.dart';
 import '../../../widgets/product_visuals.dart';
 import 'dashboard_panel.dart';
@@ -10,12 +11,18 @@ class RankedRow {
   const RankedRow({
     required this.name,
     required this.count,
+    this.words,
     this.look,
     this.onTap,
   });
 
   final String name;
-  final int count;
+
+  /// How long the bar is.
+  final double count;
+
+  /// How much it is, when that is no plain number: `12.5 kg`.
+  final String? words;
 
   /// Its picture, when it is a product.
   final ProductLook? look;
@@ -141,7 +148,8 @@ class _Row extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          countFormat(context)(row.count),
+                          row.words ??
+                              countFormat(context)(roundCount(row.count)),
                           style: AppTheme.display(
                             15.5,
                             weight: FontWeight.w700,

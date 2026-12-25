@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import '../models/invoice_model.dart';
 import '../models/register_session_model.dart';
 import '../services/database_service.dart';
 import '../services/register_tally_service.dart';
+import '../services/unsent_changes.dart';
 import '../utils/error_helpers.dart';
+import 'pos_sync_provider.dart';
 
 /// Till shifts: opening float, cash movements, and the close.
 class RegisterSessionProvider extends ChangeNotifier {
@@ -36,15 +37,17 @@ class RegisterSessionProvider extends ChangeNotifier {
     return null;
   }
 
-  /// The open shift this user started, whichever register it is on. What Fast
-  /// POS actually needs: an operator cares about their own drawer, not about
-  /// every till in the building.
+  /// The shift at the counter where this person stands: the one they opened,
+  /// else the only one that is open.
+  ///
+  /// A shift belongs to the counter. While it belonged to whoever had opened it,
+  /// the bills of everybody else at the same drawer were in no shift.
   RegisterSessionModel? openSessionForUser(String userId) {
-    if (userId.isEmpty) return null;
-    for (final session in _sessions) {
-      if (session.isOpen && session.openedBy == userId) return session;
+    final open = openSessions;
+    for (final session in open) {
+      if (userId.isNotEmpty && session.openedBy == userId) return session;
     }
-    return null;
+    return open.length == 1 ? open.single : null;
   }
 
   RegisterSessionModel? byId(String id) {
@@ -52,25 +55,34 @@ class RegisterSessionProvider extends ChangeNotifier {
     return idx == -1 ? null : _sessions[idx];
   }
 
-  /// The live tally for a shift, from the invoices stamped with it.
-  RegisterTally tallyFor(
-    RegisterSessionModel session,
-    List<InvoiceModel> invoices,
-  ) => RegisterTallyService.tally(session: session, invoices: invoices);
-
   void reset() {
     _subscription?.cancel();
     _subscription = null;
     _sessions = [];
+    _companyId = '';
+    _hasLoaded = false;
     _isLoading = false;
     _isBusy = false;
     _errorMessage = null;
     notifyListeners();
   }
 
+  String _companyId = '';
+
+  /// Whether the shifts have come, or cannot.
+  bool _hasLoaded = false;
+  bool get hasLoaded => _hasLoaded;
+
+  /// Reads the shifts, unless they are being read already.
+  void ensureLoaded({required String companyId}) {
+    if (companyId.isEmpty || companyId == _companyId) return;
+    initialize(companyId: companyId);
+  }
+
   void initialize({required String companyId}) {
     _databaseService.setCompanyId(companyId);
     _subscription?.cancel();
+    _companyId = companyId;
     _isLoading = true;
     notifyListeners();
 
@@ -78,6 +90,7 @@ class RegisterSessionProvider extends ChangeNotifier {
       (sessions) {
         _sessions = sessions;
         _isLoading = false;
+        _hasLoaded = true;
         notifyListeners();
       },
       onError: (error) {
@@ -86,6 +99,7 @@ class RegisterSessionProvider extends ChangeNotifier {
           fallback: 'Could not load register shifts.',
         );
         _isLoading = false;
+        _hasLoaded = true;
         notifyListeners();
       },
     );
@@ -101,6 +115,13 @@ class RegisterSessionProvider extends ChangeNotifier {
     String notes = '',
   }) async {
     if (_isBusy) return null;
+    if (openSessionFor(registerName) case final open?) {
+      _errorMessage =
+          '${open.registerName} already has a shift open, started by '
+          '${open.openedByName.isEmpty ? 'someone else' : open.openedByName}.';
+      notifyListeners();
+      return null;
+    }
     _isBusy = true;
     _errorMessage = null;
     notifyListeners();
@@ -146,31 +167,50 @@ class RegisterSessionProvider extends ChangeNotifier {
   }
 
   /// Closes a shift against [countedCash], stamping the tally it was measured
-  /// against.
+  /// against. Without internet too: then it is sent when the line is back.
   Future<bool> closeSession({
     required RegisterSessionModel session,
     required double countedCash,
     required RegisterTally tally,
     required String userId,
     required String userName,
+    Map<int, int> pad = const {},
     String notes = '',
   }) async {
-    final result = await _run(
-      () => _databaseService.closeRegisterSession(
-        session: session,
-        countedCash: countedCash,
-        expectedCash: tally.expectedCash,
-        takingsByMethod: tally.takingsByMethod,
-        invoiceCount: tally.invoiceCount,
-        salesTotal: tally.salesTotal,
-        userId: userId,
-        userName: userName,
-        notes: notes,
-      ),
-      'Could not close the shift.',
-    );
+    Future<void> close({bool withoutInternet = false}) =>
+        _databaseService.closeRegisterSession(
+          session: session.copyWith(
+            lines: tally.drawer?.lines ?? const [],
+            pad: pad,
+          ),
+          countedCash: countedCash,
+          expectedCash: tally.expectedCash,
+          takingsByMethod: tally.takingsByMethod,
+          invoiceCount: tally.invoiceCount,
+          salesTotal: tally.salesTotal,
+          userId: userId,
+          userName: userName,
+          notes: notes,
+          withoutInternet: withoutInternet,
+        );
+
+    final result = await _run(() async {
+      try {
+        await close().timeout(_replyLimit);
+      } catch (error) {
+        if (!PosSyncProvider.isConnectionError(error)) rethrow;
+        // It waits on this device, and the page goes on.
+        await UnsentChanges.instance.keep(
+          close(withoutInternet: true).then((_) => true),
+        );
+      }
+      return true;
+    }, 'Could not close the shift.');
     return result != null;
   }
+
+  /// Nobody stands at a counted drawer longer than this for an answer.
+  static const _replyLimit = Duration(seconds: 12);
 
   Future<Object?> _run(
     Future<Object?> Function() action,

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 /// Where an outsourced job has got to.
 enum JobWorkStatus {
@@ -299,8 +300,8 @@ class JobWorkOrderModel {
           : const [],
       jobChargePerUnit: safeDouble(map['jobChargePerUnit']),
       additionalCharges: safeDouble(map['additionalCharges']),
-      issueLocation: safeString(map['issueLocation']),
-      receiveLocation: safeString(map['receiveLocation']),
+      issueLocation: PlaceNames.now.of(safeString(map['issueLocation'])),
+      receiveLocation: PlaceNames.now.of(safeString(map['receiveLocation'])),
       status: statusFromString(safeString(map['status'], 'draft')),
       updateOutputCost: safeBool(map['updateOutputCost']),
       expectedAt: map['expectedAt'] == null

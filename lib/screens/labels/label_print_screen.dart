@@ -27,11 +27,11 @@ import 'label_picture.dart';
 
 /// Composes a printable sheet of barcode / shelf labels.
 class LabelPrintScreen extends StatefulWidget {
-  const LabelPrintScreen({super.key, this.initialProduct});
+  const LabelPrintScreen({super.key, this.initialProducts = const []});
 
-  /// Pre-seeds the sheet, so "Print label" from a product opens here ready to
-  /// go rather than on an empty basket.
-  final ProductModel? initialProduct;
+  /// Pre-seeds the sheet, so "Print label" from a product, or from 32 new
+  /// prices, opens here ready to go rather than on an empty basket.
+  final List<ProductModel> initialProducts;
 
   @override
   State<LabelPrintScreen> createState() => _LabelPrintScreenState();
@@ -69,8 +69,10 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
   @override
   void initState() {
     super.initState();
-    final seed = widget.initialProduct;
-    if (seed != null) _requests.add(LabelRequest(product: seed));
+    _requests.addAll([
+      for (final product in widget.initialProducts)
+        LabelRequest(product: product),
+    ]);
   }
 
   Future<void> _addProduct() async {
@@ -171,7 +173,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.printLabels,
-      featureName: 'Label Printing',
+      featureName: 'Print labels',
       child: Builder(builder: _buildContent),
     );
   }
@@ -194,7 +196,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
 
     return AppScreenScaffold(
       icon: Icons.local_offer_rounded,
-      title: 'Label Printing',
+      title: 'Print labels',
       subtitle: labels == 0
           ? 'Barcode and shelf labels'
           : '${labels == 1 ? '1 label' : '$labels labels'} on '

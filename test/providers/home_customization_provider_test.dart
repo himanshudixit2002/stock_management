@@ -4,13 +4,16 @@ import 'package:stock_management/config/feature_access.dart';
 import 'package:stock_management/config/feature_visibility.dart';
 import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/permissions.dart';
+import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/providers/home_customization_provider.dart';
 
-FeatureVisibility _admin({Set<String> hidden = const {}, bool billing = true}) =>
-    FeatureVisibility(
-      permissions: AppPermissions.allTrue(),
-      gates: FeatureGateState(billing: billing, hiddenFeatures: hidden),
-    );
+FeatureVisibility _admin({
+  Set<String> hidden = const {},
+  bool billing = true,
+}) => FeatureVisibility(
+  permissions: AppPermissions.allTrue(),
+  gates: FeatureGateState(billing: billing, hiddenFeatures: hidden),
+);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -33,6 +36,19 @@ void main() {
     final again = HomeCustomizationProvider();
     await again.setCompanyId('c1');
     expect(again.selectedIds, ['stockIn', 'stockOut']);
+  });
+
+  test('what one page took over opens that page from an old tile', () async {
+    SharedPreferences.setMockInitialValues({});
+    final p = HomeCustomizationProvider();
+    await p.setCompanyId('c1');
+    // As an app from before wrote it down, with the page of its own it had.
+    await p.saveActions(['stockIn', 'release', 'holds']);
+    final again = HomeCustomizationProvider();
+    await again.setCompanyId('c1');
+    expect(again.selectedIds, ['stockIn', 'holds']);
+    final tile = HomeActionsRegistry.getById('holds')!;
+    expect((tile.label, tile.route), ('Kept aside', AppRoutes.stockHolds));
   });
 
   test('section choices persist per workspace', () async {
@@ -63,7 +79,9 @@ void main() {
     test('skip a switched-off module', () async {
       final p = HomeCustomizationProvider();
       await p.setCompanyId('c1');
-      final ids = p.visibleActions(_admin(hidden: {'fastPos'})).map((a) => a.id);
+      final ids = p
+          .visibleActions(_admin(hidden: {'fastPos'}))
+          .map((a) => a.id);
       expect(ids, isNot(contains('fastPos')));
       expect(ids, contains('stockIn'));
     });
@@ -79,13 +97,15 @@ void main() {
     test('skip what the role does not grant', () async {
       final p = HomeCustomizationProvider();
       await p.setCompanyId('c1');
-      final perms = AppPermissions.allTrue()
-        ..[AppPermissions.stockOut] = false;
+      final perms = AppPermissions.allTrue()..[AppPermissions.stockOut] = false;
       final vis = FeatureVisibility(
         permissions: perms,
         gates: const FeatureGateState(billing: true),
       );
-      expect(p.visibleActions(vis).map((a) => a.id), isNot(contains('stockOut')));
+      expect(
+        p.visibleActions(vis).map((a) => a.id),
+        isNot(contains('stockOut')),
+      );
     });
   });
 }

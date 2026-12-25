@@ -67,7 +67,7 @@ class RecentPanel extends StatelessWidget {
       name: change.productTitle,
       facts: [
         _when(change.date),
-        if (change.location.isNotEmpty) change.location,
+        if (change.place.isNotEmpty) change.place,
         if (change.userName.isNotEmpty) change.userName,
       ],
       figure: change.figure,

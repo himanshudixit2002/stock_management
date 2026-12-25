@@ -44,6 +44,17 @@ void main() {
       expect(invoice(amountPaid: 250).outstanding, 750);
     });
 
+    test('one paisa is nothing, two are something', () {
+      // 1955.13 - 413.06 - 1542.06 comes to 0.010000000000218279.
+      InvoiceModel of(double paid) => invoice(
+        grandTotal: 1955.13,
+        amountPaid: paid,
+        creditedAmount: 1542.06,
+      );
+      expect(of(413.06).outstanding, 0);
+      expect(of(413.05).outstanding, closeTo(0.02, 1e-9));
+    });
+
     test('subtracts credit notes — the bug', () {
       expect(invoice(creditedAmount: 400).outstanding, 600);
     });
@@ -66,6 +77,19 @@ void main() {
 
     test('a draft is not yet a claim', () {
       expect(invoice(status: InvoiceStatus.draft).outstanding, 0);
+    });
+
+    test('only bills are there to be paid', () {
+      // A credit note for 400 was "outstanding" by 400. The statement added that
+      // to the 600 left on the bill it belongs to.
+      for (final type in InvoiceType.values) {
+        final asks = type == InvoiceType.sales || type == InvoiceType.purchase;
+        expect(
+          invoice(type: type).outstanding,
+          asks ? 1000 : 0,
+          reason: '$type',
+        );
+      }
     });
 
     test('float residue below a cent reads as settled', () {
@@ -129,11 +153,7 @@ void main() {
       // document stores tax scaled by the invoice discount.
       final totals = calculateInvoiceTotals(
         lines: const [
-          InvoiceTotalsLineInput(
-            quantity: 10,
-            unitPrice: 100,
-            lineTaxRate: 18,
-          ),
+          InvoiceTotalsLineInput(quantity: 10, unitPrice: 100, lineTaxRate: 18),
         ],
         invoiceDiscountAmount: 100,
       );

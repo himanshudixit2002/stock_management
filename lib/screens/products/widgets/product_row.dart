@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
+import '../../../providers/settings_provider.dart';
 import '../../../utils/currency.dart';
+import '../../../utils/racks.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../../widgets/product_visuals.dart';
 import '../product_actions.dart';
@@ -34,7 +37,9 @@ class ProductRow extends StatelessWidget {
   /// The stock changes this person may make. Each swipe needs its own.
   final List<QuickStockMode> stockModes;
 
-  String get _about => [
+  /// Where to reach for it comes first: the rest may be cut off.
+  String _about(BuildContext context) => [
+    rackSaid(product.rackAt(context.watch<SettingsProvider>().startPlace)),
     product.categoryName,
     product.company,
     product.size,
@@ -45,11 +50,15 @@ class ProductRow extends StatelessWidget {
     final canIn = !picking && stockModes.contains(QuickStockMode.came);
     final canOut = !picking && stockModes.contains(QuickStockMode.went);
     final card = GestureDetector(
+      // As in every other list on the phone. What a menu showed here is under
+      // "More" while one is picked, and on its page.
       onLongPressStart: picking
           ? null
           : (details) {
               HapticFeedback.mediumImpact();
-              _menu(context, details.globalPosition);
+              onPick == null
+                  ? _menu(context, details.globalPosition)
+                  : onPick!();
             },
       onSecondaryTapUp: (details) => _menu(context, details.globalPosition),
       child: GlassCard(
@@ -114,32 +123,35 @@ class ProductRow extends StatelessWidget {
     onSelect: onPick,
   );
 
-  Widget _words(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        product.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 15,
-          height: 1.25,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPri(context),
-        ),
-      ),
-      if (_about.isNotEmpty) ...[
-        const SizedBox(height: 2),
+  Widget _words(BuildContext context) {
+    final about = _about(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Text(
-          _about,
-          maxLines: 1,
+          product.name,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPri(context),
+          ),
         ),
+        if (about.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            about,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 
   Widget _figures(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 132),
@@ -229,9 +241,10 @@ class StockPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final level = product.stockLevel;
     final color = level.color(context);
-    // Two figures only where they differ: some of it is kept aside.
+    // Two figures only where they differ: some of it is kept aside, or on the
+    // way.
     final total = product.formatQuantity(product.quantity);
-    final free = product.availableQuantity;
+    final free = product.sellableQuantity;
     final amount = free == product.quantity
         ? total
         // "0 of 12 pcs": the unit once is enough, and there is little room.

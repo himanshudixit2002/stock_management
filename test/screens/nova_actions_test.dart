@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,14 +16,16 @@ import 'package:stock_management/models/chat_message.dart';
 import 'package:stock_management/models/customer_model.dart';
 import 'package:stock_management/models/expense_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
-import 'package:stock_management/models/price_history_model.dart';
+import 'package:stock_management/models/khata_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/vendor_model.dart';
 import 'package:stock_management/screens/ai/actions/nova_actions.dart';
 import 'package:stock_management/screens/ai/actions/nova_open.dart';
 import 'package:stock_management/screens/ai/ai_chat_screen.dart';
 import 'package:stock_management/screens/ai/widgets/chat_action_card.dart';
+import 'package:stock_management/services/change_book.dart';
 import 'package:stock_management/services/database_service.dart';
+import 'package:stock_management/services/khata_service.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 
 final _day = DateTime(2026, 12, 22);
@@ -45,31 +48,78 @@ ProductModel _product(String id, String name, double price) => ProductModel(
   updatedByName: 'U',
 );
 
+/// The khatas of a shop: Sharma Traders owes 13,900.
+class _Khata implements KhataService {
+  final asked = <TakeMoney>[];
+  final takenBack = <String>[];
+  KhataException? refuses;
+
+  @override
+  Future<ReceiptModel> takeMoney(
+    TakeMoney ask, {
+    required KhataActor actor,
+  }) async {
+    if (refuses case final no?) throw no;
+    asked.add(ask);
+    final amount = ask.ways.fold(0.0, (sum, w) => sum + w.amount);
+    return ReceiptModel(
+      id: ask.receiptId,
+      partyId: ask.party.id,
+      partyName: ask.party.name,
+      amount: amount,
+      ways: ask.ways,
+      owedBefore: 13900,
+      owedAfter: 13900 - amount,
+      date: ask.at,
+      createdAt: ask.at,
+    );
+  }
+
+  @override
+  Future<void> takeBack({
+    required String receiptId,
+    required KhataActor actor,
+    bool bounced = false,
+    String why = '',
+    Iterable<String> laterBillIds = const [],
+    Iterable<String> usedIds = const [],
+  }) async => takenBack.add(receiptId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
 /// Records what it is asked to write. Anything not listed here throws, so an
 /// action that reaches for an unexpected write fails its test.
 class _Db implements DatabaseService {
-  final payments = <(String, PaymentRecord)>[];
   final expenses = <ExpenseModel>[];
   final deletedExpenses = <String>[];
   final customers = <CustomerModel>[];
   final credit = <(String, double?, bool?)>[];
-  final patches = <Map<String, Map<String, Object?>>>[];
-  final history = <PriceHistoryModel>[];
   final audit = <AuditLogModel>[];
   final damage = <Map<String, Object?>>[];
   Map<String, ProductModel> products = {
     'p1': _product('p1', 'Parle-G', 85),
     'p2': _product('p2', 'Lays', 20),
   };
-  Set<String> refuseInvoices = {};
+  Set<String> goneBills = {};
 
   @override
-  Future<void> recordPaymentOnInvoice(String id, PaymentRecord payment) async {
-    if (refuseInvoices.contains(id)) {
-      throw Exception('Payment amount exceeds amount due');
-    }
-    payments.add((id, payment));
-  }
+  Future<InvoiceModel?> getInvoiceById(String id) async =>
+      goneBills.contains(id)
+      ? null
+      : InvoiceModel(
+          id: id,
+          invoiceNumber: 'INV',
+          customerId: 'c1',
+          customerName: 'Sharma Traders',
+          grandTotal: 9000,
+          invoiceDate: _day,
+          dueDate: _day,
+          createdAt: _day,
+          updatedAt: _day,
+        );
 
   @override
   Future<String> addExpense(ExpenseModel e) async {
@@ -104,19 +154,12 @@ class _Db implements DatabaseService {
     String id, {
     double? creditLimit,
     bool? creditHold,
+    int? paymentTermDays,
+    int? payDay,
   }) async => credit.add((id, creditLimit, creditHold));
 
   @override
   Future<ProductModel?> getProduct(String id) async => products[id];
-
-  @override
-  Future<int> patchProducts(Map<String, Map<String, Object?>> p) async {
-    patches.add(p);
-    return p.length;
-  }
-
-  @override
-  Future<void> addPriceHistory(PriceHistoryModel p) async => history.add(p);
 
   @override
   Future<List<VendorModel>> getVendorsOnce() async => [
@@ -182,12 +225,28 @@ Map<String, dynamic> _action(String tool, Map<String, dynamic> args) => {
 
 void main() {
   late _Db db;
+  late FakeFirebaseFirestore shop;
+  late ChangeBook changes;
   late NovaActionRunner runner;
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     db = _Db();
-    runner = NovaActionRunner(db, userId: 'u1', userName: 'Asha', symbol: '₹');
+    shop = FakeFirebaseFirestore();
+    changes = ChangeBook(companyId: 'c', firestore: shop);
+    for (final p in db.products.values) {
+      await shop.doc('companies/c/products/${p.id}').set(p.toMap());
+    }
+    runner = NovaActionRunner(
+      db,
+      userId: 'u1',
+      userName: 'Asha',
+      symbol: '₹',
+      changes: changes,
+    );
   });
+
+  Future<Map<String, dynamic>> stored(String id) async =>
+      (await shop.doc('companies/c/products/$id').get()).data()!;
 
   test('the app can do everything the assistant can propose', () {
     final listed =
@@ -214,6 +273,18 @@ void main() {
   });
 
   group('payments', () {
+    late _Khata khata;
+
+    setUp(() {
+      khata = _Khata();
+      runner = NovaActionRunner(
+        db,
+        userId: 'u1',
+        userName: 'Asha',
+        khata: khata,
+      );
+    });
+
     Map<String, dynamic> payment() => _action('record_payment', {
       'customer': 'Sharma Traders',
       'method': 'upi',
@@ -224,34 +295,41 @@ void main() {
       ],
     });
 
-    test('go to the invoices the card named', () async {
+    test('are one slip for the person, on the bills the card named', () async {
       final outcome = await runner.run(payment());
       expect(outcome.ok, isTrue);
-      expect(
-        [for (final (id, p) in db.payments) (id, p.amount, p.method)],
-        [('i7', 8000.0, 'upi'), ('i9', 2000.0, 'upi')],
-      );
+      final ask = khata.asked.single;
+      expect(ask.party.id, 'c1');
+      expect((ask.ways.single.method, ask.ways.single.amount), ('upi', 10000));
+      expect(ask.openBillIds, ['i7', 'i9']);
+      expect(ask.first, 'i7');
       expect(outcome.message, contains('₹10,000.00'));
-      expect(outcome.message, contains('still owe **₹3,000.00**'));
+      // As the khata says it, not as Nova reckoned.
+      expect(outcome.message, contains('still owe **₹3,900.00**'));
       expect(db.audit.single.action, 'nova_record_payment');
       expect(db.audit.single.userName, 'Asha');
+
+      final back = await outcome.undo!();
+      expect(back.ok, isTrue);
+      expect(khata.takenBack, [ask.receiptId]);
     });
 
-    test('say exactly how far they got when one is refused', () async {
-      db.refuseInvoices = {'i9'};
+    test('record nothing when the shop refuses it', () async {
+      khata.refuses = const KhataException('There is nothing left to pay.');
       final outcome = await runner.run(payment());
-      expect(outcome.ok, isFalse);
-      expect(outcome.wroteSome, isTrue);
-      expect(outcome.message, contains('₹8,000.00'));
-      expect(outcome.message, contains('INV-9'));
-    });
-
-    test('record nothing when the first is refused', () async {
-      db.refuseInvoices = {'i7'};
-      final outcome = await runner.run(payment());
-      expect(outcome.wroteSome, isFalse);
-      expect(outcome.message, startsWith('Nothing was recorded'));
+      expect(outcome.changedNothing, isTrue);
+      expect(
+        outcome.message,
+        'Nothing was recorded: There is nothing left to pay.',
+      );
       expect(db.audit, isEmpty);
+    });
+
+    test('record nothing when the bill is gone', () async {
+      db.goneBills = {'i7'};
+      final outcome = await runner.run(payment());
+      expect(outcome.changedNothing, isTrue);
+      expect(khata.asked, isEmpty);
     });
   });
 
@@ -266,24 +344,52 @@ void main() {
 
     test('are written, logged and can be put back', () async {
       final outcome = await runner.run(change());
-      expect(db.patches.single['p1']!['sellingPrice'], 90.0);
-      expect(db.patches.single['p1']!['updatedByName'], 'Asha');
-      expect(db.patches.single['p1']!.containsKey('costPrice'), isFalse);
+      final p1 = await stored('p1');
+      expect((p1['sellingPrice'], p1['costPrice']), (90.0, 10.0));
+      expect(p1['updatedByName'], 'Asha');
+      final history = await shop.collection('companies/c/priceHistory').get();
       expect(
-        [for (final h in db.history) (h.oldValue, h.newValue)],
-        [(85.0, 90.0), (20.0, 21.0)],
+        {
+          for (final h in history.docs)
+            h['productId']: (h['oldValue'], h['newValue']),
+        },
+        {'p1': (85.0, 90.0), 'p2': (20.0, 21.0)},
       );
       final back = await outcome.undo!();
-      expect(db.patches.last['p1']!['sellingPrice'], 85.0);
-      expect(db.patches.last['p2']!['sellingPrice'], 20.0);
+      expect((await stored('p1'))['sellingPrice'], 85.0);
+      expect((await stored('p2'))['sellingPrice'], 20.0);
       expect(back.message, contains('Put all 2 prices back'));
     });
 
+    test('stand on the page What was changed, for any other day', () async {
+      await runner.run(change());
+      final line = (await changes.latest()).single;
+      expect(
+        (line.title, line.count, line.byName, line.kind),
+        ('New prices, by Nova', 2, 'Asha', ChangeKind.prices),
+      );
+      await changes.putBack(line.id, userId: 'u1', userName: 'Asha');
+      expect((await stored('p1'))['sellingPrice'], 85.0);
+    });
+
     test('someone else changed meanwhile are left alone', () async {
-      db.products['p1'] = _product('p1', 'Parle-G', 88);
+      await shop.doc('companies/c/products/p1').update({'sellingPrice': 88});
       final outcome = await runner.run(change());
-      expect(db.patches.single.keys, ['p2']);
+      expect((await stored('p1'))['sellingPrice'], 88);
+      expect((await stored('p2'))['sellingPrice'], 21.0);
       expect(outcome.message, contains('left 1 alone'));
+    });
+
+    test('that got another price since stay when it is undone', () async {
+      final outcome = await runner.run(change());
+      await shop.doc('companies/c/products/p1').update({'sellingPrice': 95});
+      final back = await outcome.undo!();
+      expect((await stored('p1'))['sellingPrice'], 95);
+      expect((await stored('p2'))['sellingPrice'], 20.0);
+      expect(
+        back.message,
+        'Put 1 back. 1 got another price since, so I left it.',
+      );
     });
   });
 
@@ -329,13 +435,13 @@ void main() {
         'products': products,
       }),
     );
-    expect(db.patches.last['p1']!['preferredVendorId'], 'v1');
+    expect((await stored('p1'))['preferredVendorId'], 'v1');
     final moved = await runner.run(
       _action('set_category', {'category': 'Grocery', 'products': products}),
     );
-    expect(db.patches.last['p1']!['categoryId'], 'c2');
+    expect((await stored('p1'))['categoryId'], 'c2');
     await moved.undo!();
-    expect(db.patches.last['p1']!['categoryName'], 'Snacks');
+    expect((await stored('p1'))['categoryName'], 'Snacks');
     await runner.run(
       _action('report_damage', {
         'product_id': 'p1',
@@ -399,7 +505,7 @@ void main() {
     test('say why when they cannot be opened', () {
       final expenses = NovaOpen.byId('expenses')!;
       const nobody = FeatureVisibility(permissions: {});
-      expect(NovaOpen.blocked(expenses, nobody), contains("cannot open"));
+      expect(NovaOpen.blocked(expenses, nobody), contains("may not open"));
       final off = FeatureVisibility(
         permissions: const {'canViewExpenses': true},
         gates: FeatureGateState(hiddenFeatures: {expenses.id}),

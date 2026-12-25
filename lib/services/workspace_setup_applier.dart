@@ -208,10 +208,11 @@ class WorkspaceSetupApplier {
       ..._addedProducts,
     };
     final now = DateTime.now();
-    final location =
-        plan.locations.firstOrNull ??
-        settings.locations.firstOrNull ??
-        plan.preset.defaultLocation;
+    // The place bills will take it from again, not the first one that was said:
+    // "a godown and a shop" put the goods where no bill looked for them.
+    final location = settings.startPlace.isNotEmpty
+        ? settings.startPlace
+        : plan.locations.firstOrNull ?? plan.preset.defaultLocation;
     var saved = true;
     for (final item in plan.items) {
       final key = item.name.toLowerCase();

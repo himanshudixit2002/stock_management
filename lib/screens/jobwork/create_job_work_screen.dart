@@ -14,6 +14,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -86,7 +87,6 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   void initState() {
     super.initState();
     final order = widget.order;
-    final locations = context.read<SettingsProvider>().locations;
     if (order != null) {
       _reference.text = order.referenceNumber;
       _outputQuantity.text = '${order.outputQuantity}';
@@ -109,7 +109,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       _updateOutputCost = order.updateOutputCost;
       _lines = [for (final part in order.components) _Line(part)];
     } else {
-      _issueLocation = locations.isNotEmpty ? locations.first : 'Main';
+      _issueLocation = defaultStockLocation(context.read<SettingsProvider>());
       _receiveLocation = _issueLocation;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -366,7 +366,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageJobWork,
-      featureName: 'Job Work',
+      featureName: 'Job work',
       child: Builder(builder: _buildContent),
     );
   }
@@ -376,6 +376,8 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     final busy = context.watch<JobWorkProvider>().isBusy;
     final products = context.watch<ProductProvider>().analyticsProducts;
     final symbol = Money.symbolOf(context);
+    final seesCosts =
+        context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
     final outputQuantity = int.tryParse(_outputQuantity.text.trim()) ?? 0;
 
     // What the finished unit will cost: the components it consumes at today's
@@ -533,7 +535,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       Text(
         'Saving does not change stock. Parts leave the shelf only '
         'when you send the job. They are still yours, shown as '
-        '"At vendor", until finished goods come back.',
+        '"With a worker", until finished goods come back.',
         style: TextStyle(
           fontSize: 13,
           height: 1.4,
@@ -570,8 +572,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                   ),
                 ],
                 side: [
-                  cost,
-                  const SizedBox(height: 14),
+                  if (seesCosts) ...[cost, const SizedBox(height: 14)],
                   ...save,
                   const SizedBox(height: 16),
                   money,
@@ -640,7 +641,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                         ],
                       ),
                       money,
-                      cost,
+                      if (seesCosts) cost,
                       const SizedBox(height: 20),
                       ...save,
                     ],

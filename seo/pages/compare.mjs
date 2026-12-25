@@ -52,13 +52,10 @@ const moreAboutMoving =
   '<p>Old bills stay in the old app. Read more about <a href="/compare/switch-from-billing-apps">moving from another app</a>.</p>';
 
 const importStep =
-  '<li>Use <b>Import from Excel</b> in SmartShelfKart. It reads .xlsx and .csv files. If a product is already there, the app finds it by its code or barcode.</li>';
+  '<li>Use <b>Bring your list</b> in SmartShelfKart. It reads .xlsx and .csv files. If a product is already there, the app finds it by its code, its barcode or its name. Before anything is saved it shows you one of your own products and asks if it is right.</li>';
 
-/* The import finds the GST column of a file but does not save it on the product
-   (convertToProducts in lib/services/excel_service.dart). When the app keeps it,
-   this step can go. */
 const gstRateStep =
-  '<li>Check the GST rates. They do not come with the file. Set your usual rate once. On products with another rate, look at the rate on the bill too.</li>';
+  '<li>The GST rates come with the file. 12% and 28% have ended for most goods, so the app asks you what those products have now.</li>';
 
 const calculatorStrip = () =>
   section({
@@ -372,8 +369,9 @@ const vsKhatabook = {
   <ol>
   <li>Save what Khatabook gives you as Excel or CSV: your customers, and the item list if there is one.</li>
   <li>If your stock is in another file, clean that file first. Put one product in one row, with its name, barcode and quantity.</li>
-  <li>Use <b>Import from Excel</b> in SmartShelfKart. It reads .xlsx and .csv files. If a customer is missing, add them when you make their first bill.</li>
-  <li>SmartShelfKart keeps old udhaar only as a note on the customer. So leave it in Khatabook until it is paid.</li>
+  <li>Use <b>Bring your list</b> in SmartShelfKart. It reads .xlsx and .csv files. You can also paste lines like "Ramesh 450".</li>
+  <li>The old udhaar comes along. It stands as the first line in the khata of each customer, and when they pay, it is paid first. If the file does not say who owes whom, the app asks you once.</li>
+  <li>Was it the wrong file? Take it back with one tap. What was paid since stays.</li>
   <li>Make new bills in SmartShelfKart. When money is due, send the reminder from there, on WhatsApp.</li>
   </ol>
   ${moreAboutMoving}

@@ -13,35 +13,56 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../models/invoice_model.dart';
+import '../../models/khata_model.dart' show MoneyWay;
+import '../../models/name_slip.dart';
 import '../../models/pos_cart.dart';
+import '../../models/pos_slip.dart';
 import '../../models/product_model.dart';
+import '../../models/stock_hold_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/favorites_provider.dart';
+import '../../providers/khata_provider.dart';
 import '../../providers/pos_sync_provider.dart';
 import '../../providers/price_list_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/register_session_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/slip_provider.dart';
+import '../../providers/stock_provider.dart';
 import '../../services/billing_pdf_service.dart';
 import '../../services/counter_sale_service.dart';
 import '../../services/credit_control_service.dart';
+import '../../services/customer_sales.dart';
+import '../../services/khata_service.dart';
 import '../../services/pos_draft_store.dart';
+import '../../services/slip_service.dart' show SlipGoods, TieStart;
 import '../../services/thermal_receipt_pdf.dart';
+import '../../utils/category_tree.dart';
 import '../../utils/desk.dart';
 import '../../utils/currency.dart';
+import '../../utils/default_location.dart';
 import '../../utils/invoice_print_format.dart';
 import '../../utils/linked_order_policy.dart';
 import '../../utils/pos_invoice_builder.dart';
 import '../../utils/product_look.dart';
+import '../../utils/stock_rights.dart';
+import '../../utils/slip_words.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_elephant.dart';
+import '../../widgets/khata/khata_data.dart';
+import '../../widgets/khata/take_money_sheet.dart';
 import '../../widgets/permission_gate.dart';
+import '../billing/widgets/goods_back_sheet.dart';
+import '../day/cash_out_sheet.dart';
+import '../stock/widgets/slips_here.dart'
+    show slipOfCode, slipWaits, slipsLike, slipsOf;
+import '../stock/widgets/slip_rest.dart';
 import 'pos_catalog.dart';
 import 'pos_controller.dart';
 import 'pos_sounds.dart';
@@ -49,13 +70,13 @@ import 'widgets/bill_panel.dart';
 import 'widgets/bill_sheets.dart';
 import 'widgets/camera_scan_sheet.dart';
 import 'widgets/customer_sheet.dart';
+import 'widgets/kept_for_sheet.dart';
 import 'widgets/line_editor.dart';
 import 'widgets/payment_sheet.dart';
 import 'widgets/pos_help.dart';
 import 'widgets/pos_ui.dart';
 import 'widgets/product_panel.dart';
 import 'widgets/recent_bills_sheet.dart';
-import 'widgets/refund_sheet.dart';
 import 'widgets/sale_done_view.dart';
 import 'widgets/shift_sheet.dart';
 import 'widgets/toy_flight.dart';
@@ -102,6 +123,7 @@ class _CounterState extends State<_Counter> {
   ];
 
   late final PosController _pos;
+  late final PriceListProvider _prices;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _sounds = PosSounds();
@@ -113,6 +135,9 @@ class _CounterState extends State<_Counter> {
 
   /// Messages while the bill is open as a sheet, which covers the usual ones.
   final _sheetMessages = GlobalKey<ScaffoldMessengerState>();
+
+  /// The bill, while it is open as a sheet.
+  BuildContext? _billSheet;
 
   PosCatalog _catalog = PosCatalog(products: const []);
   Object? _catalogOf;
@@ -157,11 +182,12 @@ class _CounterState extends State<_Counter> {
     final companyId = context.read<SettingsProvider>().companyId;
     final settings = context.read<BillingSettingsProvider>();
     final workspace = context.read<SettingsProvider>();
-    final prices = context.read<PriceListProvider>();
+    final prices = _prices = context.read<PriceListProvider>();
     _pos = PosController(
       companyId: companyId,
       userId: user.uid,
       isAdmin: user.isAdmin,
+      askOwner: () => context.read<AuthProvider>().askOwner,
       newId: () => CounterSaleService(companyId: companyId).newId(),
       settings: () => settings.settings,
       productById: (id) => _catalog.byId(id),
@@ -173,8 +199,11 @@ class _CounterState extends State<_Counter> {
           )
           .unitPrice,
       locations: () => workspace.locations,
+      mainPlace: () => mainStockLocation(workspace),
+      startPlace: () => defaultStockLocation(workspace),
     );
     unawaited(_pos.restore());
+    prices.addListener(_pos.pricesChanged);
     HardwareKeyboard.instance.addHandler(_onKey);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -218,6 +247,7 @@ class _CounterState extends State<_Counter> {
     _sounds.dispose();
     _search.dispose();
     _searchFocus.dispose();
+    _prices.removeListener(_pos.pricesChanged);
     _pos.dispose();
     super.dispose();
   }
@@ -238,7 +268,12 @@ class _CounterState extends State<_Counter> {
         now: DateTime.now(),
       );
     }
-    final key = (products, _billsPerProduct, favourites.join('|'));
+    final key = (
+      products,
+      _billsPerProduct,
+      favourites.join('|'),
+      CategoryTree.now,
+    );
     if (key == _catalogOf) return;
     _catalogOf = key;
     _catalog = PosCatalog(
@@ -261,7 +296,8 @@ class _CounterState extends State<_Counter> {
 
   void _say(String message, {String? action, VoidCallback? onAction}) {
     final messenger =
-        _sheetMessages.currentState ?? ScaffoldMessenger.of(context);
+        (_billSheet == null ? null : _sheetMessages.currentState) ??
+        ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
     final wide = !_compact;
     messenger.showSnackBar(
@@ -308,6 +344,14 @@ class _CounterState extends State<_Counter> {
           return const PosScanReply('Not added.', added: false);
         }
         return _add(product, quantity: quantity, from: place, quiet: quiet);
+      case PosKept(:final reason, quantity: final wanted):
+        return _askAboutKept(
+          product,
+          reason,
+          quantity: wanted,
+          from: from,
+          quiet: quiet,
+        );
       case PosAdded(:final line, :final notice):
         _sounds.scanned();
         _selected = '';
@@ -321,6 +365,242 @@ class _CounterState extends State<_Counter> {
           added: true,
         );
     }
+  }
+
+  // --- Goods that are kept for somebody --------------------------------------
+
+  /// Somebody wants [product], and what is there has a name on it: whose, and what
+  /// happens now.
+  Future<PosScanReply> _askAboutKept(
+    ProductModel product,
+    String reason, {
+    required int quantity,
+    String? from,
+    bool quiet = false,
+  }) async {
+    _sounds.rejected();
+    final user = _user;
+    final own = _pos.cart.slip?.id;
+    final slips = [
+      if (user.mayKnowForWhom)
+        for (final slip in slipsOf(context, listen: false))
+          if (slip.id != own && slip.productIds.contains(product.id)) slip,
+    ];
+    if (slips.isEmpty) {
+      if (!quiet) _say(reason);
+      return PosScanReply(reason, added: false);
+    }
+    final answer = await showPosPanel<KeptAnswer>(
+      context,
+      maxWidth: 460,
+      builder: (context) => PosKeptSheet(
+        product: product,
+        slips: slips,
+        productById: _catalog.byId,
+        symbol: _symbol,
+        maySell: user.hasPermission(AppPermissions.releaseStock),
+        askOwner: context.read<AuthProvider>().askOwner,
+        mayBeMore: _pos.settings().allowSaleBeyondStock,
+      ),
+    );
+    const no = PosScanReply('Not added.', added: false);
+    if (!mounted || answer == null) return no;
+    switch (answer) {
+      case (KeptChoice.bill, final slip?):
+        return _takeSlip(slip, product: product, asked: quantity);
+      case (KeptChoice.ask, final slip?):
+        await shareSlipOnWhatsApp(context, slip, wanted: true);
+        return no;
+      case (KeptChoice.sellAnyway, final slip?):
+        return _lend(slip, product, quantity, quiet: quiet);
+      case (KeptChoice.oneMore, _):
+        final added = _pos.add(
+          product,
+          quantity: quantity,
+          from: from,
+          moreThere: true,
+        );
+        if (added is! PosAdded) return no;
+        _sounds.scanned();
+        return PosScanReply(
+          '${product.name}, ${added.line.quantityLabel}',
+          added: true,
+        );
+      default:
+        return no;
+    }
+  }
+
+  /// [quantity] pieces that are kept on [slip] go to the person of this bill. It is
+  /// written down when the bill is saved, and not before.
+  Future<PosScanReply> _lend(
+    NameSlip slip,
+    ProductModel product,
+    int quantity, {
+    bool quiet = false,
+  }) async {
+    var open = quantity;
+    String? from;
+    for (final line in slip.lines) {
+      if (line.productId != product.id || open <= 0) continue;
+      final many = open < line.remainingQuantity
+          ? open
+          : line.remainingQuantity;
+      open -= many;
+      if (line.hasLocation) from ??= line.location;
+      _pos.lend(
+        PosLent(
+          lineId: line.id,
+          name: slip.name,
+          productId: product.id,
+          place: line.location,
+          many: many,
+        ),
+      );
+    }
+    final reply = await _add(
+      product,
+      quantity: quantity,
+      from: from ?? _pos.location,
+      quiet: quiet,
+    );
+    if (reply.added && !quiet && mounted) {
+      _say(
+        '${slip.name} gets one less. It is written down when the bill is saved.',
+      );
+    }
+    return reply;
+  }
+
+  /// The person of [slip] stands here. Their goods and their name go on the open
+  /// bill, or on a new one when that is somebody else's.
+  Future<PosScanReply> _takeSlip(
+    NameSlip slip, {
+    ProductModel? product,
+    int asked = 0,
+  }) async {
+    final slips = context.read<SlipProvider>();
+    var live = slip;
+    if (!slip.isSlip) {
+      final id = await slips.asSlip(
+        slip,
+        isOnline: context.read<PosSyncProvider>().isOnline,
+      );
+      if (!mounted) return const PosScanReply('Not added.', added: false);
+      if (id == null) {
+        final why = slips.errorMessage ?? 'It did not work.';
+        _say(why);
+        return PosScanReply(why, added: false);
+      }
+      live = slip.named(id);
+    }
+    final cart = _pos.cart;
+    final others =
+        cart.isNotEmpty &&
+        (cart.slip != null && cart.slip!.id != live.id ||
+            product == null &&
+                cart.customerName.isNotEmpty &&
+                cart.customerId != live.customerId);
+    final before = PosHeldBillsSheet.nameOr(cart);
+    if (others) _pos.hold();
+    final problem = _pos.takeSlip(
+      live,
+      customer: context.read<CustomerProvider>().getCustomerById(
+        live.customerId,
+      ),
+      product: product,
+      asked: asked,
+    );
+    if (problem != null) {
+      _say(problem);
+      return PosScanReply(problem, added: false);
+    }
+    _sounds.scanned();
+    _say(
+      others
+          ? 'The bill of $before waits under "Bills to finish".'
+          : 'The goods of ${live.name} are on the bill.',
+    );
+    return PosScanReply('Tied up for ${live.name}', added: true);
+  }
+
+  /// The tag of a bundle was scanned, or its number typed. Null when [code] is
+  /// neither, or belongs to a product.
+  Future<PosScanReply>? _slipCode(String code) {
+    final slip = slipOfCode(context, code);
+    if (slipIdIn(code) == null &&
+        (slip == null || _catalog.withCode(code.trim()).isNotEmpty)) {
+      return null;
+    }
+    if (slip != null) return _takeSlip(slip);
+    const gone =
+        'Nothing is tied up on this slip any more. It was handed out, or put '
+        'back on the shelf.';
+    _sounds.rejected();
+    _say(gone);
+    return Future.value(const PosScanReply(gone, added: false));
+  }
+
+  /// A bundle that lies here for the customer on the bill, and is not on it.
+  NameSlip? get _theirSlip {
+    final cart = _pos.cart;
+    if (cart.slip != null || !cart.hasCustomer || !_user.mayKnowForWhom) {
+      return null;
+    }
+    return slipsOf(
+      context,
+      listen: false,
+    ).where((s) => !s.isOrder && s.customerId == cart.customerId).firstOrNull;
+  }
+
+  void _leaveSlip() {
+    final name = _pos.cart.slip?.name;
+    if (name == null) return;
+    _pos.leaveSlip();
+    _offerUndo('The goods of $name stay tied up');
+  }
+
+  /// The goods lie on the counter already, and the customer comes for them another
+  /// day: they are tied up under a name, and this bill is not needed any more.
+  Future<void> _keepAside() async {
+    final cart = _pos.cart;
+    final loose = [
+      for (final line in cart.lines)
+        if (!line.fromSlip && !line.isCustom) line,
+    ];
+    if (loose.isEmpty) {
+      _say(
+        cart.slip == null
+            ? 'Only things from your products can be kept.'
+            : 'They are tied up already.',
+      );
+      return;
+    }
+    final all = cart.lines.fold(0.0, (sum, line) => sum + line.net);
+    final off = 1 - cart.discount.percentOf(all) / 100;
+    await Navigator.pushNamed(
+      context,
+      AppRoutes.stockHold,
+      arguments: TieStart(
+        customerId: cart.customerId,
+        name: cart.customerName,
+        phone: cart.customerPhone,
+        goods: [
+          for (final line in loose)
+            SlipGoods(
+              productId: line.productId,
+              name: line.name,
+              quantity: line.quantity,
+              unit: line.baseUnit,
+              price: roundMoney(line.net * off / line.quantity),
+            ),
+        ],
+        onTied: () => _pos.tiedUp([for (final line in loose) line.id]),
+      ),
+    );
+    if (!mounted) return;
+    if (_pos.cart.isEmpty) _closeBill();
+    unawaited(context.read<ProductProvider>().loadAnalytics(force: true));
   }
 
   /// Tapped on the shelf: once it is on the bill, its toy goes over to it.
@@ -357,6 +637,11 @@ class _CounterState extends State<_Counter> {
   /// Enter in the search box, or the end of a scan.
   Future<void> _submit(String raw) async {
     _typing?.cancel();
+    if (_slipCode(raw) case final slip?) {
+      _search.clear();
+      await slip;
+      return;
+    }
     final query = PosQuery.parse(raw);
     if (query.text.isEmpty) return;
     if (_catalog.products.isEmpty) {
@@ -374,6 +659,11 @@ class _CounterState extends State<_Counter> {
         coded.firstOrNull ??
         (query.looksLikeCode ? null : _catalog.search(query.text).firstOrNull);
     if (product == null) {
+      if (slipsLike(context, query.text) case [final slip]) {
+        _search.clear();
+        await _takeSlip(slip);
+        return;
+      }
       _sounds.rejected();
       _expectNext();
       return;
@@ -393,6 +683,7 @@ class _CounterState extends State<_Counter> {
   }
 
   Future<PosScanReply> _scanned(String code) async {
+    if (_slipCode(code) case final slip?) return slip;
     final matches = _catalog.withCode(code);
     if (matches.isEmpty) {
       _sounds.rejected();
@@ -563,11 +854,25 @@ class _CounterState extends State<_Counter> {
   }
 
   void _changeQuantity(PosLine line, int by) {
-    final refused = _pos.changeQuantity(line.id, by);
-    if (refused != null) {
-      _sounds.rejected();
-      _say(refused);
+    final product = _catalog.byId(line.productId);
+    // One more than is tied up for them is an ordinary one, at today's price.
+    if (by > 0 &&
+        product != null &&
+        line.fromSlip &&
+        _pos.tiedLeft(line) < by) {
+      unawaited(_add(product, quantity: by));
+      return;
     }
+    final refused = _pos.changeQuantity(line.id, by);
+    if (refused == null) return;
+    if (product != null && _pos.keptForOthers(product) > 0) {
+      unawaited(
+        _askAboutKept(product, refused, quantity: by, from: line.location),
+      );
+      return;
+    }
+    _sounds.rejected();
+    _say(refused);
   }
 
   // --- Panels --------------------------------------------------------------
@@ -578,7 +883,7 @@ class _CounterState extends State<_Counter> {
       pos: _pos,
       lineId: line.id,
       symbol: _symbol,
-      showCost: _user.isAdmin,
+      showCost: _user.seesCosts,
       onRemoved: _offerUndo,
     ),
   );
@@ -598,8 +903,7 @@ class _CounterState extends State<_Counter> {
 
   Future<void> _chooseCustomer() async {
     final customers = context.read<CustomerProvider>();
-    final billing = context.read<BillingProvider>();
-    final sync = context.read<PosSyncProvider>();
+    final owes = oweBook(context, listen: false);
     final user = _user;
     final chosen = await showPosPanel<Object>(
       context,
@@ -607,16 +911,19 @@ class _CounterState extends State<_Counter> {
         customers: customers,
         symbol: _symbol,
         selectedId: _pos.cart.customerId,
-        duesOf: (id) =>
-            billing.customerOutstanding(id) + sync.waitingDuesOf(id),
+        duesOf: owes.of,
         canAdd: user.hasPermission(AppPermissions.addCustomers),
-        online: sync.isOnline,
+        canEdit: user.hasPermission(AppPermissions.editCustomers),
         createdBy: user.uid,
         createdByName: user.name,
       ),
     );
     if (!mounted || chosen == null) return;
+    final slip = _pos.cart.slip;
     _pos.setCustomer(chosen is CustomerModel ? chosen : null);
+    if (slip != null && _pos.cart.slip == null) {
+      _offerUndo('The goods of ${slip.name} stay tied up');
+    }
   }
 
   Future<void> _chooseLocation() async {
@@ -629,7 +936,10 @@ class _CounterState extends State<_Counter> {
         selected: _pos.location,
       ),
     );
-    if (place != null) _pos.setLocation(place);
+    if (place == null || !mounted) return;
+    _pos.setLocation(place);
+    // Stock In and counting on this phone start there as well.
+    unawaited(context.read<SettingsProvider>().setPhonePlace(place));
   }
 
   Future<void> _discount() => showPosPanel<void>(
@@ -642,17 +952,22 @@ class _CounterState extends State<_Counter> {
 
   Future<void> _hold() async {
     if (_pos.cart.isEmpty) return;
-    final label = await showPosPanel<String>(
+    final answer = await showPosPanel<Object>(
       context,
-      builder: (_) =>
-          PosHoldSheet(suggestion: PosHeldBillsSheet.nameOf(_pos.cart)),
+      builder: (_) => PosHoldSheet(
+        suggestion: PosHeldBillsSheet.nameOf(_pos.cart),
+        mayKeep: _user.mayTieSlips,
+      ),
     );
-    if (!mounted || label == null) return;
-    final name = label.trim().isEmpty
+    if (!mounted || answer == null) return;
+    if (answer is! String) return _keepAside();
+    final name = answer.trim().isEmpty
         ? PosHeldBillsSheet.nameOf(_pos.cart)
-        : label.trim();
-    _pos.hold(label: label);
-    _say('$name is on hold');
+        : answer.trim();
+    _pos.hold(label: answer);
+    // The next customer starts at the shelf.
+    _closeBill();
+    _say('$name waits under "Bills to finish"');
   }
 
   Future<void> _showHeld() async {
@@ -695,24 +1010,36 @@ class _CounterState extends State<_Counter> {
   Future<void> _showBill() async {
     await showPosPanel<void>(
       context,
-      builder: (sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * 0.92,
-        child: ScaffoldMessenger(
-          key: _sheetMessages,
-          child: Scaffold(
-            backgroundColor: Colors.transparent,
-            resizeToAvoidBottomInset: false,
-            body: _bill(
-              inSheet: true,
-              onPay: () {
-                Navigator.pop(sheetContext);
-                unawaited(_pay());
-              },
+      builder: (sheetContext) {
+        _billSheet = sheetContext;
+        return SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.92,
+          child: ScaffoldMessenger(
+            key: _sheetMessages,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              resizeToAvoidBottomInset: false,
+              body: _bill(
+                inSheet: true,
+                onPay: () {
+                  _closeBill();
+                  unawaited(_pay());
+                },
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
+    _billSheet = null;
+  }
+
+  /// Closes the sheet with the bill, when it is open. What is said from now on is
+  /// said on the page: the sheet would take it away with it.
+  void _closeBill() {
+    final sheet = _billSheet;
+    _billSheet = null;
+    if (sheet != null && sheet.mounted) Navigator.pop(sheet);
   }
 
   // --- Money ---------------------------------------------------------------
@@ -720,23 +1047,43 @@ class _CounterState extends State<_Counter> {
   CustomerModel? get _customer =>
       context.read<CustomerProvider>().getCustomerById(_pos.cart.customerId);
 
-  double _duesOf(String customerId) => customerId.isEmpty
-      ? 0
-      : context.read<BillingProvider>().customerOutstanding(customerId) +
-            context.read<PosSyncProvider>().waitingDuesOf(customerId);
-
   CreditExposure? _creditFor(double due) {
     final customer = _customer;
     if (customer == null) return null;
+    if (!KhataRights.of(context, listen: false).see) {
+      return CreditControlService.unknown(customer);
+    }
+    final khata = khataView(context, customer.id, listen: false);
     return CreditControlService.exposureAfterSale(
       customer: customer,
-      invoices: context.read<BillingProvider>().invoices,
+      invoices: khata.bills,
+      khata: khata.khata,
       symbol: _symbol,
-      amount: due + context.read<PosSyncProvider>().waitingDuesOf(customer.id),
+      amount: due,
     );
   }
 
-  Future<PosSaleOutcome> _sell(List<PosTender> tenders) async {
+  /// Old debts are paid at the counter too, with or without goods.
+  void _takeDues() {
+    final customer = _customer;
+    if (customer == null) return;
+    unawaited(showTakeMoney(context, KhataParty.ofCustomer(customer)));
+  }
+
+  /// Money of theirs that lies here: what they gave for their slip, when that is on
+  /// the bill, else what is meant for none.
+  double _heldOf(String customerId) {
+    if (customerId.isEmpty || !KhataRights.of(context, listen: false).see) {
+      return 0;
+    }
+    final theirs = khataView(context, customerId, listen: false).khata;
+    if (_pos.cart.slip case final slip?) return theirs?.keptFor[slip.id] ?? 0;
+    // It needs the internet: another counter could use it at the same time. A bill
+    // without a slip can wait on this device, so it goes without this money.
+    return context.read<PosSyncProvider>().isOnline ? theirs?.freeKept ?? 0 : 0;
+  }
+
+  Future<PosSaleOutcome> _sell(List<PosTender> tenders, double held) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
       throw const CounterSaleException(
@@ -760,6 +1107,15 @@ class _CounterState extends State<_Counter> {
               .openSessionForUser(user.uid)
               ?.id ??
           '',
+      useKept: held,
+    );
+    final origin = context.read<BillingProvider>().counterOrigin(
+      slipId: cart.slip?.id ?? '',
+      sold: {
+        for (final MapEntry(key: lent, value: many)
+            in _pos.soldFromOthers.entries)
+          lent.lineId: many,
+      },
     );
     final PosSaleOutcome outcome;
     try {
@@ -769,6 +1125,7 @@ class _CounterState extends State<_Counter> {
         defaultLocation: _pos.defaultLocation,
         createSalesOrder: linkedOrdersFor(user, settings).sales,
         allowShortStock: settings.allowSaleBeyondStock,
+        useKept: held,
         onStock: products.applyStock,
         stockNow: {
           for (final line in cart.lines)
@@ -779,7 +1136,17 @@ class _CounterState extends State<_Counter> {
                 'heldLocationQuantities': product.heldLocationQuantities,
               },
         },
+        origin: origin,
+        keptSlipId: cart.slip?.id ?? '',
       );
+      // What is still kept of them is known only when they are read again.
+      if (origin != null) {
+        unawaited(
+          products.refreshProductsByIds({
+            for (final line in cart.lines) line.productId,
+          }),
+        );
+      }
     } on StockShortException {
       unawaited(products.loadAnalytics(force: true));
       rethrow;
@@ -803,13 +1170,19 @@ class _CounterState extends State<_Counter> {
     final paid = await showPosPanel<PosPaid>(
       context,
       maxWidth: 520,
-      builder: (_) => PosPaymentSheet(
+      builder: (sheet) => PosPaymentSheet(
+        saved: sheet.watch<BillingProvider>().getInvoiceById(_pos.cart.id),
         pos: _pos,
         symbol: _symbol,
         settings: settings,
         onSell: _sell,
         onChooseCustomer: _chooseCustomer,
         creditFor: _creditFor,
+        heldOf: _heldOf,
+        sentBefore: (customerId) => CustomerSales.sentBefore(
+          allBills(context, listen: false),
+          customerId,
+        ),
         autoPrint: _autoPrint,
         printFormat: _printFormat,
         keyHints: _hasKeyboard,
@@ -826,6 +1199,7 @@ class _CounterState extends State<_Counter> {
     );
     if (!mounted || paid == null) return;
     final took = _pos.timeOnBill;
+    final left = _slipLeft(paid.outcome.invoice);
     final goods = goodsOnBill(_pos);
     // The next bill is ready before the last one's screen closes.
     _pos.startNext();
@@ -844,11 +1218,37 @@ class _CounterState extends State<_Counter> {
         format: _printFormat,
         keyHints: _hasKeyboard,
         onKeyThrough: _type,
+        rest: left == null ? null : SlipRest(left),
       ),
     );
     if (mounted && _hasKeyboard && _search.text.isEmpty) {
       _searchFocus.requestFocus();
     }
+  }
+
+  /// What stays of the slip that [bill] was made of. Null when it is done.
+  SlipLeft? _slipLeft(InvoiceModel bill) {
+    final cart = _pos.cart;
+    final slip = cart.slip;
+    if (slip == null) return null;
+    final goods = slip.goods.keys.any(
+      (id) => slip.keptOf(id) > cart.quantityOf(id),
+    );
+    final given = _heldOf(slip.customerId);
+    final used = bill.payments
+        .where((p) => p.method == MoneyWay.advance)
+        .fold(0.0, (sum, p) => sum + p.amount);
+    final left = SlipLeft(
+      slipId: slip.id,
+      party: KhataParty(
+        id: slip.customerId,
+        name: slip.name,
+        phone: slip.phone,
+      ),
+      goods: goods,
+      money: goods ? 0 : roundMoney(given - used),
+    );
+    return left.isNothing ? null : left;
   }
 
   // --- Bills already made --------------------------------------------------
@@ -860,7 +1260,7 @@ class _CounterState extends State<_Counter> {
       billing: context.read<BillingProvider>(),
       sync: context.read<PosSyncProvider>(),
       symbol: _symbol,
-      canRefund: _user.hasPermission(AppPermissions.processReturns),
+      canRefund: mayTakeBack(_user),
       onAction: (action, invoice) {
         final settings = context.read<BillingSettingsProvider>().settings;
         switch (action) {
@@ -873,7 +1273,11 @@ class _CounterState extends State<_Counter> {
           case PosBillAction.print:
             unawaited(
               BillingPdfService()
-                  .printByFormat(invoice, settings, _printFormat)
+                  .printByFormat(
+                    withOldDues(context, invoice),
+                    settings,
+                    _printFormat,
+                  )
                   .catchError((_) => _say('The receipt did not print.')),
             );
           case PosBillAction.whatsApp:
@@ -882,75 +1286,11 @@ class _CounterState extends State<_Counter> {
             );
           case PosBillAction.refund:
             Navigator.pop(sheetContext);
-            unawaited(_refund(invoice));
+            unawaited(showGoodsBack(context, invoice));
         }
       },
     ),
   );
-
-  Future<void> _refund(InvoiceModel invoice) async {
-    final sync = context.read<PosSyncProvider>();
-    if (!sync.isOnline) {
-      _say('A refund needs internet. Try again when it is back.');
-      return;
-    }
-    final billing = context.read<BillingProvider>();
-    final products = context.read<ProductProvider>();
-    final user = _user;
-    final service = CounterSaleService(companyId: _pos.companyId);
-    // One id for this refund however many times the button is pressed.
-    final refundId = service.newId();
-    final shift = context.read<RegisterSessionProvider>().openSessionForUser(
-      user.uid,
-    );
-    final note = await showPosPanel<InvoiceModel>(
-      context,
-      builder: (_) => PosRefundSheet(
-        invoice: invoice,
-        creditNotes: billing.creditNotesForInvoice(invoice.id),
-        symbol: _symbol,
-        onRefund:
-            ({
-              required quote,
-              required method,
-              required restock,
-              required reason,
-            }) => service
-                .refund(
-                  source: invoice,
-                  quote: quote,
-                  refundId: refundId,
-                  method: method,
-                  restock: restock,
-                  reason: reason,
-                  defaultLocation: _pos.defaultLocation,
-                  userId: user.uid,
-                  userName: user.name,
-                  registerSessionId: shift?.id ?? '',
-                  updateOrder: user.hasAnyPermission(const [
-                    AppPermissions.editSalesOrders,
-                    AppPermissions.dispatchSalesOrders,
-                    AppPermissions.cancelSalesOrders,
-                  ]),
-                )
-                .timeout(
-                  const Duration(seconds: 20),
-                  onTimeout: () => throw const CounterSaleException(
-                    'The internet is slow and the refund is not sure yet. Press Refund '
-                    'again to check. It will happen only once.',
-                  ),
-                ),
-      ),
-    );
-    if (!mounted || note == null) return;
-    unawaited(products.loadAnalytics(force: true));
-    _say(
-      note.amountPaid > 0
-          ? 'Give back ${fullMoney(_symbol, note.amountPaid)}. Credit note '
-                '${note.invoiceNumber} is saved.'
-          : 'Credit note ${note.invoiceNumber} is saved.',
-    );
-  }
 
   Future<void> _shift() => showPosPanel<void>(
     context,
@@ -969,6 +1309,20 @@ class _CounterState extends State<_Counter> {
     context.watch<SettingsProvider>();
     final user = context.watch<AuthProvider>().currentUser;
     if (user == null) return const Scaffold();
+    // What is tied up may change on another phone while it is on this bill.
+    final holds = context.select<StockProvider, List<StockHoldModel>>(
+      (s) => s.stockHolds,
+    );
+    if (_pos.cart.slip?.id case final id?) {
+      final now = NameSlip.of(
+        holds.where((line) => line.sourceId == id),
+      ).firstOrNull;
+      if (now != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _pos.slipIs(now);
+        });
+      }
+    }
     return PosCalmHints(
       child: Scaffold(
         backgroundColor: AppTheme.bg(context),
@@ -978,13 +1332,37 @@ class _CounterState extends State<_Counter> {
           child: Column(
             children: [
               if (!user.hasAnyPermission(_stockRights))
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: PosNotice(
-                    'You are not allowed to take stock out, so you cannot save sales. '
-                    'Ask an admin to turn on Stock Out for you.',
+                    'You may not take goods out of stock, so you cannot save a '
+                    'sale. ${context.read<AuthProvider>().askOwner} to allow '
+                    '"Goods went out" for you.',
                     tone: PosTone.danger,
                   ),
+                ),
+              // Without them every price is the usual one, also for somebody
+              // who was promised less.
+              if (_prices.loadFailed)
+                ListenableBuilder(
+                  listenable: _pos,
+                  builder: (context, _) => _pos.cart.customerId.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                          child: PosNotice(
+                            'The special prices did not load. These are the '
+                            'usual prices: look if they are right for '
+                            '${_pos.cart.customerName}.',
+                            tone: PosTone.warning,
+                            actionLabel: 'Try again',
+                            onAction: () => _prices.initialize(
+                              companyId: context
+                                  .read<SettingsProvider>()
+                                  .companyId,
+                            ),
+                          ),
+                        ),
                 ),
               Expanded(
                 child: LayoutBuilder(
@@ -1077,6 +1455,13 @@ class _CounterState extends State<_Counter> {
               color: shift == null ? null : AppTheme.success(context),
             ),
           ),
+        if (mayWriteCashOut(user))
+          IconButton(
+            key: const Key('pos-cash-out'),
+            tooltip: 'Cash out',
+            onPressed: () => showCashOut(context),
+            icon: const Icon(Icons.payments_outlined),
+          ),
         IconButton(
           key: const Key('pos-recent'),
           tooltip: 'Recent bills',
@@ -1123,18 +1508,44 @@ class _CounterState extends State<_Counter> {
       onNewProduct: user.hasPermission(AppPermissions.addProducts)
           ? _newProduct
           : null,
+      insteadOf: _bundles,
+    );
+  }
+
+  /// Somebody typed the name or the number that stands on a bundle.
+  Widget? _bundles(String words) {
+    final slips = slipsLike(context, words);
+    if (slips.isEmpty) return null;
+    return PosBundles(
+      slips: slips,
+      productById: context.read<ProductProvider>().productById,
+      symbol: _symbol,
+      onTake: (slip) {
+        _search.clear();
+        unawaited(_takeSlip(slip));
+      },
     );
   }
 
   Widget _bill({bool inSheet = false, VoidCallback? onPay}) {
     // Watched so dues and queued bills stay current while the bill is open.
-    return Consumer2<BillingProvider, PosSyncProvider>(
-      builder: (context, _, _, _) => ListenableBuilder(
+    return Consumer3<BillingProvider, PosSyncProvider, KhataProvider?>(
+      builder: (context, _, _, _, _) => ListenableBuilder(
         listenable: _pos,
         builder: (context, _) => PosBillPanel(
+          waiting: switch (_theirSlip) {
+            null => null,
+            final slip => slipWaits(slip),
+          },
+          onTakeSlip: () {
+            if (_theirSlip case final slip?) unawaited(_takeSlip(slip));
+          },
           pos: _pos,
           symbol: _symbol,
-          dues: _duesOf(_pos.cart.customerId),
+          dues: oweBook(context, listen: false).of(_pos.cart.customerId),
+          onTakeDues: KhataRights.of(context, listen: false).take
+              ? _takeDues
+              : null,
           selectedLine: _selected,
           showLocations: context.read<SettingsProvider>().locations.length > 1,
           keyHints: _hasKeyboard,
@@ -1142,6 +1553,9 @@ class _CounterState extends State<_Counter> {
           // On a phone it is on the bar under the shelf.
           crateKey: inSheet ? null : _crate,
           onPay: onPay ?? _pay,
+          onKeep: _user.mayTieSlips ? _keepAside : null,
+          onLeaveSlip: _leaveSlip,
+          slipGiven: _pos.cart.slip == null ? 0 : _heldOf(_pos.cart.customerId),
           onHold: _hold,
           onShowHeld: _showHeld,
           onCustomer: _chooseCustomer,
@@ -1297,7 +1711,7 @@ class _BillBar extends StatelessWidget {
           ),
           onPressed: onHeld,
           icon: const Icon(Icons.receipt_long_rounded, size: 20),
-          label: Text('${pos.held.length} on hold'),
+          label: Text('${pos.held.length} to finish'),
         ),
       ),
     ],

@@ -20,8 +20,8 @@ String reportMessage(
       : '${range.label}, ${range.dates}';
   final best = [
     for (final p in report.products)
-      if (p.count > 0) p,
-  ]..sort((a, b) => b.count.compareTo(a.count));
+      if (p.pieces > 0) p,
+  ]..sort((a, b) => b.pieces.compareTo(a.pieces));
   return [
     if (shop.trim().isNotEmpty) '*${shop.trim()}*',
     day,
@@ -39,7 +39,7 @@ String reportMessage(
       '',
       'Sold the most:',
       for (final (i, p) in best.take(3).indexed)
-        '${i + 1}. ${p.name} (${p.count})',
+        '${i + 1}. ${p.name} (${p.amount})',
     ],
   ].join('\n');
 }

@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/pos_cart.dart';
+import '../../../models/pos_slip.dart';
+import '../../../utils/racks.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_elephant.dart';
+import '../../stock/widgets/slip_tag.dart' show PaperTag;
 import '../pos_controller.dart';
 import 'pos_ui.dart';
 import 'product_panel.dart' show PosKeyCap;
@@ -26,6 +29,12 @@ class PosBillPanel extends StatefulWidget {
     required this.onNote,
     required this.onQuantity,
     required this.onRemoved,
+    this.onKeep,
+    this.waiting,
+    this.onTakeSlip,
+    this.onLeaveSlip,
+    this.slipGiven = 0,
+    this.onTakeDues,
     this.selectedLine = '',
     this.showLocations = false,
     this.keyHints = false,
@@ -36,7 +45,8 @@ class PosBillPanel extends StatefulWidget {
   final PosController pos;
   final String symbol;
 
-  /// What the chosen customer already owes.
+  /// What the chosen customer already owes. Below nought, the shop holds money
+  /// of theirs.
   final double dues;
   final VoidCallback onPay;
   final VoidCallback onHold;
@@ -50,6 +60,25 @@ class PosBillPanel extends StatefulWidget {
   /// After a line or the whole bill was taken off, so the caller can offer to
   /// put it back.
   final ValueChanged<String> onRemoved;
+
+  /// Ties the goods of this bill up for its customer. Null for whoever may not.
+  final VoidCallback? onKeep;
+
+  /// What lies here with the name of this customer on it, and is not on the bill
+  /// yet. Null when there is nothing.
+  final String? waiting;
+
+  /// Puts that on the bill.
+  final VoidCallback? onTakeSlip;
+
+  /// Takes the goods of the slip off the bill again.
+  final VoidCallback? onLeaveSlip;
+
+  /// What the customer gave for that slip.
+  final double slipGiven;
+
+  /// Takes money for what they owe from before. Null for whoever may not.
+  final VoidCallback? onTakeDues;
   final String selectedLine;
   final bool showLocations;
   final bool keyHints;
@@ -132,6 +161,10 @@ class _PosBillPanelState extends State<PosBillPanel> {
               children: [
                 _header(context, cart, short: short),
                 _customer(context, cart),
+                if (cart.slip case final slip?)
+                  _slip(context, slip)
+                else if (widget.waiting case final waiting?)
+                  _waits(context, waiting),
                 Divider(height: 1, color: AppTheme.dividerC(context)),
                 Expanded(
                   child: cart.isEmpty
@@ -195,6 +228,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                   children: [
                     Expanded(
                       child: Semantics(
+                        container: true,
                         header: true,
                         child: Text(
                           cart.isEmpty
@@ -211,7 +245,20 @@ class _PosBillPanelState extends State<PosBillPanel> {
                         ),
                       ),
                     ),
-                    if (held > 0)
+                    // On a phone the words left no room for how many items it is.
+                    if (held > 0 && widget.inSheet && cart.isNotEmpty)
+                      IconButton(
+                        key: const Key('pos-held'),
+                        color: Colors.white,
+                        tooltip: '$held to finish',
+                        onPressed: widget.onShowHeld,
+                        icon: Badge(
+                          label: Text('$held'),
+                          backgroundColor: AppTheme.warning(context),
+                          child: const Icon(Icons.receipt_long_rounded),
+                        ),
+                      )
+                    else if (held > 0)
                       TextButton.icon(
                         key: const Key('pos-held'),
                         style: TextButton.styleFrom(
@@ -220,15 +267,15 @@ class _PosBillPanelState extends State<PosBillPanel> {
                         ),
                         onPressed: widget.onShowHeld,
                         icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                        label: Text('$held held'),
+                        label: Text('$held to finish'),
                       ),
                     if (cart.isNotEmpty)
                       IconButton(
                         key: const Key('pos-hold'),
                         color: Colors.white,
                         tooltip: widget.keyHints
-                            ? 'Hold this bill (F8)'
-                            : 'Hold bill',
+                            ? 'Finish later (F8)'
+                            : 'Finish later',
                         onPressed: widget.onHold,
                         icon: const Icon(Icons.pause_circle_outline_rounded),
                       ),
@@ -260,6 +307,8 @@ class _PosBillPanelState extends State<PosBillPanel> {
           widget.onDiscount();
         case 'note':
           widget.onNote();
+        case 'keep':
+          widget.onKeep?.call();
         case 'clear':
           pos.clear();
           widget.onRemoved('Bill cleared');
@@ -275,12 +324,18 @@ class _PosBillPanelState extends State<PosBillPanel> {
         value: 'note',
         child: Text(cart.note.isEmpty ? 'Add a note' : 'Edit note'),
       ),
+      if (widget.onKeep != null)
+        const PopupMenuItem(value: 'keep', child: Text('Keep for someone')),
       const PopupMenuItem(value: 'clear', child: Text('Clear the bill')),
     ],
   );
 
   Widget _customer(BuildContext context, PosCart cart) {
     final named = cart.hasCustomer;
+    // A name on a slip, and no record in the shop.
+    final said = cart.customerName.trim();
+    // What they gave for the slip stands on its tag, below.
+    final dues = widget.dues + widget.slipGiven;
     return InkWell(
       key: const Key('pos-customer'),
       onTap: widget.onCustomer,
@@ -301,7 +356,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      named ? cart.customerName : 'Walk-in customer',
+                      said.isEmpty ? 'Walk-in customer' : said,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -310,13 +365,18 @@ class _PosBillPanelState extends State<PosBillPanel> {
                         color: AppTheme.textPri(context),
                       ),
                     ),
-                    if (named && widget.dues > 0)
+                    if (named && dues.abs() >= 0.005)
                       Text(
-                        'Owes ${fullMoney(widget.symbol, widget.dues)}',
+                        dues > 0
+                            ? 'Owes ${shortMoney(widget.symbol, dues)}'
+                            : '${shortMoney(widget.symbol, -dues)} of '
+                                  'theirs is with you',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.warning(context),
+                          color: dues > 0
+                              ? AppTheme.warning(context)
+                              : AppTheme.success(context),
                         ),
                       )
                     else if (named && cart.customerPhone.isNotEmpty)
@@ -330,6 +390,16 @@ class _PosBillPanelState extends State<PosBillPanel> {
                   ],
                 ),
               ),
+              if (named && dues > 0 && widget.onTakeDues != null)
+                TextButton(
+                  key: const Key('pos-take-dues'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: widget.onTakeDues,
+                  child: const Text('Take it'),
+                ),
               if (named)
                 IconButton(
                   tooltip: 'Remove customer',
@@ -356,6 +426,99 @@ class _PosBillPanelState extends State<PosBillPanel> {
     );
   }
 
+  /// A bundle lies here for them, and nobody has thought of it yet.
+  Widget _waits(BuildContext context, String words) => ColoredBox(
+    color: PaperTag.paperOf(context),
+    child: InkWell(
+      key: const Key('pos-take-slip'),
+      onTap: widget.onTakeSlip,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.sell_rounded,
+              size: 18,
+              color: AppTheme.marigoldDeep,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                words,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Put it on',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// The tag of the bundle that lies on the counter.
+  Widget _slip(BuildContext context, PosSlip slip) {
+    final given = widget.slipGiven;
+    return ColoredBox(
+      color: PaperTag.paperOf(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.sell_rounded,
+              size: 18,
+              color: AppTheme.marigoldDeep,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                [
+                  'Tied up for ${slip.name}',
+                  if (given > 0) '${shortMoney(widget.symbol, given)} given',
+                ].join(', '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+            ),
+            IconButton(
+              key: const Key('pos-leave-slip'),
+              tooltip: 'Take their goods off this bill',
+              onPressed: widget.onLeaveSlip,
+              icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Whose piece goes with [line], when it is kept for somebody else.
+  String _takenFrom(PosLine line) => {
+    for (final some in pos.soldFromOthers.keys)
+      if (some.productId == line.productId && !line.fromSlip) some.name,
+  }.join(' and ');
+
   Widget _line(BuildContext context, PosLine line) {
     final touched = line.id == pos.lastTouched;
     return Dismissible(
@@ -375,9 +538,13 @@ class _PosBillPanelState extends State<PosBillPanel> {
         key: touched ? _touchedKey : null,
         child: _BillLine(
           line: line,
+          rack:
+              widget.pos.productById(line.productId)?.rackAt(line.location) ??
+              '',
           symbol: widget.symbol,
           selected: line.id == widget.selectedLine,
           fresh: touched,
+          takenFrom: _takenFrom(line),
           showLocation: widget.showLocations && !line.isCustom,
           onTap: () => widget.onEditLine(line),
           onQuantity: (by) {
@@ -527,18 +694,26 @@ class PosPayButton extends StatelessWidget {
 class _BillLine extends StatelessWidget {
   const _BillLine({
     required this.line,
+    required this.rack,
     required this.symbol,
     required this.selected,
     required this.fresh,
+    required this.takenFrom,
     required this.showLocation,
     required this.onTap,
     required this.onQuantity,
   });
 
   final PosLine line;
+
+  /// Where to reach for it. Empty when nobody said it.
+  final String rack;
   final String symbol;
   final bool selected;
   final bool fresh;
+
+  /// For whom one of these was kept. Empty mostly.
+  final String takenFrom;
   final bool showLocation;
   final VoidCallback onTap;
   final ValueChanged<int> onQuantity;
@@ -548,7 +723,9 @@ class _BillLine extends StatelessWidget {
     final cut = line.gross - line.net;
     final details = [
       '${shortMoney(symbol, line.unitPrice)} each',
+      if (line.fromSlip) 'from the slip',
       if (showLocation) line.location,
+      if (rack.isNotEmpty) rackSaid(rack),
     ].join(', ');
     return Material(
       color: selected
@@ -603,6 +780,15 @@ class _BillLine extends StatelessWidget {
                             color: AppTheme.textTer(context),
                           ),
                         ),
+                        if (takenFrom.isNotEmpty)
+                          Text(
+                            'It was kept for $takenFrom',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.warning(context),
+                            ),
+                          ),
                         if (cut > 0.004)
                           Text(
                             line.discount.isPercent

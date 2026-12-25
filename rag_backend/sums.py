@@ -179,7 +179,7 @@ def _lines(facts: InventoryFacts, days: Days) -> Tuple[List[SaleLine], List[Sale
 
 PER: Dict[str, Callable[[SaleLine, Optional[ProductFact]], Tuple[str, str]]] = {
     "product": lambda ln, p: (ln.product_id or ln.name, p.name if p else ln.name),
-    "category": lambda ln, p: ((p.category,) * 2 if p else ("", "No category")),
+    "category": lambda ln, p: ((p.counts_in,) * 2 if p else ("", "No category")),
     "brand": lambda ln, p: ((p.brand,) * 2 if p and p.brand else ("", "No brand")),
     "supplier": lambda ln, p: ((p.vendor_name,) * 2 if p and p.vendor_name else ("", "No supplier")),
     "customer": lambda ln, p: ((ln.customer,) * 2 if ln.customer else ("", "Walk-in customers")),
@@ -359,7 +359,7 @@ def by_group(facts: InventoryFacts, kind: str) -> Dict[str, List[ProductFact]]:
     for p in facts.products:
         names = (
             [k for k, v in p.location_quantities.items() if k and v > 0] if kind == "place"
-            else [{"category": p.category, "supplier": p.vendor_name, "brand": p.brand}.get(kind, "")]
+            else [{"category": p.counts_in, "supplier": p.vendor_name, "brand": p.brand}.get(kind, "")]
         )
         for name in names:
             if name:

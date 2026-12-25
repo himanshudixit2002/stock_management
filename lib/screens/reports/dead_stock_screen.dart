@@ -11,7 +11,10 @@ import '../../providers/stock_provider.dart';
 import '../../services/dead_stock_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
+import '../../utils/shop_bills.dart';
+import '../../utils/shop_clock.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -47,12 +50,19 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
   );
 
   Widget _page(BuildContext context) {
+    final stock = context.watch<StockProvider>();
     final report = DeadStockService.analyse(
       products: context.watch<ProductProvider>().analyticsProducts,
-      transactions: context.watch<StockProvider>().allTransactions,
+      transactions: stock.reportTransactions,
+      bills: watchShopBills(context),
+      knownFrom: stock.knownFrom,
       staleAfterDays: _days,
       deadAfterDays: _days * 2,
     );
+    // How much money it is says what the goods cost.
+    final costs = FeatureVisibility.watch(
+      context,
+    ).has(AppPermissions.viewCosts);
     final symbol = Money.symbolOf(context);
     const stuckBands = {
       MovementBand.stale,
@@ -66,6 +76,10 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
     final slowing = [
       for (final e in report.entries)
         if (e.band == MovementBand.slowing) e,
+    ];
+    final notKnown = [
+      for (final e in report.entries)
+        if (e.band == MovementBand.notKnown) e,
     ];
     final money = report.deadValue + report.staleValue;
     final pricesMissing = stuck.where((e) => e.product.costPrice <= 0).length;
@@ -82,16 +96,20 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           onTap: () => setState(() => _days = e.key),
         ),
     ];
-    final advice =
-        'In ${stuck.length == 1 ? '1 item' : '${stuck.length} items'}'
-        '${report.problemShare >= 0.01 ? ', ${(report.problemShare * 100).round()}% of all your stock' : ''}. '
-        'Sell them cheaper, put them in front, or give them back.'
-        '${pricesMissing > 0 ? ' $pricesMissing of them have no buying price, so the real amount is higher.' : ''}';
+    final many = stuck.length == 1 ? '1 item' : '${stuck.length} items';
+    const help = 'Sell them cheaper, put them in front, or give them back.';
+    final advice = !costs
+        ? help
+        : 'In $many'
+              '${report.problemShare >= 0.01 ? ', ${(report.problemShare * 100).round()}% of all your stock' : ''}. '
+              '$help'
+              '${pricesMissing > 0 ? ' $pricesMissing of them have no buying price, so the real amount is higher.' : ''}';
+    final label = costs ? 'Money stuck on the shelf' : 'Not selling';
+    final amount = costs ? reportMoney(symbol, money) : many;
     final listed = desk && report.transactionsCovered > 0 && stuck.isNotEmpty;
     return ReportPage(
       title: 'Stock not selling',
       showDays: false,
-      onlyLoadedStock: true,
       maxWidth: desk ? ReportPage.widest : 860,
       actions: const [HideAmountsButton()],
       tools: desk
@@ -103,15 +121,17 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
             )
           : null,
       side: [
-        AnswerCard(
-          label: 'Money stuck on the shelf',
-          value: reportMoney(symbol, money),
-          words: advice,
-        ),
+        AnswerCard(label: label, value: amount, words: advice),
+        if (notKnown.isNotEmpty) _older(context, report, notKnown),
       ],
       table: listed
-          ? (context, foot) =>
-                _table(context, [...stuck, ...slowing], symbol, foot)
+          ? (context, foot) => _table(
+              context,
+              [...stuck, ...slowing],
+              report,
+              costs ? symbol : null,
+              foot,
+            )
           : null,
       children: [
         if (!desk)
@@ -139,7 +159,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                   'fills by itself as you make bills.',
             ),
           )
-        else if (stuck.isEmpty)
+        else if (stuck.isEmpty && notKnown.isEmpty)
           ReportCard(
             child: NothingHere(
               icon: Icons.thumb_up_alt_rounded,
@@ -148,13 +168,13 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                   '${_choices[_days]}.',
             ),
           )
-        else ...[
+        else if (stuck.isNotEmpty) ...[
           ReportCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Money stuck on the shelf',
+                  label,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -162,7 +182,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                   ),
                 ),
                 Text(
-                  reportMoney(symbol, money),
+                  amount,
                   style: TextStyle(
                     fontFamily: AppTheme.displayFamily,
                     fontSize: 34,
@@ -190,12 +210,17 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                 for (final (i, e) in stuck.indexed) ...[
                   if (i > 0)
                     Divider(height: 1, color: AppTheme.dividerC(context)),
-                  _Item(entry: e, symbol: symbol),
+                  _Item(
+                    entry: e,
+                    symbol: costs ? symbol : null,
+                    knownFrom: report.knownFrom,
+                  ),
                 ],
               ],
             ),
           ),
         ],
+        if (notKnown.isNotEmpty) _older(context, report, notKnown),
         if (slowing.isNotEmpty)
           ReportCard(
             title: 'Getting slow',
@@ -204,7 +229,11 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
             child: Column(
               children: [
                 for (final e in slowing.take(12))
-                  _Item(entry: e, symbol: symbol),
+                  _Item(
+                    entry: e,
+                    symbol: costs ? symbol : null,
+                    knownFrom: report.knownFrom,
+                  ),
               ],
             ),
           ),
@@ -212,11 +241,60 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
     );
   }
 
-  /// What is stuck, and under it what is getting slow.
+  /// What nobody can say anything about: they are not in the sum above.
+  Widget _older(
+    BuildContext context,
+    DeadStockReport report,
+    List<DeadStockEntry> rows,
+  ) {
+    final stock = context.read<StockProvider>();
+    final day = AppDates.of('d MMM').format(report.knownFrom!);
+    return ReportCard(
+      title: rows.length == 1
+          ? '1 item was not sold since $day'
+          : '${rows.length} items were not sold since $day',
+      hint:
+          'What was sold before that day is not loaded, so nobody can say how '
+          'long they lie here. They are not in the sum.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              for (final e in rows.take(6)) e.product.name,
+              if (rows.length > 6) 'and ${rows.length - 6} more',
+            ].join(', '),
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+          if (_days <= StockProvider.olderDays) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: stock.isLoadingOlder
+                  ? null
+                  : () => stock.loadOlder(
+                      ShopClock.today.subtract(Duration(days: _days)),
+                    ),
+              child: Text(
+                stock.isLoadingOlder ? 'Looking' : 'Look further back',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// What is stuck, and under it what is getting slow. Without a [symbol] it says
+  /// nothing of money.
   Widget _table(
     BuildContext context,
     List<DeadStockEntry> rows,
-    String symbol,
+    DeadStockReport report,
+    String? symbol,
     Widget? foot,
   ) {
     final canPrice = FeatureVisibility.watch(
@@ -236,7 +314,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
       onOpen: (e) => _Item.open(context, e.product),
       card: (_, e) => ReportCard(
         padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-        child: _Item(entry: e, symbol: symbol),
+        child: _Item(entry: e, symbol: symbol, knownFrom: report.knownFrom),
       ),
       columns: [
         RecordColumn(
@@ -254,7 +332,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           width: 128,
           // Never sold stands for longer than any day.
           by: (e) => -(e.daysSinceLastSale ?? 99999),
-          cell: (context, e) => _LastSold(e),
+          cell: (context, e) => _LastSold(e, knownFrom: report.knownFrom),
         ),
         RecordColumn(
           'Left',
@@ -263,7 +341,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           from: 560,
           by: (e) => e.product.quantity,
           cell: (_, e) => FigureCell(
-            '${e.product.quantity} ${e.product.baseUnit}',
+            goodsCount(e.product.baseUnit, e.product.quantity),
             strong: false,
           ),
         ),
@@ -273,24 +351,26 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           end: true,
           from: 900,
           by: (e) => e.product.sellingPrice,
-          cell: (_, e) => FigureCell(
-            reportPrice(symbol, e.product.sellingPrice),
+          cell: (context, e) => FigureCell(
+            reportPrice(Money.symbolOf(context), e.product.sellingPrice),
             strong: false,
           ),
         ),
-        RecordColumn(
-          'Money stuck',
-          width: 100,
-          end: true,
-          by: (e) => e.valueAtRest,
-          cell: (_, e) => FigureCell(reportMoney(symbol, e.valueAtRest)),
-        ),
-        RecordColumn(
-          '',
-          width: 90,
-          from: 860,
-          cell: (_, e) => ShareCell(top <= 0 ? 0 : e.valueAtRest / top),
-        ),
+        if (symbol != null) ...[
+          RecordColumn(
+            'Money stuck',
+            width: 100,
+            end: true,
+            by: (e) => e.valueAtRest,
+            cell: (_, e) => FigureCell(reportMoney(symbol, e.valueAtRest)),
+          ),
+          RecordColumn(
+            '',
+            width: 90,
+            from: 860,
+            cell: (_, e) => ShareCell(top <= 0 ? 0 : e.valueAtRest / top),
+          ),
+        ],
         if (canPrice)
           RecordColumn(
             '',
@@ -318,9 +398,10 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
 
 /// How long ago, and the day it was.
 class _LastSold extends StatelessWidget {
-  const _LastSold(this.entry);
+  const _LastSold(this.entry, {this.knownFrom});
 
   final DeadStockEntry entry;
+  final DateTime? knownFrom;
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +412,11 @@ class _LastSold extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         TextCell(
-          days == null ? 'Never' : '${_Item.span(days)} ago',
+          days != null
+              ? '${_Item.span(days)} ago'
+              : _Item.isSure(entry, knownFrom)
+              ? 'Never'
+              : 'Not since ${AppDates.of('d MMM').format(knownFrom!)}',
           strong: true,
           color: entry.band == MovementBand.slowing
               ? null
@@ -351,10 +436,17 @@ class _LastSold extends StatelessWidget {
 }
 
 class _Item extends StatelessWidget {
-  const _Item({required this.entry, required this.symbol});
+  const _Item({required this.entry, required this.symbol, this.knownFrom});
 
   final DeadStockEntry entry;
-  final String symbol;
+
+  /// Null for somebody who may not see what goods cost.
+  final String? symbol;
+  final DateTime? knownFrom;
+
+  /// Whether everything that was ever sold of it is known.
+  static bool isSure(DeadStockEntry entry, DateTime? knownFrom) =>
+      knownFrom == null || !entry.product.createdAt.isBefore(knownFrom);
 
   static String span(int days) => days >= 60
       ? '${(days / 30).round()} months'
@@ -400,10 +492,13 @@ class _Item extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    days == null
+                    days != null
+                        ? 'Not sold for ${span(days)}'
+                        : isSure(entry, knownFrom)
                         ? 'Never sold, here for '
                               '${span(DateTime.now().difference(p.createdAt).inDays)}'
-                        : 'Not sold for ${span(days)}',
+                        : 'Not sold since '
+                              '${AppDates.day.format(knownFrom!)}, or longer',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: entry.band == MovementBand.slowing
@@ -412,8 +507,11 @@ class _Item extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${p.quantity} ${p.baseUnit}, '
-                    '${reportMoney(symbol, entry.valueAtRest)}',
+                    [
+                      goodsCount(p.baseUnit, p.quantity, pieces: true),
+                      if (symbol case final symbol?)
+                        reportMoney(symbol, entry.valueAtRest),
+                    ].join(', '),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textSec(context),

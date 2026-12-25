@@ -57,7 +57,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewLandedCosts,
-      featureName: 'Landed Costs',
+      featureName: 'Freight and duty',
       child: Builder(builder: _buildContent),
     );
   }
@@ -87,7 +87,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
-      title: 'Landed Costs',
+      title: 'Freight and duty',
       subtitle: 'Transport and duty on your goods',
       isLoading: provider.isLoading && provider.sheets.isEmpty,
       floatingActionButton: canManage && provider.sheets.isNotEmpty

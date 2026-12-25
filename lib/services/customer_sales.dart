@@ -32,6 +32,61 @@ class CustomerSales {
     return all;
   }
 
+  static bool _counts(InvoiceModel bill, String customerId) =>
+      bill.customerId == customerId &&
+      bill.isSales &&
+      !bill.isDraft &&
+      !bill.isCancelled;
+
+  /// The goods that are on most of their bills, at most [most]. One bill says
+  /// nothing about a habit.
+  static List<String> usualGoods(
+    Iterable<InvoiceModel> bills,
+    String customerId, {
+    int most = 3,
+  }) {
+    final times = <String, int>{};
+    var count = 0;
+    for (final bill in bills) {
+      if (!_counts(bill, customerId)) continue;
+      count++;
+      for (final name in {for (final i in bill.items) i.productName.trim()}) {
+        if (name.isNotEmpty) times[name] = (times[name] ?? 0) + 1;
+      }
+    }
+    if (count < 2) return const [];
+    final names = [
+      for (final entry in times.entries)
+        if (entry.value > 1) entry.key,
+    ]..sort((a, b) => times[b]!.compareTo(times[a]!));
+    return names.take(most).toList();
+  }
+
+  /// Whom they sent for the goods before, the last one first.
+  static List<String> sentBefore(
+    Iterable<InvoiceModel> bills,
+    String customerId,
+  ) {
+    if (customerId.isEmpty) return const [];
+    final sent = [
+      for (final bill in bills)
+        if (bill.collectedBy.isNotEmpty && _counts(bill, customerId)) bill,
+    ]..sort((a, b) => b.invoiceDate.compareTo(a.invoiceDate));
+    return {for (final bill in sent) bill.collectedBy}.toList();
+  }
+
+  /// The day of their last bill.
+  static DateTime? lastDay(Iterable<InvoiceModel> bills, String customerId) {
+    DateTime? last;
+    for (final bill in bills) {
+      if (!_counts(bill, customerId)) continue;
+      if (last == null || bill.invoiceDate.isAfter(last)) {
+        last = bill.invoiceDate;
+      }
+    }
+    return last;
+  }
+
   static Map<String, CustomerSales> fromOrders(
     Iterable<SalesOrderModel> orders,
   ) {

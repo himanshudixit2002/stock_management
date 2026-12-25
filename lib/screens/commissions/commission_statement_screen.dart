@@ -71,6 +71,10 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
           a.currentUser?.hasPermission(AppPermissions.manageCommissions) ??
           false,
     );
+    // Draws the page again when that changes, for [_saysCounted].
+    context.select<AuthProvider, bool>(
+      (a) => a.currentUser?.seesCosts ?? false,
+    );
 
     final from = _month;
     final to = DateTime(_month.year, _month.month + 1);
@@ -129,18 +133,22 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
                               index: 0,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: MetricCard(
-                              label: 'Counted amount',
-                              value: Money.short(symbol, run.totalBase),
-                              icon: Icons.calculate_rounded,
-                              caption: run.invoicesConsidered == 1
-                                  ? 'on 1 bill'
-                                  : 'on ${run.invoicesConsidered} bills',
-                              index: 1,
+                          if (run.statements.every(
+                            (s) => _saysCounted(context, s),
+                          )) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: MetricCard(
+                                label: 'Counted amount',
+                                value: Money.short(symbol, run.totalBase),
+                                icon: Icons.calculate_rounded,
+                                caption: run.invoicesConsidered == 1
+                                    ? 'on 1 bill'
+                                    : 'on ${run.invoicesConsidered} bills',
+                                index: 1,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -293,7 +301,8 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
       children: [
         DeskSums([
           DeskSum('Commission', Money.withSymbol(symbol, run.totalCommission)),
-          DeskSum('Counted amount', Money.withSymbol(symbol, run.totalBase)),
+          if (run.statements.every((s) => _saysCounted(context, s)))
+            DeskSum('Counted amount', Money.withSymbol(symbol, run.totalBase)),
           DeskSum('Bills', '${run.invoicesConsidered}'),
         ]),
         if (run.invoicesWithoutPlan > 0) ...[
@@ -339,8 +348,12 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
         end: true,
         from: 640,
         by: (s) => s.baseTotal,
-        cell: (_, s) =>
-            FigureCell(Money.withSymbol(symbol, s.baseTotal), strong: false),
+        cell: (context, s) => FigureCell(
+          _saysCounted(context, s)
+              ? Money.withSymbol(symbol, s.baseTotal)
+              : null,
+          strong: false,
+        ),
       ),
       RecordColumn(
         'Of sales',
@@ -372,6 +385,12 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
     ],
   );
 }
+
+/// The amount a commission is counted on. When that is the profit, it is for
+/// whoever may see what goods cost.
+bool _saysCounted(BuildContext context, CommissionStatement statement) =>
+    statement.basis != CommissionBasis.margin ||
+    (context.read<AuthProvider>().currentUser?.seesCosts ?? false);
 
 /// The bills behind the commission of one person, beside the table of everybody.
 class _BillsOf extends StatelessWidget {
@@ -417,8 +436,11 @@ class _BillsOf extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 0, 16, 8),
             itemCount: statement.lines.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (_, i) =>
-                _BillLine(line: statement.lines[i], symbol: symbol),
+            itemBuilder: (_, i) => _BillLine(
+              line: statement.lines[i],
+              symbol: symbol,
+              counted: _saysCounted(context, statement),
+            ),
           ),
         ),
       ],
@@ -470,7 +492,11 @@ class _StatementCard extends StatelessWidget {
                 children: [
                   for (final line in statement.lines) ...[
                     const Divider(height: 1),
-                    _BillLine(line: line, symbol: symbol),
+                    _BillLine(
+                      line: line,
+                      symbol: symbol,
+                      counted: _saysCounted(context, statement),
+                    ),
                   ],
                 ],
               ),
@@ -481,10 +507,17 @@ class _StatementCard extends StatelessWidget {
 
 /// What one bill brought to somebody.
 class _BillLine extends StatelessWidget {
-  const _BillLine({required this.line, required this.symbol});
+  const _BillLine({
+    required this.line,
+    required this.symbol,
+    required this.counted,
+  });
 
   final CommissionLine line;
   final String symbol;
+
+  /// Whether to say of how much it is a part.
+  final bool counted;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -512,7 +545,7 @@ class _BillLine extends StatelessWidget {
                 [
                   if (line.invoiceNumber.isNotEmpty) line.invoiceNumber,
                   AppDates.shortDay.format(line.date),
-                  'counted ${Money.withSymbol(symbol, line.base)}',
+                  if (counted) 'counted ${Money.withSymbol(symbol, line.base)}',
                   if (line.collectedShare < 1)
                     '${(line.collectedShare * 100).round()}% paid',
                 ].join(', '),

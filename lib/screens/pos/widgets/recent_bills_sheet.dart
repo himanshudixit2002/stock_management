@@ -141,12 +141,17 @@ class _PosRecentBillsState extends State<PosRecentBills> {
     final when = DateUtils.isSameDay(bill.invoiceDate, now)
         ? _time.format(bill.invoiceDate)
         : _day.format(bill.invoiceDate);
-    final refunded = bill.creditedAmount > 0.01;
-    final whole = bill.creditedAmount >= bill.grandTotal - 0.01;
+    // A few rupees that were let go are no refund.
+    final back = bill.creditedAmount - bill.letGoAmount;
+    final refunded = back > 0.01;
+    final whole = back >= bill.grandTotal - 0.01;
     final (status, color) = bill.isCancelled
         ? ('Cancelled', AppTheme.textTer(context))
         : refunded
-        ? (whole ? 'Refunded' : 'Part refunded', AppTheme.warning(context))
+        ? (
+            whole ? 'All came back' : 'Some came back',
+            AppTheme.warning(context),
+          )
         : bill.outstanding > 0
         ? (
             '${shortMoney(widget.symbol, bill.outstanding)} due',
@@ -204,7 +209,7 @@ class _PosRecentBillsState extends State<PosRecentBills> {
               if (widget.canRefund && !bill.isCancelled && !whole)
                 const PopupMenuItem(
                   value: PosBillAction.refund,
-                  child: Text('Refund'),
+                  child: Text('Goods came back'),
                 ),
               const PopupMenuItem(
                 value: PosBillAction.open,

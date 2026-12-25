@@ -21,50 +21,86 @@ int? _trailingDigitsFromInvoiceNumber(String invoiceNumber) {
   return int.tryParse(m.group(1)!);
 }
 
-bool _digitsOnlyNormalized(String normalized) {
-  return normalized.isNotEmpty && RegExp(r'^\d+$').hasMatch(normalized);
+String _digits(String text) => text.replaceAll(RegExp(r'\D'), '');
+
+/// "7628" for whoever types "7,628", "₹7628" or "Rs 7,628/-", or null for anything
+/// that is no amount.
+String? _amountTyped(String asked) {
+  final figures = asked
+      .replaceFirst(RegExp(r'^(₹|rs\.?|inr)\s*'), '')
+      .replaceFirst(RegExp(r'\s*/-$'), '')
+      .replaceAll(',', '');
+  return RegExp(r'^\d+(\.\d{0,2})?$').hasMatch(figures) ? figures : null;
 }
 
-/// Whether [inv] matches free-text [query] (invoice # variants, party, amount, id).
+/// Everything about the money of a bill that somebody may remember of it.
+Iterable<double> _amountsOf(InvoiceModel bill) => [
+  bill.grandTotal,
+  bill.outstanding,
+  if (bill.amountPaid > 0) bill.amountPaid,
+];
+
+/// Whether [inv] is a bill that somebody can mean who types [query]: who it was for,
+/// the phone number, the number of the bill or an amount.
+///
+/// Every word of a name counts by itself. "om sai" found nothing before, because
+/// only what was typed had lost its spaces.
 bool invoiceMatchesSearch(InvoiceModel inv, String query) {
-  final trimmed = query.trim();
-  if (trimmed.isEmpty) return false;
+  final asked = query.trim().toLowerCase();
+  if (asked.isEmpty) return false;
 
-  final nq = normalizeInvoiceSearchQuery(query);
-  if (nq.isEmpty) return false;
+  final name = inv.partyName.toLowerCase();
+  if (asked.split(RegExp(r'\s+')).every(name.contains)) return true;
 
-  final invNumLower = inv.invoiceNumber.toLowerCase().trim();
-  final invNorm = normalizeInvoiceSearchQuery(inv.invoiceNumber);
-  final invCompact = compactInvoiceKey(invNorm);
-  final qCompact = compactInvoiceKey(nq);
-
-  if (invNorm.contains(nq) || invNumLower.contains(nq)) return true;
-  if (qCompact.isNotEmpty && invCompact.contains(qCompact)) return true;
-
-  if (_digitsOnlyNormalized(nq)) {
-    final qVal = int.tryParse(nq);
-    final suffix = _trailingDigitsFromInvoiceNumber(inv.invoiceNumber);
-    if (qVal != null && suffix != null && suffix == qVal) return true;
+  final key = compactInvoiceKey(normalizeInvoiceSearchQuery(asked));
+  if (key.isNotEmpty) {
+    for (final number in [inv.invoiceNumber, inv.supplierBillNumber]) {
+      if (compactInvoiceKey(number.toLowerCase()).contains(key)) return true;
+    }
   }
 
-  final party = inv.partyName.toLowerCase();
-  if (party.contains(nq)) return true;
+  // Nobody types the noughts of "INV-0056".
+  if (RegExp(r'^#?([a-z]+)[\s#-]*0*(\d+)$').firstMatch(asked) case final m?) {
+    final number = inv.invoiceNumber.toLowerCase();
+    if (number.startsWith(m.group(1)!) &&
+        _trailingDigitsFromInvoiceNumber(number) == int.parse(m.group(2)!)) {
+      return true;
+    }
+  }
 
-  final phoneCompact = inv.customerPhone
-      .replaceAll(RegExp(r'\s'), '')
-      .toLowerCase();
-  final qPhone = nq.replaceAll(RegExp(r'\s'), '');
-  if (phoneCompact.isNotEmpty &&
-      qPhone.isNotEmpty &&
-      phoneCompact.contains(qPhone)) {
+  // "+91 98111" and "098111" are the same phone.
+  if (RegExp(r'^[\d\s()+-]+$').hasMatch(asked)) {
+    final phone = _digits(inv.customerPhone);
+    final typed = _digits(asked);
+    final short = asked.startsWith('+91')
+        ? typed.substring(2)
+        : typed.replaceFirst(RegExp('^0+'), '');
+    // The last four can begin with a nought.
+    if ([typed, short].any((d) => d.length >= 3 && phone.contains(d))) {
+      return true;
+    }
+  }
+
+  final amount = _amountTyped(asked);
+  if (amount != null &&
+      _amountsOf(inv).any((a) => a.toStringAsFixed(2).startsWith(amount))) {
     return true;
   }
+  return key.length >= 6 && inv.id.toLowerCase().contains(key);
+}
 
-  if (inv.grandTotal.toString().contains(trimmed)) return true;
-
-  if (nq.length >= 6 && inv.id.toLowerCase().contains(nq)) return true;
-
-  return false;
+/// Whether [query] is exactly the number of [inv] or one of its amounts. Those come
+/// first: 590 stands in many phone numbers.
+bool isJustThatInvoice(InvoiceModel inv, String query) {
+  final asked = query.trim().toLowerCase();
+  final value = int.tryParse(normalizeInvoiceSearchQuery(asked));
+  if (value != null &&
+      value == _trailingDigitsFromInvoiceNumber(inv.invoiceNumber)) {
+    return true;
+  }
+  final amount = double.tryParse(_amountTyped(asked) ?? '');
+  return amount != null &&
+      _amountsOf(inv).any((a) => (a - amount).abs() < 0.005);
 }
 
 /// Stock transaction reasons use `INV #INV-0001` or `Cancelled INV #INV-0001`,

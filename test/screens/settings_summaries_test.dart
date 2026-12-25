@@ -204,7 +204,7 @@ void main() {
           locations: 1,
           loaded: true,
         ),
-        '12 categories · 8 companies · 3 sub-categories · 1 location',
+        '12 categories · 8 companies · 3 sizes · 1 place',
       );
     });
 
@@ -217,7 +217,7 @@ void main() {
           locations: 4,
           loaded: true,
         ),
-        '12 categories · 4 locations',
+        '12 categories · 4 places',
       );
     });
 
@@ -235,54 +235,19 @@ void main() {
     });
   });
 
-  group('teamSummary', () {
-    test('counts roles and names what else is behind the row', () {
-      expect(
-        teamSummary(
-          roleCount: 4,
-          rolesLoaded: true,
-          canManageUsers: true,
-          vendorsOn: true,
-        ),
-        '4 roles · staff access · suppliers',
-      );
-      expect(
-        teamSummary(
-          roleCount: 1,
-          rolesLoaded: true,
-          canManageUsers: false,
-          vendorsOn: false,
-        ),
-        '1 role',
-      );
-    });
-
-    test('falls back before roles stream in', () {
-      expect(
-        teamSummary(
-          roleCount: 0,
-          rolesLoaded: false,
-          canManageUsers: true,
-          vendorsOn: true,
-        ),
-        'Who works here and who you trade with',
-      );
-    });
-  });
-
   group('dataSummary', () {
     test('lists only what the user may actually do', () {
       expect(
         dataSummary(canImport: true, canExport: true, canDataHealth: true),
-        'Import, Export, Data health',
+        'Bring a list, take one out, check the numbers',
       );
       expect(
         dataSummary(canImport: true, canExport: false, canDataHealth: false),
-        'Import',
+        'Bring a list',
       );
       expect(
         dataSummary(canImport: false, canExport: false, canDataHealth: false),
-        'Bulk actions and business tools',
+        'Many goods at once, and your other shops',
       );
     });
   });
@@ -348,22 +313,6 @@ void main() {
         'a@b.com · Admin',
       );
       expect(accountSummary(email: 'a@b.com', roleLabel: ''), 'a@b.com');
-    });
-  });
-
-  group('teamSummary role counts', () {
-    test('a workspace with no custom roles says so, once loaded', () {
-      // rolesLoaded used to be derived from roles.isNotEmpty, so a workspace
-      // that genuinely had none showed the "still loading" fallback forever.
-      expect(
-        teamSummary(
-          roleCount: 0,
-          rolesLoaded: true,
-          canManageUsers: true,
-          vendorsOn: false,
-        ),
-        'No custom roles · staff access',
-      );
     });
   });
 }

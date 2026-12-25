@@ -12,6 +12,9 @@ class PriceHistoryModel {
   final String changedByName;
   final DateTime timestamp;
 
+  /// The change to many products this was a part of, or empty. See `ChangeBook`.
+  final String changeId;
+
   PriceHistoryModel({
     required this.id,
     required this.productId,
@@ -22,6 +25,7 @@ class PriceHistoryModel {
     this.changedBy = '',
     this.changedByName = '',
     required this.timestamp,
+    this.changeId = '',
   });
 
   factory PriceHistoryModel.fromMap(Map<String, dynamic> map, String docId) {
@@ -35,6 +39,7 @@ class PriceHistoryModel {
       changedBy: safeString(map['changedBy']),
       changedByName: safeString(map['changedByName']),
       timestamp: safeTimestamp(map['timestamp']),
+      changeId: safeString(map['changeId']),
     );
   }
 
@@ -47,6 +52,7 @@ class PriceHistoryModel {
     'changedBy': changedBy,
     'changedByName': changedByName,
     'timestamp': Timestamp.fromDate(timestamp),
+    if (changeId.isNotEmpty) 'changeId': changeId,
   };
 
   PriceHistoryModel copyWith({
@@ -70,6 +76,7 @@ class PriceHistoryModel {
       changedBy: changedBy ?? this.changedBy,
       changedByName: changedByName ?? this.changedByName,
       timestamp: timestamp ?? this.timestamp,
+      changeId: changeId,
     );
   }
 }

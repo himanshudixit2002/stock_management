@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/khata_model.dart';
 import '../../models/vendor_model.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -43,8 +45,7 @@ enum _VendorSort {
 
 enum _StatusFilter {
   all('All'),
-  activeOnly('Active'),
-  inactiveOnly('Not active');
+  hidden('Hidden');
 
   const _StatusFilter(this.label);
   final String label;
@@ -94,10 +95,10 @@ class _VendorListScreenState extends State<VendorListScreen> {
           return false;
         }
       }
-      if (_statusFilter == _StatusFilter.activeOnly && !v.isActive) {
-        return false;
-      }
-      if (_statusFilter == _StatusFilter.inactiveOnly && v.isActive) {
+      // Whoever is hidden is there for those who look for them.
+      if (_statusFilter == _StatusFilter.hidden) {
+        if (v.isActive) return false;
+      } else if (!v.isActive && _searchQuery.trim().isEmpty) {
         return false;
       }
       if (_minRating > 0 && v.rating < _minRating) return false;
@@ -273,7 +274,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.store_rounded,
-      title: 'Suppliers (${vendors.length})',
+      title: 'Suppliers (${vendors.where((v) => v.isActive).length})',
       // On a computer the headings sort, and the choices stand over the table.
       actions: desk
           ? null
@@ -428,17 +429,16 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
   List<RecordColumn<VendorModel>> _columns(BuildContext context) {
     // What is owed to each, and when they last sent something with a bill.
-    final owed = <String, double>{};
     final last = <String, DateTime>{};
     final bills =
         context.watch<BillingSettingsProvider>().billingEnabled &&
-        FeatureVisibility.watch(context).allowsId('invoices');
+        FeatureVisibility.watch(context).allowsId('invoices') &&
+        KhataRights.of(context).seeSide(KhataSide.supplier);
+    final khatas = oweBook(context, side: KhataSide.supplier);
     if (bills) {
       for (final bill in context.watch<BillingProvider>().invoices) {
-        if (!bill.isPurchase) continue;
+        if (!bill.isPurchase || bill.isDraft || bill.isCancelled) continue;
         final id = bill.vendorId;
-        owed[id] = (owed[id] ?? 0) + bill.outstanding;
-        if (bill.isDraft || bill.isCancelled) continue;
         final before = last[id];
         if (before == null || bill.invoiceDate.isAfter(before)) {
           last[id] = bill.invoiceDate;
@@ -461,7 +461,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
           v.name.trim().isEmpty ? 'No name' : v.name,
           picture: LetterBlock(v.name, size: 36),
           line: [
-            if (!v.isActive) 'Not active',
+            if (!v.isActive) 'Hidden',
             if (!Records.roomFor(context, 1000)) v.contactName,
             if (!Records.roomFor(context, 720)) v.phone,
           ].where((s) => s.trim().isNotEmpty).join(', '),
@@ -534,10 +534,10 @@ class _VendorListScreenState extends State<VendorListScreen> {
           'You owe',
           width: 108,
           end: true,
-          by: (v) => owed[v.id] ?? 0,
+          by: (v) => khatas.of(v.id),
           cell: (context, v) => FigureCell(
-            (owed[v.id] ?? 0) > 0
-                ? Money.withSymbol(symbol, owed[v.id]!, decimals: 0)
+            khatas.of(v.id) >= 0.005
+                ? Money.short(symbol, khatas.of(v.id))
                 : null,
             color: AppTheme.danger(context),
           ),
@@ -647,7 +647,7 @@ class _VendorCard extends StatelessWidget {
             ],
           ),
         if (!vendor.isActive)
-          StatusBadge('Not active', color: AppTheme.textMute(context)),
+          StatusBadge('Hidden', color: AppTheme.textMute(context)),
       ],
       onTap: () {
         HapticFeedback.lightImpact();

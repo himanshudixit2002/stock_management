@@ -6,6 +6,7 @@ import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../utils/product_look.dart';
+import '../../../utils/racks.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/brand/toys.dart';
 import '../pos_controller.dart';
@@ -19,8 +20,9 @@ class PosStanding {
       price = pos.priceFor(product, pos.cart.customerId, 1) {
     final here = pos.freeAt(product, pos.location);
     final places = here > 0 ? const <String>[] : pos.placesWith(product);
-    canSell =
-        here > 0 || places.isNotEmpty || pos.settings().allowSaleBeyondStock;
+    none = here <= 0 && places.isEmpty;
+    kept = none ? pos.keptForOthers(product) : 0;
+    canSell = !none || kept > 0 || pos.settings().allowSaleBeyondStock;
     if (here > 0) {
       stock = '${product.formatQuantity(here)} left';
       low = here <= product.lowStockThreshold;
@@ -28,10 +30,16 @@ class PosStanding {
       stock = places.length == 1 ? 'In ${places.first}' : 'In other places';
       low = false;
     } else {
-      stock = onBill > 0 ? 'None left' : 'Out of stock';
+      stock = kept > 0
+          ? '${product.formatQuantity(kept)} kept'
+          : onBill > 0
+          ? 'None left'
+          : product.onTheRoad > 0
+          ? 'On the way'
+          : 'Out of stock';
       low = true;
     }
-    none = here <= 0 && places.isEmpty;
+    coming = none && kept == 0 && onBill == 0 && product.onTheRoad > 0;
   }
 
   final int onBill;
@@ -39,12 +47,23 @@ class PosStanding {
   late final String stock;
   late final bool low;
   late final bool none;
+
+  /// None to sell, but so many lie here with somebody's name on them. A tap says
+  /// whose.
+  late final int kept;
+
+  /// None to sell now, but a parcel with it is not opened yet.
+  late final bool coming;
   late final bool canSell;
 
   String priceLabel(String symbol) =>
       price > 0 ? shortMoney(symbol, price) : 'No price';
 
-  Color color(BuildContext context) => none
+  Color color(BuildContext context) => coming
+      ? AppTheme.info(context)
+      : kept > 0
+      ? AppTheme.warning(context)
+      : none
       ? AppTheme.danger(context)
       : (low ? AppTheme.warning(context) : AppTheme.textTer(context));
 
@@ -206,9 +225,13 @@ class _GoodState extends State<_Good> {
     final product = widget.product;
     final standing = PosStanding(widget.pos, product);
     final look = ProductLook.of(product);
+    final rack = product.rackAt(widget.pos.location);
     return Semantics(
       button: true,
-      label: standing.describe(product, widget.symbol),
+      label: [
+        standing.describe(product, widget.symbol),
+        if (rack.isNotEmpty) rackSaid(rack),
+      ].join(', '),
       excludeSemantics: true,
       onTap: _tap,
       child: Tooltip(
@@ -253,6 +276,21 @@ class _GoodState extends State<_Good> {
                       top: 8,
                       right: 8,
                       child: _OnBill(standing.onBill),
+                    ),
+                  // Where to reach for it.
+                  if (isRackCode(rack))
+                    Positioned(
+                      top: 7,
+                      left: 9,
+                      child: Text(
+                        rack,
+                        textScaler: TextScaler.noScaling,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.sceneQuiet,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -357,11 +395,7 @@ class _PriceTag extends StatelessWidget {
                       fontWeight: standing.low
                           ? FontWeight.w700
                           : FontWeight.w500,
-                      color: standing.none
-                          ? AppTheme.danger(context)
-                          : standing.low
-                          ? AppTheme.warning(context)
-                          : AppTheme.textTer(context),
+                      color: standing.color(context),
                     ),
                   ),
                 ),

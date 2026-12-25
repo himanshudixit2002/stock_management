@@ -33,30 +33,29 @@ void main() {
     // These three sat inside `if (user.isAdmin)` on the old screen, so a role
     // granting them through the RBAC editor produced a permission that led
     // nowhere. Nothing in the catalog knows what an admin is any more.
-    test('viewUsers alone reveals User management', () {
-      final ids = _visibleIds(_ctx(permissions: {AppPermissions.viewUsers: true}));
+    test('manageUsers alone reveals People', () {
+      // It hung on viewUsers, and the page behind it said "No Permission".
+      expect(
+        _visibleIds(_ctx(permissions: {AppPermissions.viewUsers: true})),
+        isNot(contains('team.users')),
+      );
+      final ids = _visibleIds(
+        _ctx(permissions: {AppPermissions.manageUsers: true}),
+      );
       expect(ids, contains('team.users'));
     });
 
-    test('manageRoles alone reveals Roles & permissions', () {
+    test('manageRoles alone reveals What people do', () {
       final ids = _visibleIds(
         _ctx(permissions: {AppPermissions.manageRoles: true}),
       );
       expect(ids, contains('team.roles'));
     });
 
-    test('manageUsers alone reveals Permission overrides', () {
-      final ids = _visibleIds(
-        _ctx(permissions: {AppPermissions.manageUsers: true}),
-      );
-      expect(ids, contains('team.overrides'));
-    });
-
     test('a user with none of them sees no team rows', () {
       final ids = _visibleIds(_ctx());
       expect(ids, isNot(contains('team.users')));
       expect(ids, isNot(contains('team.roles')));
-      expect(ids, isNot(contains('team.overrides')));
     });
   });
 
@@ -82,13 +81,13 @@ void main() {
       expect(ids, isNot(contains('data.import')));
     });
 
-    test('warehouse zones need manageWarehouseZones', () {
-      expect(_visibleIds(_ctx()), isNot(contains('catalog.zones')));
+    test('warehouse zones have no row of their own any more', () {
+      // Their names are offered where one says on which rack a thing stands.
       expect(
         _visibleIds(
           _ctx(permissions: {AppPermissions.manageWarehouseZones: true}),
         ),
-        contains('catalog.zones'),
+        isNot(contains('catalog.zones')),
       );
     });
 
@@ -102,10 +101,11 @@ void main() {
   });
 
   group('defect (c) — the unreachable destinations are catalogued', () {
-    test('Data health and Update from Excel are reachable', () {
+    test('Data health and Bring your list are reachable', () {
       final ids = _visibleIds(_ctx(permissions: AppPermissions.allTrue()));
       expect(ids, contains('data.health'));
-      expect(ids, contains('data.update'));
+      // Bringing new goods and changing known ones is one page now.
+      expect(ids, contains('data.import'));
     });
   });
 
@@ -127,8 +127,10 @@ void main() {
         permissions: AppPermissions.allTrue(),
         gates: const FeatureGateState(billing: false),
       );
-      expect(SettingsCatalog.visibleLeavesIn(SettingsCategoryId.billing, ctx),
-          isEmpty);
+      expect(
+        SettingsCatalog.visibleLeavesIn(SettingsCategoryId.billing, ctx),
+        isEmpty,
+      );
       expect(
         SettingsCatalog.visibleCategories(ctx).map((c) => c.id),
         isNot(contains(SettingsCategoryId.billing)),
@@ -140,11 +142,12 @@ void main() {
         permissions: AppPermissions.allTrue(),
         gates: const FeatureGateState(billing: true, vendors: false),
       );
-      final teamIds =
-          SettingsCatalog.visibleLeavesIn(SettingsCategoryId.team, ctx)
-              .map((l) => l.id);
+      final teamIds = SettingsCatalog.visibleLeavesIn(
+        SettingsCategoryId.team,
+        ctx,
+      ).map((l) => l.id);
       expect(teamIds, isNot(contains('team.vendors')));
-      expect(teamIds, contains('team.users'));
+      expect(teamIds, contains('team.customers'));
       expect(
         SettingsCatalog.visibleCategories(ctx).map((c) => c.id),
         contains(SettingsCategoryId.team),
@@ -206,13 +209,15 @@ void main() {
       expect(visible, contains(SettingsCategoryId.help));
       // A user with no permissions has nothing to configure here.
       expect(visible, isNot(contains(SettingsCategoryId.features)));
+      expect(visible, isNot(contains(SettingsCategoryId.people)));
       expect(visible, isNot(contains(SettingsCategoryId.team)));
     });
 
     test('visible categories come back in sortOrder', () {
       final ctx = _ctx(permissions: AppPermissions.allTrue());
-      final orders =
-          SettingsCatalog.visibleCategories(ctx).map((c) => c.sortOrder);
+      final orders = SettingsCatalog.visibleCategories(
+        ctx,
+      ).map((c) => c.sortOrder);
       expect(orders, orderedEquals(orders.toList()..sort()));
     });
   });
@@ -228,8 +233,10 @@ void main() {
         contains(SettingsCategoryId.account),
       );
       expect(
-        SettingsCatalog.visibleLeavesIn(SettingsCategoryId.account, ctx)
-            .map((l) => l.id),
+        SettingsCatalog.visibleLeavesIn(
+          SettingsCategoryId.account,
+          ctx,
+        ).map((l) => l.id),
         containsAll(<String>['account.password', 'account.delete']),
       );
     });

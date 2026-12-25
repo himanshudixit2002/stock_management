@@ -3,14 +3,14 @@ import 'package:stock_management/utils/validators.dart';
 
 void main() {
   group('validateLocationName', () {
-    test('rejects a dot, which Firestore reads as a nested field path', () {
-      // "Rack 1.2" used to be written as locationQuantities.Rack 1.2, creating
-      // {Rack 1: {2: n}} — read back as 0, silently destroying the stock.
-      expect(validateLocationName('Rack 1.2'), isNotNull);
+    test('takes what shops really write', () {
+      for (final name in ['Shop No. 2', 'Rack 1.2', '1st floor/left', 'A*']) {
+        expect(validateLocationName(name), isNull, reason: name);
+      }
     });
 
-    test('rejects the other Firestore field-path metacharacters', () {
-      for (final name in ['a/b', 'a~b', 'a*b', 'a[b', 'a]b']) {
+    test('rejects the signs that part places in a file and in the history', () {
+      for (final name in ['Shop: old', 'Shop, back', 'a;b', 'Shop → Godown']) {
         expect(validateLocationName(name), isNotNull, reason: name);
       }
     });

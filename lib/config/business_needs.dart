@@ -77,12 +77,13 @@ class BusinessNeeds {
     'adjust',
     'lowStock',
     'categories',
-    'reorder',
+    'whereIsIt',
     'transactionHistory',
     'dashboard',
     'salesBy',
     'shopScan',
     'productTidy',
+    'changePrices',
   };
 
   static const List<BusinessNeed> all = [
@@ -93,7 +94,14 @@ class BusinessNeeds {
       title: 'Make bills for customers',
       question: 'Do you make bills for customers?',
       icon: Icons.receipt_long_rounded,
-      features: ['invoices', 'customers', 'returns', 'billingReports'],
+      features: [
+        'invoices',
+        'customers',
+        'returns',
+        'billingReports',
+        'closeDay',
+        'dayBook',
+      ],
       gate: HomeActionFeatureGate.billing,
     ),
     BusinessNeed(
@@ -111,7 +119,7 @@ class BusinessNeeds {
       title: 'Sell on credit (udhaar)',
       question: 'Do customers buy on credit and pay later?',
       icon: Icons.account_balance_wallet_rounded,
-      features: ['creditControl'],
+      features: ['aging', 'creditControl'],
       requires: ['billing'],
     ),
     BusinessNeed(
@@ -235,10 +243,10 @@ class BusinessNeeds {
     BusinessNeed(
       id: 'reserve',
       group: NeedGroup.stock,
-      title: 'Keep stock aside',
-      question: 'Do you keep stock aside until a customer collects it?',
-      icon: Icons.pause_circle_rounded,
-      features: ['hold', 'release', 'stockHolds'],
+      title: 'Keep things for someone',
+      question: 'Do people ask you to keep something for them till they come?',
+      icon: Icons.loyalty_rounded,
+      features: ['hold', 'stockHolds'],
     ),
     BusinessNeed(
       id: 'approvals',
@@ -285,10 +293,10 @@ class BusinessNeeds {
     BusinessNeed(
       id: 'expenses',
       group: NeedGroup.money,
-      title: 'Expenses and daily cash',
+      title: 'Expenses',
       question: 'Do you want to record expenses like rent and salaries?',
       icon: Icons.payments_rounded,
-      features: ['expenses', 'dayBook'],
+      features: ['expenses'],
     ),
     BusinessNeed(
       id: 'planning',
@@ -370,7 +378,11 @@ class BusinessNeeds {
           (!needs.contains(need.id) || isOn(need, current)))
         ...need.features.where(current.hiddenFeatures.contains),
     // The basics have no need of their own; one hidden by hand stays hidden.
-    ...?current?.hiddenFeatures.where(alwaysOn.contains),
+    // So does a part of a feature: "To buy" stays while only one of its two
+    // parts is switched off, also in a shop without suppliers.
+    ...?current?.hiddenFeatures.where(
+      (id) => alwaysOn.contains(id) || FeatureMap.joined.containsKey(id),
+    ),
   };
 
   /// Whether something [need] relies on has a workspace switch of its own and

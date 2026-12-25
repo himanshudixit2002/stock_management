@@ -7,6 +7,7 @@ import '../../models/bom_model.dart';
 import '../../providers/bom_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/animations.dart';
@@ -63,8 +64,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
   @override
   void initState() {
     super.initState();
-    final locations = context.read<SettingsProvider>().locations;
-    _location = locations.isEmpty ? 'Main' : locations.first;
+    _location = defaultStockLocation(context.read<SettingsProvider>());
     _runs.addListener(() => setState(() {}));
   }
 
@@ -172,7 +172,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
                           ? _location
                           : null,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Location'),
+                      decoration: const InputDecoration(labelText: 'Place'),
                       items: [
                         for (final location in locations)
                           DropdownMenuItem(

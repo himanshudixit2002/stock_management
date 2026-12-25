@@ -62,9 +62,14 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
     return PermissionGate(
       permission: AppPermissions.viewVendorScorecard,
       featureName: 'Supplier report',
-      child: Builder(builder: _buildContent),
+      child: ReportScope(builder: _buildContent),
     );
   }
+
+  /// Whether what was paid for goods may be named. Who comes on time and in full
+  /// is for everybody who may open the page.
+  bool get _costs =>
+      FeatureVisibility.read(context).has(AppPermissions.viewCosts);
 
   Widget _buildContent(BuildContext context) {
     final vendors = context.watch<VendorProvider>().vendors;
@@ -91,6 +96,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
       title: 'Supplier report',
       subtitle: desk ? null : 'Who you buy from, and how they do',
       iconColor: AppTheme.warningColor,
+      actions: [if (_costs) const HideAmountsButton()],
       isEmpty: card.scores.isEmpty && bought.isEmpty,
       emptyState: const EmptyStateWidget(
         icon: Icons.grading_rounded,
@@ -107,23 +113,22 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: MetricCard(
-                          label: 'Spend',
-                          value: Money.compactWithSymbol(
-                            symbol,
-                            card.totalSpend,
+                      if (_costs) ...[
+                        Expanded(
+                          child: MetricCard(
+                            label: 'Spend',
+                            value: compactReportMoney(symbol, card.totalSpend),
+                            icon: Icons.payments_rounded,
+                            color: AppTheme.warningColor,
+                            caption: card.scores.length == 1
+                                ? '1 supplier'
+                                : '${card.scores.length} suppliers',
+                            dense: true,
+                            index: 0,
                           ),
-                          icon: Icons.payments_rounded,
-                          color: AppTheme.warningColor,
-                          caption: card.scores.length == 1
-                              ? '1 supplier'
-                              : '${card.scores.length} suppliers',
-                          dense: true,
-                          index: 0,
                         ),
-                      ),
-                      const SizedBox(width: 12),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: MetricCard(
                           label: 'Best rated',
@@ -165,7 +170,11 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: AnimatedListItem(
                       index: i,
-                      child: _ScoreCard(score: card.scores[i], symbol: symbol),
+                      child: _ScoreCard(
+                        score: card.scores[i],
+                        symbol: symbol,
+                        costs: _costs,
+                      ),
                     ),
                   ),
               ],
@@ -223,10 +232,10 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
             head: Row(
               spacing: 28,
               children: [
-                if (card.scores.isNotEmpty)
+                if (card.scores.isNotEmpty && _costs)
                   _Fact(
                     'Spend, on orders',
-                    Money.compactWithSymbol(symbol, card.totalSpend),
+                    compactReportMoney(symbol, card.totalSpend),
                   ),
                 if (best != null)
                   _Fact('Best rated', '${best.grade}, ${best.vendorName}'),
@@ -254,7 +263,8 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                 picture: LetterBlock(s.name, size: 36),
                 line: [
                   if (s.score case final score?) 'Grade ${score.grade}',
-                  if (s.bought case final b?) reportMoney(symbol, b.total),
+                  if (s.bought case final b? when _costs)
+                    reportMoney(symbol, b.total),
                 ].join(', '),
               ),
             ),
@@ -360,19 +370,20 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
             : null,
       ),
     ),
-    RecordColumn(
-      'Ordered',
-      width: 92,
-      end: true,
-      from: 1200,
-      by: (s) => s.score?.totalSpend,
-      cell: (_, s) => FigureCell(
-        s.score == null
-            ? null
-            : Money.compactWithSymbol(symbol, s.score!.totalSpend),
-        strong: false,
+    if (_costs)
+      RecordColumn(
+        'Ordered',
+        width: 92,
+        end: true,
+        from: 1200,
+        by: (s) => s.score?.totalSpend,
+        cell: (_, s) => FigureCell(
+          s.score == null
+              ? null
+              : compactReportMoney(symbol, s.score!.totalSpend),
+          strong: false,
+        ),
       ),
-    ),
     RecordColumn(
       'Last bill',
       width: 72,
@@ -395,27 +406,29 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
         strong: false,
       ),
     ),
-    RecordColumn(
-      'Left to pay',
-      width: 92,
-      end: true,
-      by: (s) => s.bought?.open,
-      cell: (context, s) => FigureCell(
-        (s.bought?.open ?? 0) > 0.5
-            ? reportMoney(symbol, s.bought!.open)
-            : null,
-        color: AppTheme.danger(context),
+    if (_costs)
+      RecordColumn(
+        'Left to pay',
+        width: 92,
+        end: true,
+        by: (s) => s.bought?.open,
+        cell: (context, s) => FigureCell(
+          (s.bought?.open ?? 0) > 0.5
+              ? reportMoney(symbol, s.bought!.open)
+              : null,
+          color: AppTheme.danger(context),
+        ),
       ),
-    ),
-    RecordColumn(
-      'You bought',
-      width: 96,
-      end: true,
-      by: (s) => s.bought?.total,
-      cell: (_, s) => FigureCell(
-        s.bought == null ? null : reportMoney(symbol, s.bought!.total),
+    if (_costs)
+      RecordColumn(
+        'You bought',
+        width: 96,
+        end: true,
+        by: (s) => s.bought?.total,
+        cell: (_, s) => FigureCell(
+          s.bought == null ? null : reportMoney(symbol, s.bought!.total),
+        ),
       ),
-    ),
   ];
 
   static String? _percent(double? rate) =>
@@ -455,12 +468,17 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                 look: ProductLook.letterOf(b.name),
                 name: b.name,
                 share: rows.first.total <= 0 ? 0 : b.total / rows.first.total,
-                value: reportMoney(symbol, b.total),
+                value: _costs
+                    ? reportMoney(symbol, b.total)
+                    : b.bills == 1
+                    ? '1 bill'
+                    : '${b.bills} bills',
                 hint: [
-                  b.bills == 1 ? '1 bill' : '${b.bills} bills',
+                  if (_costs) b.bills == 1 ? '1 bill' : '${b.bills} bills',
                   if (b.last != null)
                     'last ${AppDates.of('d MMM').format(b.last!)}',
-                  if (b.open > 0.5) '${reportMoney(symbol, b.open)} to pay',
+                  if (b.open > 0.5 && _costs)
+                    '${reportMoney(symbol, b.open)} to pay',
                 ].join(' · '),
               ),
           ],
@@ -580,10 +598,17 @@ class _Bought {
 }
 
 class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({required this.score, required this.symbol});
+  const _ScoreCard({
+    required this.score,
+    required this.symbol,
+    required this.costs,
+  });
 
   final VendorScore score;
   final String symbol;
+
+  /// Whether what was spent is shown.
+  final bool costs;
 
   @override
   Widget build(BuildContext context) {
@@ -634,13 +659,14 @@ class _ScoreCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text(
-                  Money.compactWithSymbol(symbol, score.totalSpend),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                if (costs)
+                  Text(
+                    compactReportMoney(symbol, score.totalSpend),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 10),

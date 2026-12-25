@@ -1,5 +1,3 @@
-import '../models/stock_hold_model.dart';
-
 /// Optional arguments for [AppRoutes.barcodeScanner].
 class BarcodeScannerArgs {
   const BarcodeScannerArgs({this.captureOnly = false});
@@ -9,18 +7,13 @@ class BarcodeScannerArgs {
   final bool captureOnly;
 }
 
-/// Arguments to deep-link a specific hold into the Stock Out or Release screen
-/// (e.g. tapping Despatch/Unhold from the hold dashboard).
-class HoldActionArgs {
-  const HoldActionArgs({required this.hold});
-
-  final StockHoldModel hold;
-}
-
 class AppRoutes {
   static const String landing = '/landing';
   static const String login = '/login';
   static const String register = '/register';
+
+  /// Where the six digits of a helper's key are typed. Takes its number.
+  static const String openWithKey = '/key';
   static const String home = '/home';
   static const String productList = '/products';
   static const String addProduct = '/products/add';
@@ -29,9 +22,21 @@ class AppRoutes {
 
   /// Missing prices and categories, one product at a time.
   static const String productTidy = '/products/fix';
+
+  /// New prices for the products whose ids are handed over, a `Set<String>`.
+  static const String changePrices = '/products/prices';
   static const String shopScan = '/products/shop-scan';
   static const String categories = '/categories';
+
+  /// The place and the rack of one product.
+  static const String whereIsIt = '/where-is-it';
   static const String stockIn = '/stock/in';
+
+  /// A delivery, with an order behind it or without. Takes a `GoodsInStart`.
+  static const String goodsIn = '/goods-in';
+
+  /// The deliveries that came earlier. With the id of one it opens that one.
+  static const String goodsCame = '/goods-in/came';
   static const String billReview = '/stock/bill-review';
   static const String stockOut = '/stock/out';
   static const String stockTransfer = '/stock/transfer';
@@ -41,16 +46,26 @@ class AppRoutes {
   static const String stockHold = '/stock/hold';
   static const String stockRelease = '/stock/release';
   static const String stockHolds = '/stock/holds';
+
+  /// One slip, by its id.
+  static const String nameSlip = '/stock/holds/slip';
   static const String transactionHistory = '/transactions';
   static const String excelImport = '/excel/import';
   static const String excelExport = '/excel/export';
   static const String userManagement = '/users';
+  static const String giveKey = '/users/key';
   static const String staffPermissions = '/settings/permissions';
   static const String reports = '/reports';
   static const String vendors = '/vendors';
   static const String addVendor = '/vendors/add';
   static const String editVendor = '/vendors/edit';
   static const String vendorDetail = '/vendors/detail';
+
+  /// The khata of a supplier. Takes their id.
+  static const String vendorKhata = '/vendors/khata';
+
+  /// What waits for the next van of a supplier. Takes their id.
+  static const String giveBack = '/vendors/give-back';
   static const String settings = '/settings';
   static const String dashboard = '/dashboard';
   static const String damageHistory = '/reports/damage';
@@ -59,9 +74,20 @@ class AppRoutes {
   static const String terms = '/legal/terms';
   static const String support = '/legal/support';
   static const String dataDeletion = '/legal/data-deletion';
+
+  /// To buy: a slip for each supplier, and what is on the way.
   static const String purchaseOrders = '/orders/purchase';
+
+  /// The slip of one supplier, by the supplier's id.
+  static const String buySlip = '/orders/purchase/slip';
+
+  /// Every list that was sent, to search in.
+  static const String sentLists = '/orders/purchase/all';
   static const String createPurchaseOrder = '/orders/purchase/create';
   static const String purchaseOrderDetail = '/orders/purchase/detail';
+
+  /// What a supplier wrote back to a list, by the id of the list.
+  static const String supplierAnswer = '/orders/purchase/answer';
   static const String salesOrders = '/orders/sales';
   static const String createSalesOrder = '/orders/sales/create';
   static const String salesOrderDetail = '/orders/sales/detail';
@@ -132,7 +158,6 @@ class AppRoutes {
   static const String billingSettings = '/billing/settings';
   static const String billingReports = '/billing/reports';
   static const String paymentsLedger = '/billing/payments';
-  static const String creditNote = '/billing/credit-note';
   static const String aging = '/reports/aging';
   static const String customerStatement = '/billing/customer-statement';
   static const String vendorStatement = '/billing/vendor-statement';
@@ -148,6 +173,7 @@ class AppRoutes {
   // Transfer orders (multi-step, with in-transit stock)
   static const String transferOrders = '/transfers';
   static const String createTransferOrder = '/transfers/create';
+  static const String bringGoods = '/transfers/bring';
   static const String transferOrderDetail = '/transfers/detail';
 
   // Purchase requisitions
@@ -190,9 +216,12 @@ class AppRoutes {
   static const String expenses = '/expenses';
   static const String expenseEditor = '/expenses/edit';
 
-  // Till shifts
+  // Till shifts. The list of them is a part of the Day book.
   static const String registerSessions = '/pos/registers';
   static const String registerSessionDetail = '/pos/registers/detail';
+
+  // The end of the day
+  static const String closeDay = '/close-day';
 
   // Customer credit
   static const String creditControl = '/credit-control';

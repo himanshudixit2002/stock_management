@@ -103,8 +103,7 @@ class RecurringInvoiceModel {
   bool get hasReachedCap =>
       maxOccurrences > 0 && generatedCount >= maxOccurrences;
 
-  bool get hasPassedEndDate =>
-      endDate != null && nextRunAt.isAfter(endDate!);
+  bool get hasPassedEndDate => endDate != null && nextRunAt.isAfter(endDate!);
 
   /// True when a run is owed as of [asOf].
   ///
@@ -231,14 +230,18 @@ class RecurringInvoiceModel {
       notes: safeString(map['notes']),
       termsText: safeString(map['termsText']),
       paymentTermDays: safeInt(map['paymentTermDays'], 15),
-      issueStatus: _issueStatusFromString(safeString(map['issueStatus'], 'draft')),
+      issueStatus: _issueStatusFromString(
+        safeString(map['issueStatus'], 'draft'),
+      ),
       cadence: cadenceFromString(safeString(map['cadence'], 'monthly')),
       status: statusFromString(safeString(map['status'], 'active')),
       startDate: safeTimestamp(map['startDate']),
       endDate: map['endDate'] == null ? null : safeTimestamp(map['endDate']),
       maxOccurrences: safeInt(map['maxOccurrences']),
       nextRunAt: safeTimestamp(map['nextRunAt']),
-      lastRunAt: map['lastRunAt'] == null ? null : safeTimestamp(map['lastRunAt']),
+      lastRunAt: map['lastRunAt'] == null
+          ? null
+          : safeTimestamp(map['lastRunAt']),
       generatedCount: safeInt(map['generatedCount']),
       generatedInvoiceIds: rawIds is List
           ? rawIds.whereType<String>().toList()

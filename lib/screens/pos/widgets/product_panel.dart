@@ -8,6 +8,7 @@ import '../../../utils/product_look.dart';
 import '../../../widgets/brand/toys.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/shimmer_loading.dart';
+import '../../day/widgets/asked_for.dart';
 import '../pos_catalog.dart';
 import '../pos_controller.dart';
 import 'pos_ui.dart';
@@ -35,6 +36,7 @@ class PosProductPanel extends StatelessWidget {
     this.onScan,
     this.onLocation,
     this.onNewProduct,
+    this.insteadOf,
     this.keyHint = false,
   });
 
@@ -61,6 +63,9 @@ class PosProductPanel extends StatelessWidget {
 
   /// Null for someone who may not add products.
   final ValueChanged<String>? onNewProduct;
+
+  /// What is shown when no product has these words, or null for "nothing found".
+  final Widget? Function(String words)? insteadOf;
   final bool keyHint;
 
   @override
@@ -279,6 +284,7 @@ class PosProductPanel extends StatelessWidget {
       );
     }
     if (shown.isEmpty) {
+      if (insteadOf?.call(query.text) case final other?) return other;
       return _Blank(
         icon: Icons.search_off_rounded,
         title: query.looksLikeCode
@@ -295,6 +301,7 @@ class PosProductPanel extends StatelessWidget {
               onPressed: () => onNewProduct!(query.text),
               child: const Text('Add as a new product'),
             ),
+          if (!query.looksLikeCode) AskedForButton(query.text),
         ],
       );
     }

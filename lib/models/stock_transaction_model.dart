@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
+import '../utils/stock_places.dart';
 
 enum TransactionType {
   stockIn,
@@ -22,7 +24,10 @@ class StockTransactionModel {
   final String productName;
   final TransactionType type;
   final int quantity;
-  final String location;
+  final String _location;
+
+  /// Under the name the place has today. "Godown → Shop" when goods were carried.
+  String get location => PlaceNames.now.said(_location);
   final String reason;
   final String userId;
   final String userName;
@@ -51,13 +56,17 @@ class StockTransactionModel {
   /// field existed — unknown, not ₹0.
   final double? unitCostAtSale;
 
+  /// The delivery this came in with, or was taken back with. See
+  /// `GoodsInService`. Empty for everything else.
+  final String deliveryId;
+
   StockTransactionModel({
     required this.id,
     required this.productId,
     this.productName = '',
     required this.type,
     required this.quantity,
-    this.location = '',
+    String location = '',
     this.reason = '',
     required this.userId,
     this.userName = '',
@@ -69,7 +78,11 @@ class StockTransactionModel {
     this.toUnit = '',
     this.factor,
     this.unitCostAtSale,
-  });
+    this.deliveryId = '',
+  }) : _location = location;
+
+  /// [location] as a person reads it: "Godown → On the way".
+  String get place => placeWords(location);
 
   /// How a change that takes back the one before it is written. History keeps
   /// both, because it is never rewritten.
@@ -81,6 +94,13 @@ class StockTransactionModel {
 
   /// How much this row says went to customers: less than nothing when it takes
   /// back a stock out, and nothing when it takes back a stock in.
+  /// What it adds to a sum of its kind. A parcel is one move, and not one when it
+  /// leaves and a second one when somebody opens it.
+  int get counted =>
+      type == TransactionType.transfer && location.startsWith('$roadPlace → ')
+      ? 0
+      : quantity;
+
   int get wentOut => switch (type) {
     TransactionType.stockOut => isUndo ? 0 : quantity,
     TransactionType.stockIn => isUndo ? -quantity : 0,
@@ -101,6 +121,20 @@ class StockTransactionModel {
         TransactionType.stockOut => TransactionType.stockIn,
         _ => null,
       };
+      if (undo.deliveryId.isNotEmpty) {
+        // A delivery taken back names the row it takes back, whenever that was.
+        // What was sold of it already stays: those pieces did come in.
+        final came = rows.indexWhere(
+          (t) =>
+              t.type == TransactionType.stockIn &&
+              t.deliveryId == undo.deliveryId &&
+              t.productId == undo.productId &&
+              t.quantity == undo.quantity &&
+              t.location == undo.location,
+        );
+        if (came > i && gone.add(came)) gone.add(i);
+        continue;
+      }
       // Undoing a count is one more correction, and no report sells those.
       if (opposite == null) continue;
       gone.add(i);
@@ -138,6 +172,19 @@ class StockTransactionModel {
     TransactionType.holdRelease => 0,
   };
 
+  /// What it did to the stock of [place], or to all shelves when that is empty: a
+  /// parcel that leaves is on none.
+  int effectOn(String place) {
+    bool here(String at) => place.isEmpty ? isShelf(at) : at.trim() == place;
+    final named = location;
+    if (type != TransactionType.transfer) {
+      return here(named) ? signedEffect ?? 0 : 0;
+    }
+    final ends = named.split('→');
+    if (ends.length != 2) return 0;
+    return (here(ends[1]) ? quantity : 0) - (here(ends[0]) ? quantity : 0);
+  }
+
   /// "50 box → 500 pcs" for a [TransactionType.unitConversion] row, empty for
   /// any other. Stock goes from n to n × factor, so the delta is n × (factor −
   /// 1) and n falls out of it without storing a third number.
@@ -150,10 +197,10 @@ class StockTransactionModel {
 
   String get typeLabel {
     return switch (type) {
-      TransactionType.stockIn => 'Stock In',
-      TransactionType.stockOut => 'Stock Out',
+      TransactionType.stockIn => 'Came in',
+      TransactionType.stockOut => 'Went out',
       TransactionType.damage => 'Damage',
-      TransactionType.transfer => 'Transfer',
+      TransactionType.transfer => 'Moved',
       TransactionType.adjustment => 'Correction',
       TransactionType.hold => 'Kept aside',
       TransactionType.holdRelease => 'Put back',
@@ -226,6 +273,7 @@ class StockTransactionModel {
       toUnit: safeString(map['toUnit']),
       factor: map['factor'] == null ? null : safeInt(map['factor']),
       unitCostAtSale: _unitCostAtSaleFromMap(map),
+      deliveryId: safeString(map['deliveryId']),
     );
   }
 
@@ -247,6 +295,7 @@ class StockTransactionModel {
       if (toUnit.isNotEmpty) 'toUnit': toUnit,
       if (factor != null) 'factor': factor,
       if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
+      if (deliveryId.isNotEmpty) 'deliveryId': deliveryId,
     };
   }
 
@@ -268,6 +317,7 @@ class StockTransactionModel {
     String? toUnit,
     int? factor,
     double? unitCostAtSale,
+    String? deliveryId,
   }) {
     return StockTransactionModel(
       id: id ?? this.id,
@@ -287,6 +337,7 @@ class StockTransactionModel {
       toUnit: toUnit ?? this.toUnit,
       factor: factor ?? this.factor,
       unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
+      deliveryId: deliveryId ?? this.deliveryId,
     );
   }
 }

@@ -5,7 +5,6 @@ import 'package:stock_management/screens/products/add_edit_product_screen.dart';
 import 'package:stock_management/screens/products/product_detail_screen.dart';
 import 'package:stock_management/screens/products/product_list_screen.dart';
 import 'package:stock_management/screens/products/product_tidy_screen.dart';
-import 'package:stock_management/screens/products/widgets/change_prices_sheet.dart';
 import 'package:stock_management/screens/products/widgets/price_sheet.dart';
 import 'package:stock_management/screens/products/widgets/quick_stock_sheet.dart';
 
@@ -121,10 +120,6 @@ void main() {
                   onPressed: () => showPriceSheet(context, long),
                   child: const Text('price'),
                 ),
-                TextButton(
-                  onPressed: () => showChangePrices(context, shopProducts()),
-                  child: const Text('prices'),
-                ),
               ],
             ),
           ),
@@ -132,7 +127,7 @@ void main() {
         size: const Size(320, 640),
         textScale: scale,
       );
-      for (final name in ['stock', 'price', 'prices']) {
+      for (final name in ['stock', 'price']) {
         await tester.tap(find.text(name));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: name);

@@ -11,18 +11,16 @@ import 'package:stock_management/models/vendor_model.dart';
 import 'package:stock_management/screens/batches/add_batch_screen.dart';
 import 'package:stock_management/screens/batches/batch_list_screen.dart';
 import 'package:stock_management/screens/batches/expiry_alerts_screen.dart';
-import 'package:stock_management/screens/categories/category_screen.dart';
 import 'package:stock_management/screens/customers/add_edit_customer_screen.dart';
 import 'package:stock_management/screens/customers/customer_detail_screen.dart';
 import 'package:stock_management/screens/customers/customer_list_screen.dart';
 import 'package:stock_management/screens/favorites/favorites_screen.dart';
 import 'package:stock_management/screens/inventory/create_stock_take_screen.dart';
-import 'package:stock_management/screens/inventory/reorder_suggestions_screen.dart';
 import 'package:stock_management/screens/inventory/stock_forecast_screen.dart';
 import 'package:stock_management/screens/inventory/stock_take_count_screen.dart';
 import 'package:stock_management/screens/inventory/stock_take_list_screen.dart';
 import 'package:stock_management/screens/serials/serial_register_screen.dart';
-import 'package:stock_management/screens/stock/hold_list_screen.dart';
+import 'package:stock_management/screens/shelves/shelves_screen.dart';
 import 'package:stock_management/screens/stock/low_stock_screen.dart';
 import 'package:stock_management/screens/stock/transaction_history_screen.dart';
 import 'package:stock_management/screens/vendors/add_edit_vendor_screen.dart';
@@ -32,7 +30,6 @@ import 'package:stock_management/screens/warehouse/warehouse_zones_screen.dart';
 import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/desk/record_pane.dart';
-import 'package:stock_management/widgets/goods_table.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import '../../helpers/screen_shots.dart';
@@ -163,7 +160,7 @@ final _carePages =
       ),
       (
         const StockTakeListScreen(),
-        ['Count', 'State', 'Begun on', 'Items', 'Do not match'],
+        ['Count', 'State', 'Begun on', 'Counted', 'Do not match'],
         ['Start a count', 'Still counting', 'Done'],
         (shop) => shop.store.sendTakes([
           care.take('Front shelf', items: _lines, at: 'Main Store'),
@@ -178,7 +175,7 @@ final _carePages =
       (
         const CreateStockTakeScreen(),
         [],
-        ['Location', 'Category', '3 items to count'],
+        ['Where?', 'What?', '3 items to count', 'Start the count'],
         null,
       ),
       (
@@ -187,8 +184,8 @@ final _carePages =
         ),
         ['Product', 'Should be', 'Counted', 'Difference'],
         [
-          'Save and finish',
-          'Save for later',
+          'Save what I counted',
+          'Go on later',
           '0 of 4 counted',
           'Go to the next one not counted',
         ],
@@ -198,7 +195,10 @@ final _carePages =
         StockTakeCountScreen(
           stockTake: care.take(
             'Front shelf',
-            items: _lines,
+            items: [
+              for (final i in _lines)
+                i.copyWith(counted: true, countedQty: i.expectedQty),
+            ],
             status: StockTakeStatus.completed,
           ),
         ),
@@ -207,15 +207,9 @@ final _carePages =
         null,
       ),
       (
-        const ReorderSuggestionsScreen(),
-        ['Product', 'Lasts', 'Left', 'Limit', 'Sells', 'To buy'],
-        ['Select all', '3 items to buy', 'Gifts'],
-        null,
-      ),
-      (
         const StockForecastScreen(),
         ['Product', 'Sells', 'Left', 'Lasts'],
-        ['Buy again', 'Finished', 'All'],
+        ['To buy', 'Finished', 'All'],
         null,
       ),
       (
@@ -228,12 +222,7 @@ final _carePages =
           care.zone('', at: '', bin: '', fits: 0, holds: 0, used: false),
         ]),
       ),
-      (
-        const CategoryScreen(),
-        ['Category', 'Products'],
-        ['Add category'],
-        null,
-      ),
+      (const ShelvesScreen(), ['Snacks', 'Open a shelf'], ['New shelf'], null),
       (const FavoritesScreen(), ['Product', 'State', 'Left'], [], null),
     ];
 
@@ -288,14 +277,15 @@ void main() {
         (
           const CustomerListScreen(),
           [
-            'Customers (3)',
+            // The third is hidden.
+            'Customers (2)',
             'Customer',
             'Phone',
             'Bills',
             'Last bill',
             'Bought so far',
             'Left to pay',
-            'Not active',
+            'Hidden',
             'Only those who bought',
             'Add Customer',
           ],
@@ -303,16 +293,16 @@ void main() {
         for (final id in ['c1', 'c2', 'c3'])
           (
             CustomerDetailScreen(customerId: id),
-            ['Statement', 'New invoice', 'Left to pay', 'Bought so far'],
+            ['You gave', 'You got', 'New bill', 'Customer'],
           ),
         (
           const AddEditCustomerScreen(),
-          ['Name *', 'Selling on credit', 'Notes', 'Add Customer'],
+          ['Name', 'Phone number', 'Add Customer'],
         ),
         (
           const VendorListScreen(),
           [
-            'Suppliers (3)',
+            'Suppliers (2)',
             'Supplier',
             'Stars',
             'Comes in',
@@ -325,12 +315,9 @@ void main() {
         for (final vendor in shop.vendors.list)
           (
             VendorDetailScreen(vendor: vendor),
-            ['Statement', 'New bill', 'Choose', 'You owe', 'What came lately'],
+            ['New bill', 'Choose', 'Supplier'],
           ),
-        (
-          const AddEditVendorScreen(),
-          ['Name *', 'Buying', 'Active', 'Add Supplier'],
-        ),
+        (const AddEditVendorScreen(), ['Name *', 'Buying', 'Add Supplier']),
       ]) {
         for (final (text, dark) in const [(1.0, false), (1.3, true)]) {
           final reason = '${page.runtimeType}, letters x$text';
@@ -352,19 +339,6 @@ void main() {
       final app = _movesShop();
       for (final (page, words) in <(Widget, List<String>)>[
         (
-          const HoldListScreen(),
-          [
-            'Keep aside',
-            'Free or send',
-            'Product',
-            'For',
-            'Kept aside',
-            'Free',
-            'Send',
-            'Open the order',
-          ],
-        ),
-        (
           const LowStockScreen(),
           [
             '1 finished, 2 running low',
@@ -373,7 +347,7 @@ void main() {
             'Limit',
             'Sells',
             'Lasts',
-            'Stock In',
+            'Goods came in',
           ],
         ),
         (
@@ -425,15 +399,16 @@ void main() {
       expect(tester.takeException(), isNull, reason: '${page.runtimeType}');
       expect(find.byTooltip('Close (Esc)'), findsOneWidget);
     }
-    // The bills are lines under each other, not a table without room.
+    // It is the page of the khata, as on a phone.
     await shop.show(
       tester,
       _pane(const CustomerDetailScreen(customerId: 'c1')),
       width: 480,
       height: 832,
     );
-    expect(find.text('Number'), findsNothing);
-    expect(find.text('₹1,411.28 left to pay'), findsOneWidget);
+    expect(find.text('Bill INV-0003'), findsOneWidget);
+    expect(find.text('₹1,411.28'), findsOneWidget);
+    expect(find.text('Take money'), findsOneWidget);
   });
 
   testWidgets('customers are sorted by a click on a heading, and chosen', (
@@ -446,17 +421,27 @@ void main() {
       width: 1216,
       height: 832,
     );
-    const names = ['Cafe Aroma', people.longName, 'No name'];
-    expect(_order(tester, names), ['No name', 'Cafe Aroma', people.longName]);
+    // One of the three is hidden, and comes when somebody asks who owes.
+    expect(_order(tester, ['Cafe Aroma', 'No name']), [
+      'No name',
+      'Cafe Aroma',
+    ]);
+    expect(find.text(people.longName), findsNothing);
+    await tester.tap(find.byKey(const Key('only-owing')));
+    await tester.pumpAndSettle();
+    expect(find.text('No name'), findsNothing);
     // Who owes the most.
     await tester.tap(find.text('Left to pay'));
     await tester.pumpAndSettle();
-    expect(_order(tester, names).first, people.longName);
-    expect(find.text('₹1,411'), findsOneWidget);
+    expect(_order(tester, ['Cafe Aroma', people.longName]), [
+      people.longName,
+      'Cafe Aroma',
+    ]);
+    expect(find.text('₹1,411.28'), findsOneWidget);
     expect(find.byTooltip('Sort'), findsWidgets);
     expect(find.byTooltip('Filter'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Not active'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hidden'));
     await tester.pumpAndSettle();
     expect(find.text('Cafe Aroma'), findsNothing);
     await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
@@ -492,17 +477,17 @@ void main() {
     await tester.tap(find.text('Cafe Aroma'));
     await tester.pumpAndSettle();
     expect(shop.opened, isEmpty, reason: 'the list stays');
-    expect(find.text('Customers (3)'), findsOneWidget);
-    expect(find.text('FC Road, Shivajinagar, Pune 411005'), findsOneWidget);
+    expect(find.text('Customers (2)'), findsOneWidget);
+    expect(find.text('Bill INV-0003'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    // What they still owe is in view with a record open.
-    expect(find.text('₹1,411'), findsOneWidget);
+    // What they still owe is in view with a record open, on both sides.
+    expect(find.text('₹1,411.28'), findsNWidgets(2));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('FC Road, Shivajinagar, Pune 411005'), findsNothing);
+    expect(find.text('Bill INV-0003'), findsNothing);
   });
 
-  testWidgets('the bills of a customer are a table, with the button in view', (
+  testWidgets('the khata of a customer is a page, with the button in view', (
     tester,
   ) async {
     final shop = people.PeopleShop();
@@ -512,21 +497,20 @@ void main() {
       width: 1216,
       height: 832,
     );
-    expect(find.text('Bills (2)'), findsOneWidget);
     expect(find.text('Orders (1)'), findsOneWidget);
     expect(find.byType(ShimmerButton).hitTestable(), findsOneWidget);
-    expect(find.byTooltip('Edit'), findsOneWidget);
-    expect(find.text('Ask for payment on WhatsApp'), findsOneWidget);
-    expect(_order(tester, ['INV-0051', 'INV-0003']).first, 'INV-0051');
-    await tester.tap(find.text('Number'));
-    await tester.pumpAndSettle();
-    expect(_order(tester, ['INV-0051', 'INV-0003']).first, 'INV-0003');
-    await tester.tap(find.text('INV-0003'));
+    expect(find.text('Take money'), findsOneWidget);
+    expect(find.text('Remind').hitTestable(), findsOneWidget);
+    // Who it is stands beside it.
+    expect(find.text('FC Road, Shivajinagar, Pune 411005'), findsOneWidget);
+    await tester.tap(find.text('Bill INV-0003'));
     await tester.pumpAndSettle();
     expect(shop.opened.single, (AppRoutes.invoiceDetail, '0003'));
   });
 
-  testWidgets('a supplier shows what to order first, and how', (tester) async {
+  testWidgets('a supplier: what is bought there, and beside it what is open', (
+    tester,
+  ) async {
     final shop = people.PeopleShop();
     await shop.show(
       tester,
@@ -534,11 +518,20 @@ void main() {
       width: 1216,
       height: 832,
     );
-    expect(find.text('Time to order (2)'), findsOneWidget);
-    expect(find.text('Order on WhatsApp').hitTestable(), findsOneWidget);
-    expect(find.text('Save the list as a file'), findsOneWidget);
-    expect(find.text('PUR-0008'), findsOneWidget);
-    expect(find.text('You buy from them (3)'), findsOneWidget);
+    expect(find.text('What we buy here (3)'), findsOneWidget);
+    for (final heading in ['Product', 'Left', 'Costs', 'Before', 'Came']) {
+      expect(find.text(heading), findsWidgets, reason: heading);
+    }
+    expect(find.text('Bill PUR-0008'), findsOneWidget);
+    await tester.tap(find.text('2 things to ask them for').hitTestable());
+    await tester.pumpAndSettle();
+    expect(shop.opened.last.$1, AppRoutes.buySlip);
+    await shop.show(
+      tester,
+      _desk(VendorDetailScreen(vendor: shop.vendors.list.first)),
+      width: 1216,
+      height: 832,
+    );
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     expect(find.text('Delete supplier'), findsOneWidget);
@@ -552,17 +545,21 @@ void main() {
       width: 1216,
       height: 832,
     );
-    const names = ['Konkan Foods', people.longName];
-    expect(_order(tester, names).first, 'Konkan Foods');
+    const names = ['Konkan Foods', 'No name'];
+    expect(_order(tester, names), ['No name', 'Konkan Foods']);
+    expect(find.text(people.longName), findsNothing, reason: 'hidden');
     await tester.tap(find.text('You owe'));
     await tester.pumpAndSettle();
-    expect(_order(tester, names).first, people.longName);
+    expect(_order(tester, names).first, 'Konkan Foods');
     await tester.tap(find.text('Any number of stars'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('4 stars or more'));
     await tester.pumpAndSettle();
     expect(find.text('Konkan Foods'), findsNothing);
     expect(find.text('4 stars or more'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hidden'));
+    await tester.pumpAndSettle();
+    expect(find.text(people.longName), findsWidgets);
   });
 
   testWidgets('a new customer without a name is not saved', (tester) async {
@@ -575,23 +572,19 @@ void main() {
     );
     await tester.tap(find.byType(ShimmerButton));
     await tester.pumpAndSettle();
-    expect(find.text('Name is required'), findsOneWidget);
+    expect(find.text('Write their name'), findsOneWidget);
     expect(shop.customers.saved, isEmpty);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Name *'), 'Om');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Om');
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Phone *'),
+      find.widgetWithText(TextFormField, 'Phone number'),
       '9811100009',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Credit limit'),
-      '500',
     );
     await tester.tap(find.byType(ShimmerButton));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(shop.customers.saved.single.name, 'Om');
-    expect(shop.customers.saved.single.creditLimit, 500);
+    expect(shop.customers.saved.single.phone, '9811100009');
   });
 
   testWidgets('batches are sorted by when they expire', (tester) async {
@@ -618,13 +611,11 @@ void main() {
     tester,
   ) async {
     final shop = _shop();
+    final count = care.take('Shelf', at: 'Main Store', items: _lines);
+    await shop.has(count);
     await shop.pump(
       tester,
-      _desk(
-        StockTakeCountScreen(
-          stockTake: care.take('Shelf', at: 'Main Store', items: _lines),
-        ),
-      ),
+      _desk(StockTakeCountScreen(stockTake: count)),
       size: const Size(1216, 832),
     );
     await tester.pumpAndSettle();
@@ -636,73 +627,41 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // The cursor is in the first line already.
-    await type('20');
+    // The cursor is in the first line already. There are nine in this place now,
+    // whatever stood there when the list was made.
+    await type('5');
     expect(find.text('4 missing'), findsNWidgets(2), reason: 'and at the side');
     expect(find.text('1 of 4 counted'), findsOneWidget);
-    await type('5');
-    expect(find.text('Matches'), findsOneWidget);
+    // Nothing on the shelf, and none was found.
+    await type('0');
+    expect(find.text('Right'), findsWidgets);
     // Boxes of twelve first, and then what is loose.
     await type('5');
     await type('3');
-    expect(find.text('3 too many'), findsNWidgets(2));
+    expect(find.text('123393 missing'), findsNWidgets(2));
     // The last line, left out for now: Enter goes back to it.
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mark as Zero').last);
+    expect(find.text('3 of 4 counted'), findsOneWidget);
+    expect(find.text('Save what I counted'), findsOneWidget);
+    expect(find.text('3 of 4'), findsOneWidget);
+    await tester.tap(find.text('None').last);
     await tester.pumpAndSettle();
     expect(find.text('4 of 4 counted'), findsOneWidget);
-    expect(find.text('3 do not match'), findsOneWidget);
+    expect(find.text('Save the count'), findsOneWidget);
 
-    await tester.tap(find.text('Save for later'));
-    await _settle(tester);
-    expect(
-      [for (final i in shop.store.savedTakes.single.items) i.countedQty],
-      [20, 5, 63, 0],
-    );
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-  });
+    // Kept as it was typed, without a button.
+    await tester.pump(const Duration(seconds: 1));
+    final kept = await shop.kept('Shelf');
+    expect([for (final i in kept.items) i.countedQty], [5, 0, 63, 0]);
+    expect([for (final i in kept.items) i.counted], everyElement(isTrue));
 
-  testWidgets('Buy again: type how many, Enter, and order at the top', (
-    tester,
-  ) async {
-    final shop = _shop();
-    await shop.pump(
-      tester,
-      _desk(const ReorderSuggestionsScreen()),
-      size: const Size(1216, 832),
-    );
-    expect(find.textContaining('Order '), findsNothing);
-    final fields = find.byType(GoodsField);
-    expect(fields, findsNWidgets(3));
-    // What finishes first is at the top: the gift box, then the peanuts.
-    await tester.tap(fields.first);
-    await tester.pump();
-    tester.testTextInput.enterText('7');
+    await tester.tap(find.text('Save the count'));
     await tester.pumpAndSettle();
-    expect(find.text('Order 1 item'), findsOneWidget);
-    expect(find.text('1 chosen, ₹280'), findsOneWidget);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    tester.testTextInput.enterText('50');
-    await tester.pumpAndSettle();
-    expect(find.text('2 chosen, ₹2,280'), findsOneWidget);
-
-    // Back to what was suggested, and not this one after all.
-    final undo = find.byIcon(Icons.undo_rounded);
-    expect(undo, findsNWidgets(2));
-    await tester.tap(find.byType(Checkbox).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Order 1 item'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Zed Traders'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Make the order'));
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
-    expect(shop.orders.single.items.single.productId, 'gift');
-    expect(shop.orders.single.items.single.quantity, 7);
+    // One more lies in the other place.
+    expect(await shop.stock('nuts'), 6);
+    expect(await shop.stock('soap'), 63);
+    expect(find.text('Take it back'), findsOneWidget);
   });
 
   testWidgets('a zone opens its form, and has its menu', (tester) async {
@@ -729,31 +688,6 @@ void main() {
     await tester.tap(find.text('Rack'));
     await tester.pumpAndSettle();
     expect(find.text('Edit zone'), findsOneWidget);
-  });
-
-  testWidgets('kept aside: free, send, and the order it is for', (
-    tester,
-  ) async {
-    final app = _movesShop();
-    await app.pump(
-      tester,
-      _desk(const HoldListScreen()),
-      size: const Size(1216, 832),
-      still: true,
-    );
-    expect(find.text('CH-1'), findsOneWidget);
-    await tester.tap(find.text('Send').first);
-    await tester.pumpAndSettle();
-    expect(app.opened.single.$1, AppRoutes.stockOut);
-    await app.pump(
-      tester,
-      _desk(const HoldListScreen()),
-      size: const Size(1216, 832),
-      still: true,
-    );
-    await tester.tap(find.text('Free').first);
-    await tester.pumpAndSettle();
-    expect(find.text('How many to free'), findsOneWidget);
   });
 
   testWidgets('history: the bill behind a change opens, or its product', (

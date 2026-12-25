@@ -1,24 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
 import '../../models/invoice_model.dart';
 import '../../models/sales_order_model.dart';
-import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../services/customer_sales.dart';
+import '../../services/khata_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/khata/khata_data.dart';
+import '../../widgets/khata/khata_page.dart';
+import '../../widgets/khata/khata_remind.dart' show KhataNote;
+import '../../widgets/khata/udhaar_sheet.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/page_scaffold.dart';
@@ -30,7 +36,9 @@ import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/gst_helpers.dart';
-import '../../utils/whatsapp_share_ui.dart';
+import '../../utils/khata_words.dart';
+import '../../utils/pay_day.dart';
+import '../../utils/whatsapp_share.dart';
 import '../inventory/widgets/panel_table.dart';
 
 class CustomerDetailScreen extends StatelessWidget {
@@ -61,90 +69,114 @@ class CustomerDetailScreen extends StatelessWidget {
     final orders = context
         .watch<SalesOrderProvider>()
         .orders
-        .where((o) => o.customerId == customerId)
+        // The app makes an order for each bill by itself. The bill is on the page
+        // already.
+        .where((o) => o.customerId == customerId && o.originInvoiceId.isEmpty)
         .toList();
-    final side = Responsive.horizontalPadding(context);
+    final mayEdit = user?.hasPermission(AppPermissions.editCustomers) ?? false;
+    final menu = <KhataMenuItem>[
+      if (mayEdit)
+        (
+          icon: Icons.edit_rounded,
+          label: 'Change name or phone',
+          onTap: () =>
+              context.pushAppRoute(AppRoutes.editCustomer, extra: customer),
+          danger: false,
+        ),
+      if (!customer.isActive && mayEdit)
+        (
+          icon: Icons.visibility_rounded,
+          label: 'Bring them back',
+          onTap: () => _bringBack(context, customer),
+          danger: false,
+        )
+      else if (user?.hasPermission(AppPermissions.deleteCustomers) ?? false)
+        (
+          icon: Icons.delete_rounded,
+          label: 'Delete customer',
+          onTap: () => _confirmDelete(context, customer),
+          danger: true,
+        ),
+    ];
 
-    final about = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        ScaleFadeIn(child: _AboutCard(customer: customer)),
-        _Totals(customer: customer, billingOn: billingOn),
-        if (billingOn) _BillsCard(customer: customer),
-      ],
-    );
+    final setsUdhaar =
+        (user?.hasPermission(AppPermissions.manageCreditLimits) ?? false) &&
+        FeatureVisibility.watch(context).allowsId('creditControl');
 
-    return PageScaffold(
-      maxWidth: FormSides.widest,
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        title: const Text('Customer'),
-        actions: [
-          if (user?.hasPermission(AppPermissions.editCustomers) ?? false)
-            IconButton(
-              tooltip: 'Edit',
-              icon: const Icon(Icons.edit_rounded),
-              onPressed: () =>
-                  context.pushAppRoute(AppRoutes.editCustomer, extra: customer),
-            ),
-          if (user?.hasPermission(AppPermissions.deleteCustomers) ?? false)
-            PopupMenuButton<VoidCallback>(
-              tooltip: 'More',
-              icon: const Icon(Icons.more_vert_rounded),
-              onSelected: (run) => run(),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: () => _confirmDelete(context, customer),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.delete_rounded,
-                        size: 20,
-                        color: AppTheme.danger(context),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Delete customer',
-                        style: TextStyle(color: AppTheme.danger(context)),
-                      ),
-                    ],
-                  ),
-                ),
+    // Whoever may see bills sees the khata. For anybody else, and in a shop that
+    // makes no bills, there is none.
+    if (billingOn && KhataRights.of(context).see) {
+      return KhataPageView(
+        party: KhataParty.ofCustomer(customer),
+        notes: [
+          if (!customer.isActive)
+            KhataNote(
+              icon: Icons.visibility_off_rounded,
+              text: '${customer.name} is hidden.',
+              actions: [
+                if (mayEdit)
+                  ('Bring them back', () => _bringBack(context, customer)),
               ],
             ),
         ],
+        onNewBill: user?.hasPermission(AppPermissions.createInvoices) ?? false
+            ? () => context.pushAppRoute(
+                AppRoutes.createInvoice,
+                extra: <String, dynamic>{
+                  'type': InvoiceType.sales,
+                  'customerId': customer.id,
+                  'customerName': customer.name,
+                },
+              )
+            : null,
+        menu: [
+          if (setsUdhaar)
+            (
+              icon: Icons.handshake_rounded,
+              label: 'Pay day and limit',
+              onTap: () => showUdhaarSheet(context, customer),
+              danger: false,
+            ),
+          (
+            icon: Icons.description_rounded,
+            label: 'Statement on paper',
+            onTap: () => context.pushAppRoute(
+              AppRoutes.customerStatement,
+              extra: customer.id,
+            ),
+            danger: false,
+          ),
+          ...menu,
+        ],
+        about: [
+          if (_AboutCard.factsOf(customer).isNotEmpty)
+            _AboutCard(customer: customer, withName: false),
+          _Buys(customer: customer),
+          if (orders.isNotEmpty) _OrdersCard(orders: orders),
+        ],
+      );
+    }
+
+    final side = Responsive.horizontalPadding(context);
+    return PageScaffold(
+      maxWidth: FormSides.widest,
+      appBar: AppBar(
+        title: const Text('Customer'),
+        actions: [if (menu.isNotEmpty) KhataMenu(items: menu)],
       ),
       body: FormSides(
         padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-        main: [
-          if (billingOn) _BillsTable(customer: customer),
-          if (billingOn && orders.isNotEmpty) const SizedBox(height: 12),
-          if (!billingOn || orders.isNotEmpty) _OrdersTable(orders: orders),
-        ],
+        main: [_OrdersTable(orders: orders)],
         side: [
           _AboutCard(customer: customer),
           const SizedBox(height: 12),
-          _Totals(customer: customer, billingOn: billingOn),
-          if (billingOn) ...[
-            const SizedBox(height: 14),
-            _NewBillButton(customer: customer),
-          ],
+          _Totals(customer: customer),
         ],
         narrow: [
-          if (orders.isEmpty)
-            about
-          else if (Responsive.isDesktop(context))
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 16,
-              children: [
-                Expanded(child: about),
-                Expanded(child: _OrdersCard(orders: orders)),
-              ],
-            )
-          else ...[
-            about,
+          _AboutCard(customer: customer),
+          const SizedBox(height: 12),
+          _Totals(customer: customer),
+          if (orders.isNotEmpty) ...[
             const SizedBox(height: 12),
             _OrdersCard(orders: orders),
           ],
@@ -153,29 +185,69 @@ class CustomerDetailScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _bringBack(BuildContext context, CustomerModel customer) async {
+    final customers = context.read<CustomerProvider>();
+    final ok = await customers.setHidden(customer.id, hidden: false);
+    if (!context.mounted) return;
+    ok
+        ? showSuccessSnackBar(context, '${customer.name} is in the lists again')
+        : showErrorSnackBar(
+            context,
+            customers.errorMessage ?? 'This could not be saved.',
+          );
+  }
+
+  /// Somebody with bills or a debt is hidden and not deleted: with their record
+  /// gone they vanished from every list, and nobody asked them for the money.
   Future<void> _confirmDelete(
     BuildContext context,
     CustomerModel customer,
   ) async {
-    final confirmed = await showConfirmDialog(
+    final customers = context.read<CustomerProvider>();
+    final khata = khataView(context, customer.id, listen: false);
+    final owed = khata.owed;
+    // Whoever may not see bills cannot know that there are any.
+    final hides =
+        khata.papers.isNotEmpty ||
+        owed.abs() >= 0.005 ||
+        !KhataRights.of(context, listen: false).see;
+    final symbol = Money.symbolOf(context, listen: false);
+    final yes = await showConfirmDialog(
       context,
-      title: 'Delete Customer',
-      message: 'Delete "${customer.name}"? You cannot undo this.',
-      confirmLabel: 'Delete',
-      icon: Icons.delete_forever_rounded,
+      title: owed >= 0.005
+          ? '${customer.name} still owes ${Money.short(symbol, owed)}'
+          : hides
+          ? 'Hide ${customer.name}?'
+          : 'Delete ${customer.name}?',
+      message: hides
+          ? 'They leave the lists. Their khata stays. When they come again, '
+                'type their name.'
+          : 'There is nothing in their khata. You cannot undo this.',
+      confirmLabel: hides ? 'Hide' : 'Delete',
+      icon: hides ? Icons.visibility_off_rounded : Icons.delete_forever_rounded,
+      iconColor: hides ? AppTheme.warningColor : AppTheme.dangerColor,
     );
-    if (!confirmed || !context.mounted) return;
-    final ok = await context.read<CustomerProvider>().deleteCustomer(
-      customer.id,
-    );
+    if (!yes || !context.mounted) return;
+    final ok = hides
+        ? await customers.setHidden(customer.id, hidden: true)
+        : await customers.deleteCustomer(customer.id);
     if (!context.mounted) return;
     if (ok) {
-      Navigator.pop(context);
-      showSuccessSnackBar(context, 'Customer deleted');
+      final list = Navigator.of(context);
+      list.pop();
+      if (hides) {
+        showUndoSnackBar(
+          list.context,
+          '${customer.name} is hidden',
+          () => unawaited(customers.setHidden(customer.id, hidden: false)),
+        );
+      } else {
+        showSuccessSnackBar(list.context, '${customer.name} is deleted');
+      }
     } else {
       showErrorSnackBar(
         context,
-        context.read<CustomerProvider>().errorMessage ?? 'Could not delete',
+        customers.errorMessage ?? 'This could not be saved.',
       );
     }
   }
@@ -183,35 +255,51 @@ class CustomerDetailScreen extends StatelessWidget {
 
 /// Who it is and how to reach them.
 class _AboutCard extends StatelessWidget {
-  const _AboutCard({required this.customer});
+  const _AboutCard({required this.customer, this.withName = true});
 
   final CustomerModel customer;
 
-  @override
-  Widget build(BuildContext context) {
-    final c = customer;
-    final company = c.company.trim();
-    final facts = [
+  /// Not where the name stands over the page already.
+  final bool withName;
+
+  static List<(String, String)> factsOf(CustomerModel c) => [
+    for (final fact in [
       ('Phone', c.phone),
+      ('Shop', _companyOf(c)),
       ('Email', c.email),
       ('Address', c.address),
       ('GST number', c.gstin),
       ('State', GstHelpers.stateLabel(c.state)),
+      ('They pay', payRuleWords(payDay: c.payDay, termDays: c.paymentTermDays)),
       ('Notes', c.notes),
-    ].where((fact) => fact.$2.trim().isNotEmpty).toList();
+    ])
+      if (fact.$2.trim().isNotEmpty) fact,
+  ];
+
+  /// Often the shop's name was typed in both boxes.
+  static String _companyOf(CustomerModel c) =>
+      c.company.trim().toLowerCase() == c.name.trim().toLowerCase()
+      ? ''
+      : c.company.trim();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = customer;
+    final facts = factsOf(c);
     return GlassSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              LetterBlock(c.name, size: 56),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
+          if (withName)
+            Padding(
+              padding: EdgeInsets.only(bottom: facts.isEmpty ? 0 : 12),
+              child: Row(
+                children: [
+                  LetterBlock(c.name, size: 56),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Semantics(
+                      container: true,
                       header: true,
                       child: Text(
                         c.name,
@@ -224,37 +312,29 @@ class _AboutCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // Often the shop's name was typed in both boxes.
-                    if (company.isNotEmpty &&
-                        company.toLowerCase() != c.name.trim().toLowerCase())
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          company,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: AppTheme.textSec(context),
-                          ),
-                        ),
-                      ),
-                    if (!c.isActive)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: StatusBadge(
-                          'Not active',
-                          color: AppTheme.textMute(context),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          if (facts.isNotEmpty) const SizedBox(height: 12),
+            ),
+          if (!c.isActive)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: StatusBadge('Hidden', color: AppTheme.textMute(context)),
+              ),
+            ),
           for (final (label, value) in facts) _Fact(label, value),
-          if (c.phone.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _WhatsAppButton(customer: c),
+          if (c.phone.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => WhatsAppShare.shareText(
+                phone: c.phone,
+                message: 'Namaste ${c.name.trim()}',
+              ),
+              icon: const Icon(Icons.chat_rounded, size: 18),
+              label: const Text('Write on WhatsApp'),
+            ),
           ],
         ],
       ),
@@ -262,295 +342,81 @@ class _AboutCard extends StatelessWidget {
   }
 }
 
-class _WhatsAppButton extends StatelessWidget {
-  const _WhatsAppButton({required this.customer});
-
-  final CustomerModel customer;
-
-  @override
-  Widget build(BuildContext context) {
-    final owes =
-        context.watch<BillingProvider>().customerOutstanding(customer.id) > 0;
-    return OutlinedButton.icon(
-      onPressed: () {
-        final invoices = context
-            .read<BillingProvider>()
-            .invoices
-            .where(
-              (i) =>
-                  i.customerId == customer.id &&
-                  !i.isVendorSide &&
-                  !i.isCreditNote &&
-                  !i.isNonTaxDocument &&
-                  i.outstanding > 0,
-            )
-            .toList();
-        final due = invoices.fold(0.0, (s, i) => s + i.outstanding);
-        final overdue = invoices.where((i) => i.overdueDays > 0).length;
-        shareCustomerReminderOnWhatsApp(
-          context,
-          phone: customer.phone,
-          customerName: customer.name,
-          totalDue: due,
-          overdueCount: overdue,
-        );
-      },
-      icon: const Icon(Icons.chat_rounded, size: 18),
-      label: Text(owes ? 'Ask for payment on WhatsApp' : 'Write on WhatsApp'),
-    );
-  }
-}
-
-/// What is left to pay, and what they bought so far.
+/// How often they came and what they bought, in a shop that makes no bills.
 class _Totals extends StatelessWidget {
-  const _Totals({required this.customer, required this.billingOn});
+  const _Totals({required this.customer});
 
   final CustomerModel customer;
-  final bool billingOn;
 
   @override
   Widget build(BuildContext context) {
-    final symbol = Money.symbolOf(context);
     final sales =
-        (billingOn
-            ? CustomerSales.fromBills(context.watch<BillingProvider>().invoices)
-            : CustomerSales.fromOrders(
-                context.watch<SalesOrderProvider>().orders,
-              ))[customer.id] ??
+        CustomerSales.fromOrders(
+          context.watch<SalesOrderProvider>().orders,
+        )[customer.id] ??
         CustomerSales.none;
-    // To the paisa, as on the bills below.
-    final spent = Money.short(symbol, sales.bought);
-    if (!billingOn) {
-      return _tiles(context, [
-        MetricCard(
-          label: 'Orders',
-          value: '${sales.times}',
-          icon: Icons.receipt_long_rounded,
-          color: AppTheme.indigoColor,
-        ),
-        MetricCard(
-          label: 'Bought so far',
-          value: spent,
-          icon: Icons.shopping_bag_rounded,
-          index: 1,
-        ),
-      ]);
-    }
-    final billing = context.watch<BillingProvider>();
-    final due = billing.customerOutstanding(customer.id);
-    final bills = billing.invoicesForCustomer(customer.id);
-    final unpaid = bills.where((i) => i.outstanding > 0).length;
-    return _tiles(context, [
+    final tiles = [
       MetricCard(
-        label: 'Left to pay',
-        value: Money.short(symbol, due),
-        icon: Icons.account_balance_wallet_rounded,
-        color: due > 0 ? AppTheme.dangerColor : AppTheme.successColor,
-        caption: switch (unpaid) {
-          0 => bills.isEmpty ? 'No bills yet' : 'All paid',
-          1 => '1 bill not paid',
-          _ => '$unpaid bills not paid',
-        },
+        label: 'Orders',
+        value: '${sales.times}',
+        icon: Icons.receipt_long_rounded,
+        color: AppTheme.indigoColor,
       ),
       MetricCard(
         label: 'Bought so far',
-        value: spent,
+        value: Money.short(Money.symbolOf(context), sales.bought),
         icon: Icons.shopping_bag_rounded,
-        caption: switch (sales.times) {
-          0 => 'Nothing yet',
-          1 => 'On 1 bill',
-          final n => 'On $n bills',
-        },
         index: 1,
       ),
-    ]);
-  }
-
-  /// Beside each other. With big letters on a small phone half a card has no
-  /// room for the words, and then one stands under the other.
-  Widget _tiles(BuildContext context, List<Widget> tiles) =>
-      MediaQuery.textScalerOf(context).scale(270) >
-          MediaQuery.sizeOf(context).width
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: tiles,
-        )
-      : Row(
-          spacing: 12,
-          children: [for (final tile in tiles) Expanded(child: tile)],
-        );
-}
-
-Color _billColor(BuildContext context, InvoiceStatus status) =>
-    switch (status) {
-      InvoiceStatus.sent => AppTheme.info(context),
-      InvoiceStatus.partiallyPaid => AppTheme.warning(context),
-      InvoiceStatus.paid => AppTheme.success(context),
-      InvoiceStatus.overdue => AppTheme.danger(context),
-      InvoiceStatus.refunded => AppTheme.indigo(context),
-      InvoiceStatus.draft ||
-      InvoiceStatus.cancelled => Theme.of(context).colorScheme.outline,
-    };
-
-class _NewBillButton extends StatelessWidget {
-  const _NewBillButton({required this.customer});
-
-  final CustomerModel customer;
-
-  @override
-  Widget build(BuildContext context) => ShimmerButton(
-    label: 'New invoice',
-    icon: Icons.add_rounded,
-    onPressed: () => context.pushAppRoute(
-      AppRoutes.createInvoice,
-      extra: <String, dynamic>{
-        'type': InvoiceType.sales,
-        'customerId': customer.id,
-        'customerName': customer.name,
-      },
-    ),
-  );
-}
-
-/// All their bills, on a computer: what each came to and what is still open
-/// stand under each other.
-class _BillsTable extends StatelessWidget {
-  const _BillsTable({required this.customer});
-
-  final CustomerModel customer;
-
-  static double _due(InvoiceModel bill) =>
-      bill.isPaid || bill.isCancelled || bill.amountDue <= 0
-      ? 0
-      : bill.amountDue;
-
-  @override
-  Widget build(BuildContext context) {
-    final bills = context.watch<BillingProvider>().invoicesForCustomer(
-      customer.id,
-    );
-    final symbol = Money.symbolOf(context);
-    return GlassSectionCard(
-      title: bills.isEmpty ? 'Bills' : 'Bills (${bills.length})',
-      trailing: TextButton(
-        onPressed: () => context.pushAppRoute(AppRoutes.customerStatement),
-        child: const Text('Statement'),
-      ),
-      child: bills.isEmpty
-          ? const _Quiet('No bills yet.')
-          : PanelTable<InvoiceModel>(
-              records: bills,
-              idOf: (bill) => bill.id,
-              onOpen: (bill) => openFromPage(
-                context,
-                AppRoutes.invoiceDetail,
-                arguments: bill.id,
-                id: bill.id,
-              ),
-              columns: [
-                RecordColumn(
-                  'Number',
-                  by: (b) => b.invoiceNumber,
-                  cell: (context, b) => TextCell(
-                    b.invoiceNumber,
-                    strong: true,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-                RecordColumn(
-                  'Date',
-                  width: 96,
-                  by: (b) => b.invoiceDate,
-                  cell: (_, b) => TextCell(AppDates.day.format(b.invoiceDate)),
-                ),
-                RecordColumn(
-                  'Pay by',
-                  width: 96,
-                  from: 600,
-                  by: (b) => b.dueDate,
-                  cell: (_, b) => TextCell(
-                    b.isPaid || b.isCancelled
-                        ? ''
-                        : AppDates.day.format(b.dueDate),
-                  ),
-                ),
-                RecordColumn(
-                  'State',
-                  width: 104,
-                  by: (b) => b.statusLabel,
-                  cell: (context, b) => StatusBadge(
-                    b.statusLabel,
-                    color: _billColor(context, b.status),
-                  ),
-                ),
-                RecordColumn(
-                  'Left to pay',
-                  width: 100,
-                  end: true,
-                  by: _due,
-                  cell: (context, b) => FigureCell(
-                    _due(b) > 0 ? Money.short(symbol, _due(b)) : null,
-                    color: AppTheme.danger(context),
-                  ),
-                ),
-                RecordColumn(
-                  'Total',
-                  width: 104,
-                  end: true,
-                  by: (b) => b.grandTotal,
-                  cell: (_, b) => FigureCell(Money.short(symbol, b.grandTotal)),
-                ),
-              ],
-            ),
-    );
+    ];
+    // Beside each other. With big letters on a small phone half a card has no
+    // room for the words, and then one stands under the other.
+    return MediaQuery.textScalerOf(context).scale(270) >
+            MediaQuery.sizeOf(context).width
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: tiles,
+          )
+        : Row(
+            spacing: 12,
+            children: [for (final tile in tiles) Expanded(child: tile)],
+          );
   }
 }
 
-class _BillsCard extends StatelessWidget {
-  const _BillsCard({required this.customer});
+/// What this customer comes for. Whoever stands at the counter knows it of ten
+/// people, not of two hundred.
+class _Buys extends StatelessWidget {
+  const _Buys({required this.customer});
 
   final CustomerModel customer;
 
   @override
   Widget build(BuildContext context) {
-    final all = context.watch<BillingProvider>().invoicesForCustomer(
-      customer.id,
-    );
-    final symbol = Money.symbolOf(context);
+    final bills = allBills(context);
+    final sales = CustomerSales.fromBills(bills)[customer.id];
+    if (sales == null || sales.times == 0) return const SizedBox.shrink();
+    final usual = CustomerSales.usualGoods(bills, customer.id);
+    final last = CustomerSales.lastDay(bills, customer.id);
     return GlassSectionCard(
-      title: all.length > 5 ? 'Latest bills' : 'Bills',
-      trailing: TextButton(
-        onPressed: () => context.pushAppRoute(AppRoutes.customerStatement),
-        child: const Text('Statement'),
-      ),
+      title: 'What they buy',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (all.isEmpty) const _Quiet('No bills yet.'),
-          for (final (i, bill) in all.take(5).indexed) ...[
-            if (i > 0) const Divider(height: 1),
-            _Line(
-              title: bill.invoiceNumber,
-              subtitle: AppDates.day.format(bill.invoiceDate),
-              warning: bill.amountDue > 0 && !bill.isPaid && !bill.isCancelled
-                  ? '${Money.short(symbol, bill.amountDue)} left to pay'
-                  : null,
-              amount: Money.short(symbol, bill.grandTotal),
-              badge: StatusBadge(
-                bill.statusLabel,
-                color: _billColor(context, bill.status),
-              ),
-              onTap: () =>
-                  context.pushAppRoute(AppRoutes.invoiceDetail, extra: bill.id),
-            ),
-          ],
-          const SizedBox(height: 14),
-          _NewBillButton(customer: customer),
+          if (usual.isNotEmpty) _Fact('Mostly', usual.join(', ')),
+          if (last != null) _Fact('Last here', _upper(dayWord(last))),
+          _Fact(
+            'So far',
+            '${Money.short(Money.symbolOf(context), sales.bought)} on '
+                '${sales.times == 1 ? '1 bill' : '${sales.times} bills'}',
+          ),
         ],
       ),
     );
   }
+
+  static String _upper(String s) => s[0].toUpperCase() + s.substring(1);
 }
 
 class _Quiet extends StatelessWidget {
@@ -699,13 +565,11 @@ class _Line extends StatelessWidget {
     required this.badge,
     required this.onTap,
     this.leading,
-    this.warning,
   });
 
   final Widget? leading;
   final String title;
   final String subtitle;
-  final String? warning;
   final String amount;
   final Widget badge;
   final VoidCallback onTap;
@@ -748,15 +612,6 @@ class _Line extends StatelessWidget {
                       color: AppTheme.textSec(context),
                     ),
                   ),
-                  if (warning case final warning?)
-                    Text(
-                      warning,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.danger(context),
-                      ),
-                    ),
                 ],
               ),
             ),

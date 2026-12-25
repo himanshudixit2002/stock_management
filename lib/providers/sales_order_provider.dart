@@ -2,11 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/sales_order_model.dart';
 import '../utils/error_helpers.dart';
+import '../utils/stock_places.dart';
 import '../services/database_service.dart';
 import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class SalesOrderProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  SalesOrderProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<SalesOrderModel> _orders = [];
   bool _isLoading = false;
@@ -41,7 +45,7 @@ class SalesOrderProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load sales orders.',
+          fallback: 'Could not load customer orders.',
         );
         _isLoading = false;
         notifyListeners();
@@ -88,7 +92,7 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: id,
               userId: createdOrder.createdBy,
               userName: createdOrder.createdByName,
-              reason: 'Could not keep stock aside for the sales order',
+              reason: 'Could not keep stock aside for the customer order',
             );
           } catch (_) {}
           try {
@@ -103,7 +107,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not create sales order.',
+        fallback: 'Could not create customer order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -150,7 +154,7 @@ class SalesOrderProvider extends ChangeNotifier {
               sourceId: order.id,
               userId: order.createdBy,
               userName: order.createdByName,
-              reason: 'Could not keep stock aside for the sales order',
+              reason: 'Could not keep stock aside for the customer order',
             );
           } catch (_) {}
         }
@@ -162,7 +166,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not update sales order.',
+        fallback: 'Could not update customer order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -191,7 +195,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not delete sales order.',
+        fallback: 'Could not delete customer order.',
       );
       _isMutating = false;
       notifyListeners();
@@ -282,6 +286,11 @@ class SalesOrderProvider extends ChangeNotifier {
         }
 
         var remainingQty = qty;
+        final sentFrom = Map.of(item.sentFrom);
+        void left(String place, int count) {
+          if (count > 0) sentFrom[place] = (sentFrom[place] ?? 0) + count;
+        }
+
         try {
           for (final loc in heldByLocation.entries) {
             if (remainingQty <= 0) break;
@@ -291,6 +300,8 @@ class SalesOrderProvider extends ChangeNotifier {
               productName: item.productName,
               quantity: take,
               location: loc.key,
+              // Promised while they were on the way: they stand here now.
+              leavesFrom: isShelf(loc.key) ? '' : location,
               userId: userId,
               userName: userName,
               sourceType: 'sales_order',
@@ -300,6 +311,7 @@ class SalesOrderProvider extends ChangeNotifier {
               snapshotLiveCost: item.unitCostAtSale != null,
             );
             remainingQty -= consumed;
+            left(loc.key, consumed);
           }
 
           if (remainingQty > 0) {
@@ -314,6 +326,7 @@ class SalesOrderProvider extends ChangeNotifier {
               unitCostAtSale: item.unitCostAtSale,
               snapshotLiveCost: item.unitCostAtSale != null,
             );
+            left(location, remainingQty);
             remainingQty = 0;
           }
         } finally {
@@ -324,6 +337,7 @@ class SalesOrderProvider extends ChangeNotifier {
             final lines = List<SOItem>.from(working.items);
             lines[index] = item.copyWith(
               dispatchedQuantity: item.dispatchedQuantity + done,
+              sentFrom: sentFrom,
             );
             working = working.copyWith(items: lines, updatedAt: DateTime.now());
             await _databaseService.updateSalesOrder(working);
@@ -435,22 +449,34 @@ class SalesOrderProvider extends ChangeNotifier {
           // an order of 10 with 4 returned put 14 back for 10 shipped.
           final qty = item.dispatchedQuantity - item.returnedQuantity;
           if (qty <= 0 || item.productId.isEmpty) continue;
-          await _databaseService.addStock(
-            productId: item.productId,
-            productName: item.productName,
-            quantity: qty,
-            location: defaultLocation,
-            userId: userId,
-            userName: userName,
-            reason: 'Cancelled SO #${order.id.substring(0, 6)}',
-            documentDate: order.createdAt,
-            unitCostAtSale: item.unitCostAtSale,
-          );
-
-          final lines = List.of(working.items);
-          lines[i] = item.copyWith(dispatchedQuantity: item.returnedQuantity);
-          working = working.copyWith(items: lines);
-          await _databaseService.updateSalesOrder(working);
+          // Back to where they came from. They used to go to the first place on
+          // the list, whatever they had been taken from.
+          var sent = item;
+          for (final MapEntry(key: place, value: count)
+              in item.placesToReturn(qty, otherwise: defaultLocation).entries) {
+            await _databaseService.addStock(
+              productId: item.productId,
+              productName: item.productName,
+              quantity: count,
+              location: place,
+              userId: userId,
+              userName: userName,
+              reason: 'Cancelled SO #${order.id.substring(0, 6)}',
+              documentDate: order.createdAt,
+              unitCostAtSale: item.unitCostAtSale,
+            );
+            sent = sent.copyWith(
+              dispatchedQuantity: sent.dispatchedQuantity - count,
+              sentFrom: {
+                for (final e in sent.sentFrom.entries)
+                  if (e.key != place) e.key: e.value,
+              },
+            );
+            final lines = List.of(working.items);
+            lines[i] = sent;
+            working = working.copyWith(items: lines);
+            await _databaseService.updateSalesOrder(working);
+          }
         }
       }
       await _databaseService.syncSalesOrderHoldsOnConfirmOrEdit(
@@ -480,7 +506,7 @@ class SalesOrderProvider extends ChangeNotifier {
     } catch (e) {
       _errorMessage = friendlyError(
         e,
-        fallback: 'Could not cancel sales order.',
+        fallback: 'Could not cancel customer order.',
       );
       _isMutating = false;
       notifyListeners();

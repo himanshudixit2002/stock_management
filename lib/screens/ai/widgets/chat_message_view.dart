@@ -324,6 +324,7 @@ class _Sections extends StatelessWidget {
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const SizedBox(height: AppTheme.spacingXL),
           Semantics(
+            container: true,
             header: true,
             child: Text(
               sections[i]['title']?.toString() ?? '',

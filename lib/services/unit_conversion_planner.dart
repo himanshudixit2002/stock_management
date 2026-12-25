@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/next_price.dart';
 import '../models/product_model.dart';
 import '../models/unit_conversion_rule.dart';
+import '../utils/category_tree.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/unit_conversion.dart';
 
@@ -18,14 +20,24 @@ UnitConversionRule? resolveUnitConversion(
   required String company,
   required String size,
 }) {
-  UnitConversionRule? best;
-  for (final rule in rules) {
-    if (!rule.matches(categoryId: categoryId, company: company, size: size)) {
-      continue;
+  UnitConversionRule? bestFor(String categoryId) {
+    UnitConversionRule? best;
+    for (final rule in rules) {
+      if (!rule.matches(categoryId: categoryId, company: company, size: size)) {
+        continue;
+      }
+      if (best == null || _outranks(rule, best)) best = rule;
     }
-    if (best == null || _outranks(rule, best)) best = rule;
+    return best;
   }
-  return best;
+
+  // What holds for "Biscuits" holds for "Cream" in it, unless "Cream" has a rule
+  // that says as much about it.
+  final own = bestFor(categoryId);
+  final bigId = CategoryTree.now.bigIdOf(categoryId);
+  if (bigId == categoryId) return own;
+  final big = bestFor(bigId);
+  return own == null || (big != null && _outranks(big, own)) ? big : own;
 }
 
 /// [resolveUnitConversion] for an existing product.
@@ -187,10 +199,22 @@ Map<String, Object?> convertedProductFields(
     'costPrice': perUnitPrice(product.costPrice, factor),
     'sellingPrice': perUnitPrice(product.sellingPrice, factor),
     'mrp': perUnitPrice(product.mrp, factor),
+    if (product.nextPrice case final next?)
+      NextPrice.field: NextPrice(
+        selling: perUnitPrice(next.selling, factor),
+        mrp: perUnitPrice(next.mrp, factor),
+        old: next.old * factor,
+        since: next.since,
+      ).toMap(),
     'vendorPrices': {
       for (final entry in product.vendorPrices.entries)
         entry.key: perUnitPrice(entry.value, factor),
     },
+    if (product.vendorPricesBefore.isNotEmpty)
+      'vendorPricesBefore': {
+        for (final entry in product.vendorPricesBefore.entries)
+          entry.key: perUnitPrice(entry.value, factor),
+      },
     'unit': rule.baseUnit,
     'baseUnit': rule.baseUnit,
     'packUnit': rule.packUnit,
@@ -216,6 +240,10 @@ Map<String, Object?> convertedHoldFields(
   'quantity': safeInt(hold['quantity']) * factor,
   'consumedQuantity': safeInt(hold['consumedQuantity']) * factor,
   'releasedQuantity': safeInt(hold['releasedQuantity']) * factor,
+  // Agreed on for one of the old unit.
+  if (hold['price'] != null) 'price': safeDouble(hold['price']) / factor,
+  if (hold['soldQuantity'] != null)
+    'soldQuantity': safeInt(hold['soldQuantity']) * factor,
 };
 
 Map<String, Object?> convertedBatchFields(

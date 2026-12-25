@@ -86,7 +86,7 @@ void main() {
       final q = TaxPeriod.quarter(DateTime(2026, 5, 20));
       expect(q.start, DateTime(2026, 4, 1));
       expect(q.end, DateTime(2026, 7, 1));
-      expect(q.label, 'Q2 2026');
+      expect(q.label, 'Apr to Jun 2026');
     });
 
     test('the financial year starts in April, not January', () {

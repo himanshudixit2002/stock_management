@@ -38,12 +38,16 @@ class PosPaymentPlan {
   const PosPaymentPlan({
     required this.total,
     required this.mode,
+    this.held = 0,
     this.received,
     this.reference = '',
     this.parts = const [],
   });
 
   final double total;
+
+  /// Money of the customer that lies here already and pays first.
+  final double held;
   final PosPayMode mode;
 
   /// Cash handed over. Null means the exact amount.
@@ -51,19 +55,25 @@ class PosPaymentPlan {
   final String reference;
   final List<PosSplitPart> parts;
 
+  /// What of [held] this bill takes.
+  double get usedHeld => held <= 0 ? 0 : (held < total ? held : total);
+
+  /// What is left to pay after that, now or later.
+  double get toPay => roundMoney(total - usedHeld);
+
   double get _entered => mode == PosPayMode.split
       ? roundMoney(parts.fold(0, (sum, part) => sum + part.amount))
       : switch (mode) {
           PosPayMode.later => 0,
-          PosPayMode.cash => received ?? total,
-          _ => total,
+          PosPayMode.cash => received ?? toPay,
+          _ => toPay,
         };
 
   double get _cashInSplit => parts
       .where((part) => part.mode == PosPayMode.cash)
       .fold(0, (sum, part) => sum + part.amount);
 
-  double get _over => _entered > total ? roundMoney(_entered - total) : 0;
+  double get _over => _entered > toPay ? roundMoney(_entered - toPay) : 0;
 
   /// Only cash can be given back.
   double get change => switch (mode) {
@@ -73,14 +83,14 @@ class PosPaymentPlan {
   };
 
   double get due {
-    final left = roundMoney(total - _entered);
+    final left = roundMoney(toPay - _entered);
     return left > 0.01 ? left : 0;
   }
 
   List<PosTender> get tenders {
     if (mode == PosPayMode.later) return const [];
     if (mode != PosPayMode.split) {
-      final amount = _entered > total ? total : _entered;
+      final amount = _entered > toPay ? toPay : _entered;
       return [
         if (amount > 0)
           PosTender(

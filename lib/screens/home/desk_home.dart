@@ -5,19 +5,21 @@ import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
-import '../../models/invoice_model.dart';
+import '../../models/invoice_model.dart' show InvoiceStatus;
 import '../../models/product_model.dart';
-import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/hidden_amounts.dart';
+import '../../utils/khata.dart';
+import '../../utils/shop_bills.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
-import '../reports/widgets/report_kit.dart' show reportMoney;
+import '../reports/widgets/report_kit.dart' show exactMoney, reportMoney;
 
 // What Home shows on a computer and not on a phone: there is room for the things
 // themselves, and not only for how many there are.
@@ -194,8 +196,12 @@ class LastBills extends StatelessWidget {
   );
 
   Widget _panel(BuildContext context) {
-    final bills = context.watch<BillingProvider>().invoices.toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    // What the shop sold. A supplier's bill or a credit note among them read as
+    // a sale too.
+    final bills = [
+      for (final bill in watchShopBills(context))
+        if (bill.isSales) bill,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     if (bills.isEmpty) return const SizedBox.shrink();
     final symbol = Money.symbolOf(context);
     return DeskPanel(
@@ -238,7 +244,7 @@ class LastBills extends StatelessWidget {
   }
 }
 
-/// What ran out or soon will, the emptiest first, each with its Stock In.
+/// What ran out or soon will, the emptiest first, each with "Goods came in".
 class RunningLow extends StatelessWidget {
   const RunningLow({super.key});
 
@@ -284,7 +290,7 @@ class RunningLow extends StatelessWidget {
                       AppRoutes.stockIn,
                       arguments: p,
                     ),
-                    child: const Text('Stock In'),
+                    child: const Text('Goods came in'),
                   )
                 : null,
             onTap: () => openRecord(
@@ -313,31 +319,26 @@ class ToCollect extends StatelessWidget {
   );
 
   Widget _panel(BuildContext context) {
-    final owed = <String, ({InvoiceModel bill, double sum, int late})>{};
-    for (final bill in context.watch<BillingProvider>().invoices) {
-      if (bill.outstanding <= 0 ||
-          bill.isVendorSide ||
-          bill.isCreditNote ||
-          bill.isNonTaxDocument) {
-        continue;
-      }
-      final who = bill.customerId.isEmpty ? bill.id : bill.customerId;
-      final before = owed[who];
-      final late = bill.overdueDays;
-      owed[who] = (
-        bill: bill,
-        sum: (before?.sum ?? 0) + bill.outstanding,
-        late: before == null || late > before.late ? late : before.late,
+    // The same people and the same sums as on "Who owes": with the balance of the
+    // old book, and less what they gave before.
+    final all = [
+      for (final owed in oweBook(context).people)
+        if (owed.owesUs) owed,
+    ];
+    if (all.isEmpty) return const SizedBox.shrink();
+    final symbol = Money.symbolOf(context);
+    void open(Owed owed) {
+      final bill = owed.bills.firstOrNull;
+      // A name without a record has no khata, only its bill.
+      final known = bill == null || bill.customerId.isNotEmpty;
+      openRecord(
+        context,
+        known ? AppRoutes.customerDetail : AppRoutes.invoiceDetail,
+        arguments: known ? owed.partyId : bill.id,
+        id: known ? owed.partyId : bill.id,
       );
     }
-    if (owed.isEmpty) return const SizedBox.shrink();
-    final all = owed.values.toList()
-      ..sort(
-        (a, b) => a.late == b.late
-            ? b.sum.compareTo(a.sum)
-            : b.late.compareTo(a.late),
-      );
-    final symbol = Money.symbolOf(context);
+
     return DeskPanel(
       title: 'Still to collect',
       allLabel: all.length > 5 ? 'See all ${all.length}' : 'See all',
@@ -345,30 +346,12 @@ class ToCollect extends StatelessWidget {
       lines: [
         for (final one in all.take(5))
           _Line(
-            picture: LetterBlock(one.bill.partyName, size: 34),
-            name: one.bill.partyName.trim().isEmpty
-                ? one.bill.invoiceNumber
-                : one.bill.partyName.trim(),
-            words: switch (one.late) {
-              0 => 'Not late yet',
-              1 => '1 day late',
-              final n => '$n days late',
-            },
-            wordsColor: one.late > 0 ? AppTheme.danger(context) : null,
-            amount: reportMoney(symbol, one.sum),
-            onTap: () => one.bill.customerId.isEmpty
-                ? openRecord(
-                    context,
-                    AppRoutes.invoiceDetail,
-                    arguments: one.bill.id,
-                    id: one.bill.id,
-                  )
-                : openRecord(
-                    context,
-                    AppRoutes.customerDetail,
-                    arguments: one.bill.customerId,
-                    id: one.bill.customerId,
-                  ),
+            picture: LetterBlock(one.name, size: 34),
+            name: one.name.trim().isEmpty ? 'No name' : one.name.trim(),
+            words: one.ageWords(),
+            wordsColor: one.daysLate > 0 ? AppTheme.danger(context) : null,
+            amount: exactMoney(symbol, one.total),
+            onTap: () => open(one),
           ),
       ],
     );

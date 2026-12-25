@@ -23,7 +23,7 @@ import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
-import '../../widgets/records.dart' show FigureCell;
+import '../../widgets/records.dart' show FigureCell, TextCell;
 import '../../utils/date_formats.dart';
 import '../billing/widgets/desk_tools.dart';
 
@@ -211,7 +211,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.managePriceLists,
-      featureName: 'Price Lists',
+      featureName: 'Price lists',
       child: Builder(builder: _buildContent),
     );
   }
@@ -221,6 +221,8 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
     final customers = context.watch<CustomerProvider>().customers;
     final products = context.watch<ProductProvider>().analyticsProducts;
     final symbol = Money.symbolOf(context);
+    final seesCosts =
+        context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
 
     final wide = FormSides.fitsIn(context);
     final shown = !wide || _customerSearch.isEmpty
@@ -356,7 +358,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
 
     return AppScreenScaffold(
       icon: Icons.sell_rounded,
-      title: _isEditing ? 'Edit Price List' : 'New Price List',
+      title: _isEditing ? 'Change a price list' : 'New price list',
       actions: [
         if (_isEditing)
           IconButton(
@@ -429,6 +431,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
                           _EntryEditor(
                             key: _rows[i],
                             entry: _entries[i],
+                            seesCosts: seesCosts,
                             symbol: symbol,
                             product: products
                                 .where((p) => p.id == _entries[i].productId)
@@ -465,6 +468,8 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
   /// cursor is on the price of the next. After the last one it waits for the name
   /// of another product.
   Widget _buildPriceTable(List<ProductModel> products, String symbol) {
+    final seesCosts =
+        context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
     void next(int i) => i + 1 < _rows.length
         ? _focusOf(_rows[i + 1]).requestFocus()
         : _goodsFocus.requestFocus();
@@ -482,6 +487,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
       onRemove: _remove,
       cells: (context, i) {
         final entry = _entries[i];
+        final locked = entry.isLockedFor(seesCosts: seesCosts);
         final product = products
             .where((p) => p.id == entry.productId)
             .firstOrNull;
@@ -499,57 +505,65 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
                 ? null
                 : 'Normal price ${Money.withSymbol(symbol, product.sellingPrice)}',
           ),
-          DropdownButtonFormField<PriceListMode>(
-            initialValue: entry.mode,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 11,
-              ),
-            ),
-            style: TextStyle(fontSize: 14, color: AppTheme.textPri(context)),
-            items: [
-              for (final mode in PriceListMode.values)
-                DropdownMenuItem(
-                  value: mode,
-                  child: Text(
-                    PriceListEntry.modeLabelOf(mode),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+          if (locked) ...[
+            const TextCell('Set by the owner'),
+            const TextCell(''),
+            TextCell(entry.minQuantity == 0 ? '' : '${entry.minQuantity}'),
+          ] else ...[
+            DropdownButtonFormField<PriceListMode>(
+              initialValue: entry.mode,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 11,
                 ),
-            ],
-            onChanged: (mode) {
-              if (mode != null) _change(i, _entries[i].copyWith(mode: mode));
-            },
-          ),
-          DeskNumber(
-            initial: entry.value == 0 ? '' : '${entry.value}',
-            label: switch (entry.mode) {
-              PriceListMode.fixedPrice => 'Price',
-              PriceListMode.discountPercent => 'Discount %',
-              PriceListMode.marginOverCost => 'Margin %',
-            },
-            unit: entry.mode == PriceListMode.fixedPrice ? null : '%',
-            decimal: true,
-            focusNode: _focusOf(_rows[i]),
-            onChanged: (value) => _change(
-              i,
-              _entries[i].copyWith(value: double.tryParse(value) ?? 0),
+              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textPri(context)),
+              items: [
+                for (final mode in PriceListEntry.modesFor(
+                  seesCosts: seesCosts,
+                ))
+                  DropdownMenuItem(
+                    value: mode,
+                    child: Text(
+                      PriceListEntry.modeLabelOf(mode),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (mode) {
+                if (mode != null) _change(i, _entries[i].copyWith(mode: mode));
+              },
             ),
-            onDone: () => next(i),
-          ),
-          DeskNumber(
-            initial: entry.minQuantity == 0 ? '' : '${entry.minQuantity}',
-            label: 'From how many',
-            onChanged: (value) => _change(
-              i,
-              _entries[i].copyWith(minQuantity: int.tryParse(value) ?? 0),
+            DeskNumber(
+              initial: entry.value == 0 ? '' : '${entry.value}',
+              label: switch (entry.mode) {
+                PriceListMode.fixedPrice => 'Price',
+                PriceListMode.discountPercent => 'Discount %',
+                PriceListMode.marginOverCost => 'Margin %',
+              },
+              unit: entry.mode == PriceListMode.fixedPrice ? null : '%',
+              decimal: true,
+              focusNode: _focusOf(_rows[i]),
+              onChanged: (value) => _change(
+                i,
+                _entries[i].copyWith(value: double.tryParse(value) ?? 0),
+              ),
+              onDone: () => next(i),
             ),
-            onDone: () => next(i),
-          ),
+            DeskNumber(
+              initial: entry.minQuantity == 0 ? '' : '${entry.minQuantity}',
+              label: 'From how many',
+              onChanged: (value) => _change(
+                i,
+                _entries[i].copyWith(minQuantity: int.tryParse(value) ?? 0),
+              ),
+              onDone: () => next(i),
+            ),
+          ],
           FigureCell(
             pays == null ? null : Money.withSymbol(symbol, pays),
             color: pays != null && pays > product!.sellingPrice
@@ -581,6 +595,7 @@ class _EntryEditor extends StatefulWidget {
   const _EntryEditor({
     super.key,
     required this.entry,
+    required this.seesCosts,
     required this.symbol,
     required this.product,
     required this.onChanged,
@@ -588,6 +603,7 @@ class _EntryEditor extends StatefulWidget {
   });
 
   final PriceListEntry entry;
+  final bool seesCosts;
   final String symbol;
   final ProductModel? product;
   final ValueChanged<PriceListEntry> onChanged;
@@ -673,64 +689,75 @@ class _EntryEditorState extends State<_EntryEditor> {
           ],
         ),
         const SizedBox(height: 10),
-        DropdownButtonFormField<PriceListMode>(
-          initialValue: widget.entry.mode,
-          decoration: const InputDecoration(labelText: 'How', isDense: true),
-          items: [
-            for (final mode in PriceListMode.values)
-              DropdownMenuItem(
-                value: mode,
-                child: Text(PriceListEntry.modeLabelOf(mode)),
-              ),
-          ],
-          onChanged: (mode) {
-            if (mode != null) {
-              widget.onChanged(widget.entry.copyWith(mode: mode));
-            }
-          },
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _value,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+        if (widget.entry.isLockedFor(seesCosts: widget.seesCosts))
+          Text(
+            'The owner set this price.',
+            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          )
+        else ...[
+          DropdownButtonFormField<PriceListMode>(
+            initialValue: widget.entry.mode,
+            decoration: const InputDecoration(labelText: 'How', isDense: true),
+            items: [
+              for (final mode in PriceListEntry.modesFor(
+                seesCosts: widget.seesCosts,
+              ))
+                DropdownMenuItem(
+                  value: mode,
+                  child: Text(PriceListEntry.modeLabelOf(mode)),
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                ],
-                decoration: InputDecoration(
-                  labelText: switch (widget.entry.mode) {
-                    PriceListMode.fixedPrice => 'Price (${widget.symbol})',
-                    PriceListMode.discountPercent => 'Discount %',
-                    PriceListMode.marginOverCost => 'Margin %',
-                  },
-                  isDense: true,
-                ),
-                onChanged: (value) => widget.onChanged(
-                  widget.entry.copyWith(value: double.tryParse(value) ?? 0),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _minQuantity,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'From how many',
-                  isDense: true,
-                ),
-                onChanged: (value) => widget.onChanged(
-                  widget.entry.copyWith(minQuantity: int.tryParse(value) ?? 0),
+            ],
+            onChanged: (mode) {
+              if (mode != null) {
+                widget.onChanged(widget.entry.copyWith(mode: mode));
+              }
+            },
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _value,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: switch (widget.entry.mode) {
+                      PriceListMode.fixedPrice => 'Price (${widget.symbol})',
+                      PriceListMode.discountPercent => 'Discount %',
+                      PriceListMode.marginOverCost => 'Margin %',
+                    },
+                    isDense: true,
+                  ),
+                  onChanged: (value) => widget.onChanged(
+                    widget.entry.copyWith(value: double.tryParse(value) ?? 0),
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _minQuantity,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'From how many',
+                    isDense: true,
+                  ),
+                  onChanged: (value) => widget.onChanged(
+                    widget.entry.copyWith(
+                      minQuantity: int.tryParse(value) ?? 0,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

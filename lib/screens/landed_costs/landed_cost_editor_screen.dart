@@ -118,12 +118,12 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     );
   }
 
-  /// Pulls the received lines off a purchase order, so a sheet does not have to
-  /// be keyed in twice.
+  /// Pulls the lines that came off a list, so a sheet does not have to be keyed in
+  /// twice.
   Future<void> _pickPurchaseOrder() async {
     final selected = await showSearchablePicker(
       context: context,
-      title: 'Which purchase order?',
+      title: 'Which list?',
       selectedValue: _purchaseOrderId.isEmpty ? null : _purchaseOrderId,
       items: _choices(context.read<PurchaseOrderProvider>().orders),
     );
@@ -295,7 +295,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
           : '${Money.withSymbol(symbol, sheet.totalCharges)} is shared by '
                 '${howMany(sheet.lines.length, 'product')}. The cost price goes '
                 'up by ${sheet.upliftPercent.toStringAsFixed(1)}% on average. '
-                'Every change is saved in Price changes.',
+                'Every change stands in What was changed.',
       confirmLabel: reverse ? 'Undo' : 'Apply',
       icon: reverse ? Icons.undo_rounded : Icons.calculate_rounded,
       iconColor: reverse ? AppTheme.dangerColor : AppTheme.primaryColor,
@@ -337,7 +337,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageLandedCosts,
-      featureName: 'Landed Costs',
+      featureName: 'Freight and duty',
       child: Builder(builder: _buildContent),
     );
   }
@@ -411,7 +411,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                   flex: const [5, 3],
                   children: [
                     OrderFindField(
-                      label: 'Purchase order (optional)',
+                      label: 'The list it was asked with (optional)',
                       icon: Icons.receipt_long_rounded,
                       hint: 'Choose one to fill in its items',
                       items: _choices(
@@ -476,7 +476,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
               index: 0,
               children: [
                 OrderPickField(
-                  label: 'Purchase order (optional)',
+                  label: 'The list it was asked with (optional)',
                   icon: Icons.receipt_long_rounded,
                   name: supplier,
                   hint: 'Choose one to fill in its items',
@@ -754,7 +754,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
       if (sheet.canReverse)
         ('Cost went up by', '${sheet.upliftPercent.toStringAsFixed(1)}%'),
       if (sheet.purchaseOrderId.isNotEmpty)
-        ('Purchase order', orderNumber('PO', sheet.purchaseOrderId)),
+        ('List', orderNumber('PO', sheet.purchaseOrderId)),
       if (sheet.appliedAt != null)
         ('Applied on', AppDates.day.format(sheet.appliedAt!)),
       ('Applied by', sheet.appliedByName),
@@ -763,7 +763,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     more: [
       if (sheet.canReverse) ...[
         Text(
-          'The new cost prices are on the products and in Price changes. '
+          'The new cost prices are on the products and in What was changed. '
           'Selling prices did not change.',
           style: TextStyle(
             fontSize: 13,

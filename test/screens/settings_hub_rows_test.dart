@@ -24,7 +24,7 @@ void main() {
     isWeb: false,
   );
 
-  testWidgets('an admin sees nine rows and no repeated Account row', (
+  testWidgets('an admin sees ten rows and no repeated Account row', (
     tester,
   ) async {
     tester.view.physicalSize = narrow;
@@ -59,17 +59,18 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(AppListRow), findsNWidgets(9));
+    expect(find.byType(AppListRow), findsNWidgets(10));
     // The profile card is the Account row; a second one led to the same screen.
     expect(find.text('Your account'), findsNothing);
     for (final title in const [
       'Bills and GST',
       'What the app shows',
       'Product lists',
-      'Staff, customers and suppliers',
+      'People',
+      'Customers and suppliers',
       'Look and home screen',
       'Alerts',
-      'Import, export and tools',
+      'Lists and tools',
       'Your plan',
       'Help and about',
     ]) {

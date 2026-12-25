@@ -5,6 +5,7 @@ import '../utils/credit_note_builder.dart';
 import '../utils/error_helpers.dart';
 import '../utils/order_return_sync.dart';
 import '../services/database_service.dart';
+import '../services/give_back_service.dart';
 import '../services/unit_conversion_service.dart' show UnitConversionException;
 
 class ReturnProvider extends ChangeNotifier {
@@ -220,7 +221,7 @@ class ReturnProvider extends ChangeNotifier {
           // ...then unsellable goods are written straight off again, rather
           // than silently rejoining sellable stock. An unset condition keeps
           // the previous behaviour, so existing returns are unaffected.
-          if (_isUnsellable(item.condition)) {
+          if (item.isUnsellable) {
             await db.recordDamage(
               productId: item.productId,
               productName: item.productName,
@@ -251,6 +252,7 @@ class ReturnProvider extends ChangeNotifier {
 
       final now = DateTime.now();
       var refund = 0.0;
+      var supplierBill = '';
       if (actualReturn.relatedOrderId.isNotEmpty) {
         if (returnModel.type == ReturnType.customerReturn) {
           final so = await db.getSalesOrderById(actualReturn.relatedOrderId);
@@ -284,8 +286,27 @@ class ReturnProvider extends ChangeNotifier {
               now,
             );
             await _databaseService.updatePurchaseOrder(synced);
+            supplierBill = po.invoiceId;
           }
         }
+      }
+      // Goods that went back are not to be paid for. A shop seldom knows which
+      // order they came with, so the last bill that has them will do.
+      if (returnModel.type == ReturnType.vendorReturn) {
+        if (supplierBill.isEmpty) {
+          final bill = await db.lastBillFrom(actualReturn.vendorId, [
+            for (final item in actualReturn.items) item.productId,
+          ]);
+          supplierBill = bill?.id ?? '';
+        }
+        refund = await _issueRefundCreditNote(
+          db: db,
+          invoiceId: supplierBill,
+          returnModel: actualReturn,
+          userId: userId,
+          userName: userName,
+          now: now,
+        );
       }
 
       final updated = working.copyWith(
@@ -310,8 +331,8 @@ class ReturnProvider extends ChangeNotifier {
   /// credited what they were actually charged — with its tax and its line and
   /// bill discounts — rather than today's list price.
   ///
-  /// Deliberately routed through `issueCreditNote`, the same path the Credit
-  /// Note screen uses: it validates inside a transaction that the credit does
+  /// Deliberately routed through `issueCreditNote`: it validates inside a
+  /// transaction that the credit does
   /// not exceed `grandTotal - amountPaid - creditedAmount`, and it updates the
   /// invoice's balance and status. Duplicating that here would have been a
   /// second, unvalidated way to move money.
@@ -345,19 +366,25 @@ class ReturnProvider extends ChangeNotifier {
       // Never credit more than is still outstanding on the invoice.
       final creditable =
           invoice.grandTotal - invoice.amountPaid - invoice.creditedAmount;
-      if (creditable <= 0.01) return 0;
+      if (creditable <= 0.01) {
+        if (invoice.isPurchase) {
+          _errorMessage =
+              'The goods are out of your stock. Their bill is paid already, so '
+              'ask for the money or take it off the next bill.';
+        }
+        return 0;
+      }
       if (amount > creditable) {
         amount = (creditable * 100).roundToDouble() / 100;
       }
 
-      final number = await db.getNextCreditNoteNumber('CN');
       await db.issueCreditNote(
         sourceInvoiceId: invoice.id,
         creditNote: buildCreditNote(
           source: invoice,
           amount: amount,
           returned: returned,
-          number: number,
+          number: '',
           reason: 'Return #${returnModel.id.substring(0, 6)}',
           userId: userId,
           userName: userName,
@@ -367,8 +394,9 @@ class ReturnProvider extends ChangeNotifier {
       return amount;
     } catch (e) {
       _errorMessage =
-          'The stock is back, but the credit note was not made: ${friendlyError(e, fallback: 'billing error')}. Make it '
-          'yourself from the invoice.';
+          'The stock is right, but the money was not taken off the bill: '
+          '${friendlyError(e, fallback: 'something went wrong.')} Do it by hand '
+          'on the bill.';
       return 0;
     }
   }
@@ -398,11 +426,153 @@ class ReturnProvider extends ChangeNotifier {
     return null;
   }
 
-  /// Conditions that mean returned goods must not rejoin sellable stock.
-  /// Anything else (including an unset condition) is treated as resaleable.
-  static bool _isUnsellable(String condition) {
-    const unsellable = {'damaged', 'defective', 'expired', 'broken'};
-    return unsellable.contains(condition.trim().toLowerCase());
+  // --- What waits for a supplier's van -------------------------------------
+
+  /// The piles with something on them, the oldest thing first.
+  List<ReturnModel> get piles => [
+    for (final r in _returns)
+      if (r.isPile && r.takenAt == null && r.items.isNotEmpty && _isOpen(r)) r,
+  ];
+
+  static bool _isOpen(ReturnModel r) =>
+      r.status == ReturnStatus.pending || r.status == ReturnStatus.approved;
+
+  /// What waits for [supplierId]. Empty when there is nothing.
+  List<ReturnItem> pileOf(String supplierId) =>
+      piles.where((p) => p.vendorId == supplierId).firstOrNull?.items ??
+      const [];
+
+  /// Goods that suppliers took and for which nobody has written yet what they
+  /// gave, the oldest first.
+  List<ReturnModel> notSettled({String supplierId = ''}) => [
+    for (final r in _returns)
+      if (r.isPile &&
+          r.takenAt != null &&
+          r.status == ReturnStatus.approved &&
+          (supplierId.isEmpty || r.vendorId == supplierId))
+        r,
+  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// What [supplierId] took before, newest first, and what was given back in the
+  /// way of before.
+  List<ReturnModel> wentBackTo(String supplierId) => [
+    for (final r in _returns)
+      if (r.type == ReturnType.vendorReturn &&
+          r.vendorId == supplierId &&
+          r.status == ReturnStatus.processed &&
+          r.items.isNotEmpty)
+        r,
+  ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+  GiveBackService get _giveBacks => _databaseService.giveBacks;
+
+  /// Ids are made before the first press, so that a second one is the same.
+  String newVisitId() => _giveBacks.newId();
+  String newLineId() => _giveBacks.newLineId();
+
+  /// Stock as it is after the last of these, by product and place, to show it at
+  /// once.
+  StockNow get stockAfter => _stockAfter;
+  StockNow _stockAfter = const {};
+
+  /// Takes [things] off their shelves and lays them on the pile of a supplier.
+  Future<bool> layDown({
+    required String supplierId,
+    required String supplierName,
+    required List<ToGiveBack> things,
+    required String startPlace,
+    required String userId,
+    required String userName,
+  }) => _move(
+    () => _giveBacks.layDown(
+      supplierId: supplierId,
+      supplierName: supplierName,
+      things: things,
+      startPlace: startPlace,
+      userId: userId,
+      userName: userName,
+    ),
+  );
+
+  /// It does not go back to them after all: on the shelf again, or thrown away.
+  Future<bool> takeOff({
+    required String supplierId,
+    required String supplierName,
+    required String lineId,
+    required int pieces,
+    required String startPlace,
+    required String userId,
+    required String userName,
+    bool throwAway = false,
+  }) => _move(
+    () => _giveBacks.takeOff(
+      supplierId: supplierId,
+      supplierName: supplierName,
+      lineId: lineId,
+      pieces: pieces,
+      startPlace: startPlace,
+      userId: userId,
+      userName: userName,
+      throwAway: throwAway,
+    ),
+  );
+
+  Future<bool> theyTook(
+    TheyTook what, {
+    required String startPlace,
+    required String userId,
+    required String userName,
+  }) => _move(
+    () => _giveBacks.theyTook(
+      what,
+      startPlace: startPlace,
+      userId: userId,
+      userName: userName,
+    ),
+  );
+
+  /// What they gave for goods they had taken before.
+  Future<bool> settle(
+    String visitId,
+    TheyTook what, {
+    required String startPlace,
+    required String userId,
+    required String userName,
+  }) => _move(
+    () => _giveBacks.settle(
+      visitId,
+      what,
+      startPlace: startPlace,
+      userId: userId,
+      userName: userName,
+    ),
+  );
+
+  /// They did not take it: all of a visit lies on the pile again.
+  Future<bool> undoVisit(
+    String visitId, {
+    required String userId,
+    required String userName,
+  }) =>
+      _move(() => _giveBacks.undo(visitId, userId: userId, userName: userName));
+
+  /// One at a time. A second tap while the first is being saved does nothing.
+  Future<bool> _move(Future<StockNow> Function() work) async {
+    if (_isMutating) return false;
+    _isMutating = true;
+    _errorMessage = null;
+    _stockAfter = const {};
+    notifyListeners();
+    try {
+      _stockAfter = await orSaySlow(work());
+      return true;
+    } catch (e) {
+      _errorMessage = friendlyError(e, fallback: 'Could not write this down.');
+      return false;
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
   }
 
   void clearError() {

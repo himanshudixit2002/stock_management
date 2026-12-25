@@ -282,12 +282,12 @@ void main() {
     expect(h.billing.saved?.businessName, 'Sharma Medical');
     expect(h.settings.savedSetup?.businessType, 'pharmacy');
     expect(h.settings.savedNeeds, containsAll(['billing', 'credit', 'expiry']));
-    expect(h.settings.savedLocations, ['Dispensary']);
+    expect(h.settings.savedLocations, ['Shop']);
     expect(h.settings.savedUnits, contains('strip'));
     expect(h.settings.fromScratch, isTrue);
     expect(h.categories.names, contains('Tablets'));
     // The app is empty, so the next thing is getting products in.
-    expect(find.text('Excel file'), findsOneWidget);
+    expect(find.text('Bring your list'), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('onboarding_completed_c1'), isTrue);
@@ -411,7 +411,7 @@ void main() {
     expect(crocin.categoryName, 'Tablets');
     expect(crocin.categoryId, 'cat-1');
     expect(crocin.quantity, 50);
-    expect(crocin.locationQuantities, {'Dispensary': 50});
+    expect(crocin.locationQuantities, {'Shop': 50});
     expect(crocin.sellingPrice, 30);
     // Nothing was said about these, so nothing is made up.
     expect(bandage.quantity, 0);

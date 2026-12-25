@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/goods_in.dart';
 import 'package:stock_management/models/landed_cost_model.dart';
 import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/quotation_model.dart';
@@ -11,9 +13,9 @@ import 'package:stock_management/models/sales_order_model.dart';
 import 'package:stock_management/models/shipment_model.dart';
 import 'package:stock_management/screens/landed_costs/landed_cost_editor_screen.dart';
 import 'package:stock_management/screens/landed_costs/landed_cost_list_screen.dart';
-import 'package:stock_management/screens/orders/create_purchase_order_screen.dart';
 import 'package:stock_management/screens/orders/create_sales_order_screen.dart';
-import 'package:stock_management/screens/orders/purchase_order_detail_screen.dart';
+import 'package:stock_management/screens/buying/sent_list_screen.dart';
+import 'package:stock_management/screens/buying/slip_screen.dart';
 import 'package:stock_management/screens/orders/purchase_order_list_screen.dart';
 import 'package:stock_management/screens/orders/sales_order_detail_screen.dart';
 import 'package:stock_management/screens/orders/sales_order_list_screen.dart';
@@ -22,15 +24,16 @@ import 'package:stock_management/screens/quotations/quotation_editor_screen.dart
 import 'package:stock_management/screens/quotations/quotation_list_screen.dart';
 import 'package:stock_management/screens/requisitions/create_requisition_screen.dart';
 import 'package:stock_management/screens/requisitions/requisition_detail_screen.dart';
+import 'package:stock_management/screens/requisitions/requisition_list_screen.dart';
 import 'package:stock_management/screens/returns/create_return_screen.dart';
 import 'package:stock_management/screens/returns/return_detail_screen.dart';
 import 'package:stock_management/screens/returns/returns_list_screen.dart';
 import 'package:stock_management/screens/shipments/create_shipment_screen.dart';
 import 'package:stock_management/screens/shipments/shipment_detail_screen.dart';
 import 'package:stock_management/screens/shipments/shipment_list_screen.dart';
-import 'package:stock_management/screens/transfers/create_transfer_order_screen.dart';
-import 'package:stock_management/screens/transfers/transfer_order_detail_screen.dart';
-import 'package:stock_management/screens/transfers/transfer_order_list_screen.dart';
+import 'package:stock_management/screens/transfers/parcel_list_screen.dart';
+import 'package:stock_management/screens/transfers/parcel_screen.dart';
+import 'package:stock_management/screens/transfers/send_parcel_screen.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/record_card.dart';
 
@@ -114,7 +117,7 @@ void main() {
         ),
         (
           () => const PurchaseOrderListScreen(),
-          ['Metro Supplies', 'PO-NDCRGR', 'Some received', 'Unknown supplier'],
+          ['Metro Supplies', 'PO-NDCRGR', 'Some came', longName],
         ),
         (
           () => const ReturnsListScreen(),
@@ -126,11 +129,11 @@ void main() {
         ),
         (
           () => const ShipmentListScreen(),
-          ['18 of 30', 'Dispatched', '2 open, 1 on the way'],
+          ['18 of 30', 'Sent', '2 open, 1 on the way'],
         ),
         (
-          () => const TransferOrderListScreen(),
-          ['Warehouse → Main Store', 'Shivam', '12 of 40 received', '20 miss'],
+          () => const ParcelListScreen(),
+          ['For Main Store', 'from Warehouse', 'Shivam', '20 did not come'],
         ),
         (
           () => const LandedCostListScreen(),
@@ -147,12 +150,12 @@ void main() {
         (
           () => const SalesOrderDetailScreen(orderId: 'longaaaaaa'),
           [longName, longProduct, '3 of 100000 sent', 'Cancel order'],
-          'Dispatch',
+          'Send',
         ),
         (
-          () => const PurchaseOrderDetailScreen(orderId: 'longaaaaaa'),
-          [longName, '3 of 30 received', 'Share on WhatsApp', 'Create bill'],
-          'Receive items',
+          () => const SentListScreen(orderId: 'longaaaaaa'),
+          [longName, '3 of 30 came', 'Send it again', 'Write down their bill'],
+          'The rest came',
         ),
         (
           () => const ReturnDetailScreen(returnId: 'longaaaaaa'),
@@ -161,12 +164,8 @@ void main() {
         ),
         (
           () => const QuotationDetailScreen(quotationId: 'q1'),
-          [
-            '30 pcs at ₹132, 2.5% off, 5% tax',
-            '30 units',
-            'What did the customer say?',
-          ],
-          'Yes',
+          ['30 pcs at ₹132.00, 2.5% off, 5% GST', 'SENT', 'WhatsApp'],
+          'Make the bill',
         ),
         (
           () => const ShipmentDetailScreen(shipmentId: 's1'),
@@ -174,9 +173,9 @@ void main() {
           'Record the pick',
         ),
         (
-          () => const TransferOrderDetailScreen(orderId: 't1'),
-          ['12 of 40 received', '28 on the way', 'Shivam Roadlines'],
-          'Receive',
+          () => const ParcelScreen(parcelId: 't1'),
+          ['Count it', '28 pcs', 'Shivam Roadlines'],
+          'All of it is there',
         ),
         (
           () => const RequisitionDetailScreen(requisitionId: 'r1'),
@@ -199,13 +198,12 @@ void main() {
       final quote = shop.quotes[1];
       for (final (page, words, button) in [
         (
-          () => const CreatePurchaseOrderScreen(),
-          ['Choose a supplier', 'Fill with low stock items', 'Save draft'],
-          'Send',
-        ),
-        (
           () => const CreateReturnScreen(),
-          ['From a customer', 'Choose an order', 'Add another item'],
+          [
+            'Does it go back to a supplier?',
+            'Choose an order',
+            'Add another item',
+          ],
           'Save return',
         ),
         (
@@ -219,9 +217,9 @@ void main() {
           'Create shipment',
         ),
         (
-          () => CreateTransferOrderScreen(order: shop.transfers[2]),
-          ['Main Store', '400 pcs in Main Store', 'Stock not known'],
-          'Save changes',
+          () => SendParcelScreen(parcel: shop.transfers[2]),
+          ['Main Store', '400 pcs in Main Store', 'Not in your products now'],
+          'Send it to Main Store',
         ),
         (
           () => CreateRequisitionScreen(requisition: shop.requests[1]),
@@ -239,7 +237,6 @@ void main() {
       // The fields of an item come once a product is chosen.
       for (final page in const [
         CreateSalesOrderScreen(),
-        CreatePurchaseOrderScreen(),
         CreateReturnScreen(),
       ]) {
         await shop.show(tester, page, size: const Size(320, 4000), text: 1.4);
@@ -284,14 +281,8 @@ void main() {
     for (final (page, opens, title, ends) in [
       (
         const SalesOrderDetailScreen(orderId: 'longaaaaaa'),
-        'Dispatch',
-        'Dispatch items',
-        'Cancel',
-      ),
-      (
-        const PurchaseOrderDetailScreen(orderId: 'ndcrgraaaa'),
-        'Receive items',
-        'left to come',
+        'Send',
+        'Send the goods',
         'Cancel',
       ),
       (
@@ -302,7 +293,7 @@ void main() {
       ),
       (
         const QuotationDetailScreen(quotationId: 'q1'),
-        'No',
+        'They said no',
         'They said no',
         'Cancel',
       ),
@@ -312,14 +303,12 @@ void main() {
         'What was picked?',
         'Save pick',
       ),
-      (
-        const TransferOrderDetailScreen(orderId: 't1'),
-        'Receive',
-        'Receive into Main Store',
-        'Receive 28 units',
-      ),
     ]) {
       await shop.show(tester, page, size: const Size(320, 640), text: 1.4);
+      if (page is QuotationDetailScreen) {
+        await tester.tap(find.byKey(const Key('quotation-menu')));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(opens));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: title);
@@ -350,11 +339,12 @@ void main() {
     }
     for (final page in [
       const SalesOrderDetailScreen(orderId: 'draftaaaaa'),
-      const PurchaseOrderDetailScreen(orderId: 'draftaaaaa'),
+      const SentListScreen(orderId: 'ndcrgraaaa'),
+      const SlipScreen(supplierId: 'metro'),
       QuotationEditorScreen(quotation: shop.quotes[1]),
       CreateRequisitionScreen(requisition: shop.requests[1]),
       LandedCostEditorScreen(sheet: shop.sheets[0]),
-      CreateTransferOrderScreen(order: shop.transfers[2]),
+      SendParcelScreen(parcel: shop.transfers[2]),
     ]) {
       await shop.show(tester, page);
       await expectLater(
@@ -371,24 +361,61 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a request says what it costs to whoever may see that, only', (
+    tester,
+  ) async {
+    final shop = OrdersShop.full();
+    final priced = shop.requests.firstWhere((r) => r.estimatedTotal > 0);
+    final pages = [
+      const RequisitionListScreen(),
+      RequisitionDetailScreen(requisitionId: priced.id),
+      CreateRequisitionScreen(requisition: priced),
+    ];
+    Finder rupees() => find.textContaining('₹', findRichText: true);
+    for (final page in pages) {
+      await shop.show(tester, page, size: const Size(390, 2400));
+      expect(rupees(), findsWidgets, reason: '${page.runtimeType}');
+    }
+    shop.user = shop.user.copyWith(role: 'staff')
+      ..resolvedPermissions = {
+        ...AppPermissions.allTrue(),
+        AppPermissions.viewCosts: false,
+      };
+    for (final page in pages) {
+      await shop.show(tester, page, size: const Size(390, 2400));
+      expect(rupees(), findsNothing, reason: '${page.runtimeType}');
+    }
+    // It stays on the request for the one who says yes to it.
+    await tester.tap(find.text('Save draft'));
+    await tester.pumpAndSettle();
+    final saved = shop.done.last! as RequisitionModel;
+    expect(
+      [for (final line in saved.lines) line.estimatedUnitCost],
+      [for (final line in priced.lines) line.estimatedUnitCost],
+    );
+  });
+
   testWidgets('an order is found by the number on its card', (tester) async {
     final shop = OrdersShop();
-    for (final (page, number, id, route) in [
+    for (final (page, number, id, route, all) in [
       (
         const SalesOrderListScreen(),
         'SO-S1V9SD',
         's1v9sdaaaa',
         AppRoutes.salesOrderDetail,
+        3,
       ),
       (
         const PurchaseOrderListScreen(),
         'PO-NDCRGR',
         'ndcrgraaaa',
         AppRoutes.purchaseOrderDetail,
+        // The third is still open, and stands on "To buy".
+        2,
       ),
     ]) {
       await shop.show(tester, page);
-      expect(find.byType(RecordCard), findsNWidgets(3));
+      expect(find.byType(RecordCard), findsNWidgets(all));
       await tester.enterText(find.byType(TextField), number.toLowerCase());
       await tester.pumpAndSettle();
       expect(find.byType(RecordCard), findsOne);
@@ -397,7 +424,7 @@ void main() {
     }
   });
 
-  testWidgets('goods of a sales order are sent from its dialog', (
+  testWidgets('goods of a customer order are sent from its dialog', (
     tester,
   ) async {
     final shop = OrdersShop();
@@ -405,12 +432,12 @@ void main() {
       tester,
       const SalesOrderDetailScreen(orderId: 's1v9sdaaaa'),
     );
-    await tap(tester, find.text('Dispatch'));
+    await tap(tester, find.text('Send'));
     await tap(tester, find.text('Tap to select'));
     await tap(tester, find.text('Warehouse'));
     // Two boxes and a half are filled in; two of the six packs of salt wait.
     expect(find.text('2 box 6 pcs left to send'), findsOne);
-    final send = find.widgetWithText(ElevatedButton, 'Dispatch').last;
+    final send = find.widgetWithText(ElevatedButton, 'Send').last;
     for (final label in ['Send now', '+ loose']) {
       await tester.enterText(field(label).first, '');
     }
@@ -428,23 +455,15 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
   });
 
-  testWidgets('goods of a purchase order are taken in from its dialog', (
+  testWidgets('"It came" opens the page for goods, with the whole order', (
     tester,
   ) async {
     final shop = OrdersShop();
-    await shop.show(
-      tester,
-      const PurchaseOrderDetailScreen(orderId: 'ndcrgraaaa'),
-    );
-    await tap(tester, find.text('Receive items'));
-    await tap(tester, find.text('Tap to select'));
-    await tap(tester, find.text('Main Store'));
-    // More than is open does not come in.
-    await tester.enterText(field('Received').last, '900');
-    await tap(tester, find.widgetWithText(ElevatedButton, 'Receive').last);
-    expect(shop.done.single.toString(), '(Main Store, {0: 30, 1: 6})');
-    expect(tester.takeException(), isNull);
-    await tester.pumpAndSettle(const Duration(seconds: 2));
+    await shop.show(tester, const SentListScreen(orderId: 'ndcrgraaaa'));
+    await tap(tester, find.text('It came'));
+    final (page, start) = shop.opened.single;
+    expect(page, AppRoutes.goodsIn);
+    expect((start! as GoodsInStart).orderId, 'ndcrgraaaa');
   });
 
   testWidgets('a step that did not work says why', (tester) async {
@@ -467,11 +486,9 @@ void main() {
       ..sales = [
         OrdersShop.sale('goneaaaaaa', status: SOStatus.cancelled, sent: 3),
       ];
-    await shop.show(
-      tester,
-      const PurchaseOrderDetailScreen(orderId: 'goneaaaaaa'),
-    );
-    expect(find.text('Was due'), findsOne);
+    await shop.show(tester, const SentListScreen(orderId: 'goneaaaaaa'));
+    expect(find.text('CALLED OFF'), findsOne);
+    expect(find.text('It came'), findsNothing);
     await shop.show(
       tester,
       const SalesOrderDetailScreen(orderId: 'goneaaaaaa'),
@@ -489,32 +506,6 @@ void main() {
       find.textContaining('The 3 units you already sent do not come back'),
       findsOne,
     );
-  });
-
-  testWidgets('a row that is removed takes its red words with it', (
-    tester,
-  ) async {
-    final shop = OrdersShop();
-    await shop.show(tester, const CreatePurchaseOrderScreen());
-    await tap(tester, find.text('Choose a product'));
-    await tap(tester, find.text('Tata Salt 1kg'));
-    await tap(tester, find.text('Add another item'));
-    await tap(tester, find.text('Choose a product'));
-    await tap(tester, find.text(longProduct));
-    expect(find.text('Total of 2 items'), findsOne);
-    await tester.enterText(field('How many').last, '7');
-    await tap(tester, find.text('Save draft'));
-    expect(find.text('Required'), findsOne);
-    await tap(tester, find.byTooltip('Remove').first);
-    expect(find.text('Tata Salt 1kg'), findsNothing);
-    expect(find.text('Required'), findsNothing);
-    expect(typed(tester, field('How many')), '7');
-    // Low stock comes after what was chosen by hand, and only once.
-    await tap(tester, find.text('Fill with low stock items'));
-    expect(find.text('Total of 3 items'), findsOne);
-    expect(typed(tester, field('How many').first), '7');
-    await tap(tester, find.text('Fill with low stock items'));
-    expect(find.text('Total of 3 items'), findsOne);
   });
 
   testWidgets('a return shows what is on an order before it is chosen', (
@@ -665,10 +656,11 @@ void main() {
         ),
       ];
     await shop.show(tester, const RequisitionDetailScreen(requisitionId: 'r1'));
-    await tap(tester, find.text('Make a purchase order'));
+    await tap(tester, find.text('Put it on the list to buy'));
     expect(tester.takeException(), isNull);
-    await tap(tester, find.text('OK'));
-    expect(shop.done.single, DateUtils.dateOnly(DateTime.now()));
+    // Nobody is asked for a day: it is when the supplier can come.
+    expect((shop.done.single! as DateTime).isAfter(DateTime.now()), isTrue);
+    expect(shop.opened.last.$1, AppRoutes.purchaseOrders);
   });
 
   testWidgets('a request is only turned down with a reason', (tester) async {
@@ -719,7 +711,7 @@ void main() {
       RequisitionModel.urgencyLabelOf(RequisitionUrgency.critical),
       'Very urgent',
     );
-    expect(QuotationModel.statusLabelOf(QuotationStatus.converted), 'Ordered');
+    expect(QuotationModel.statusLabelOf(QuotationStatus.converted), 'Taken');
     // What is saved did not change.
     expect(
       RequisitionModel.urgencyToString(RequisitionUrgency.critical),

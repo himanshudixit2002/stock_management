@@ -81,6 +81,7 @@ Widget legalSection(String title) {
     // A Builder, so that the many places that name a section need no context.
     child: Builder(
       builder: (context) => Semantics(
+        container: true,
         header: true,
         child: Text(title, style: Theme.of(context).textTheme.titleLarge),
       ),

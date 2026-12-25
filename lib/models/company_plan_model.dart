@@ -29,7 +29,7 @@ class PlanLimitKeys {
     products => 'Products',
     invoices => 'Invoices',
     salesOrders => 'Sales orders',
-    purchaseOrders => 'Purchase orders',
+    purchaseOrders => 'Lists to suppliers',
     _ => key,
   };
 }

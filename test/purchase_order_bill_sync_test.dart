@@ -104,4 +104,78 @@ void main() {
       expect(out.status, POStatus.partial);
     });
   });
+
+  group('billBringsGoods', () {
+    bool brings(int received, [POStatus status = POStatus.sent]) =>
+        billBringsGoods(
+          _po(
+            status: status,
+            items: [
+              POItem(productId: 'a', quantity: 10, receivedQuantity: received),
+              POItem(productId: 'b', quantity: 5),
+            ],
+          ),
+        );
+
+    test('only while nothing of the order has come', () {
+      expect(brings(0), isTrue);
+      expect(brings(1, POStatus.partial), isFalse);
+      expect(brings(10, POStatus.partial), isFalse);
+      expect(brings(0, POStatus.cancelled), isFalse);
+    });
+  });
+
+  group('withoutTheRest', () {
+    test('settles for what came and remembers what was asked', () {
+      final po = _po(
+        status: POStatus.partial,
+        items: [
+          POItem(productId: 'a', quantity: 10, receivedQuantity: 8),
+          POItem(productId: 'b', quantity: 5),
+          POItem(productId: 'c', quantity: 3, receivedQuantity: 3),
+        ],
+      );
+      final out = withoutTheRest(po, _t);
+      expect(out.status, POStatus.received);
+      expect(out.receivedDate, _t);
+      expect(out.items.map((l) => l.quantity), [8, 0, 3]);
+      expect(out.items.map((l) => l.asked), [10, 5, 3]);
+      expect(out.items.every((l) => l.stillToCome == 0), isTrue);
+      // A second time changes nothing.
+      expect(withoutTheRest(out, DateTime(2027)), same(out));
+    });
+
+    test('calls the order off when nothing came at all', () {
+      final out = withoutTheRest(
+        _po(items: [POItem(productId: 'a', quantity: 10)]),
+        _t,
+      );
+      expect(out.status, POStatus.cancelled);
+      expect(out.items.single.quantity, 10);
+    });
+
+    test('a finished order with a line that never came stays finished', () {
+      final po = _po(
+        status: POStatus.received,
+        receivedDate: _t,
+        items: [
+          POItem(productId: 'a', quantity: 8, receivedQuantity: 8),
+          POItem(productId: 'b', quantity: 0, askedQuantity: 5),
+        ],
+      );
+      expect(revertBillReceipt(po, [_line('x', 1)], _t).status, po.status);
+    });
+  });
+
+  test('lines from before the new numbers read as they always did', () {
+    final old = POItem.fromMap({
+      'productId': 'a',
+      'quantity': 10,
+      'receivedQuantity': 4,
+    });
+    expect(old.asked, 10);
+    expect(old.kept, 4);
+    expect(old.stillToCome, 6);
+    expect(old.toMap().keys, isNot(contains('askedQuantity')));
+  });
 }

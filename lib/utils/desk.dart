@@ -34,6 +34,10 @@ abstract final class Desk {
   static bool of(BuildContext context) =>
       DeskScope.maybeOf(context)?.menu ?? Responsive.isDesktop(context);
 
+  /// What the person has in front of them, for "it is safe on this phone".
+  static String device(BuildContext context) =>
+      of(context) ? 'computer' : 'phone';
+
   /// Whether the menu is beside this page, so the page needs none of its own.
   static bool hasMenu(BuildContext context) =>
       DeskScope.maybeOf(context)?.menu ?? false;

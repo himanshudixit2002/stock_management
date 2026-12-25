@@ -20,6 +20,8 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import 'widgets/order_kit.dart';
 
+/// Every list that was sent to a supplier, to search in. The open ones and what
+/// is on the way stand on the page "To buy".
 class PurchaseOrderListScreen extends StatefulWidget {
   const PurchaseOrderListScreen({super.key});
 
@@ -40,7 +42,13 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
   }
 
   List<PurchaseOrderModel> _filteredOrders(List<PurchaseOrderModel> orders) {
-    var result = orders;
+    var result = [
+      for (final order in orders)
+        // An open list is not one that was sent, and one written along with a
+        // bill was never sent to anybody.
+        if (order.status != POStatus.draft && order.originInvoiceId.isEmpty)
+          order,
+    ];
     if (_statusFilter != null) {
       result = result.where((o) => o.status == _statusFilter).toList();
     }
@@ -52,7 +60,8 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                 o.vendorName.toLowerCase().contains(q) ||
                 o.id.toLowerCase().contains(q) ||
                 orderNumber('PO', o.id).toLowerCase().contains(q) ||
-                o.notes.toLowerCase().contains(q),
+                o.notes.toLowerCase().contains(q) ||
+                o.items.any((i) => i.productName.toLowerCase().contains(q)),
           )
           .toList();
     }
@@ -63,26 +72,23 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewPurchaseOrders,
-      featureName: 'Purchase Orders',
+      featureName: 'Lists you sent',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-    final user = context.watch<AuthProvider>().currentUser;
-    final canCreate =
-        user?.hasPermission(AppPermissions.createPurchaseOrders) ?? false;
-
     final allOrders = context.watch<PurchaseOrderProvider>().orders;
     final isLoading = context.watch<PurchaseOrderProvider>().isLoading;
     final errorMessage = context.watch<PurchaseOrderProvider>().errorMessage;
     final filtered = _filteredOrders(allOrders);
     final symbol = Money.symbolOf(context);
+    final costs = context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
     final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.shopping_cart_rounded,
-      title: 'Purchase Orders',
+      title: 'Lists you sent',
       body: Column(
         children: [
           if (errorMessage != null)
@@ -104,16 +110,13 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
             searchOnPhone: true,
             search: OrderSearch(
               controller: _searchController,
-              hint: 'Search orders...',
+              hint: 'Supplier or product',
               onChanged: (v) => setState(() => _searchQuery = v),
             ),
             chips: [
               _buildFilterChip('All', null),
-              _buildFilterChip('Draft', POStatus.draft),
-              _buildFilterChip('Sent', POStatus.sent),
-              _buildFilterChip('Some received', POStatus.partial),
-              _buildFilterChip('Received', POStatus.received),
-              _buildFilterChip('Cancelled', POStatus.cancelled),
+              for (final status in POStatus.values.skip(1))
+                _buildFilterChip(PurchaseOrderModel.labelFor(status), status),
             ],
           ),
           Expanded(
@@ -123,21 +126,12 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                 ? EmptyStateWidget(
                     icon: Icons.shopping_cart_rounded,
                     title: allOrders.isEmpty
-                        ? 'No purchase orders yet'
+                        ? 'No list sent yet'
                         : 'Nothing found',
                     subtitle: allOrders.isEmpty
-                        ? 'Write down what you order from a supplier, and tick '
-                              'it off when it comes.'
+                        ? 'Lists you send to suppliers from "To buy" stand '
+                              'here.'
                         : 'Try other words, or tap All.',
-                    buttonText: allOrders.isEmpty && canCreate
-                        ? 'Create order'
-                        : null,
-                    onButtonPressed: allOrders.isEmpty && canCreate
-                        ? () => Navigator.pushNamed(
-                            context,
-                            AppRoutes.createPurchaseOrder,
-                          )
-                        : null,
                   )
                 : RefreshIndicator(
                     color: AppTheme.primary(context),
@@ -152,7 +146,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                     },
                     child: Records<PurchaseOrderModel>(
                       records: filtered,
-                      columns: _columns(symbol),
+                      columns: _columns(symbol, costs),
                       idOf: (order) => order.id,
                       onOpen: _open,
                       top: 4,
@@ -166,14 +160,6 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
           ),
         ],
       ),
-      floatingActionButton: canCreate && allOrders.isNotEmpty
-          ? FloatingActionButton.extended(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.createPurchaseOrder),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('New order'),
-            )
-          : null,
     );
   }
 
@@ -184,7 +170,10 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
     id: order.id,
   );
 
-  List<RecordColumn<PurchaseOrderModel>> _columns(String symbol) => [
+  List<RecordColumn<PurchaseOrderModel>> _columns(
+    String symbol,
+    bool costs,
+  ) => [
     RecordColumn(
       'Supplier',
       flex: 3,
@@ -207,14 +196,14 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
       cell: (_, o) => TextCell(orderNumber('PO', o.id)),
     ),
     RecordColumn(
-      'Ordered',
+      'Asked on',
       width: 100,
       from: 1180,
-      by: (o) => o.createdAt,
-      cell: (_, o) => TextCell(AppDates.day.format(o.createdAt)),
+      by: (o) => o.askedOn,
+      cell: (_, o) => TextCell(AppDates.day.format(o.askedOn)),
     ),
     RecordColumn(
-      'Expected',
+      'Should come',
       width: 100,
       from: 600,
       by: (o) => o.expectedDate,
@@ -244,7 +233,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
       ),
     ),
     RecordColumn(
-      'Made by',
+      'Asked by',
       width: 130,
       from: 1400,
       by: (o) => o.createdByName.toLowerCase(),
@@ -267,17 +256,18 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
       by: (o) => o.items.length,
       cell: (_, o) => FigureCell('${o.items.length}', strong: false),
     ),
-    RecordColumn(
-      'Amount',
-      width: 112,
-      end: true,
-      by: (o) => o.totalAmount,
-      cell: (_, o) => FigureCell(Money.withSymbol(symbol, o.totalAmount)),
-    ),
+    if (costs)
+      RecordColumn(
+        'About',
+        width: 112,
+        end: true,
+        by: (o) => o.totalAmount,
+        cell: (_, o) => FigureCell(Money.withSymbol(symbol, o.totalAmount)),
+      ),
   ];
 
   static int _asked(PurchaseOrderModel order) =>
-      order.items.fold(0, (sum, i) => sum + i.quantity);
+      order.items.fold(0, (sum, i) => sum + i.asked);
   static int _came(PurchaseOrderModel order) =>
       order.items.fold(0, (sum, i) => sum + i.receivedQuantity);
 
@@ -321,15 +311,15 @@ class PurchaseOrderCard extends StatelessWidget {
   static bool isAwaited(PurchaseOrderModel order) =>
       order.status == POStatus.sent || order.status == POStatus.partial;
 
-  /// "due 30 Dec". When there is nothing left to wait for, the day it came or
-  /// was ordered.
+  /// "should come 30 Dec". When there is nothing left to wait for, the day it
+  /// came or was asked for.
   static String whenOf(PurchaseOrderModel order) => switch (order.status) {
     POStatus.draft ||
     POStatus.sent ||
-    POStatus.partial => 'due ${shortDate(order.expectedDate)}',
+    POStatus.partial => 'should come ${shortDate(order.expectedDate)}',
     POStatus.received when order.receivedDate != null =>
-      'received ${shortDate(order.receivedDate!)}',
-    _ => 'ordered ${shortDate(order.createdAt)}',
+      'came ${shortDate(order.receivedDate!)}',
+    _ => 'asked ${shortDate(order.askedOn)}',
   };
 
   /// "3 items, due 30 Dec".
@@ -349,7 +339,9 @@ class PurchaseOrderCard extends StatelessWidget {
     badges: [
       StatusBadge(order.statusLabel, color: statusColor(context, order.status)),
     ],
-    amount: Money.short(symbol, order.totalAmount),
+    amount: context.watch<AuthProvider>().currentUser?.seesCosts ?? false
+        ? Money.short(symbol, order.totalAmount)
+        : null,
     footer: goods == null
         ? null
         : Text(

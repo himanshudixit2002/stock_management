@@ -1,0 +1,4 @@
+# These have the line ends and letters of the programs that wrote them.
+* -text
+*.py text
+.gitattributes text

@@ -3,6 +3,7 @@ import '../models/customer_model.dart';
 import '../models/invoice_model.dart';
 import '../models/pos_cart.dart';
 import 'gst_helpers.dart';
+import 'pay_day.dart';
 
 /// Turns a counter bill and the money taken for it into an invoice.
 ///
@@ -17,6 +18,7 @@ InvoiceModel buildCounterInvoice({
   required List<PosTender> tenders,
   CustomerModel? customer,
   String registerSessionId = '',
+  double useKept = 0,
 }) {
   final totals = cart.totals(settings);
   final placeOfSupply = customer?.state ?? '';
@@ -44,11 +46,6 @@ InvoiceModel buildCounterInvoice({
   final paid = roundMoney(payments.fold(0.0, (t, p) => t + p.amount));
   final due = roundMoney(totals.grandTotal - paid);
   final settled = due <= 0.01;
-
-  // The customer's own terms, when they have any.
-  final termDays = (customer?.paymentTermDays ?? 0) > 0
-      ? customer!.paymentTermDays
-      : settings.defaultPaymentTermDays;
 
   return InvoiceModel(
     id: cart.id,
@@ -78,6 +75,11 @@ InvoiceModel buildCounterInvoice({
           hsnCode: line.hsnCode,
           costPrice: line.costPrice,
           unitCostAtSale: line.isCustom ? null : line.costPrice,
+          listPrice:
+              line.isCustom ||
+                  (line.net - line.quantity * line.listPrice).abs() < 0.005
+              ? null
+              : line.listPrice,
         ),
     ],
     discountPercent: settings.enableDiscounts && cart.discount.isPercent
@@ -106,8 +108,17 @@ InvoiceModel buildCounterInvoice({
     amountDue: settled ? 0 : due,
     payments: payments,
     invoiceDate: now,
-    dueDate: now.add(Duration(days: termDays)),
+    dueDate: dueDateFor(
+      day: now,
+      payDay: customer?.payDay ?? 0,
+      termDays: customer?.paymentTermDays ?? 0,
+      shopDays: settings.defaultPaymentTermDays,
+    ),
     notes: cart.note,
+    nameSlipId: cart.slip?.id ?? '',
+    // Goods that are paid for are nobody's quarrel. What was given before is
+    // written on the bill when it is saved.
+    collectedBy: due - useKept <= 0.01 ? '' : cart.collectedBy,
     termsText: settings.invoiceFooter,
     createdBy: userId,
     createdByName: userName,

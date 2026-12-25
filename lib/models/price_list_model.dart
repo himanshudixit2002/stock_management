@@ -76,6 +76,18 @@ class PriceListEntry {
 
   String get modeLabel => modeLabelOf(mode);
 
+  /// The ways somebody can choose from. A price worked out from the cost says
+  /// what goods cost, so it is for whoever may see that.
+  static List<PriceListMode> modesFor({required bool seesCosts}) => [
+    for (final mode in PriceListMode.values)
+      if (seesCosts || mode != PriceListMode.marginOverCost) mode,
+  ];
+
+  /// Whether this one can be looked at but not opened: 130 with a margin of 30%
+  /// is a cost of 100.
+  bool isLockedFor({required bool seesCosts}) =>
+      !seesCosts && mode == PriceListMode.marginOverCost;
+
   factory PriceListEntry.fromMap(Map<String, dynamic> map) => PriceListEntry(
     productId: safeString(map['productId']),
     productName: safeString(map['productName']),

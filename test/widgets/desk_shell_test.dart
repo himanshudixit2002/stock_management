@@ -311,7 +311,7 @@ void main() {
     await _show(tester);
     await _tap(tester, _inMenu('Customers'));
     expect(find.byType(_List), findsOneWidget);
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
     expect(find.byType(_List, skipOffstage: false), findsNothing);
     await _tap(tester, _inMenu('Home'));
@@ -323,14 +323,14 @@ void main() {
     await _show(tester);
     _pages.currentState!.pushNamed(AppRoutes.addCustomer);
     await tester.pumpAndSettle();
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     expect(find.text('Leave?'), findsOneWidget);
     // The menu is behind the question. A click on it only closes that.
     await _tap(tester, find.text('Stay'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('half typed'), findsOneWidget);
 
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     await _tap(tester, find.text('Leave'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -387,7 +387,7 @@ void main() {
     expect(find.text('half typed'), findsOneWidget);
 
     // Another page altogether.
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     await tester.pump(const Duration(seconds: 1));
     await _tap(tester, find.text('Leave'));
     await tester.pump(const Duration(seconds: 1));
@@ -604,7 +604,7 @@ void main() {
     // Only looked at: no question.
     _pages.currentState!.pushNamed(AppRoutes.expenseEditor);
     await tester.pumpAndSettle();
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
 
     _pages.currentState!.pushNamed(AppRoutes.expenseEditor);
@@ -660,7 +660,7 @@ void main() {
     DeskNav.instance.hideNova();
     await tester.pumpAndSettle();
     await _tap(tester, _inMenu('Customers'));
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -668,7 +668,7 @@ void main() {
   testWidgets('the head of a page: no arrow from the menu, a button that says '
       'what it makes', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Low Stock'));
+    await _tap(tester, _inMenu('Low stock'));
     expect(find.byType(BackButton), findsNothing);
     // Only a plus on a phone.
     await _tap(tester, find.widgetWithText(FilledButton, 'Start a count'));

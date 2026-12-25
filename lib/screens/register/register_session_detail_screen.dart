@@ -3,17 +3,21 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/money_move_model.dart';
 import '../../models/register_session_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/expense_provider.dart';
 import '../../providers/register_session_provider.dart';
-import '../../providers/settings_provider.dart';
+import '../../services/cash_gap.dart';
 import '../../services/day_book_service.dart';
 import '../../services/register_tally_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/responsive.dart';
+import '../../utils/shop_bills.dart';
+import '../../utils/shop_clock.dart';
+import '../../utils/shop_drawer.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -21,11 +25,18 @@ import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/permission_gate.dart';
-import '../../widgets/sheet_fields.dart';
 import '../billing/widgets/row_amount.dart';
-import '../../widgets/show_sheet.dart';
+import '../day/cash_out_sheet.dart';
+import '../day/widgets/cash_count.dart';
+import '../day/widgets/drawer_paper.dart';
+import '../day/widgets/gap_card.dart';
+import '../day/widgets/money_lines.dart';
+import '../day/widgets/unsure_card.dart';
 
-/// One shift: its cash movements, and the blind close.
+/// One shift: what was sold, the cash that went out, and the count at the end.
+///
+/// What there should be in the drawer is hidden until somebody has counted. A
+/// count taken with the answer on screen is no count.
 class RegisterSessionDetailScreen extends StatefulWidget {
   const RegisterSessionDetailScreen({super.key, required this.sessionId});
 
@@ -38,222 +49,58 @@ class RegisterSessionDetailScreen extends StatefulWidget {
 
 class _RegisterSessionDetailScreenState
     extends State<RegisterSessionDetailScreen> {
-  /// Set once the operator has entered their count on an open shift. Until
-  /// then the expected figure is deliberately hidden: a count taken with the
-  /// answer on screen is a confirmation, not a count.
-  double? _counted;
+  final _draft = CountDraft();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final companyId = context.read<SettingsProvider>().companyId;
-      if (companyId.isNotEmpty) {
-        context.read<RegisterSessionProvider>().initialize(
-          companyId: companyId,
-        );
-      }
-    });
+    loadDrawer(context);
+    _draft.addListener(_redraw);
   }
 
-  Future<void> _recordMovement(RegisterSessionModel session) async {
-    final amountController = TextEditingController();
-    final reasonController = TextEditingController();
-    var isPayout = true;
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
 
-    final confirmed = await showSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetCtx) => SheetFields(
-        controllers: [amountController, reasonController],
-        child: StatefulBuilder(
-          builder: (sheetCtx, setSheet) => SlideUpSheet(
-            title: 'Cash in or out',
-            subtitle: 'For cash that moves without a sale.',
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                10,
-                20,
-                MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, payout) in const [
-                        ('Taken out', true),
-                        ('Put in', false),
-                      ])
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: isPayout == payout,
-                          onSelected: (_) => setSheet(() => isPayout = payout),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: amountController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: '${Money.symbolOf(context, listen: false)} ',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: reasonController,
-                    decoration: const InputDecoration(
-                      labelText: 'What for',
-                      hintText: 'Tea, more change, money to the bank…',
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  ShimmerButton(
-                    label: 'Save',
-                    onPressed: () => Navigator.pop(sheetCtx, true),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final amount = double.tryParse(amountController.text.trim()) ?? 0;
-    final reason = reasonController.text.trim();
-    if (confirmed != true || !mounted || amount <= 0) return;
-
-    final user = context.read<AuthProvider>().currentUser;
-    final provider = context.read<RegisterSessionProvider>();
-    final ok = await provider.recordCashMovement(
-      session: session,
-      amount: isPayout ? -amount : amount,
-      reason: reason,
-      userId: user?.uid ?? '',
-      userName: user?.name ?? '',
-    );
-    if (!mounted) return;
-    if (ok) {
-      showSuccessSnackBar(context, 'Saved.');
-    } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Could not record.');
-    }
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _close(RegisterSessionModel session, RegisterTally tally) async {
-    final counted = _counted;
-    if (counted == null) return;
-
-    final variance = tally.varianceFor(counted);
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Close this shift?',
-      message: variance.abs() < 0.01
-          ? 'The cash is right. Close the shift to start the next one.'
-          : 'The cash is ${variance > 0 ? 'over' : 'short'} by ${Money.of(context, variance.abs(), listen: false)}. If you close now, this difference is '
-                'saved forever.',
-      confirmLabel: 'Close shift',
-      icon: Icons.lock_rounded,
-      iconColor: variance.abs() < 0.01
-          ? AppTheme.successColor
-          : AppTheme.warningColor,
-      confirmColor: AppTheme.peacock,
-    );
-    if (!confirmed || !mounted) return;
-
     final user = context.read<AuthProvider>().currentUser;
     final provider = context.read<RegisterSessionProvider>();
     final ok = await provider.closeSession(
       session: session,
-      countedCash: counted,
+      countedCash: _draft.counted!,
       tally: tally,
+      pad: _draft.pad,
       userId: user?.uid ?? '',
       userName: user?.name ?? '',
+      notes: _draft.why,
     );
     if (!mounted) return;
     if (ok) {
       showSuccessSnackBar(context, 'Shift closed.');
     } else {
-      showErrorSnackBar(context, provider.errorMessage ?? 'Could not close.');
+      showErrorSnackBar(
+        context,
+        provider.errorMessage ?? 'Could not close the shift.',
+      );
     }
   }
 
-  Future<void> _askCount() async {
-    final controller = TextEditingController();
-    final entered = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SheetFields(
-        controllers: [controller],
-        child: AlertDialog(
-          scrollable: true,
-          constraints: const BoxConstraints(maxWidth: 440),
-          title: const Text('Count the drawer'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Count the money in the drawer, notes and coins, and write it. '
-                'After that you will see how much there should be.',
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                scrollPadding: const EdgeInsets.only(bottom: 100),
-                onSubmitted: (_) => Navigator.pop(ctx, controller.text),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Money in the drawer',
-                  prefixText: '${Money.symbolOf(context, listen: false)} ',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('Check'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final value = double.tryParse((entered ?? '').trim());
-    if (value == null || !mounted) return;
-    setState(() => _counted = value);
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return PermissionGate(
-      permission: AppPermissions.viewRegisterSessions,
-      featureName: 'Register Shifts',
-      child: Builder(builder: _buildContent),
-    );
-  }
+  Widget build(BuildContext context) => PermissionGate(
+    permission: AppPermissions.viewRegisterSessions,
+    featureName: 'Shifts',
+    child: Builder(builder: _buildContent),
+  );
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<RegisterSessionProvider>();
     final session = provider.byId(widget.sessionId);
-    final symbol = Money.symbolOf(context);
-
     if (session == null) {
       return AppScreenScaffold(
         icon: Icons.savings_rounded,
@@ -267,23 +114,105 @@ class _RegisterSessionDetailScreenState
       );
     }
 
-    final invoices = context.watch<BillingProvider>().invoices;
-    final tally = provider.tallyFor(session, invoices);
-    final canManage = context.select<AuthProvider, bool>(
-      (a) =>
-          a.currentUser?.hasPermission(AppPermissions.manageRegisterSessions) ??
-          false,
+    final symbol = Money.symbolOf(context);
+    final user = context.watch<AuthProvider>().currentUser;
+    final canManage =
+        user?.hasPermission(AppPermissions.manageRegisterSessions) ?? false;
+    final tally = watchTally(context, session, told: _draft.told);
+    final sold = _sold(context, session, tally, symbol);
+    final counting = session.isOpen
+        ? _counting(context, session, tally, symbol, canManage)
+        : [_closed(context, session, symbol)];
+    final buttons = [
+      if (session.isOpen && canManage && _draft.counted != null) ...[
+        ShimmerButton(
+          label: 'Close the shift',
+          icon: Icons.lock_rounded,
+          onPressed: provider.isBusy ? null : () => _close(session, tally),
+        ),
+        const SizedBox(height: 10),
+      ],
+      if (session.isOpen && mayWriteCashOut(user))
+        OutlinedButton.icon(
+          key: const Key('cash-out'),
+          onPressed: provider.isBusy ? null : () => showCashOut(context),
+          icon: const Icon(Icons.north_east_rounded, size: 20),
+          label: const Text('Cash out'),
+        ),
+    ];
+    final went = _went(context, session, tally, symbol);
+    final when = Text(
+      [
+        'Opened ${_dayTime(session.openedAt)}'
+            '${session.openedByName.isEmpty ? '' : ' by ${session.openedByName}'}.',
+        if (!session.isOpen && session.closedAt != null)
+          'Closed ${_dayTime(session.closedAt!)}'
+              '${session.closedByName.isEmpty ? '' : ' by ${session.closedByName}'}.',
+      ].join('\n'),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 12.5,
+        height: 1.5,
+        color: AppTheme.textSec(context),
+      ),
     );
-    // A closed shift shows what it counted; an open one hides the expected
-    // figure until the operator has entered theirs.
-    final revealed = !session.isOpen || _counted != null;
-    final counted = session.isOpen ? _counted : session.countedCash;
-    final expected = session.isOpen ? tally.expectedCash : session.expectedCash;
-    final variance = (counted ?? 0) - expected;
 
-    final cash = GlassPanel(
+    return AppScreenScaffold(
+      icon: Icons.savings_rounded,
+      title: session.registerName,
+      subtitle: session.isOpen
+          ? switch (session.duration.inHours) {
+              0 => 'Open for less than an hour',
+              1 => 'Open for 1 hour',
+              final hours => 'Open for $hours hours',
+            }
+          : 'Closed',
+      maxWidth: FormSides.widest,
+      body: FormSides(
+        main: [sold, ?went],
+        side: [
+          ...counting,
+          if (buttons.isNotEmpty) const SizedBox(height: 14),
+          ...buttons,
+          const SizedBox(height: 14),
+          when,
+        ],
+        // On a phone the count comes first after what was sold: it is what one
+        // opens the page for.
+        narrow: [
+          sold,
+          const SizedBox(height: 12),
+          ...counting,
+          if (buttons.isNotEmpty) const SizedBox(height: 14),
+          ...buttons,
+          if (went != null) ...[const SizedBox(height: 14), went],
+          const SizedBox(height: 14),
+          when,
+        ],
+      ),
+    );
+  }
+
+  Widget _sold(
+    BuildContext context,
+    RegisterSessionModel session,
+    RegisterTally tally,
+    String symbol,
+  ) {
+    // A closed shift is told as it was closed. Worked out again from the bills,
+    // which can change later, its lines did not add up to its own sum any more.
+    final ways = session.isOpen
+        ? tally.takingsByMethod
+        : session.takingsByMethod;
+    final other = ways.entries.fold(
+      0.0,
+      (sum, e) =>
+          RegisterTallyService.isCashMethod(e.key) ? sum : sum + e.value,
+    );
+    final waiting = session.isOpen ? watchWaitingBills(context) : 0;
+    return GlassPanel(
       useContentVariant: true,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -313,7 +242,7 @@ class _RegisterSessionDetailScreenState
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        Money.withSymbol(
+                        Money.short(
                           symbol,
                           session.isOpen
                               ? tally.salesTotal
@@ -330,156 +259,174 @@ class _RegisterSessionDetailScreenState
               ),
             ],
           ),
-          const Divider(height: 29),
-          _Line(
-            label: 'Cash at the start',
-            value: Money.withSymbol(symbol, session.openingFloat),
-          ),
-          _Line(
-            label: 'Paid in cash',
-            value: Money.withSymbol(symbol, tally.cashTakings),
-          ),
+          const Divider(height: 27),
           _Line(
             label: 'Paid in other ways',
-            value: Money.withSymbol(symbol, tally.otherTakings),
+            value: Money.short(symbol, other),
             caption: [
-              for (final MapEntry(key: method, value: amount)
-                  in tally.takingsByMethod.entries)
+              for (final MapEntry(key: method, value: amount) in ways.entries)
                 if (!RegisterTallyService.isCashMethod(method))
                   '${DayBookService.accountLabel(method)} '
-                      '${Money.withSymbol(symbol, amount)}',
+                      '${Money.short(symbol, amount)}',
             ].join(', '),
           ),
-          if (tally.creditSales > 0)
+          if (session.isOpen && tally.creditSales > 0)
             _Line(
               label: 'Not paid yet',
-              value: Money.withSymbol(symbol, tally.creditSales),
+              value: Money.short(symbol, tally.creditSales),
               caption: 'Sold on credit, so not in the drawer',
             ),
-          if (tally.refundTotal > 0)
-            _Line(
-              label: 'Given back',
-              value: '-${Money.withSymbol(symbol, tally.refundTotal)}',
-            ),
-          _Line(
-            label: 'Cash put in or taken out',
-            value: Money.withSymbol(symbol, tally.movementTotal),
-          ),
-          const Divider(height: 25),
-          if (revealed) ...[
-            _Line(
-              label: 'There should be',
-              value: Money.withSymbol(symbol, expected),
-              emphasise: true,
-            ),
-            _Line(
-              label: 'You counted',
-              value: Money.withSymbol(symbol, counted ?? 0),
-              emphasise: true,
-            ),
-            _Line(
-              label: variance.abs() < 0.01
-                  ? 'The cash is right'
-                  : (variance > 0 ? 'Too much' : 'Short'),
-              value: Money.withSymbol(symbol, variance.abs()),
-              emphasise: true,
-              color: variance.abs() < 0.01
-                  ? AppTheme.success(context)
-                  : AppTheme.danger(context),
-            ),
-          ] else
-            Text(
-              'You will see how much there should be after you write your count.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: AppTheme.textSec(context),
+          if (waiting > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                waiting == 1
+                    ? '1 bill is still to be sent. It is counted already.'
+                    : '$waiting bills are still to be sent. They are counted '
+                          'already.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: AppTheme.warning(context),
+                ),
               ),
             ),
         ],
       ),
     );
-    final buttons = [
-      if (canManage && session.isOpen) ...[
-        ShimmerButton(
-          label: _counted == null ? 'Count the drawer' : 'Close the shift',
-          icon: _counted == null ? Icons.calculate_rounded : Icons.lock_rounded,
-          onPressed: provider.isBusy
-              ? null
-              : (_counted == null ? _askCount : () => _close(session, tally)),
-        ),
-        const SizedBox(height: 10),
-        if (_counted != null)
-          TextButton(
-            onPressed: () => setState(() => _counted = null),
-            child: const Text('Count again'),
-          ),
-        OutlinedButton.icon(
-          onPressed: provider.isBusy ? null : () => _recordMovement(session),
-          icon: const Icon(Icons.swap_vert_rounded),
-          label: const Text('Put cash in or take it out'),
-        ),
-      ],
-    ];
-    final when = Text(
-      [
-        'Opened ${_dayTime(session.openedAt)}'
-            '${session.openedByName.isEmpty ? '' : ' by ${session.openedByName}'}.',
-        if (!session.isOpen && session.closedAt != null)
-          'Closed ${_dayTime(session.closedAt!)}'
-              '${session.closedByName.isEmpty ? '' : ' by ${session.closedByName}'}.',
-      ].join('\n'),
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: 12.5,
-        height: 1.5,
-        color: AppTheme.textSec(context),
-      ),
-    );
+  }
 
-    return AppScreenScaffold(
-      icon: Icons.savings_rounded,
-      title: session.registerName,
-      subtitle: session.isOpen
-          ? switch (session.duration.inHours) {
-              0 => 'Open for less than an hour',
-              1 => 'Open for 1 hour',
-              final hours => 'Open for $hours hours',
-            }
-          : 'Closed',
-      maxWidth: FormSides.widest,
-      body: FormSides.fitsIn(context)
-          ? FormSides(
-              main: [
-                cash,
-                if (session.movements.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _Movements(movements: session.movements, symbol: symbol),
+  List<Widget> _counting(
+    BuildContext context,
+    RegisterSessionModel session,
+    RegisterTally tally,
+    String symbol,
+    bool canManage,
+  ) {
+    if (!canManage) {
+      return [
+        Text(
+          '${context.watch<AuthProvider>().askOwner} to count the drawer and '
+          'close the shift.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+      ];
+    }
+    final drawer = tally.drawer!;
+    final counted = _draft.counted;
+    final gap = counted == null ? 0.0 : tally.varianceFor(counted);
+    return [
+      CashCount(
+        draft: _draft,
+        drawer: drawer,
+        symbol: symbol,
+        onLine: (line) => showMoneyLine(
+          context,
+          line,
+          symbol: symbol,
+          onNotHere: (move) => _draft.tell(move.id, isHere: false),
+        ),
+        below: GapCard(
+          gap: gap,
+          draft: _draft,
+          drawer: drawer,
+          symbol: symbol,
+          reasons: counted == null
+              ? const []
+              : gapReasons(
+                  gap: gap,
+                  counted: counted,
+                  drawer: drawer,
+                  money: watchShopMoney(context, from: session.openedAt),
+                  symbol: symbol,
+                  now: ShopClock.now(),
+                  bills: context.watch<BillingProvider>().invoices,
+                  expenses: context.watch<ExpenseProvider>().expenses,
+                ),
+        ),
+      ),
+      if (counted != null && drawer.unsure.isNotEmpty)
+        UnsureCard(
+          moves: drawer.unsure,
+          symbol: symbol,
+          here: session.registerName,
+          onTold: (move, isHere) => _draft.tell(move.id, isHere: isHere),
+        ),
+    ];
+  }
+
+  /// The paper of a shift that is over, with the numbers it was closed with.
+  Widget _closed(
+    BuildContext context,
+    RegisterSessionModel session,
+    String symbol,
+  ) {
+    final inCash = session.takingsByMethod.entries.fold(
+      0.0,
+      (sum, e) =>
+          RegisterTallyService.isCashMethod(e.key) ? sum + e.value : sum,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DrawerPaper(
+          symbol: symbol,
+          start: session.openingFloat,
+          lines: session.lines.isNotEmpty
+              ? session.lines
+              // From before the lines were kept with it.
+              : [
+                  if (inCash != 0) DrawerLine(MoneyFor.bill, inCash, 0),
+                  if (session.movementTotal != 0)
+                    DrawerLine(MoneyFor.unsaid, session.movementTotal, 0),
                 ],
-              ],
-              side: [
-                ...buttons,
-                if (buttons.isNotEmpty) const SizedBox(height: 14),
-                when,
-              ],
-            )
-          : ResponsiveCenter(
-              maxWidth: 720,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: [
-                  cash,
-                  if (session.movements.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _Movements(movements: session.movements, symbol: symbol),
-                  ],
-                  const SizedBox(height: 16),
-                  ...buttons,
-                  if (buttons.isNotEmpty) const SizedBox(height: 14),
-                  when,
-                ],
+          shouldBe: session.expectedCash,
+          counted: session.countedCash,
+        ),
+        if (session.notes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Text(
+              session.notes,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: AppTheme.textSec(context),
               ),
             ),
+          ),
+      ],
+    );
+  }
+
+  /// Cash that went out or was put in without a bill, or null when none did.
+  Widget? _went(
+    BuildContext context,
+    RegisterSessionModel session,
+    RegisterTally tally,
+    String symbol,
+  ) {
+    const kinds = {
+      MoneyFor.expense,
+      MoneyFor.home,
+      MoneyFor.bank,
+      MoneyFor.putIn,
+      MoneyFor.unsaid,
+    };
+    final moves = [
+      for (final m in tally.drawer?.moves ?? const <MoneyMove>[])
+        if (kinds.contains(m.what) ||
+            m.what == MoneyFor.supplier && m.billId.isEmpty)
+          m,
+    ];
+    if (moves.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: _Movements(moves: moves, symbol: symbol),
     );
   }
 
@@ -490,9 +437,9 @@ String _dayTime(DateTime at) => AppDates.of('dd MMM, h:mm a').format(at);
 
 /// Cash that moved without a sale.
 class _Movements extends StatelessWidget {
-  const _Movements({required this.movements, required this.symbol});
+  const _Movements({required this.moves, required this.symbol});
 
-  final List<CashMovement> movements;
+  final List<MoneyMove> moves;
   final String symbol;
 
   @override
@@ -503,138 +450,118 @@ class _Movements extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Cash put in or taken out',
+          'Cash out, and change put in',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 4),
-        for (final (i, movement) in movements.indexed) ...[
+        for (final (i, move) in moves.indexed) ...[
           if (i > 0) const Divider(height: 1, indent: 52),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                ToyBlock(
-                  icon: movement.isPayout
-                      ? Icons.north_east_rounded
-                      : Icons.south_west_rounded,
-                  color: movement.isPayout ? AppTheme.rani : AppTheme.leaf,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        movement.reason.isEmpty
-                            ? (movement.isPayout ? 'Taken out' : 'Put in')
-                            : movement.reason,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          _dayTime(movement.at),
-                          if (movement.userName.isNotEmpty) movement.userName,
-                        ].join(', '),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                RowAmount(
-                  '${movement.isPayout ? '-' : '+'} '
-                  '${Money.withSymbol(symbol, movement.amount.abs())}',
-                  style: AppTheme.display(
-                    15,
-                    weight: FontWeight.w700,
-                    color: movement.isPayout
-                        ? AppTheme.danger(context)
-                        : AppTheme.success(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _row(context, move),
         ],
       ],
     ),
   );
-}
 
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.label,
-    required this.value,
-    this.caption = '',
-    this.emphasise = false,
-    this.color,
-  });
-
-  final String label;
-  final String value;
-  final String caption;
-  final bool emphasise;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _row(BuildContext context, MoneyMove move) {
+    final entry = DayBookEntry(move);
+    final out = move.amount < 0;
+    // What somebody wrote says more than "Cash taken out, Counter 1".
+    final own = move.what == MoneyFor.unsaid && move.note.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          ToyBlock(
+            icon: out ? Icons.north_east_rounded : Icons.south_west_rounded,
+            color: out ? AppTheme.rani : AppTheme.leaf,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label,
+                  own ? move.note : entry.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    _dayTime(move.at),
+                    if (!own && entry.subtitle.isNotEmpty) entry.subtitle,
+                    if (move.byName.isNotEmpty) move.byName,
+                  ].join(', '),
                   style: TextStyle(
-                    fontSize: emphasise ? 15 : 14,
-                    fontWeight: emphasise ? FontWeight.w700 : FontWeight.w400,
-                    color:
-                        color ??
-                        (emphasise
-                            ? AppTheme.textPri(context)
-                            : AppTheme.textSec(context)),
+                    fontSize: 12.5,
+                    color: AppTheme.textSec(context),
                   ),
                 ),
-                if (caption.isNotEmpty)
-                  Text(
-                    caption,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.35,
-                      color: AppTheme.textTer(context),
-                    ),
-                  ),
               ],
             ),
           ),
           const SizedBox(width: 12),
           RowAmount(
-            value,
-            share: .5,
-            style: emphasise
-                ? AppTheme.display(
-                    16,
-                    weight: FontWeight.w700,
-                    height: 1.25,
-                    color: color ?? AppTheme.textPri(context),
-                  )
-                : TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: AppTheme.tabular,
-                    color: color ?? AppTheme.textPri(context),
-                  ),
+            '${out ? '−' : '+'} ${Money.short(symbol, move.amount.abs())}',
+            style: AppTheme.display(
+              15,
+              weight: FontWeight.w700,
+              color: out ? AppTheme.danger(context) : AppTheme.success(context),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _Line extends StatelessWidget {
+  const _Line({required this.label, required this.value, this.caption = ''});
+
+  final String label;
+  final String value;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+              if (caption.isNotEmpty)
+                Text(
+                  caption,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: AppTheme.textTer(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        RowAmount(
+          value,
+          share: .5,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            fontFeatures: AppTheme.tabular,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/app_notification_model.dart';
 import 'package:stock_management/models/audit_log_model.dart';
@@ -33,6 +34,7 @@ import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/services/database_service.dart';
+import 'package:stock_management/services/key_service.dart';
 import 'package:stock_management/services/notification_engine.dart';
 
 import '../../helpers/firebase_test_setup.dart';
@@ -126,6 +128,9 @@ class PeopleAuth extends AuthProvider {
   List<WorkspaceMember> elsewhere = [];
   Map<String, String> codes = {'c1': 'DEMO42'};
 
+  /// The shops this account opened itself.
+  Set<String> opened = {'c1'};
+
   /// How many times somebody started listening to the staff.
   int staffAsked = 0;
   bool staffFails = false;
@@ -134,12 +139,17 @@ class PeopleAuth extends AuthProvider {
   @override
   UserModel? get currentUser => user;
 
+  final _staffNow = StreamController<List<UserModel>>.broadcast();
+
   @override
   Stream<List<UserModel>> getAllUsers() {
     staffAsked++;
-    return staffFails
-        ? Stream.error(Exception('no internet'))
-        : Stream.value(staff);
+    return staffFails ? Stream.error(Exception('no internet')) : _goesOn(staff);
+  }
+
+  Stream<List<UserModel>> _goesOn(List<UserModel> first) async* {
+    yield first;
+    yield* _staffNow.stream;
   }
 
   @override
@@ -149,10 +159,68 @@ class PeopleAuth extends AuthProvider {
   @override
   Future<({Map<String, String> joinCodes, Set<String> creatorCompanyIds})>
   getCompanySwitcherMeta(Iterable<String> companyIds) async =>
-      (joinCodes: codes, creatorCompanyIds: {'c1'});
+      (joinCodes: codes, creatorCompanyIds: opened);
 
   @override
-  Future<String?> generateInviteCode() async => 'WMQ8W4';
+  Future<String?> generateInviteCode({
+    String roleId = RoleModel.staffRoleId,
+    RoleModel? newRole,
+    String? ownPassword,
+  }) async {
+    calls.add(
+      'invite $roleId${newRole == null ? '' : ', a new role'}'
+      '${ownPassword == null ? '' : ', said $ownPassword'}',
+    );
+    return 'WMQ8W4';
+  }
+
+  /// The keys that are out, by whose they are.
+  Map<String, HelperKey> keys = {};
+
+  /// Why the next thing is refused.
+  String? noKey;
+
+  @override
+  String? get errorMessage => noKey;
+
+  @override
+  void clearError() => noKey = null;
+
+  @override
+  Future<HelperKey?> giveKey({
+    required String name,
+    required String roleId,
+    String roleName = '',
+    RoleModel? newRole,
+    String? ownPassword,
+  }) async {
+    calls.add(
+      'key $name $roleId${newRole == null ? '' : ', a new role'}'
+      '${ownPassword == null ? '' : ', said $ownPassword'}',
+    );
+    if (noKey != null) return null;
+    return keys['new'] = HelperKey(
+      uid: 'new',
+      number: 'KX7M2QPA',
+      digits: '471902',
+      name: name,
+    );
+  }
+
+  @override
+  Future<({HelperKey? key, bool loaded})> keyOf(String uid) async =>
+      (key: keys[uid], loaded: true);
+
+  @override
+  Future<HelperKey?> newDigits(HelperKey key) async {
+    calls.add('digits ${key.uid}');
+    return HelperKey(
+      uid: key.uid,
+      number: key.number,
+      digits: '208331',
+      name: key.name,
+    );
+  }
 
   @override
   Future<bool> updateProfile({String? name, String? phone}) async {
@@ -169,28 +237,104 @@ class PeopleAuth extends AuthProvider {
   }
 
   @override
-  Future<bool> updateUserRoleId(String uid, String roleId) async {
-    calls.add('role $uid $roleId');
-    return true;
+  Future<bool> giveJob({
+    required String uid,
+    required String name,
+    required String roleId,
+    String roleName = '',
+    RoleModel? newRole,
+    Map<String, bool> special = const {},
+    String? ownPassword,
+  }) async {
+    calls.add(
+      'role $uid $roleId${special.isEmpty ? '' : ' $special'}'
+      '${newRole == null ? '' : ', a new role'}'
+      '${ownPassword == null ? '' : ', said $ownPassword'}',
+    );
+    return noKey == null;
   }
 
   @override
-  Future<bool> removeMember({
+  Future<bool> changeRights({
+    required String uid,
+    required String name,
+    required Map<String, bool> changes,
+    String? ownPassword,
+  }) async {
+    calls.add(
+      'rights $uid $changes'
+      '${ownPassword == null ? '' : ', said $ownPassword'}',
+    );
+    return noKey == null;
+  }
+
+  @override
+  Future<bool> changeRole({
+    required String roleId,
+    required String name,
+    String? newName,
+    String? description,
+    Map<String, bool> changes = const {},
+    String? ownPassword,
+  }) async {
+    calls.add(
+      'change $roleId ${newName ?? '-'} $changes'
+      '${ownPassword == null ? '' : ', said $ownPassword'}',
+    );
+    return noKey == null;
+  }
+
+  /// Who has a role, by its id.
+  Map<String, List<String>> withRole = {};
+
+  @override
+  Future<List<String>?> peopleWith(String roleId) async =>
+      withRole[roleId] ?? [];
+
+  @override
+  Future<bool> deleteRole({
+    required String roleId,
+    required String name,
+    required String moveTo,
+  }) async {
+    calls.add('delete $roleId, $moveTo instead');
+    return true;
+  }
+
+  Removal removal = Removal.done;
+
+  @override
+  Future<Removal> removeMember({
     required String uid,
     String name = '',
     String email = '',
   }) async {
     calls.add('remove $uid');
-    return true;
+    if (removal != Removal.failed) {
+      staff = [
+        for (final user in staff)
+          if (user.uid != uid) user,
+      ];
+      _staffNow.add(staff);
+      // As the database: the page hears it before the answer is here.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return removal;
   }
 
+  Hiring hiring = Hiring.done;
+
   @override
-  Future<bool> updateStaffPermissions(
-    String uid,
-    Map<String, bool> permissions,
-  ) async {
-    calls.add('special $uid $permissions');
-    return true;
+  Future<Hiring> addStaffUser({
+    required String name,
+    required String email,
+    required String password,
+    required String adminPassword,
+    String roleId = '',
+    RoleModel? newRole,
+  }) async {
+    calls.add('add $name $email $roleId');
+    return hiring;
   }
 }
 
@@ -235,12 +379,22 @@ class PeopleVendors extends VendorProvider {
   @override
   VendorModel? getVendorById(String id) =>
       list.where((v) => v.id == id).firstOrNull;
+  final deleted = <String>[];
   @override
-  Stream<List<StockTransactionModel>> getVendorTransactions(String vendorId) =>
-      Stream.value([
-        for (final t in history)
-          if (t.vendorId == vendorId) t,
-      ]);
+  Future<bool> deleteVendor(String vendorId) async {
+    deleted.add(vendorId);
+    return true;
+  }
+
+  @override
+  Future<bool> setHidden(String id, {required bool hidden}) async {
+    list = [
+      for (final v in list) v.id == id ? v.copyWith(isActive: !hidden) : v,
+    ];
+    notifyListeners();
+    return true;
+  }
+
   @override
   Future<VendorModel?> addVendor(VendorModel vendor) async {
     saved.add(vendor);
@@ -302,7 +456,7 @@ class PeopleRoles extends RoleProvider {
       id: 'cashier',
       name: 'Cashier at the counter near the main door of the shop',
       description: 'Sells at the counter and counts the money in the drawer.',
-      permissions: const {'viewProducts': true},
+      permissions: const {AppPermissions.viewProducts: true},
       companyId: 'c1',
       createdAt: _made,
       updatedAt: _made,
@@ -313,6 +467,23 @@ class PeopleRoles extends RoleProvider {
   @override
   RoleModel? getRoleById(String roleId) =>
       list.where((r) => r.id == roleId).firstOrNull;
+
+  /// The jobs that were made.
+  final made = <RoleModel>[];
+
+  @override
+  Future<bool> addRole(RoleModel role) async {
+    made.add(role);
+    return true;
+  }
+
+  @override
+  Future<RoleModel?> duplicateRole(RoleModel source, String newName) async {
+    final copy = source.copyWith(id: 'copy', name: newName, isSystem: false);
+    made.add(copy);
+    list.add(copy);
+    return copy;
+  }
 }
 
 class PeopleAlerts extends NotificationProvider {
@@ -458,7 +629,9 @@ class PeopleShop {
     companyId: 'c1',
     companyName: 'My Shop',
     createdAt: _made,
-    permissions: uid == 'u2' ? const {'viewReports': true} : const {},
+    permissions: uid == 'u2'
+        ? const {AppPermissions.adjustStock: true}
+        : const {},
   );
 
   final PeopleAuth auth;
@@ -649,8 +822,10 @@ class PeopleShop {
     bool dark = false,
     // Stands in the place of the app and of [page], with the same shop.
     Widget? app,
+    // What lies on the device.
+    Map<String, Object> stored = const {},
   }) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(stored);
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

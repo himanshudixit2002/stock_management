@@ -111,7 +111,9 @@ void main() {
     products['tea'] = reserved;
     final pos = make();
     pos.add(reserved);
-    expect(pos.add(reserved), isA<PosNotAdded>());
+    // They are there, so it is asked for whom and not said that none is left.
+    expect(pos.add(reserved), isA<PosKept>());
+    expect(pos.cart.unitCount, 1);
   });
 
   test('a price slab applies from its quantity, unless typed in', () {
@@ -261,7 +263,10 @@ void main() {
     final helper = make()..add(products['tea']!);
     expect(helper.discountProblem, isNull);
     helper.setDiscount(const PosDiscount.percent(1));
-    expect(helper.discountProblem, 'You cannot give a discount. Ask an admin.');
+    expect(
+      helper.discountProblem,
+      'You cannot give a discount. Ask the owner.',
+    );
     final owner = make(admin: true)..add(products['tea']!);
     owner.setDiscount(const PosDiscount.percent(50));
     expect(owner.discountProblem, isNull);

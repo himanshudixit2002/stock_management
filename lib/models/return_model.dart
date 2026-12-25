@@ -1,16 +1,55 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 enum ReturnType { customerReturn, vendorReturn }
 
 enum ReturnStatus { pending, approved, processed, rejected }
+
+/// What a supplier gave for goods that went back to them.
+enum Gave {
+  /// Nobody has said. They have the goods, and still owe for them.
+  open,
+
+  /// It comes off what the shop owes them.
+  less,
+  money,
+
+  /// New ones for them.
+  goods,
+  nothing;
+
+  static Gave of(Object? stored) =>
+      values.where((g) => g.name == stored).firstOrNull ?? open;
+}
 
 class ReturnItem {
   final String productId;
   final String productName;
   final int quantity;
   final String reason;
+
+  /// `broken`, `expired`, `wrong`, `missing` (it stands on their bill and never
+  /// came), or empty. See [isUnsellable] for what older returns say.
   final String condition;
+
+  // What follows is only there for goods on the pile of a supplier.
+
+  /// Which line of the pile it is, and with that where it came from:
+  /// `g:goods_…:p1` with a delivery, `s:…` off a shelf, `c:…` from a customer.
+  final String lineId;
+
+  /// What one piece cost, when that was known on the day it was laid there.
+  final double? price;
+
+  /// The shelf it was taken off, to put it back there. Empty for what never stood
+  /// on one.
+  final String place;
+
+  /// What one piece was called when it was counted.
+  final String unit;
+  final DateTime? since;
+  final String byName;
 
   ReturnItem({
     required this.productId,
@@ -18,7 +57,22 @@ class ReturnItem {
     required this.quantity,
     this.reason = '',
     this.condition = '',
+    this.lineId = '',
+    this.price,
+    this.place = '',
+    this.unit = '',
+    this.since,
+    this.byName = '',
   });
+
+  /// It must not go back among the goods for sale. No word about it means that it
+  /// can.
+  bool get isUnsellable => const {
+    'damaged',
+    'defective',
+    'expired',
+    'broken',
+  }.contains(condition.trim().toLowerCase());
 
   factory ReturnItem.fromMap(Map<String, dynamic> map) {
     return ReturnItem(
@@ -27,6 +81,12 @@ class ReturnItem {
       quantity: safeInt(map['quantity']),
       reason: safeString(map['reason']),
       condition: safeString(map['condition']),
+      lineId: safeString(map['lineId']),
+      price: safeNullableDouble(map['price']),
+      place: PlaceNames.now.of(safeString(map['place'])),
+      unit: safeString(map['unit']),
+      since: map['since'] == null ? null : safeTimestamp(map['since']),
+      byName: safeString(map['byName']),
     );
   }
 
@@ -36,6 +96,12 @@ class ReturnItem {
     'quantity': quantity,
     'reason': reason,
     'condition': condition,
+    if (lineId.isNotEmpty) 'lineId': lineId,
+    if (price != null) 'price': price,
+    if (place.isNotEmpty) 'place': place,
+    if (unit.isNotEmpty) 'unit': unit,
+    if (since != null) 'since': Timestamp.fromDate(since!),
+    if (byName.isNotEmpty) 'byName': byName,
   };
 
   ReturnItem copyWith({
@@ -44,6 +110,7 @@ class ReturnItem {
     int? quantity,
     String? reason,
     String? condition,
+    double? price,
   }) {
     return ReturnItem(
       productId: productId ?? this.productId,
@@ -51,6 +118,12 @@ class ReturnItem {
       quantity: quantity ?? this.quantity,
       reason: reason ?? this.reason,
       condition: condition ?? this.condition,
+      lineId: lineId,
+      price: price ?? this.price,
+      place: place,
+      unit: unit,
+      since: since,
+      byName: byName,
     );
   }
 }
@@ -78,7 +151,24 @@ class ReturnModel {
   /// Indexes into [items] whose stock movement has been applied. Processing
   /// records each line as it goes, so a retry after a failure part-way
   /// resumes instead of moving the earlier lines' stock a second time.
+  ///
+  /// Goods on the pile of a supplier have left the stock already, so for those all
+  /// lines stand here. An app from before then moves nothing either.
   final List<int> stockAppliedLines;
+
+  /// It is the pile of a supplier (`pile_…`): broken, old and wrong goods that wait
+  /// for their van. Or what they took off it in one visit (`took_…`): then it is
+  /// approved until somebody says what they gave for it, and processed after that.
+  final bool isPile;
+  final Gave gave;
+
+  /// How they paid, when they gave money.
+  final String method;
+
+  /// Where the new ones were put, when they gave new ones.
+  final String place;
+  final DateTime? takenAt;
+  final String takenByName;
 
   ReturnModel({
     required this.id,
@@ -98,7 +188,15 @@ class ReturnModel {
     required this.createdAt,
     required this.updatedAt,
     this.stockAppliedLines = const [],
+    this.isPile = false,
+    this.gave = Gave.open,
+    this.method = '',
+    this.place = '',
+    this.takenAt,
+    this.takenByName = '',
   });
+
+  int get pieces => items.fold(0, (all, item) => all + item.quantity);
 
   String get typeLabel => switch (type) {
     ReturnType.customerReturn => 'Customer Return',
@@ -106,6 +204,8 @@ class ReturnModel {
   };
 
   String get statusLabel => switch (status) {
+    ReturnStatus.pending when isPile => 'Waits here',
+    ReturnStatus.approved when isPile => 'They owe you',
     ReturnStatus.pending => 'Waiting',
     ReturnStatus.approved => 'Approved',
     ReturnStatus.processed => 'Done',
@@ -137,12 +237,7 @@ class ReturnModel {
   };
 
   factory ReturnModel.fromMap(Map<String, dynamic> map, String docId) {
-    List<ReturnItem> items = [];
-    if (map['items'] is List) {
-      items = (map['items'] as List)
-          .map((e) => ReturnItem.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
-    }
+    final items = safeMaps(map['items']).map(ReturnItem.fromMap).toList();
     return ReturnModel(
       id: docId,
       type: _typeFromString(safeString(map['type'], 'customerReturn')),
@@ -161,9 +256,16 @@ class ReturnModel {
       createdAt: safeTimestamp(map['createdAt']),
       updatedAt: safeTimestamp(map['updatedAt']),
       stockAppliedLines: [
-        for (final v in (map['stockAppliedLines'] as List?) ?? const [])
-          if (v is num) v.toInt(),
+        if (map['stockAppliedLines'] case final List<dynamic> lines)
+          for (final v in lines)
+            if (v is num) v.toInt(),
       ],
+      isPile: safeBool(map['pile']),
+      gave: Gave.of(map['gave']),
+      method: safeString(map['method']),
+      place: PlaceNames.now.of(safeString(map['place'])),
+      takenAt: map['takenAt'] == null ? null : safeTimestamp(map['takenAt']),
+      takenByName: safeString(map['takenByName']),
     );
   }
 
@@ -184,6 +286,12 @@ class ReturnModel {
     'createdAt': Timestamp.fromDate(createdAt),
     'updatedAt': Timestamp.fromDate(updatedAt),
     if (stockAppliedLines.isNotEmpty) 'stockAppliedLines': stockAppliedLines,
+    if (isPile) 'pile': true,
+    if (gave != Gave.open) 'gave': gave.name,
+    if (method.isNotEmpty) 'method': method,
+    if (place.isNotEmpty) 'place': place,
+    if (takenAt != null) 'takenAt': Timestamp.fromDate(takenAt!),
+    if (takenByName.isNotEmpty) 'takenByName': takenByName,
   };
 
   ReturnModel copyWith({
@@ -204,6 +312,9 @@ class ReturnModel {
     DateTime? createdAt,
     DateTime? updatedAt,
     List<int>? stockAppliedLines,
+    Gave? gave,
+    String? method,
+    String? place,
   }) {
     return ReturnModel(
       id: id ?? this.id,
@@ -223,6 +334,12 @@ class ReturnModel {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       stockAppliedLines: stockAppliedLines ?? this.stockAppliedLines,
+      isPile: isPile,
+      gave: gave ?? this.gave,
+      method: method ?? this.method,
+      place: place ?? this.place,
+      takenAt: takenAt,
+      takenByName: takenByName,
     );
   }
 }

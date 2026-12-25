@@ -1,6 +1,49 @@
 import '../models/invoice_model.dart';
 import '../models/purchase_order_model.dart';
 
+/// Whether a bill for [po] brings its goods in as well.
+///
+/// Only while nothing has come yet. Once some of it was received the bill is
+/// money and nothing else: eight of ten had come, the bill added them again,
+/// and the shop counted sixteen.
+bool billBringsGoods(PurchaseOrderModel po) =>
+    po.status != POStatus.cancelled &&
+    po.items.every((line) => line.receivedQuantity <= 0);
+
+/// [po] once it is clear that the rest is not coming.
+///
+/// What came is what the order was for. The old number stays in
+/// [POItem.askedQuantity], for the list of next time and for the report on the
+/// supplier. When nothing came at all the order is called off.
+PurchaseOrderModel withoutTheRest(PurchaseOrderModel po, DateTime now) {
+  if (po.status == POStatus.cancelled || po.status == POStatus.received) {
+    return po;
+  }
+  final came = po.items.any((line) => line.receivedQuantity > 0);
+  return po.copyWith(
+    status: came ? POStatus.received : POStatus.cancelled,
+    receivedDate: came ? (po.receivedDate ?? now) : null,
+    items: came
+        ? [
+            for (final line in po.items)
+              line.stillToCome == 0
+                  ? line
+                  : line.copyWith(
+                      quantity: line.receivedQuantity,
+                      askedQuantity: line.asked,
+                    ),
+          ]
+        : null,
+    updatedAt: now,
+  );
+}
+
+/// Nothing more is to come. A line of which none came stands on the order with
+/// 0 pieces, and is no longer waited for.
+bool _allCame(List<POItem> lines) =>
+    lines.any((l) => l.receivedQuantity > 0) &&
+    lines.every((l) => l.stillToCome == 0);
+
 /// Increases [POItem.receivedQuantity] from bill lines (matched by [InvoiceItem.productId]),
 /// capped per line by remaining quantity. Sets [POStatus.received] when every line is fully
 /// received; downgrades [POStatus.received] to [POStatus.partial] when partially received after apply.
@@ -9,8 +52,11 @@ import '../models/purchase_order_model.dart';
 PurchaseOrderModel applyBillReceipt(
   PurchaseOrderModel po,
   List<InvoiceItem> billItems,
-  DateTime updatedAt,
-) {
+  DateTime updatedAt, {
+
+  /// Where the goods went, so that they can be taken out there again.
+  String place = '',
+}) {
   if (po.status == POStatus.cancelled || po.status == POStatus.received) {
     return po.copyWith(updatedAt: updatedAt);
   }
@@ -32,13 +78,14 @@ PurchaseOrderModel applyBillReceipt(
     final cap = line.quantity - line.receivedQuantity;
     if (cap <= 0) continue;
     final add = need < cap ? need : cap;
-    newItems[i] = line.copyWith(receivedQuantity: line.receivedQuantity + add);
+    newItems[i] = line.copyWith(
+      receivedQuantity: line.receivedQuantity + add,
+      receivedLocation: place.isEmpty ? null : place,
+    );
     supply[line.productId] = need - add;
   }
 
-  final allFulfilled =
-      newItems.isNotEmpty &&
-      newItems.every((l) => l.quantity > 0 && l.receivedQuantity >= l.quantity);
+  final allFulfilled = _allCame(newItems);
 
   var newStatus = po.status;
   var addedReceipt = false;
@@ -105,9 +152,7 @@ PurchaseOrderModel revertBillReceipt(
     toRemove[line.productId] = rem - sub;
   }
 
-  final allFulfilled =
-      newItems.isNotEmpty &&
-      newItems.every((l) => l.quantity > 0 && l.receivedQuantity >= l.quantity);
+  final allFulfilled = _allCame(newItems);
 
   var newStatus = po.status;
   if (!allFulfilled) {

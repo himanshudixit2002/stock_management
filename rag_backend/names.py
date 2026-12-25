@@ -233,6 +233,11 @@ class Names:
         for name in index.names:
             if hearing.plain(name) == plain:
                 return name, []
+        if kind == "place":
+            # Whoever worked there for years goes on saying "godown".
+            for name, now in self.facts.places_before.items():
+                if hearing.plain(name) == plain:
+                    return now, []
         wanted = [w for w in plain.split() if w not in _POLITE] or plain.split()
         good = sorted(((s, at) for at, s in index.scores(wanted).items() if s >= 0.75), key=lambda row: -row[0])
         if not good:

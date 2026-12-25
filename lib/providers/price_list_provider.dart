@@ -13,10 +13,15 @@ class PriceListProvider extends ChangeNotifier {
   List<PriceListModel> _lists = [];
   bool _isLoading = false;
   bool _isBusy = false;
+  bool _loadFailed = false;
   String? _errorMessage;
   StreamSubscription? _subscription;
 
   List<PriceListModel> get lists => _lists;
+
+  /// The lists did not come. Nobody knows then what a customer on one of them
+  /// pays, and every price is the usual one: a bill has to say so.
+  bool get loadFailed => _loadFailed;
   bool get isLoading => _isLoading;
   bool get isBusy => _isBusy;
   String? get errorMessage => _errorMessage;
@@ -58,6 +63,7 @@ class PriceListProvider extends ChangeNotifier {
     _lists = [];
     _isLoading = false;
     _isBusy = false;
+    _loadFailed = false;
     _errorMessage = null;
     notifyListeners();
   }
@@ -72,6 +78,7 @@ class PriceListProvider extends ChangeNotifier {
       (lists) {
         _lists = lists;
         _isLoading = false;
+        _loadFailed = false;
         notifyListeners();
       },
       onError: (error) {
@@ -79,6 +86,7 @@ class PriceListProvider extends ChangeNotifier {
           error,
           fallback: 'Could not load price lists.',
         );
+        _loadFailed = true;
         _isLoading = false;
         notifyListeners();
       },

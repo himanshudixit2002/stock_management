@@ -23,6 +23,46 @@ void main() {
     expect(p.tenders.single.received, 0);
   });
 
+  test('money of theirs that lies here pays first', () {
+    PosPaymentPlan held(
+      double held,
+      PosPayMode mode, {
+      double? received,
+      List<PosSplitPart> parts = const [],
+    }) => PosPaymentPlan(
+      total: 620.25,
+      held: held,
+      mode: mode,
+      received: received,
+      parts: parts,
+    );
+    // The rest in cash, exact and with change, and on credit.
+    var p = held(500, PosPayMode.cash);
+    expect((p.usedHeld, p.toPay, p.due), (500, 120.25, 0));
+    expect(p.tenders.single.amount, 120.25);
+    p = held(500, PosPayMode.cash, received: 200);
+    expect((p.tenders.single.amount, p.change), (120.25, 79.75));
+    p = held(500, PosPayMode.later);
+    expect(p.tenders, isEmpty);
+    expect(p.due, 120.25);
+    p = held(
+      500,
+      PosPayMode.split,
+      parts: const [
+        PosSplitPart(PosPayMode.cash, 100),
+        PosSplitPart(PosPayMode.upi, 20.25),
+      ],
+    );
+    expect((p.due, p.change, p.tenders.length), (0, 0, 2));
+    // More than the bill: the rest of it stays here.
+    p = held(700, PosPayMode.cash);
+    expect((p.usedHeld, p.toPay, p.due, p.change), (620.25, 0, 0, 0));
+    expect(p.tenders, isEmpty);
+    expect(p.problem(hasCustomer: true, money: money), isNull);
+    p = held(0, PosPayMode.upi);
+    expect((p.usedHeld, p.tenders.single.amount), (0, 620.25));
+  });
+
   test('more cash gives change, and only the bill is counted', () {
     final p = plan(PosPayMode.cash, received: 500);
     expect(p.change, 101.33);

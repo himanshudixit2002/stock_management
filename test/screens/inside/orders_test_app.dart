@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/customer_model.dart';
@@ -52,15 +53,23 @@ final _now = DateTime.now();
 DateTime day(int ago) => DateTime(_now.year, _now.month, _now.day - ago, 9, 5);
 
 class _Auth extends AuthProvider {
+  _Auth(this.shop);
+  final OrdersShop shop;
   @override
-  UserModel? get currentUser => testOwner();
+  UserModel? get currentUser => shop.user;
 }
 
 class _Settings extends SettingsProvider {
+  _Settings(this.shop);
+  final OrdersShop shop;
+  @override
+  Set<String> get hiddenFeatures => shop.hidden;
   @override
   String get companyId => '';
   @override
   List<String> get locations => const ['Main Store', 'Warehouse'];
+  @override
+  String get likelyMainPlace => 'Main Store';
 }
 
 class _BillSettings extends BillingSettingsProvider {
@@ -78,7 +87,26 @@ class _Products extends ProductProvider {
   @override
   List<ProductModel> get analyticsProducts => shop.products;
   @override
-  Future<void> refreshProductsByIds(Iterable<String> ids) async {}
+  ProductModel? productById(String id) =>
+      shop.products.where((p) => p.id == id).firstOrNull;
+  @override
+  void applyStock(Map<String, Map<String, int>> stock) {
+    shop.products = [
+      for (final p in shop.products)
+        switch (stock[p.id]) {
+          null => p,
+          final places => p.copyWith(
+            quantity: places.values.fold<int>(0, (a, b) => a + b),
+            locationQuantities: places,
+          ),
+        },
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> refreshProductsByIds(Iterable<String> ids) async =>
+      shop.refreshed.addAll(ids);
   @override
   void invalidateAnalytics() {}
 }
@@ -174,6 +202,9 @@ class _Buying extends PurchaseOrderProvider {
   @override
   String? get errorMessage => shop.trouble;
   @override
+  Future<bool> closeRest(PurchaseOrderModel order) =>
+      shop.answer(('closed', order.id));
+  @override
   Future<bool> receiveOrder({
     required PurchaseOrderModel po,
     required String userId,
@@ -252,11 +283,26 @@ class _Transfers extends TransferOrderProvider {
   @override
   TransferOrderModel? byId(String id) =>
       shop.transfers.where((t) => t.id == id).firstOrNull;
+  @override
+  void initialize({required String companyId}) {}
+  @override
+  void watchOpen({required String companyId}) {}
+  @override
+  Future<void> look(String id) async {}
+  @override
+  Future<bool> wasThereAtOnce() async => false;
 }
 
 class _Requests extends RequisitionProvider {
   _Requests(this.shop);
   final OrdersShop shop;
+  @override
+  List<RequisitionModel> get pendingApproval => [
+    for (final r in shop.requests)
+      if (r.canDecide) r,
+  ];
+  @override
+  Future<bool> update(RequisitionModel requisition) => shop.answer(requisition);
   @override
   List<RequisitionModel> get requisitions => shop.requests;
   @override
@@ -481,7 +527,7 @@ class OrdersShop {
           relatedOrderId: id == 'bare' ? '' : '39euxwaaaa',
           relatedOrderSummary: id == 'bare'
               ? ''
-              : 'Sales order · Asha · Draft\nDraft · 21 Dec 2026 · 2 line(s) · '
+              : 'Customer order · Asha · Draft\nDraft · 21 Dec 2026 · 2 line(s) · '
                     'Total 4710.00\nLines: Masala Chai 250g ×24\nDocument ID: x',
           items: [
             if (id != 'bare')
@@ -573,6 +619,8 @@ class OrdersShop {
         unitsPerPack: pack,
         sellingPrice: price,
         costPrice: price * .8,
+        // The gift box comes from nobody in particular.
+        preferredVendorId: id == 'gift' ? '' : 'metro',
         createdAt: day(300),
         updatedAt: day(300),
       ),
@@ -636,6 +684,21 @@ class OrdersShop {
   List<QuotationModel> quotes = [];
   List<ShipmentModel> shipments = [];
   List<TransferOrderModel> transfers = [];
+
+  /// The products that were read again.
+  final Set<String> refreshed = {};
+
+  /// Parts of the app that are switched off.
+  Set<String> hidden = {};
+
+  /// Who is at the phone.
+  UserModel user = testOwner();
+
+  /// Keepers for a page that needs more, or others than the pretended ones.
+  List<SingleChildWidget> extra = const [];
+
+  /// Another keeper of the parcels than one that only shows [transfers].
+  TransferOrderProvider Function()? parcels;
   List<RequisitionModel> requests = [];
   List<LandedCostModel> sheets = [];
 
@@ -716,8 +779,10 @@ class OrdersShop {
         // Another look is another app, not the old one with other numbers.
         key: UniqueKey(),
         providers: [
-          ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth()),
-          ChangeNotifierProvider<SettingsProvider>(create: (_) => _Settings()),
+          ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(this)),
+          ChangeNotifierProvider<SettingsProvider>(
+            create: (_) => _Settings(this),
+          ),
           ChangeNotifierProvider<BillingSettingsProvider>(
             create: (_) => _BillSettings(),
           ),
@@ -745,7 +810,7 @@ class OrdersShop {
             create: (_) => _Shipments(this),
           ),
           ChangeNotifierProvider<TransferOrderProvider>(
-            create: (_) => _Transfers(this),
+            create: (_) => parcels?.call() ?? _Transfers(this),
           ),
           ChangeNotifierProvider<RequisitionProvider>(
             create: (_) => _Requests(this),
@@ -753,6 +818,7 @@ class OrdersShop {
           ChangeNotifierProvider<LandedCostProvider>(
             create: (_) => _Sheets(this),
           ),
+          ...extra,
         ],
         child: MaterialApp(
           theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,

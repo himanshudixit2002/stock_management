@@ -4,6 +4,7 @@ import '../models/batch_model.dart';
 import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 import '../utils/date_formats.dart';
+import '../utils/stock_places.dart';
 import 'demand.dart';
 import 'stock_plan.dart';
 
@@ -209,7 +210,7 @@ class MoveTip extends ShopTip {
     final p = plan.product;
     var from = '', to = '';
     var there = 0, left = 0, missing = 0.0;
-    for (final place in p.locationQuantities.keys) {
+    for (final place in p.locationQuantities.keys.where(isShelf)) {
       final here = p.availableAtLocation(place);
       if (here > there) (from, there) = (place, here);
       // Nearly out: less than three days of what it sells. A store room sells
@@ -248,12 +249,14 @@ class MoveTip extends ShopTip {
 /// What Nova noticed: the worst of every kind first, then the second of each,
 /// and so on, so that the first few never hide a whole kind.
 ///
-/// One tip for a product, the most useful one. What never sells is left out: it
+/// Whoever does not see what goods cost ([seesCosts]) is not told that one is
+/// sold below it. One tip for a product, the most useful one. What never sells is left out: it
 /// has a page of its own, and a shop can have hundreds of those.
 List<ShopTip> shopTips(
   StockPlan plan, {
   List<StockTransactionModel> transactions = const [],
   List<BatchModel> batches = const [],
+  bool seesCosts = true,
   DateTime? now,
 }) {
   final time = now ?? DateTime.now();
@@ -276,7 +279,7 @@ List<ShopTip> shopTips(
   ShopTip? tipFor(ProductPlan line) {
     final p = line.product;
     if (p.availableQuantity <= 0) return FinishedTip(line);
-    if (p.sellsBelowCost) return BelowCostTip(line);
+    if (seesCosts && p.sellsBelowCost) return BelowCostTip(line);
     if (line.demand.buyNow) return BuyTip(line);
     return ExpiryTip.of(line, dated[p.id] ?? const [], time) ??
         MoveTip.of(line, sold[p.id] ?? const {});

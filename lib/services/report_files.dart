@@ -43,25 +43,40 @@ class ReportFiles {
   }
 
   /// What the first page says, as names and amounts.
-  static List<(String, double, {bool strong})> summary(ShopReport r) => [
+  ///
+  /// Without [costs] it stops at the sale, for somebody who may not see what
+  /// goods cost. Without [expenses] it stops at what the goods earned: the rest
+  /// would be a sum with a part missing.
+  static List<(String, double, {bool strong})> summary(
+    ShopReport r, {
+    bool costs = true,
+    bool expenses = true,
+  }) => [
     ('Sold, tax included', r.sold + r.returned, strong: false),
     if (r.returned > 0) ('Returned', -r.returned, strong: false),
     if (r.withoutBill > 0)
       ('Went out without a bill', r.withoutBill, strong: false),
     ('Tax inside', -(r.sold + r.withoutBill - r.revenue), strong: false),
     ('Sales without tax', r.revenue, strong: true),
-    ('What the goods cost', -r.cost, strong: false),
-    ('Earned on goods', r.grossProfit, strong: true),
-    if (r.damageLoss > 0) ('Damaged stock', -r.damageLoss, strong: false),
-    if (r.expenses.netCost > 0)
-      ('Shop expenses', -r.expenses.netCost, strong: false),
-    ('Kept in the end', r.netProfit, strong: true),
+    if (costs) ...[
+      ('What the goods cost', -r.cost, strong: false),
+      ('Earned on goods', r.grossProfit, strong: true),
+      if (expenses) ...[
+        if (r.damageLoss > 0) ('Damaged stock', -r.damageLoss, strong: false),
+        if (r.letGo.abs() > .005) ('Let go', -r.letGo, strong: false),
+        if (r.expenses.netCost > 0)
+          ('Shop expenses', -r.expenses.netCost, strong: false),
+        ('Kept in the end', r.netProfit, strong: true),
+      ],
+    ],
   ];
 
   static Future<ExportResult> pdf(
     ShopReport report, {
     required String shop,
     required String symbol,
+    bool costs = true,
+    bool expenses = true,
   }) async {
     final font = await _loadFont();
     final doc = pw.Document(
@@ -107,10 +122,16 @@ class ReportFiles {
       for (final r in rows.take(max))
         [
           r.name,
-          '${r.count}',
+          r.amount,
           money(r.sold),
-          r.costMissing ? '-' : money(r.profit),
+          if (costs) r.costMissing ? '-' : money(r.profit),
         ],
+    ];
+    List<String> heads(String first) => [
+      first,
+      'Pieces',
+      'Sold',
+      if (costs) 'Earned',
     ];
 
     doc.addPage(
@@ -136,7 +157,11 @@ class ReportFiles {
         ),
         build: (context) => [
           heading('In short'),
-          for (final (name, value, :strong) in summary(report))
+          for (final (name, value, :strong) in summary(
+            report,
+            costs: costs,
+            expenses: expenses,
+          ))
             pw.Container(
               padding: const pw.EdgeInsets.symmetric(vertical: 4),
               decoration: const pw.BoxDecoration(
@@ -169,36 +194,22 @@ class ReportFiles {
             child: pw.Text(
               '${report.bills} bills, about ${money(report.averageBill)} each. '
               '${money(report.onCredit)} of them is still to be paid.'
-              '${report.profitIsRough ? ' Some buying prices are missing, so the profit is at most this.' : ''}',
+              '${costs && report.profitIsRough ? ' Some buying prices are missing, so the profit is at most this.' : ''}'
+              '${costs && !expenses ? ' Shop expenses are not in this.' : ''}',
               style: const pw.TextStyle(fontSize: 9, color: quiet),
             ),
           ),
           if (report.products.isNotEmpty) ...[
             heading('By item'),
-            table([
-              'Item',
-              'Pieces',
-              'Sold',
-              'Earned',
-            ], rowsOf(report.products)),
+            table(heads('Item'), rowsOf(report.products)),
           ],
           if (report.kinds.length > 1) ...[
             heading('By category'),
-            table([
-              'Category',
-              'Pieces',
-              'Sold',
-              'Earned',
-            ], rowsOf(report.kinds)),
+            table(heads('Category'), rowsOf(report.kinds)),
           ],
           if (report.customers.length > 1) ...[
             heading('By customer'),
-            table([
-              'Customer',
-              'Pieces',
-              'Sold',
-              'Earned',
-            ], rowsOf(report.customers, max: 30)),
+            table(heads('Customer'), rowsOf(report.customers, max: 30)),
           ],
         ],
       ),
@@ -208,7 +219,12 @@ class ReportFiles {
 
   /// One sheet for each way of looking at it. Amounts are numbers, so they can
   /// be added up in the sheet.
-  static ExportResult excel(ShopReport report, {required String shop}) {
+  static ExportResult excel(
+    ShopReport report, {
+    required String shop,
+    bool costs = true,
+    bool expenses = true,
+  }) {
     final book = Excel.createExcel();
     double two(double v) => (v * 100).roundToDouble() / 100;
     CellValue text(String s) =>
@@ -231,9 +247,12 @@ class ReportFiles {
       for (final r in rows)
         [
           text(r.name),
-          IntCellValue(r.count),
+          // Figures that can be added up: a kilo is one, 250 g a quarter.
+          r.pieces == r.pieces.roundToDouble()
+              ? IntCellValue(r.pieces.round())
+              : DoubleCellValue(r.pieces),
           DoubleCellValue(two(r.sold)),
-          r.costMissing ? null : DoubleCellValue(two(r.profit)),
+          if (costs) r.costMissing ? null : DoubleCellValue(two(r.profit)),
         ],
     ];
 
@@ -241,13 +260,17 @@ class ReportFiles {
       'Summary',
       [shop.isEmpty ? 'Shop' : shop, report.range.dates],
       [
-        for (final (name, value, strong: _) in summary(report))
+        for (final (name, value, strong: _) in summary(
+          report,
+          costs: costs,
+          expenses: expenses,
+        ))
           [text(name), DoubleCellValue(two(value))],
         [text('Bills'), IntCellValue(report.bills)],
         [text('Still to be paid'), DoubleCellValue(two(report.onCredit))],
       ],
     );
-    const headers = ['Pieces', 'Sold', 'Earned'];
+    final headers = ['Pieces', 'Sold', if (costs) 'Earned'];
     sheet('Items', ['Item', ...headers], rowsOf(report.products));
     sheet('Categories', ['Category', ...headers], rowsOf(report.kinds));
     sheet('Customers', ['Customer', ...headers], rowsOf(report.customers));
@@ -255,14 +278,14 @@ class ReportFiles {
     sheet('Bills', ['Bill', ...headers], rowsOf(report.byBill));
     sheet(
       'Days',
-      ['When', 'Bills', 'Sold', 'Earned'],
+      ['When', 'Bills', 'Sold', if (costs) 'Earned'],
       [
         for (final p in report.points)
           [
             text(p.name),
             IntCellValue(p.bills),
             DoubleCellValue(two(report.totalOf(p))),
-            DoubleCellValue(two(p.profit)),
+            if (costs) DoubleCellValue(two(p.profit)),
           ],
       ],
     );

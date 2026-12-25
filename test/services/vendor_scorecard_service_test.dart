@@ -79,9 +79,7 @@ void main() {
         order(
           created: today.subtract(Duration(days: 30 + i)),
           expected: today.subtract(Duration(days: 20 + i)),
-          received: today.subtract(
-            Duration(days: onTime ? 22 + i : 10 + i),
-          ),
+          received: today.subtract(Duration(days: onTime ? 22 + i : 10 + i)),
           items: [item(received: receivedQty, price: price)],
         ),
     ];
@@ -96,6 +94,44 @@ void main() {
       expect(score.onTimeRate, 1);
       expect(score.lateCount, 0);
       expect(score.grade, 'A');
+    });
+
+    test('an order made along with a bill says nothing about lateness', () {
+      final bill = today.subtract(const Duration(days: 3));
+      final card = VendorScorecardService.analyse(
+        vendors: [vendor()],
+        orders: [
+          for (var i = 0; i < 3; i++)
+            order(
+              created: bill,
+              expected: bill,
+              received: bill.add(const Duration(minutes: 2)),
+              items: [item()],
+              total: 100.0 + i,
+            ).copyWith(originInvoiceId: 'bill$i'),
+        ],
+        asOf: today,
+      );
+      expect(card.scores, isEmpty);
+    });
+
+    test('in full means what was asked for, not what the order became', () {
+      final card = VendorScorecardService.analyse(
+        vendors: [vendor()],
+        orders: [
+          order(
+            created: today.subtract(const Duration(days: 9)),
+            expected: today,
+            received: today.subtract(const Duration(days: 2)),
+            items: [
+              // Ten asked, eight came, the rest is not coming.
+              item(quantity: 8, received: 8).copyWith(askedQuantity: 10),
+            ],
+          ),
+        ],
+        asOf: today,
+      );
+      expect(card.scores.single.fillRate, 0.8);
     });
 
     test('late deliveries drag the grade down', () {
@@ -210,7 +246,10 @@ void main() {
 
     test('vendors are ranked with the graded ones first', () {
       final card = VendorScorecardService.analyse(
-        vendors: [vendor(id: 'v1'), vendor(id: 'v2')],
+        vendors: [
+          vendor(id: 'v1'),
+          vendor(id: 'v2'),
+        ],
         orders: [
           for (var i = 1; i <= 3; i++)
             order(

@@ -14,6 +14,7 @@ import '../../../providers/stock_provider.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/desk.dart';
 import '../../../utils/dialogs.dart';
+import '../../../utils/stock_places.dart';
 import '../../../utils/unit_conversion.dart';
 import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
@@ -361,7 +362,7 @@ class StockPlaces extends StatelessWidget {
               if (onNew case final onNew?)
                 ActionChip(
                   avatar: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add new location'),
+                  label: const Text('A new place'),
                   onPressed: onNew,
                 ),
             ],
@@ -890,7 +891,7 @@ class StockAhead extends StatelessWidget {
                 if (i > 0)
                   Divider(height: 1, color: AppTheme.dividerC(context)),
                 _PlaceLine(
-                  place,
+                  placeWords(place),
                   now: words(at(place)),
                   then: moves[place] == null
                       ? null
@@ -1048,7 +1049,7 @@ class StockChanges extends StatelessWidget {
           ? TextButton(
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.transactionHistory),
-              child: const Text('Full History'),
+              child: const Text('All stock changes'),
             )
           : null,
       gap: 0,
@@ -1083,7 +1084,7 @@ class _ChangeLine extends StatelessWidget {
     final day = dayHeading(change.date);
     final facts = [
       if (withName) _sentence(change.happened),
-      if (change.location.isNotEmpty) change.location,
+      if (change.place.isNotEmpty) change.place,
       if (withName)
         AppDates.time.format(change.date)
       else if (day == 'Today' || day == 'Yesterday')

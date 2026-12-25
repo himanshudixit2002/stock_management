@@ -2,165 +2,204 @@
  "pages": [
   {
    "id": "stockIn",
-   "name": "Stock In",
-   "what": "Receive and add stock to products",
-   "where": "Home, then All features, then Stock In"
+   "name": "Goods came in",
+   "what": "What a supplier brought, one thing or a whole van",
+   "where": "Home, then All features, then Goods came in",
+   "also": "stock in bulk stock in receive delivery van tempo supplier bill photo maal aaya maal utaro माल आया"
+  },
+  {
+   "id": "goodsCame",
+   "name": "Goods that came",
+   "what": "Earlier deliveries, their prices and what was wrong",
+   "where": "Home, then All features, then Goods that came",
+   "also": "deliveries received history write prices taken back maal aaya"
   },
   {
    "id": "stockOut",
-   "name": "Stock Out",
-   "what": "Remove or issue stock from products",
-   "where": "Home, then All features, then Stock Out"
+   "name": "Goods went out",
+   "what": "Sold without a bill, used in the shop, given back",
+   "where": "Home, then All features, then Goods went out",
+   "also": "stock out maal gaya nikla issue remove माल गया"
   },
   {
    "id": "transfer",
-   "name": "Transfer",
-   "what": "Move stock between locations",
-   "where": "Home, then All features, then Transfer"
+   "name": "Send to another place",
+   "what": "From the godown to the shop, or to your second shop",
+   "where": "Home, then All features, then Send to another place",
+   "also": "transfer stock move stock shift maal bhejo bhejna godown se dukaan bring from godown bring goods godown se lao माल भेजो गोदाम से लाओ"
   },
   {
    "id": "damage",
    "name": "Damage",
-   "what": "Record damaged or written-off stock",
+   "what": "Broken, spoiled or lost goods",
    "where": "Home, then All features, then Damage"
   },
   {
    "id": "adjust",
    "name": "Correct stock",
-   "what": "Adjust a number that is wrong",
-   "where": "Home, then All features, then Correct stock"
+   "what": "The shelf has more or less than the app says",
+   "where": "Home, then All features, then Correct stock",
+   "also": "adjust stock adjustment wrong number stock theek karo sahi karo स्टॉक ठीक करो"
   },
   {
    "id": "hold",
-   "name": "Keep stock aside",
-   "what": "Hold it until the customer takes it",
-   "where": "Home, then All features, then Keep stock aside"
+   "name": "Keep for someone",
+   "what": "Tie it up with their name, until they come for it",
+   "where": "Home, then All features, then Keep for someone",
+   "also": "hold stock hold keep stock aside reserve booking layaway name slip alag rakho अलग रखो"
   },
   {
    "id": "release",
-   "name": "Free or send",
-   "what": "Release kept-aside stock, or send it",
-   "where": "Home, then All features, then Free or send"
+   "name": "Put back what is kept",
+   "what": "Nobody came for it? Back on the shelf",
+   "where": "Home, then All features, then Put back what is kept",
+   "also": "release hold release stock release held stock unhold free or send dispatch despatch chhod do छोड़ दो"
   },
   {
    "id": "fastPos",
    "name": "Fast POS",
-   "what": "Quick checkout and point of sale",
+   "what": "Make a bill while the customer waits",
    "where": "Home, then All features, then Fast POS"
   },
   {
    "id": "purchaseOrders",
-   "name": "Purchase Orders",
-   "what": "Raise and track supplier orders",
-   "where": "Home, then All features, then Purchase Orders"
+   "name": "To buy",
+   "what": "A list for each supplier. Send it, and see what is on the way",
+   "where": "Home, then All features, then To buy",
+   "also": "purchase orders purchase order buy again reorder suggestions reorder list order again buying list supplier order paste their answer supplier reply finished khatam maal mangwana maal mangao kharidna माल मंगाओ खरीदना खत्म",
+   "was": [
+    "reorder"
+   ]
   },
   {
    "id": "salesOrders",
-   "name": "Sales Orders",
-   "what": "Manage customer sales orders",
-   "where": "Home, then All features, then Sales Orders"
+   "name": "Customer orders",
+   "what": "What customers asked for, and what is still to send",
+   "where": "Home, then All features, then Customer orders",
+   "also": "sales orders sales order booking advance order"
   },
   {
    "id": "returns",
    "name": "Returns",
-   "what": "Process customer and supplier returns",
-   "where": "Home, then All features, then Returns"
+   "what": "What customers bring back, and what goes back to suppliers",
+   "where": "Home, then All features, then Returns",
+   "also": "to give back give back broken goods old goods wrong goods wait for supplier van debit note goods came back refund maal wapas wapas karna toota maal माल वापस टूटा माल"
   },
   {
    "id": "customers",
    "name": "Customers",
-   "what": "View and manage customer records",
+   "what": "Who buys from you, and what they owe",
    "where": "Home, then All features, then Customers"
   },
   {
    "id": "invoices",
    "name": "Billing",
-   "what": "Create and manage invoices",
+   "what": "Make a bill, or find any old one",
    "where": "Home, then All features, then Billing"
   },
   {
    "id": "billingReports",
    "name": "Bills and payments",
    "what": "What was billed, paid and is still to come",
-   "where": "Reports, then Bills and payments"
+   "where": "Reports, then Bills and payments",
+   "also": "billing reports"
   },
   {
    "id": "shopScan",
    "name": "Add products by video",
    "what": "Make a video of your shelves and say the prices",
-   "where": "Home, then All features, then Add products by video"
+   "where": "Home, then All features, then Add products by video",
+   "also": "list my shop film scan shelf bulk add saamaan jodo"
   },
   {
    "id": "barcodeScanner",
-   "name": "Barcode Scanner",
-   "what": "Scan barcodes to find products",
-   "where": "Home, then All features, then Barcode Scanner"
+   "name": "Scan a code",
+   "what": "Point the camera at a code, see the product",
+   "where": "Home, then All features, then Scan a code",
+   "also": "barcode scanner scan qr camera"
   },
   {
    "id": "batchTracking",
    "name": "Batches and expiry",
    "what": "Batches, and when they expire",
-   "where": "Home, then All features, then Batches and expiry"
-  },
-  {
-   "id": "reorder",
-   "name": "Buy again",
-   "what": "What to reorder, and how many",
-   "where": "Home, then All features, then Buy again"
+   "where": "Home, then All features, then Batches and expiry",
+   "also": "batch tracking lot number"
   },
   {
    "id": "stockForecast",
    "name": "How long stock lasts",
    "what": "When each thing will be finished (stock forecast)",
-   "where": "Reports, then How long stock lasts"
+   "where": "Reports, then How long stock lasts",
+   "also": "future sales stock forecast demand prediction runway how long stock will last kitne din chalega kab khatam hoga कितने दिन चलेगा कब खत्म होगा"
   },
   {
    "id": "stockTake",
    "name": "Count stock",
    "what": "Count the shelf and fix the numbers (stock take)",
-   "where": "Home, then All features, then Count stock"
+   "where": "Home, then All features, then Count stock",
+   "also": "stock takes stock taking stock counts physical count stock audit ginti ginna गिनती"
   },
   {
    "id": "stockHolds",
    "name": "Kept aside",
-   "what": "What is on hold, for whom and where",
-   "where": "Home, then All features, then Kept aside"
+   "what": "Whose goods are tied up, and till when",
+   "where": "Home, then All features, then Kept aside",
+   "also": "stock holds hold dashboard held stock reserved stock booked slips alag rakha maal अलग रखा माल"
   },
   {
    "id": "lowStock",
-   "name": "Low Stock",
-   "what": "Products below their low stock limit",
-   "where": "Products, then the three dots, then Low Stock"
+   "name": "Low stock",
+   "what": "What is running out",
+   "where": "Products, then the three dots, then Low stock"
   },
   {
    "id": "categories",
-   "name": "Categories",
-   "what": "Put products into categories",
-   "where": "Products, then the three dots, then Categories"
+   "name": "Your shelves",
+   "what": "Categories, companies and places, and what stands on them",
+   "where": "Products, then the three dots, then Your shelves",
+   "also": "categories category product groups brands brand companies company locations location places godown rack arrange tidy rename a place close a place dukaan sajao khaana jagah श्रेणी कंपनी जगह"
+  },
+  {
+   "id": "whereIsIt",
+   "name": "Where is it?",
+   "what": "The place and the rack of a product",
+   "where": "Products, then the three dots, then Where is it?",
+   "also": "warehouse zones warehouse zone bin aisle rack number find product kahan hai kahaan rakha hai कहाँ है रैक"
   },
   {
    "id": "expiryAlerts",
-   "name": "Expiry Alerts",
+   "name": "Expiring soon",
    "what": "Batches that will expire soon",
-   "where": "Products, then the three dots, then Expiry Alerts"
+   "where": "Products, then the three dots, then Expiring soon",
+   "also": "expiry alerts expiry date expired old goods"
+  },
+  {
+   "id": "changePrices",
+   "name": "Change prices",
+   "what": "New prices for one company, one kind, or all, and the way back",
+   "where": "Products, then the three dots, then Change prices",
+   "also": "bulk edit price raise increase decrease daam badhao badlo naya rate mrp percent दाम बदलो भाव बढ़ाओ"
   },
   {
    "id": "productTidy",
    "name": "Fix your list",
    "what": "Missing prices and categories, one at a time",
-   "where": "Products, then the three dots, then Fix your list"
+   "where": "Products, then the three dots, then Fix your list",
+   "also": "missing price daam bharo complete incomplete"
   },
   {
    "id": "dashboard",
-   "name": "Dashboard",
-   "what": "See how your stock is doing",
-   "where": "Reports, then Dashboard"
+   "name": "My shelves",
+   "what": "How much is there, what moves and what runs low",
+   "where": "Reports, then My shelves",
+   "also": "dashboard overview my stock mera stock"
   },
   {
    "id": "transactionHistory",
-   "name": "Full History",
-   "what": "Every stock change in one place",
-   "where": "Reports, then Full History"
+   "name": "Stock changes",
+   "what": "Everything that came in, went out or was put right",
+   "where": "Reports, then Stock changes",
+   "also": "full history transactions stock history activity timeline"
   },
   {
    "id": "damageHistory",
@@ -171,164 +210,172 @@
   {
    "id": "salesBy",
    "name": "Sales by item",
-   "what": "Also by customer, helper, brand, bill and hour",
+   "what": "Also by customer, helper, company, bill and hour",
    "where": "Reports, then Sales by item"
   },
   {
    "id": "profitLoss",
-   "name": "Profit & Loss",
+   "name": "Profit and loss",
    "what": "What you kept after goods, damage and shop expenses",
-   "where": "Reports, then Profit & Loss"
+   "where": "Reports, then Profit and loss",
+   "also": "profit & loss p&l munafa"
   },
   {
    "id": "abcAnalysis",
    "name": "Best sellers",
    "what": "The few products that bring most of your money",
-   "where": "Reports, then Best sellers"
+   "where": "Reports, then Best sellers",
+   "also": "abc analysis top products zyada bikne wala"
   },
   {
    "id": "valuationTrends",
    "name": "Stock value",
    "what": "What the goods in your shop are worth",
-   "where": "Reports, then Stock value"
+   "where": "Reports, then Stock value",
+   "also": "inventory valuation worth maal ki keemat"
   },
   {
    "id": "aging",
-   "name": "Late payments",
-   "what": "Who has to pay you, whom you have to pay, and how late it is",
-   "where": "Reports, then Late payments"
+   "name": "Who owes",
+   "what": "Who has to pay you, whom to ask today, and what you owe",
+   "where": "Reports, then Who owes",
+   "also": "late payments credit control credit limit ageing aging report receivables payables overdue outstanding udhaar limit baaki khata kiska kitna baaki उधार बाकी"
   },
   {
    "id": "paymentsLedger",
    "name": "Payments",
    "what": "Every payment received and paid out",
-   "where": "Home, then All features, then Payments"
+   "where": "Reports, then Day book, then Payments"
   },
   {
    "id": "stockLedger",
    "name": "Stock history",
    "what": "Every change of a product and what was left",
-   "where": "Reports, then Stock history"
+   "where": "Reports, then Stock history",
+   "also": "stock ledger movements"
   },
   {
    "id": "auditLog",
-   "name": "Audit Log",
-   "what": "Every change made in the system",
-   "where": "Reports, then Audit Log"
+   "name": "Who did what",
+   "what": "Who changed what, and when",
+   "where": "Reports, then Who did what",
+   "also": "audit log history who changed"
   },
   {
    "id": "activityTimeline",
-   "name": "Activity Timeline",
-   "what": "See what happened, newest first",
-   "where": "Reports, then Activity Timeline"
+   "name": "Latest changes",
+   "what": "Everything that came in, went out or was put right",
+   "where": "Reports, then Stock changes, then Latest changes"
   },
   {
    "id": "priceHistory",
-   "name": "Price changes",
-   "what": "Which prices changed, when and by whom",
-   "where": "Reports, then Price changes"
+   "name": "What was changed",
+   "what": "New prices and more, by whom, and how to put them back",
+   "where": "Reports, then What was changed",
+   "also": "price changes price history purana daam undo put back wapas who changed deleted products पुराना दाम वापस"
   },
   {
    "id": "dataHealth",
-   "name": "Data Health",
-   "what": "Find stock and invoices where the numbers do not match",
-   "where": "Reports, then Data Health"
+   "name": "Check the numbers",
+   "what": "Finds stock and bills where the numbers do not match",
+   "where": "Reports, then Check the numbers",
+   "also": "data health check reconcile mismatch"
   },
   {
    "id": "excelImport",
-   "name": "Import from Excel",
-   "what": "Bulk import products from a spreadsheet",
-   "where": "Settings, then Import from Excel"
-  },
-  {
-   "id": "excelUpdate",
-   "name": "Update from Excel",
-   "what": "Update existing products in bulk",
-   "where": "Settings, then Update from Excel"
+   "name": "Bring your list",
+   "what": "From Excel, Tally, Vyapar, WhatsApp or a notebook",
+   "where": "Settings, then Bring your list",
+   "also": "import from excel update from excel spreadsheet csv tally vyapar khatabook whatsapp paste a list rate list bulk upload suchi laao list daalo सूची लाओ एक्सेल"
   },
   {
    "id": "excelExport",
-   "name": "Export to Excel",
-   "what": "Export reports and data",
-   "where": "Settings, then Export to Excel"
-  },
-  {
-   "id": "warehouseZones",
-   "name": "Warehouse Zones",
-   "what": "Define and manage warehouse zones",
-   "where": "Settings, then Warehouse Zones"
+   "name": "Take your list out",
+   "what": "Products, customers or bills as an Excel file",
+   "where": "Settings, then Take your list out",
+   "also": "export to excel download my data csv backup file for my ca accountant suchi nikalo list bahar सूची निकालो"
   },
   {
    "id": "userManagement",
-   "name": "User Management",
-   "what": "Add team members and assign roles",
-   "where": "Settings, then User Management"
+   "name": "People",
+   "what": "Who works here, and what each may do",
+   "where": "Settings, then People",
+   "also": "user management users staff team helper employee invite special permissions permission access rights password digits key login naukar karigar kaam karne wale कर्मचारी चाबी"
   },
   {
    "id": "roles",
-   "name": "Roles",
-   "what": "Create and edit permission roles",
-   "where": "Settings, then Roles"
+   "name": "What people do",
+   "what": "Each job opens the same rooms for everybody who has it",
+   "where": "Settings, then What people do",
+   "also": "roles & permissions role jobs job access rights kaam काम"
   },
   {
    "id": "boms",
    "name": "Recipes",
    "what": "Make finished goods from parts (bill of materials)",
-   "where": "Home, then All features, then Recipes"
+   "where": "Home, then All features, then Recipes",
+   "also": "bills of materials bill of materials bom formula ingredients raw material assembly kaccha maal कच्चा माल"
   },
   {
    "id": "serials",
-   "name": "Serial Numbers",
+   "name": "Serial numbers",
    "what": "Follow each unit for warranty and returns",
-   "where": "Home, then All features, then Serial Numbers"
+   "where": "Home, then All features, then Serial numbers"
   },
   {
    "id": "transferOrders",
-   "name": "Transfer Orders",
-   "what": "Move stock from one place to another and see what is on the way",
-   "where": "Home, then All features, then Transfer Orders"
+   "name": "On the way",
+   "what": "Parcels between your places. Count and open what came",
+   "where": "Home, then All features, then On the way",
+   "also": "transfer orders transfers in transit parcel on the road receive raste mein रास्ते में"
   },
   {
    "id": "labelPrint",
-   "name": "Label Printing",
-   "what": "Print barcode and shelf labels for your products",
-   "where": "Products, then the three dots, then Label Printing"
+   "name": "Print labels",
+   "what": "Barcodes and prices to stick on your goods",
+   "where": "Products, then the three dots, then Print labels",
+   "also": "label printing barcode labels stickers"
   },
   {
    "id": "requisitions",
    "name": "Stock requests",
-   "what": "Request stock and route it through approval",
-   "where": "Home, then All features, then Stock requests"
+   "what": "Helpers ask, you say yes, then it is bought",
+   "where": "Home, then All features, then Stock requests",
+   "also": "requisitions indent"
   },
   {
    "id": "landedCosts",
-   "name": "Landed Costs",
-   "what": "Spread freight and duty onto what the stock really cost",
-   "where": "Home, then All features, then Landed Costs"
+   "name": "Freight and duty",
+   "what": "Share freight and duty out over the goods",
+   "where": "Home, then All features, then Freight and duty",
+   "also": "landed costs landed cost transport bhada kiraya"
   },
   {
    "id": "recurringInvoices",
-   "name": "Billing Schedules",
+   "name": "Bills that repeat",
    "what": "Make the same invoice again every month, without typing it again",
-   "where": "Home, then All features, then Billing Schedules"
+   "where": "Home, then All features, then Bills that repeat",
+   "also": "billing schedules schedule repeat invoices recurring every month"
   },
   {
    "id": "priceLists",
-   "name": "Price Lists",
+   "name": "Price lists",
    "what": "Give some customers their own prices and discounts",
-   "where": "Home, then All features, then Price Lists"
+   "where": "Home, then All features, then Price lists"
   },
   {
    "id": "taxSummary",
-   "name": "Tax Summary",
+   "name": "Tax summary",
    "what": "Tax you collected and paid, by rate",
-   "where": "Reports, then Tax Summary"
+   "where": "Reports, then Tax summary",
+   "also": "gst summary gst report"
   },
   {
    "id": "deadStock",
    "name": "Stock not selling",
    "what": "What sits on the shelf, and how much money is stuck in it",
-   "where": "Reports, then Stock not selling"
+   "where": "Reports, then Stock not selling",
+   "also": "dead stock slow stock nahi bikta"
   },
   {
    "id": "quotations",
@@ -338,45 +385,50 @@
   },
   {
    "id": "shipments",
-   "name": "Pick, Pack & Ship",
-   "what": "Pick lists and packages behind every dispatch",
-   "where": "Home, then All features, then Pick, Pack & Ship"
+   "name": "Pack and send",
+   "what": "Pick the goods, pack them, send them off",
+   "where": "Home, then All features, then Pack and send",
+   "also": "pick pack & ship pick, pack & ship shipments dispatch"
   },
   {
    "id": "serviceJobs",
-   "name": "Service & Repairs",
-   "what": "Book units in, fit parts, and hand them back",
-   "where": "Home, then All features, then Service & Repairs"
+   "name": "Repairs",
+   "what": "Take things in, fit parts, give them back",
+   "where": "Home, then All features, then Repairs",
+   "also": "service & repairs service jobs repair warranty marammat"
   },
   {
    "id": "expenses",
    "name": "Expenses",
    "what": "Rent, wages and everything else that is not stock",
-   "where": "Reports, then Expenses"
+   "where": "Reports, then Expenses",
+   "also": "kharcha"
   },
   {
    "id": "registerSessions",
-   "name": "Register Shifts",
+   "name": "Shifts",
    "what": "Start the day with cash in the drawer, and count it at the end",
-   "where": "Home, then All features, then Register Shifts"
+   "where": "Reports, then Day book, then Shifts"
   },
   {
-   "id": "creditControl",
-   "name": "Credit Control",
-   "what": "Who owes what, against the limit you gave them",
-   "where": "Home, then All features, then Credit Control"
+   "id": "closeDay",
+   "name": "Close the day",
+   "what": "Count the cash and pull the shutter",
+   "where": "Home, then All features, then Close the day",
+   "also": "end of day day end closing shut shop count cash count drawer till galla ginti dukaan band karo din ka hisaab गल्ला दुकान बंद"
   },
   {
    "id": "jobWork",
-   "name": "Job Work",
+   "name": "Job work",
    "what": "Send material outside for work and get finished goods back",
-   "where": "Home, then All features, then Job Work"
+   "where": "Home, then All features, then Job work"
   },
   {
    "id": "vendorScorecard",
    "name": "Supplier report",
    "what": "Which suppliers deliver on time, in full, at the price",
-   "where": "Reports, then Supplier report"
+   "where": "Reports, then Supplier report",
+   "also": "vendor scorecard performance"
   },
   {
    "id": "commissions",
@@ -393,14 +445,16 @@
   {
    "id": "dayBook",
    "name": "Day book",
-   "what": "Money in and out, day by day",
-   "where": "Reports, then Day book"
+   "what": "What every day sold, the money in and out, the cash count",
+   "where": "Reports, then Day book",
+   "also": "day book & cash book daybook diary roz ka hisaab register shifts cashier shift payments payment list money received paid out"
   },
   {
    "id": "variantGenerator",
    "name": "Product sizes and colours",
    "what": "Add many sizes and colours at once",
-   "where": "Home, then All features, then Product sizes and colours"
+   "where": "Home, then All features, then Product sizes and colours",
+   "also": "product variants attributes size color"
   },
   {
    "id": "settings",
@@ -452,11 +506,11 @@
   },
   {
    "id": "createPurchaseOrder",
-   "name": "New Purchase Order"
+   "name": "Something to buy"
   },
   {
    "id": "createSalesOrder",
-   "name": "New Sales Order"
+   "name": "New customer order"
   },
   {
    "id": "billingSettings",
@@ -492,7 +546,7 @@
     "See who owes what",
     "Send a reminder on WhatsApp"
    ],
-   "page": "creditControl"
+   "page": "aging"
   },
   {
    "about": "Charge GST",
@@ -606,11 +660,11 @@
   },
   {
    "about": "More than one place",
-   "what": "See how much is in the shop and how much is in the godown. Move stock from one to the other.",
+   "what": "See how much is in the shop and how much is in the godown. The app says what is nearly finished in one and lies in the other.",
    "steps": [
     "Name your places",
-    "See the stock in each",
-    "Move stock between them"
+    "See each morning what to bring",
+    "Send the list, or pack a parcel"
    ],
    "page": "transfer"
   },
@@ -635,12 +689,12 @@
    "page": "stockTake"
   },
   {
-   "about": "Keep stock aside",
-   "what": "Keep something aside for a customer. Nobody else can sell it until you let it go.",
+   "about": "Keep things for someone",
+   "what": "Somebody wants it, but takes it later. Tie it up with their name on it, and nobody else is sold it by mistake.",
    "steps": [
-    "Keep it aside",
-    "It cannot be sold by mistake",
-    "Give it, or put it back"
+    "Write whose it is, and till when",
+    "Write down money they give now",
+    "They come: one tap makes the bill"
    ],
    "page": "hold"
   },
@@ -689,13 +743,13 @@
    "what": "See what you really kept after the cost of the goods. And see what has been lying on the shelf for months.",
    "steps": [
     "Sell as you always do",
-    "Open Profit & Loss",
+    "Open Profit and loss",
     "See what does not sell"
    ],
    "page": "profitLoss"
   },
   {
-   "about": "Expenses and daily cash",
+   "about": "Expenses",
    "what": "Write down rent, light bill and salaries. The day book shows all money that came in and went out.",
    "steps": [
     "Add rent or salary",
@@ -789,7 +843,7 @@
   {
    "in": "What the app shows",
    "name": "Order from suppliers",
-   "what": "Suppliers and purchase orders"
+   "what": "Suppliers, and a list to buy for each"
   },
   {
    "in": "What the app shows",
@@ -844,22 +898,22 @@
   {
    "in": "Product lists",
    "name": "Categories",
-   "what": "Group products so reports and filters stay useful"
+   "what": "What you sell: biscuits, soap, oil"
   },
   {
    "in": "Product lists",
    "name": "Companies",
-   "what": "Brands or manufacturers a product can belong to"
+   "what": "Who makes what you sell: Tata, Parle"
   },
   {
    "in": "Product lists",
-   "name": "Sub-categories",
-   "what": "Sizes, colours or any other type of a product"
+   "name": "Sizes or types",
+   "what": "XL, 500 g, red: what one product comes in"
   },
   {
    "in": "Product lists",
-   "name": "Locations",
-   "what": "Where stock physically sits — shelves, rooms, shops"
+   "name": "Places",
+   "what": "Where your goods lie: the shop, a godown"
   },
   {
    "in": "Product lists",
@@ -877,69 +931,54 @@
    "what": "Set 1 box = 10 pcs once for a category, brand or size"
   },
   {
-   "in": "Product lists",
-   "name": "Warehouse zones",
-   "what": "Make storage areas and set how much each can hold"
+   "in": "People",
+   "name": "People",
+   "what": "Give a key, and choose what each may do"
   },
   {
-   "in": "Staff, customers and suppliers",
-   "name": "User management",
-   "what": "Invite team members and set what each one can do"
+   "in": "People",
+   "name": "What people do",
+   "what": "Each job opens the same rooms for everybody who has it"
   },
   {
-   "in": "Staff, customers and suppliers",
-   "name": "Roles & permissions",
-   "what": "Make your own roles and choose what each can do"
-  },
-  {
-   "in": "Staff, customers and suppliers",
-   "name": "Special permissions",
-   "what": "Allow or stop one thing for one person"
-  },
-  {
-   "in": "Staff, customers and suppliers",
+   "in": "Customers and suppliers",
    "name": "Suppliers",
    "what": "Add and change suppliers, and see how they are doing"
   },
   {
-   "in": "Staff, customers and suppliers",
+   "in": "Customers and suppliers",
    "name": "Customers",
    "what": "View and manage the people you sell to"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Import from Excel",
-   "what": "Bulk-create products from a spreadsheet"
+   "in": "Lists and tools",
+   "name": "Bring your list",
+   "what": "From Excel, Tally, Vyapar, WhatsApp or a notebook"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Update from Excel",
-   "what": "Update existing products in bulk from a spreadsheet"
+   "in": "Lists and tools",
+   "name": "Take your list out",
+   "what": "Products, customers or bills as an Excel file"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Export to Excel",
-   "what": "Download your products, stock and reports"
+   "in": "Lists and tools",
+   "name": "Check the numbers",
+   "what": "Find stock and bills where the numbers do not match"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Data health",
-   "what": "Find stock and invoices where the numbers do not match"
+   "in": "Lists and tools",
+   "name": "Goods came in",
+   "what": "A whole delivery at once: tap, scan or type it"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Bulk stock in",
-   "what": "Receive stock for many products at once"
+   "in": "Lists and tools",
+   "name": "Change together",
+   "what": "New category, company, supplier or low stock limit for many"
   },
   {
-   "in": "Import, export and tools",
-   "name": "Bulk edit",
-   "what": "Change a field across many products at once"
-  },
-  {
-   "in": "Import, export and tools",
-   "name": "Switch business",
-   "what": "Move between the companies you belong to"
+   "in": "Lists and tools",
+   "name": "Your shops",
+   "what": "Open another shop, join one with a code, or start one more"
   },
   {
    "in": "What the app shows",
@@ -958,8 +997,8 @@
   },
   {
    "in": "Help and about",
-   "name": "Activity timeline",
-   "what": "Everything that happened in this business"
+   "name": "Stock changes",
+   "what": "Everything that came in, went out or was put right"
   },
   {
    "in": "Help and about",

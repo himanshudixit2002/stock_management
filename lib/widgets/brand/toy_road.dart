@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../config/motion.dart';
 import '../../config/theme.dart';
 import 'toy_elephant.dart';
+import 'toy_house.dart';
 import 'toy_pen.dart';
 
 /// The elephant on its way to the shop: a progress bar one can love.
@@ -160,32 +161,7 @@ class _StallPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 120);
-    final pen = ToyPen(canvas)
-      // Posts, and the dark inside.
-      ..rect(8, 44, 104, 76, AppTheme.peacockDeep)
-      // Something to sell.
-      ..rect(22, 74, 16, 24, AppTheme.rani, 3)
-      ..rect(43, 80, 22, 18, AppTheme.cream, 3)
-      ..rect(70, 70, 13, 28, AppTheme.leaf, 3)
-      ..rect(88, 82, 14, 16, AppTheme.marigold, 3);
-    if (up < 1) {
-      final h = 54 * (1 - up);
-      pen.rect(14, 44, 92, h, AppTheme.creamShade);
-      for (var y = 50.0; y < 44 + h - 3; y += 9) {
-        pen.rect(14, y, 92, 2, const Color(0xFFCFBB90));
-      }
-    }
-    pen
-      ..rect(4, 98, 112, 12, AppTheme.marigoldDeep, 3)
-      ..rect(10, 108, 100, 12, const Color(0xFFB85F05))
-      ..rect(0, 0, 120, 28, AppTheme.marigold, 6);
-    // The awning, a stripe and a scallop at a time.
-    for (var i = 0; i < 6; i++) {
-      final color = i.isEven ? AppTheme.rani : AppTheme.cream;
-      pen
-        ..rect(i * 20, 28, 20, 14, color)
-        ..path('M${i * 20} 42h20a10 9 0 0 1-20 0z', color);
-    }
+    paintStall(ToyPen(canvas), up);
   }
 
   @override

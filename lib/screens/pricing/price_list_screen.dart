@@ -47,7 +47,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewPriceLists,
-      featureName: 'Price Lists',
+      featureName: 'Price lists',
       child: Builder(builder: _buildContent),
     );
   }
@@ -62,7 +62,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.sell_rounded,
-      title: 'Price Lists',
+      title: 'Price lists',
       subtitle: '${provider.active.length} active',
       isLoading: provider.isLoading && provider.lists.isEmpty,
       floatingActionButton: canManage && provider.lists.isNotEmpty

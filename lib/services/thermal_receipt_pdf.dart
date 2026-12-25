@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/bill_foot.dart';
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
 import '../utils/upi_payment_helper.dart';
@@ -182,8 +183,23 @@ class ThermalReceiptPdf {
               invoice,
             ))
               _amountRow(label, _fmt(amount, sym), bodySize),
-            if (bs.enablePaymentTracking) ...[
+            if (invoice.isCreditNote) ...[
+              if (invoice.amountPaid > 0.005)
+                _amountRow(
+                  'Given back',
+                  _fmt(invoice.amountPaid, sym),
+                  bodySize,
+                ),
+            ] else if (bs.enablePaymentTracking) ...[
               _amountRow('Paid', _fmt(invoice.amountPaid, sym), bodySize),
+              for (final (label, amount) in takenOff(invoice))
+                _amountRow(
+                  label,
+                  amount < 0 ? '-${_fmt(-amount, sym)}' : _fmt(amount, sym),
+                  bodySize,
+                ),
+              if (invoice.letGoAmount >= 0.005)
+                _amountRow('Let go', _fmt(invoice.letGoAmount, sym), bodySize),
               if (invoice.outstanding > 0.01)
                 _amountRow(
                   'Due',
@@ -191,6 +207,17 @@ class ThermalReceiptPdf {
                   bodySize,
                   bold: true,
                 ),
+            ],
+            if (invoice.collectedBy.isNotEmpty)
+              _amountRow('Taken by', invoice.collectedBy, bodySize),
+            for (final (i, (label, amount)) in billFoot(invoice).indexed) ...[
+              if (i == 0) pw.Divider(height: 6, thickness: .4),
+              _amountRow(
+                label,
+                _fmt(amount, sym),
+                bodySize,
+                bold: i == billFoot(invoice).length - 1,
+              ),
             ],
             if (qrData.isNotEmpty) ...[
               pw.SizedBox(height: 6),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/screens/reports/widgets/report_kit.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
@@ -9,21 +10,21 @@ import 'package:stock_management/screens/billing/billing_reports_screen.dart';
 import 'package:stock_management/screens/billing/billing_settings_screen.dart';
 import 'package:stock_management/screens/inventory/stock_forecast_screen.dart';
 import 'package:stock_management/screens/reports/abc_analysis_screen.dart';
-import 'package:stock_management/screens/reports/aging_screen.dart';
 import 'package:stock_management/screens/reports/damage_history_screen.dart';
 import 'package:stock_management/screens/reports/day_book_screen.dart';
 import 'package:stock_management/screens/reports/dead_stock_screen.dart';
-import 'package:stock_management/screens/reports/price_history_screen.dart';
 import 'package:stock_management/screens/reports/profit_loss_screen.dart';
 import 'package:stock_management/screens/reports/report_data.dart';
 import 'package:stock_management/screens/reports/reports_screen.dart';
 import 'package:stock_management/screens/reports/sales_by_screen.dart';
 import 'package:stock_management/screens/reports/stock_ledger_screen.dart';
+import 'package:stock_management/screens/reports/tax_summary_screen.dart';
 import 'package:stock_management/screens/reports/valuation_trends_screen.dart';
 import 'package:stock_management/screens/reports/vendor_scorecard_screen.dart';
 import 'package:stock_management/services/stock_plan.dart';
 import 'package:stock_management/utils/hidden_amounts.dart';
 import 'package:stock_management/utils/report_range.dart';
+import 'package:stock_management/utils/shop_clock.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import 'report_test_app.dart';
@@ -37,13 +38,11 @@ const Map<String, Widget> _pages = {
   'Sales by hour': SalesByScreen(by: 'hours'),
   'Sales by day': SalesByScreen(by: 'weekdays'),
   'Best sellers': AbcAnalysisScreen(),
-  'Late payments': AgingScreen(),
   'Damage': DamageHistoryScreen(),
   'Day book': DayBookScreen(),
   'Not selling': DeadStockScreen(),
   'Will last': StockForecastScreen(),
   'Stock value': ValuationTrendsScreen(),
-  'Price changes': PriceHistoryScreen(),
   'Stock history': StockLedgerScreen(),
   'Suppliers': VendorScorecardScreen(),
   'Bills settings': BillingSettingsScreen(),
@@ -185,6 +184,265 @@ void main() {
       find.textContaining('Shop expenses are not in this'),
       findsOneWidget,
     );
+  });
+
+  group('goods that went out without a bill', () {
+    final before = find.textContaining('are not in this.');
+
+    ReportShop cut({bool bills = true}) {
+      final shop = ReportShop();
+      final today = DateTime.now();
+      shop.knownFrom = DateTime(today.year, today.month, today.day - 3);
+      shop.stock = [
+        for (final t in shop.stock)
+          if (!t.date.isBefore(shop.knownFrom!)) t,
+        StockTransactionModel(
+          id: 'no-bill',
+          productId: 'a',
+          type: TransactionType.stockOut,
+          quantity: 7,
+          userId: 'u1',
+          date: today,
+        ),
+      ];
+      if (!bills) shop.bills = [];
+      return shop;
+    }
+
+    testWidgets('are missing before the changes that are loaded, and the page '
+        'says so', (tester) async {
+      final shop = cut(bills: false);
+      await shop.pump(
+        tester,
+        const ReportsScreen(isTab: false),
+        size: const Size(390, 2400),
+      );
+      expect(before, findsOneWidget);
+      await tester.tap(find.text('Count them too'));
+      final today = DateTime.now();
+      expect(
+        shop.lookedBackTo,
+        DateTime(today.year, today.month, today.day - 6),
+      );
+    });
+
+    testWidgets('are all there for the last days', (tester) async {
+      await cut().pump(
+        tester,
+        const ProfitLossScreen(),
+        size: const Size(390, 2400),
+        days: ReportPreset.yesterday,
+      );
+      expect(before, findsNothing);
+    });
+
+    testWidgets('are too many to load for a year', (tester) async {
+      await cut().pump(
+        tester,
+        const ProfitLossScreen(),
+        size: const Size(390, 2400),
+        days: ReportPreset.all,
+      );
+      expect(before, findsOneWidget);
+      expect(find.text('Count them too'), findsNothing);
+    });
+  });
+
+  testWidgets('Stock not selling does not say never of what it cannot know', (
+    tester,
+  ) async {
+    final shop = ReportShop();
+    final today = DateTime.now();
+    shop
+      ..knownFrom = DateTime(today.year, today.month, today.day - 8)
+      ..bills = [];
+    await shop.pump(
+      tester,
+      const DeadStockScreen(),
+      size: const Size(390, 2400),
+    );
+    expect(find.textContaining('Never sold'), findsNothing);
+    expect(find.textContaining('was not sold since'), findsOneWidget);
+    await tester.tap(find.text('Look further back'));
+    expect(shop.lookedBackTo, isNotNull);
+  });
+
+  group('without the right to see what goods cost', () {
+    const without = {AppPermissions.viewCosts};
+
+    testWidgets('no page about sales says what was earned', (tester) async {
+      for (final (page, title) in const [
+        (ReportsScreen(isTab: false), 'Reports'),
+        (SalesByScreen(), 'Sales by item'),
+        (AbcAnalysisScreen(), 'Best sellers'),
+        (BillingReportsScreen(), 'Bills and payments'),
+      ]) {
+        for (final size in const [Size(390, 4000), Size(1440, 2400)]) {
+          await ReportShop().pump(tester, page, size: size, without: without);
+          expect(find.text(title), findsOneWidget);
+          for (final word in [
+            RegExp('You earned|earned ₹'),
+            RegExp(r'^(Earned|Profit|Kept|Most profit)$'),
+            RegExp('lost ₹'),
+            RegExp('less than it cost'),
+          ]) {
+            expect(
+              find.textContaining(word),
+              findsNothing,
+              reason: '$title at $size',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('the supplier report says who comes on time, and not what was '
+        'spent', (tester) async {
+      for (final size in const [Size(390, 2400), Size(1440, 1000)]) {
+        for (final sees in [true, false]) {
+          await ReportShop().pump(
+            tester,
+            const VendorScorecardScreen(),
+            size: size,
+            without: sees ? const {} : without,
+          );
+          expect(find.text('Supplier report'), findsOneWidget);
+          expect(
+            find.textContaining('₹'),
+            sees ? findsWidgets : findsNothing,
+            reason: '$size, sees costs: $sees',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('damage is told in pieces', (tester) async {
+      await ReportShop().pump(
+        tester,
+        const DamageHistoryScreen(),
+        size: const Size(390, 2400),
+        without: without,
+      );
+      expect(find.text('1 piece'), findsWidgets);
+      expect(find.textContaining('₹'), findsNothing);
+    });
+
+    testWidgets('profit and the worth of the stock stay closed', (
+      tester,
+    ) async {
+      for (final page in const [ProfitLossScreen(), ValuationTrendsScreen()]) {
+        await ReportShop().pump(tester, page, without: without);
+        expect(find.text('This room is closed'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('sharing does not offer the profit', (tester) async {
+      await ReportShop().pump(
+        tester,
+        const BillingReportsScreen(),
+        without: without,
+      );
+      await tester.tap(find.byTooltip('Share these numbers'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('share-text')), findsOneWidget);
+      expect(find.text('Show the profit too'), findsNothing);
+      expect(
+        find.text('The PDF and Excel files have every item.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('the Day book says which part somebody may not see', (
+    tester,
+  ) async {
+    await ReportShop().pump(tester, const DayBookScreen());
+    expect(find.textContaining('are not in this'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await ReportShop().pump(
+      tester,
+      const DayBookScreen(),
+      without: {
+        AppPermissions.viewExpenses,
+        AppPermissions.manageExpenses,
+        AppPermissions.viewRegisterSessions,
+      },
+    );
+    expect(
+      find.textContaining(
+        'Shop expenses and cash put in or taken out are not in this.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the Day book left open goes on to the new day', (tester) async {
+    addTearDown(() => ShopClock.pretend(null));
+    ShopClock.pretend(() => DateTime(2026, 12, 25, 23));
+    await ReportShop().pump(tester, const DayBookScreen());
+    expect(find.text('Today, Fri, 25 Dec 2026'), findsOneWidget);
+    ShopClock.pretend(() => DateTime(2026, 12, 26, 9));
+    ShopClock.instance.look();
+    await tester.pump();
+    expect(find.text('Today, Sat, 26 Dec 2026'), findsOneWidget);
+    // A day that was chosen stays.
+    await tester.tap(find.byTooltip('The day before'));
+    await tester.pump();
+    ShopClock.pretend(() => DateTime(2026, 12, 27, 9));
+    ShopClock.instance.look();
+    await tester.pump();
+    expect(find.text('Fri, 25 Dec 2026'), findsOneWidget);
+  });
+
+  testWidgets('what was sold on credit is not called paid', (tester) async {
+    await ReportShop().pump(
+      tester,
+      const ProfitLossScreen(),
+      size: const Size(390, 2600),
+    );
+    expect(find.textContaining('Customers paid'), findsNothing);
+    expect(find.textContaining('You sold'), findsOneWidget);
+    expect(find.text('₹50 of it is still to be paid'), findsOneWidget);
+  });
+
+  testWidgets('Stock value says when it is at selling prices', (tester) async {
+    final words = find.textContaining('What it will sell for.');
+    final shop = ReportShop();
+    await shop.pump(
+      tester,
+      const ReportsScreen(isTab: false),
+      size: const Size(390, 4000),
+    );
+    expect(words, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    shop.products = [
+      shop.products.first,
+      shop.products.last.copyWith(costPrice: 0),
+    ];
+    await shop.pump(
+      tester,
+      const ReportsScreen(isTab: false),
+      size: const Size(390, 4000),
+    );
+    expect(words, findsOneWidget);
+  });
+
+  testWidgets('one tap hides the amounts on the tax page as well', (
+    tester,
+  ) async {
+    for (final size in const [Size(390, 2400), Size(1440, 1000)]) {
+      await ReportShop().pump(tester, const TaxSummaryScreen(), size: size);
+      final amounts = find.textContaining(RegExp(r'₹\s?\d'));
+      expect(amounts, findsWidgets);
+      await tester.tap(find.byKey(const Key('hide-amounts')));
+      await tester.pump();
+      expect(amounts, findsNothing);
+      await tester.tap(find.byKey(const Key('hide-amounts')));
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('bills and payments keeps buying apart from selling', (
@@ -330,7 +588,7 @@ void main() {
     // It had no time to sell. That is not the same as not selling.
     expect(find.text('Too early to say (1)'), findsOneWidget);
     expect(find.text('30 left'), findsOneWidget);
-    await tester.tap(find.text('Buy again'));
+    await tester.tap(find.text('To buy'));
     await tester.pumpAndSettle();
     expect(shop.opened.single.$1, AppRoutes.reorderSuggestions);
   });
@@ -343,6 +601,39 @@ void main() {
     shop.products = [shop.products.first.copyWith(quantity: 900)];
     await shop.pump(tester, const StockForecastScreen());
     expect(find.text('Nothing will finish this week'), findsOneWidget);
-    expect(find.text('Buy again'), findsNothing);
+    expect(find.text('To buy'), findsNothing);
+  });
+
+  testWidgets('the damage page tells a helper pieces, and never money', (
+    tester,
+  ) async {
+    for (final size in const [Size(360, 740), Size(1280, 900)]) {
+      await ReportShop().pump(
+        tester,
+        const DamageHistoryScreen(),
+        size: size,
+        places: const ['Shop', 'Godown'],
+        without: {AppPermissions.viewCosts},
+      );
+      expect(find.text('1 piece'), findsWidgets, reason: '$size');
+      expect(find.textContaining('₹'), findsNothing, reason: '$size');
+      expect(find.textContaining('780'), findsNothing);
+      expect(find.text('Lost'), findsNothing, reason: 'no column for it');
+      // The rules let only an owner write in the history.
+      expect(find.byTooltip('Change the place'), findsNothing);
+      expect(find.byType(HideAmountsButton), findsNothing);
+
+      // Another person signs in: the providers of the first one must go.
+      await tester.pumpWidget(const SizedBox());
+      await ReportShop().pump(
+        tester,
+        const DamageHistoryScreen(),
+        size: size,
+        places: const ['Shop', 'Godown'],
+      );
+      expect(find.textContaining('₹7,80,000'), findsWidgets, reason: '$size');
+      expect(find.byTooltip('Change the place'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

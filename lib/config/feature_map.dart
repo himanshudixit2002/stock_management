@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/company_plan_model.dart';
+import '../utils/stock_rights.dart';
 import 'home_actions.dart' show HomeActionFeatureGate;
 import 'permissions.dart';
 import 'routes.dart';
@@ -50,6 +51,19 @@ class FeatureEntry {
   final FeaturePlacement placement;
   final String? permissionKey;
 
+  /// The id of the page this has become a part of. It keeps its address, its
+  /// right and its switch, and has no line of its own in a menu any more: only
+  /// for somebody who may not open the other page.
+  final String? partOf;
+
+  /// Rights that are enough without [permissionKey]: whoever may move goods also
+  /// sees them on their way.
+  final List<String> orPermissions;
+
+  /// The page is about what goods cost and what they earn, so it also asks for
+  /// [AppPermissions.viewCosts].
+  final bool aboutCosts;
+
   /// Company-level feature toggles (all must pass) required for visibility.
   final List<HomeActionFeatureGate> featureGates;
   final int sortOrder;
@@ -63,9 +77,17 @@ class FeatureEntry {
     required this.category,
     required this.placement,
     this.permissionKey,
+    this.partOf,
+    this.orPermissions = const [],
+    this.aboutCosts = false,
     this.featureGates = const [],
     this.sortOrder = 0,
   });
+
+  /// Whether somebody with these [permissions] may open it.
+  bool isAllowedBy(Map<String, bool> permissions) =>
+      permissionKey == null ||
+      [permissionKey, ...orPermissions].any((key) => permissions[key] == true);
 }
 
 /// Display metadata for a [FeatureCategory] (used by section headers).
@@ -135,19 +157,32 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'stockIn',
-      label: 'Stock In',
-      subtitle: 'Receive and add stock to products',
-      icon: Icons.add_circle_rounded,
-      route: AppRoutes.stockIn,
+      label: 'Goods came in',
+      subtitle: 'What a supplier brought, one thing or a whole van',
+      icon: Icons.local_shipping_rounded,
+      route: AppRoutes.goodsIn,
       category: FeatureCategory.dailyOps,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.stockIn,
+      orPermissions: goodsInRights,
       sortOrder: 0,
     ),
     FeatureEntry(
+      id: 'goodsCame',
+      label: 'Goods that came',
+      subtitle: 'Earlier deliveries, their prices and what was wrong',
+      icon: Icons.fact_check_rounded,
+      route: AppRoutes.goodsCame,
+      category: FeatureCategory.dailyOps,
+      placement: FeaturePlacement.searchOnly,
+      permissionKey: AppPermissions.stockIn,
+      orPermissions: goodsInRights,
+      sortOrder: 1,
+    ),
+    FeatureEntry(
       id: 'stockOut',
-      label: 'Stock Out',
-      subtitle: 'Remove or issue stock from products',
+      label: 'Goods went out',
+      subtitle: 'Sold without a bill, used in the shop, given back',
       icon: Icons.remove_circle_rounded,
       route: AppRoutes.stockOut,
       category: FeatureCategory.dailyOps,
@@ -157,19 +192,20 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'transfer',
-      label: 'Transfer',
-      subtitle: 'Move stock between locations',
-      icon: Icons.swap_horiz_rounded,
+      label: 'Send to another place',
+      subtitle: 'From the godown to the shop, or to your second shop',
+      icon: Icons.outbox_rounded,
       route: AppRoutes.stockTransfer,
       category: FeatureCategory.dailyOps,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.transfer,
+      orPermissions: [AppPermissions.createTransferOrders],
       sortOrder: 2,
     ),
     FeatureEntry(
       id: 'damage',
       label: 'Damage',
-      subtitle: 'Record damaged or written-off stock',
+      subtitle: 'Broken, spoiled or lost goods',
       icon: Icons.broken_image_rounded,
       route: AppRoutes.damageReport,
       category: FeatureCategory.dailyOps,
@@ -180,7 +216,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'adjust',
       label: 'Correct stock',
-      subtitle: 'Adjust a number that is wrong',
+      subtitle: 'The shelf has more or less than the app says',
       icon: Icons.tune_rounded,
       route: AppRoutes.stockAdjustment,
       category: FeatureCategory.dailyOps,
@@ -190,30 +226,32 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'hold',
-      label: 'Keep stock aside',
-      subtitle: 'Hold it until the customer takes it',
-      icon: Icons.pause_circle_rounded,
+      label: 'Keep for someone',
+      subtitle: 'Tie it up with their name, until they come for it',
+      icon: Icons.loyalty_rounded,
       route: AppRoutes.stockHold,
       category: FeatureCategory.dailyOps,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.holdStock,
       sortOrder: 5,
     ),
+    // A page of its own once. Now it is a button on every slip of Kept aside,
+    // which this opens. Who searches for it still finds it.
     FeatureEntry(
       id: 'release',
-      label: 'Free or send',
-      subtitle: 'Release kept-aside stock, or send it',
-      icon: Icons.play_circle_rounded,
+      label: 'Put back what is kept',
+      subtitle: 'Nobody came for it? Back on the shelf',
+      icon: Icons.undo_rounded,
       route: AppRoutes.stockRelease,
       category: FeatureCategory.dailyOps,
-      placement: FeaturePlacement.homePrimary,
+      placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.releaseStock,
       sortOrder: 6,
     ),
     FeatureEntry(
       id: 'fastPos',
       label: 'Fast POS',
-      subtitle: 'Quick checkout and point of sale',
+      subtitle: 'Make a bill while the customer waits',
       icon: Icons.point_of_sale_rounded,
       route: AppRoutes.fastPos,
       category: FeatureCategory.dailyOps,
@@ -226,19 +264,20 @@ class FeatureMap {
     // ---------------- Orders & Customers (Home grid) ----------------
     FeatureEntry(
       id: 'purchaseOrders',
-      label: 'Purchase Orders',
-      subtitle: 'Raise and track supplier orders',
-      icon: Icons.receipt_long,
+      label: 'To buy',
+      subtitle: 'A list for each supplier. Send it, and see what is on the way',
+      icon: Icons.shopping_cart_rounded,
       route: AppRoutes.purchaseOrders,
       category: FeatureCategory.orders,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewPurchaseOrders,
+      orPermissions: [AppPermissions.viewReorderSuggestions],
       sortOrder: 0,
     ),
     FeatureEntry(
       id: 'salesOrders',
-      label: 'Sales Orders',
-      subtitle: 'Manage customer sales orders',
+      label: 'Customer orders',
+      subtitle: 'What customers asked for, and what is still to send',
       icon: Icons.local_shipping,
       route: AppRoutes.salesOrders,
       category: FeatureCategory.orders,
@@ -249,7 +288,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'returns',
       label: 'Returns',
-      subtitle: 'Process customer and supplier returns',
+      subtitle: 'What customers bring back, and what goes back to suppliers',
       icon: Icons.assignment_return,
       route: AppRoutes.returns,
       category: FeatureCategory.orders,
@@ -260,7 +299,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'customers',
       label: 'Customers',
-      subtitle: 'View and manage customer records',
+      subtitle: 'Who buys from you, and what they owe',
       icon: Icons.people,
       route: AppRoutes.customers,
       category: FeatureCategory.orders,
@@ -273,7 +312,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'invoices',
       label: 'Billing',
-      subtitle: 'Create and manage invoices',
+      subtitle: 'Make a bill, or find any old one',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.invoices,
       category: FeatureCategory.billing,
@@ -309,8 +348,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'barcodeScanner',
-      label: 'Barcode Scanner',
-      subtitle: 'Scan barcodes to find products',
+      label: 'Scan a code',
+      subtitle: 'Point the camera at a code, see the product',
       icon: Icons.qr_code_scanner,
       route: AppRoutes.barcodeScanner,
       category: FeatureCategory.inventory,
@@ -328,17 +367,6 @@ class FeatureMap {
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.manageBatches,
       sortOrder: 1,
-    ),
-    FeatureEntry(
-      id: 'reorder',
-      label: 'Buy again',
-      subtitle: 'What to reorder, and how many',
-      icon: Icons.shopping_cart_checkout,
-      route: AppRoutes.reorderSuggestions,
-      category: FeatureCategory.inventory,
-      placement: FeaturePlacement.homeSecondary,
-      permissionKey: AppPermissions.viewReorderSuggestions,
-      sortOrder: 2,
     ),
     FeatureEntry(
       id: 'stockForecast',
@@ -365,8 +393,8 @@ class FeatureMap {
     FeatureEntry(
       id: 'stockHolds',
       label: 'Kept aside',
-      subtitle: 'What is on hold, for whom and where',
-      icon: Icons.lock_clock_rounded,
+      subtitle: 'Whose goods are tied up, and till when',
+      icon: Icons.sell_rounded,
       route: AppRoutes.stockHolds,
       category: FeatureCategory.inventory,
       placement: FeaturePlacement.homeSecondary,
@@ -377,8 +405,8 @@ class FeatureMap {
     // ---------------- Products tab shortcuts ----------------
     FeatureEntry(
       id: 'lowStock',
-      label: 'Low Stock',
-      subtitle: 'Products below their low stock limit',
+      label: 'Low stock',
+      subtitle: 'What is running out',
       icon: Icons.warning_amber_rounded,
       route: AppRoutes.lowStock,
       category: FeatureCategory.inventory,
@@ -388,9 +416,9 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'categories',
-      label: 'Categories',
-      subtitle: 'Put products into categories',
-      icon: Icons.category_rounded,
+      label: 'Your shelves',
+      subtitle: 'Categories, companies and places, and what stands on them',
+      icon: Icons.shelves,
       route: AppRoutes.categories,
       category: FeatureCategory.inventory,
       placement: FeaturePlacement.tabShortcut,
@@ -398,8 +426,19 @@ class FeatureMap {
       sortOrder: 1,
     ),
     FeatureEntry(
+      id: 'whereIsIt',
+      label: 'Where is it?',
+      subtitle: 'The place and the rack of a product',
+      icon: Icons.pin_drop_rounded,
+      route: AppRoutes.whereIsIt,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.tabShortcut,
+      permissionKey: AppPermissions.viewProducts,
+      sortOrder: 1,
+    ),
+    FeatureEntry(
       id: 'expiryAlerts',
-      label: 'Expiry Alerts',
+      label: 'Expiring soon',
       subtitle: 'Batches that will expire soon',
       icon: Icons.timer_rounded,
       route: AppRoutes.expiryAlerts,
@@ -409,6 +448,19 @@ class FeatureMap {
       sortOrder: 2,
     ),
 
+    FeatureEntry(
+      id: 'changePrices',
+      label: 'Change prices',
+      subtitle:
+          'New prices for one company, one kind, or all, and the way back',
+      icon: Icons.sell_rounded,
+      route: AppRoutes.changePrices,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.tabShortcut,
+      permissionKey: AppPermissions.editProducts,
+      featureGates: [HomeActionFeatureGate.pricing],
+      sortOrder: 4,
+    ),
     FeatureEntry(
       id: 'productTidy',
       label: 'Fix your list',
@@ -424,8 +476,8 @@ class FeatureMap {
     // ---------------- Reports tab shortcuts ----------------
     FeatureEntry(
       id: 'dashboard',
-      label: 'Dashboard',
-      subtitle: 'See how your stock is doing',
+      label: 'My shelves',
+      subtitle: 'How much is there, what moves and what runs low',
       icon: Icons.dashboard_rounded,
       route: AppRoutes.dashboard,
       category: FeatureCategory.reports,
@@ -435,8 +487,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'transactionHistory',
-      label: 'Full History',
-      subtitle: 'Every stock change in one place',
+      label: 'Stock changes',
+      subtitle: 'Everything that came in, went out or was put right',
       icon: Icons.history_rounded,
       route: AppRoutes.transactionHistory,
       category: FeatureCategory.reports,
@@ -460,7 +512,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'salesBy',
       label: 'Sales by item',
-      subtitle: 'Also by customer, helper, brand, bill and hour',
+      subtitle: 'Also by customer, helper, company, bill and hour',
       icon: Icons.bar_chart_rounded,
       route: AppRoutes.salesBy,
       category: FeatureCategory.reports,
@@ -470,13 +522,14 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'profitLoss',
-      label: 'Profit & Loss',
+      label: 'Profit and loss',
       subtitle: 'What you kept after goods, damage and shop expenses',
       icon: Icons.account_balance_wallet_rounded,
       route: AppRoutes.profitLoss,
       category: FeatureCategory.reports,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewReports,
+      aboutCosts: true,
       sortOrder: 3,
     ),
     FeatureEntry(
@@ -499,17 +552,20 @@ class FeatureMap {
       category: FeatureCategory.reports,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewReports,
+      aboutCosts: true,
       sortOrder: 5,
     ),
     FeatureEntry(
       id: 'aging',
-      label: 'Late payments',
-      subtitle: 'Who has to pay you, whom you have to pay, and how late it is',
+      label: 'Who owes',
+      subtitle: 'Who has to pay you, whom to ask today, and what you owe',
       icon: Icons.hourglass_bottom_rounded,
       route: AppRoutes.aging,
       category: FeatureCategory.billing,
-      placement: FeaturePlacement.searchOnly,
-      permissionKey: AppPermissions.viewInvoices,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.viewCreditControl,
+      // The reports say what is still to collect, and from whom.
+      orPermissions: [AppPermissions.viewReports],
       featureGates: [HomeActionFeatureGate.billing],
       sortOrder: 8,
     ),
@@ -519,6 +575,7 @@ class FeatureMap {
       subtitle: 'Every payment received and paid out',
       icon: Icons.payments_rounded,
       route: AppRoutes.paymentsLedger,
+      partOf: 'dayBook',
       category: FeatureCategory.billing,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.viewInvoices,
@@ -538,8 +595,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'auditLog',
-      label: 'Audit Log',
-      subtitle: 'Every change made in the system',
+      label: 'Who did what',
+      subtitle: 'Who changed what, and when',
       icon: Icons.history_edu_rounded,
       route: AppRoutes.auditLog,
       category: FeatureCategory.reports,
@@ -549,10 +606,11 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'activityTimeline',
-      label: 'Activity Timeline',
-      subtitle: 'See what happened, newest first',
+      label: 'Latest changes',
+      subtitle: 'Everything that came in, went out or was put right',
       icon: Icons.timeline_rounded,
       route: AppRoutes.activityTimeline,
+      partOf: 'transactionHistory',
       category: FeatureCategory.reports,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.viewActivityTimeline,
@@ -560,9 +618,9 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'priceHistory',
-      label: 'Price changes',
-      subtitle: 'Which prices changed, when and by whom',
-      icon: Icons.price_change_rounded,
+      label: 'What was changed',
+      subtitle: 'New prices and more, by whom, and how to put them back',
+      icon: Icons.history_rounded,
       route: AppRoutes.priceHistory,
       category: FeatureCategory.reports,
       placement: FeaturePlacement.searchOnly,
@@ -573,8 +631,8 @@ class FeatureMap {
     // ---------------- Admin & Tools (Settings) ----------------
     FeatureEntry(
       id: 'dataHealth',
-      label: 'Data Health',
-      subtitle: 'Find stock and invoices where the numbers do not match',
+      label: 'Check the numbers',
+      subtitle: 'Finds stock and bills where the numbers do not match',
       icon: Icons.health_and_safety_rounded,
       route: AppRoutes.dataHealth,
       category: FeatureCategory.admin,
@@ -584,8 +642,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'excelImport',
-      label: 'Import from Excel',
-      subtitle: 'Bulk import products from a spreadsheet',
+      label: 'Bring your list',
+      subtitle: 'From Excel, Tally, Vyapar, WhatsApp or a notebook',
       icon: Icons.upload_file_rounded,
       route: AppRoutes.excelImport,
       category: FeatureCategory.admin,
@@ -594,20 +652,9 @@ class FeatureMap {
       sortOrder: 0,
     ),
     FeatureEntry(
-      id: 'excelUpdate',
-      label: 'Update from Excel',
-      subtitle: 'Update existing products in bulk',
-      icon: Icons.sync_rounded,
-      route: AppRoutes.excelUpdate,
-      category: FeatureCategory.admin,
-      placement: FeaturePlacement.settingsOnly,
-      permissionKey: AppPermissions.importData,
-      sortOrder: 1,
-    ),
-    FeatureEntry(
       id: 'excelExport',
-      label: 'Export to Excel',
-      subtitle: 'Export reports and data',
+      label: 'Take your list out',
+      subtitle: 'Products, customers or bills as an Excel file',
       icon: Icons.download_rounded,
       route: AppRoutes.excelExport,
       category: FeatureCategory.admin,
@@ -616,32 +663,21 @@ class FeatureMap {
       sortOrder: 2,
     ),
     FeatureEntry(
-      id: 'warehouseZones',
-      label: 'Warehouse Zones',
-      subtitle: 'Define and manage warehouse zones',
-      icon: Icons.warehouse_rounded,
-      route: AppRoutes.warehouseZones,
-      category: FeatureCategory.admin,
-      placement: FeaturePlacement.settingsOnly,
-      permissionKey: AppPermissions.manageWarehouseZones,
-      sortOrder: 3,
-    ),
-    FeatureEntry(
       id: 'userManagement',
-      label: 'User Management',
-      subtitle: 'Add team members and assign roles',
-      icon: Icons.manage_accounts_rounded,
+      label: 'People',
+      subtitle: 'Who works here, and what each may do',
+      icon: Icons.people_rounded,
       route: AppRoutes.userManagement,
       category: FeatureCategory.admin,
       placement: FeaturePlacement.settingsOnly,
-      permissionKey: AppPermissions.viewUsers,
+      permissionKey: AppPermissions.manageUsers,
       sortOrder: 4,
     ),
     FeatureEntry(
       id: 'roles',
-      label: 'Roles',
-      subtitle: 'Create and edit permission roles',
-      icon: Icons.admin_panel_settings_rounded,
+      label: 'What people do',
+      subtitle: 'Each job opens the same rooms for everybody who has it',
+      icon: Icons.badge_rounded,
       route: AppRoutes.roles,
       category: FeatureCategory.admin,
       placement: FeaturePlacement.settingsOnly,
@@ -663,7 +699,7 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'serials',
-      label: 'Serial Numbers',
+      label: 'Serial numbers',
       subtitle: 'Follow each unit for warranty and returns',
       icon: Icons.qr_code_2_rounded,
       route: AppRoutes.serials,
@@ -674,20 +710,23 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'transferOrders',
-      label: 'Transfer Orders',
-      subtitle:
-          'Move stock from one place to another and see what is on the way',
+      label: 'On the way',
+      subtitle: 'Parcels between your places. Count and open what came',
       icon: Icons.local_shipping_rounded,
       route: AppRoutes.transferOrders,
       category: FeatureCategory.inventory,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewTransferOrders,
+      orPermissions: [
+        AppPermissions.transfer,
+        AppPermissions.receiveTransferOrders,
+      ],
       sortOrder: 8,
     ),
     FeatureEntry(
       id: 'labelPrint',
-      label: 'Label Printing',
-      subtitle: 'Print barcode and shelf labels for your products',
+      label: 'Print labels',
+      subtitle: 'Barcodes and prices to stick on your goods',
       icon: Icons.local_offer_rounded,
       route: AppRoutes.labelPrint,
       category: FeatureCategory.inventory,
@@ -701,7 +740,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'requisitions',
       label: 'Stock requests',
-      subtitle: 'Request stock and route it through approval',
+      subtitle: 'Helpers ask, you say yes, then it is bought',
       icon: Icons.assignment_rounded,
       route: AppRoutes.requisitions,
       category: FeatureCategory.orders,
@@ -711,8 +750,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'landedCosts',
-      label: 'Landed Costs',
-      subtitle: 'Spread freight and duty onto what the stock really cost',
+      label: 'Freight and duty',
+      subtitle: 'Share freight and duty out over the goods',
       icon: Icons.local_shipping_outlined,
       route: AppRoutes.landedCosts,
       category: FeatureCategory.orders,
@@ -725,7 +764,7 @@ class FeatureMap {
     // ---------------- Billing (later additions) ----------------
     FeatureEntry(
       id: 'recurringInvoices',
-      label: 'Billing Schedules',
+      label: 'Bills that repeat',
       subtitle:
           'Make the same invoice again every month, without typing it again',
       icon: Icons.event_repeat_rounded,
@@ -738,7 +777,7 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'priceLists',
-      label: 'Price Lists',
+      label: 'Price lists',
       subtitle: 'Give some customers their own prices and discounts',
       icon: Icons.sell_rounded,
       route: AppRoutes.priceLists,
@@ -752,7 +791,7 @@ class FeatureMap {
     // ---------------- Insights & Reports (later additions) ----------------
     FeatureEntry(
       id: 'taxSummary',
-      label: 'Tax Summary',
+      label: 'Tax summary',
       subtitle: 'Tax you collected and paid, by rate',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.taxSummary,
@@ -789,8 +828,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'shipments',
-      label: 'Pick, Pack & Ship',
-      subtitle: 'Pick lists and packages behind every dispatch',
+      label: 'Pack and send',
+      subtitle: 'Pick the goods, pack them, send them off',
       icon: Icons.inventory_rounded,
       route: AppRoutes.shipments,
       category: FeatureCategory.orders,
@@ -800,8 +839,8 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'serviceJobs',
-      label: 'Service & Repairs',
-      subtitle: 'Book units in, fit parts, and hand them back',
+      label: 'Repairs',
+      subtitle: 'Take things in, fit parts, give them back',
       icon: Icons.build_circle_rounded,
       route: AppRoutes.serviceJobs,
       category: FeatureCategory.orders,
@@ -824,11 +863,12 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'registerSessions',
-      label: 'Register Shifts',
+      label: 'Shifts',
       subtitle:
           'Start the day with cash in the drawer, and count it at the end',
       icon: Icons.savings_rounded,
       route: AppRoutes.registerSessions,
+      partOf: 'dayBook',
       category: FeatureCategory.billing,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewRegisterSessions,
@@ -836,22 +876,22 @@ class FeatureMap {
       sortOrder: 5,
     ),
     FeatureEntry(
-      id: 'creditControl',
-      label: 'Credit Control',
-      subtitle: 'Who owes what, against the limit you gave them',
-      icon: Icons.credit_score_rounded,
-      route: AppRoutes.creditControl,
+      id: 'closeDay',
+      label: 'Close the day',
+      subtitle: 'Count the cash and pull the shutter',
+      icon: Icons.nights_stay_rounded,
+      route: AppRoutes.closeDay,
       category: FeatureCategory.billing,
       placement: FeaturePlacement.homeSecondary,
-      permissionKey: AppPermissions.viewCreditControl,
+      permissionKey: AppPermissions.manageRegisterSessions,
       featureGates: [HomeActionFeatureGate.billing],
-      sortOrder: 6,
+      sortOrder: 5,
     ),
 
     // ---------------- Second wave: inventory ----------------
     FeatureEntry(
       id: 'jobWork',
-      label: 'Job Work',
+      label: 'Job work',
       subtitle: 'Send material outside for work and get finished goods back',
       icon: Icons.handyman_rounded,
       route: AppRoutes.jobWork,
@@ -899,7 +939,7 @@ class FeatureMap {
     FeatureEntry(
       id: 'dayBook',
       label: 'Day book',
-      subtitle: 'Money in and out, day by day',
+      subtitle: 'What every day sold, the money in and out, the cash count',
       icon: Icons.menu_book_rounded,
       route: AppRoutes.dayBook,
       category: FeatureCategory.reports,
@@ -947,10 +987,10 @@ class FeatureMap {
     CompanyPlan? plan,
     Set<String> hiddenFeatures = const {},
   }) {
-    if (hiddenFeatures.contains(entry.id)) return false;
-    if (plan != null && !plan.allowsFeature(entry.id)) return false;
-    if (entry.permissionKey != null &&
-        permissions[entry.permissionKey] != true) {
+    if (isHidden(entry.id, hiddenFeatures)) return false;
+    if (plan != null && !isInPlan(entry.id, plan)) return false;
+    if (!entry.isAllowedBy(permissions)) return false;
+    if (entry.aboutCosts && permissions[AppPermissions.viewCosts] == false) {
       return false;
     }
     for (final gate in entry.featureGates) {
@@ -986,20 +1026,29 @@ class FeatureMap {
     CompanyPlan? plan,
     Set<String> hiddenFeatures = const {},
   }) {
-    return entriesFor(placement)
-        .where(
-          (e) => isVisible(
-            e,
-            permissions,
-            billingEnabled: billingEnabled,
-            barcodeEnabled: barcodeEnabled,
-            vendorsEnabled: vendorsEnabled,
-            pricingEnabled: pricingEnabled,
-            plan: plan,
-            hiddenFeatures: hiddenFeatures,
-          ),
-        )
-        .toList();
+    bool sees(FeatureEntry e) => isVisible(
+      e,
+      permissions,
+      billingEnabled: billingEnabled,
+      barcodeEnabled: barcodeEnabled,
+      vendorsEnabled: vendorsEnabled,
+      pricingEnabled: pricingEnabled,
+      plan: plan,
+      hiddenFeatures: hiddenFeatures,
+    );
+    return entriesFor(placement).where((e) => hasOwnLine(e, sees)).toList();
+  }
+
+  /// Whether [entry] stands in menus for somebody who [sees] it. What is a part
+  /// of another page is found there, and by itself only where that page is
+  /// closed.
+  static bool hasOwnLine(
+    FeatureEntry entry,
+    bool Function(FeatureEntry entry) sees,
+  ) {
+    if (!sees(entry)) return false;
+    final page = entry.partOf == null ? null : getById(entry.partOf!);
+    return page == null || !sees(page);
   }
 
   /// Visible entries in [category] (optionally restricted to a [placement]),
@@ -1015,21 +1064,22 @@ class FeatureMap {
     CompanyPlan? plan,
     Set<String> hiddenFeatures = const {},
   }) {
+    bool sees(FeatureEntry e) => isVisible(
+      e,
+      permissions,
+      billingEnabled: billingEnabled,
+      barcodeEnabled: barcodeEnabled,
+      vendorsEnabled: vendorsEnabled,
+      pricingEnabled: pricingEnabled,
+      plan: plan,
+      hiddenFeatures: hiddenFeatures,
+    );
     final list = all
         .where(
           (e) =>
               e.category == category &&
               (placement == null || e.placement == placement) &&
-              isVisible(
-                e,
-                permissions,
-                billingEnabled: billingEnabled,
-                barcodeEnabled: barcodeEnabled,
-                vendorsEnabled: vendorsEnabled,
-                pricingEnabled: pricingEnabled,
-                plan: plan,
-                hiddenFeatures: hiddenFeatures,
-              ),
+              hasOwnLine(e, sees),
         )
         .toList();
     list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
@@ -1075,7 +1125,7 @@ class FeatureMap {
   /// Everything a member reaches from Home, the Quick Actions sheet or a tab's
   /// shortcuts, except the assistant pseudo-entry (the plan governs that one).
   /// Settings-only and search-only tools stay: they are already out of the way.
-  static List<FeatureEntry> get switchable => all
+  static List<FeatureEntry> get switchable => [...all, ...parts]
       .where(
         (e) =>
             e.id != 'aiAssistant' &&
@@ -1112,14 +1162,56 @@ class FeatureMap {
     'stockForecast',
     'abcAnalysis',
     'valuationTrends',
-    'dayBook',
     'variantGenerator',
   };
 
+  /// Parts of a page that a plan, a right or the shop can switch off by
+  /// themselves. They are no pages: menus and search do not name them. Plans and
+  /// saved choices from the time when they were still know them by their id.
+  static const List<FeatureEntry> parts = [
+    // On "Who owes" and in the khata.
+    FeatureEntry(
+      id: 'creditControl',
+      label: 'Udhaar limits',
+      subtitle: 'How much each customer may owe, and who gets no more',
+      icon: Icons.credit_score_rounded,
+      route: AppRoutes.creditControl,
+      category: FeatureCategory.billing,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.viewCreditControl,
+      orPermissions: [AppPermissions.manageCreditLimits],
+      featureGates: [HomeActionFeatureGate.billing],
+    ),
+  ];
+
   static FeatureEntry? getById(String id) {
-    final idx = all.indexWhere((e) => e.id == id);
-    return idx == -1 ? null : all[idx];
+    final now = nowCalled(id);
+    for (final entry in all) {
+      if (entry.id == now) return entry;
+    }
+    return parts.where((e) => e.id == now).firstOrNull;
   }
+
+  /// Features that became a part of another one, by the id they had. Blocks on
+  /// Home, switches and plans were saved with it, and Nova still says it.
+  static const Map<String, String> joined = {'reorder': 'purchaseOrders'};
+
+  static String nowCalled(String id) => joined[id] ?? id;
+
+  /// [id] and what became a part of it.
+  static Set<String> partsOf(String id) => {
+    id,
+    for (final MapEntry(key: old, value: now) in joined.entries)
+      if (now == id) old,
+  };
+
+  /// Hidden only when all of its parts are. A shop that had switched off one of
+  /// two pages still used the other.
+  static bool isHidden(String id, Set<String> hiddenFeatures) =>
+      partsOf(id).every(hiddenFeatures.contains);
+
+  static bool isInPlan(String id, CompanyPlan plan) =>
+      partsOf(id).any(plan.allowsFeature);
 
   /// Convenience accent color for a category (theme-aware [AppTheme] tokens).
   static Color categoryColor(FeatureCategory category, BuildContext context) {

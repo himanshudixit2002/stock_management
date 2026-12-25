@@ -65,6 +65,7 @@ class DashboardPanel extends StatelessWidget {
           children: [
             Expanded(
               child: Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   title,

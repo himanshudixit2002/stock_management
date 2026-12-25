@@ -21,6 +21,7 @@ import '../../providers/theme_provider.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
 import '../../services/workspace_needs.dart';
+import '../../utils/person_key.dart';
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -144,8 +145,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openCategory(SettingsCategory category) =>
-      _open(category.route, id: category.id.name);
+  void _openCategory(SettingsCategory category) => _open(
+    // Somebody may be allowed to change the jobs, and not to see the people.
+    category.id == SettingsCategoryId.people &&
+            !FeatureVisibility.read(context).has(AppPermissions.manageUsers)
+        ? AppRoutes.roles
+        : category.route,
+    id: category.id.name,
+  );
 
   void _openLeaf(SettingsLeaf leaf) {
     final destination = leaf.destination;
@@ -204,6 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(26, 18, 16, 14),
             child: Semantics(
+              container: true,
               header: true,
               child: Text(
                 'Settings',
@@ -263,6 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
                         child: Semantics(
+                          container: true,
                           header: true,
                           child: Text(
                             group.title,
@@ -330,7 +339,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case SettingsCategoryId.account:
         // No role here: the profile card shows it as a badge, and appending it
         // to a long email only pushed it past the ellipsis.
-        return accountSummary(email: user.email, roleLabel: '');
+        return accountSummary(
+          email: PersonKey.signInWords(user.email),
+          roleLabel: '',
+        );
 
       case SettingsCategoryId.appearance:
         final home = context.watch<HomeCustomizationProvider>();
@@ -389,17 +401,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           loaded: settings.isInitialized,
         );
 
+      case SettingsCategoryId.people:
+        return 'Who works here, and what each may do';
+
       case SettingsCategoryId.team:
-        // isLoading, not roles.isNotEmpty: a workspace that genuinely has no
-        // custom roles is loaded, and showing it the "still loading" fallback
-        // forever was wrong.
-        final roleProvider = context.watch<RoleProvider>();
-        return teamSummary(
-          roleCount: roleProvider.roles.length,
-          rolesLoaded: !roleProvider.isLoading,
-          canManageUsers: user.hasPermission(AppPermissions.manageUsers),
-          vendorsOn: settings.vendorsEnabled,
-        );
+        return settings.vendorsEnabled
+            ? 'Who buys from you, and who you buy from'
+            : 'Who buys from you';
 
       case SettingsCategoryId.data:
         return dataSummary(
@@ -836,7 +844,12 @@ class _RoleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StatusBadge(user.roleLabel, color: AppTheme.primaryColor);
+    final role = context.watch<RoleProvider>().nameOf(
+      user.roleId,
+      role: user.role,
+    );
+    if (role.isEmpty) return const SizedBox.shrink();
+    return StatusBadge(role, color: AppTheme.primaryColor);
   }
 }
 

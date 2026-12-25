@@ -164,6 +164,10 @@ class TidyCard extends StatelessWidget {
     final many = n == 1 ? '1 product' : '$n products';
     final has = n == 1 ? 'has' : 'have';
     return switch (kind) {
+      TidyKind.oldPacksGone =>
+        n == 1
+            ? 'The old ${tidy.tasks.first.product.name} should be finished'
+            : 'The old packs of $n products should be finished',
       TidyKind.belowCost =>
         '$many ${n == 1 ? 'sells' : 'sell'} for less than you paid',
       TidyKind.aboveMrp => '$many ${n == 1 ? 'is' : 'are'} priced above MRP',
@@ -206,7 +210,9 @@ class TidyCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Fix them one by one',
+                    tidy.first == TidyKind.oldPacksGone
+                        ? 'Does the new price begin now?'
+                        : 'Fix them one by one',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,

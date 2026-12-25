@@ -27,7 +27,7 @@ class HelpScreen extends StatelessWidget {
       question: 'How do I add a product?',
       answer:
           'Go to Products and press the + button. Then choose what is easiest: '
-          'a video of your shelves, a photo of a supplier bill, an Excel file, '
+          'a video of your shelves, a photo of a supplier bill, your own list, '
           'or type it in.',
     ),
     _FaqItem(
@@ -45,43 +45,85 @@ class HelpScreen extends StatelessWidget {
           'Maggi". She asks you before she changes anything.',
     ),
     _FaqItem(
-      question: 'How do I add or remove stock?',
+      question: 'Can I bring my list from Excel, Tally or WhatsApp?',
       answer:
-          'Use Stock In when goods come. Use Stock Out when goods are sold '
-          'or sent. The app saves who did it, when and how many.',
+          'Yes, as it is. Go to Settings > Lists and tools, and choose "Bring '
+          'your list". Choose the file, or paste what you wrote. You see your '
+          'shop with it before anything is saved, and you can take the whole '
+          'list back later. Customers with their old khata come in the same '
+          'way.',
     ),
     _FaqItem(
-      question: 'How do I transfer stock?',
+      question: 'A supplier brought goods. What do I do?',
       answer:
-          'Open Transfer from Home. Choose the product, from where, to where '
-          'and how many. Both places are updated.',
+          'Open "Goods came in" and tap who came. What they usually bring is '
+          'there already: tap it, or type how many came. What their bill says '
+          'can be typed at the end, or later. You can take it all back. Use '
+          '"Goods went out" when goods leave without a bill.',
     ),
     _FaqItem(
-      question: 'Can I import products from Excel?',
+      question: 'How do I ask my suppliers for goods?',
       answer:
-          'Yes. Go to Settings > Import, export and tools, and choose "Import '
-          'from Excel". First download our file, fill it, then upload it.',
+          'Open "To buy". There is one list for each supplier, made from what '
+          'you really sell. Look at it, and send it on WhatsApp with one tap.',
+    ),
+    _FaqItem(
+      question: 'Who owes me money?',
+      answer:
+          'Open "Who owes". Each customer has a khata: what you gave, what you '
+          'got, and what is left. Tap "Take money" and type one amount. It pays '
+          'the oldest bills by itself.',
+    ),
+    _FaqItem(
+      question: 'How do I keep something for a customer?',
+      answer:
+          'Open "Kept aside" and tap "Keep something". Write whose it is, till '
+          'when, and what they gave. At the counter the app says that it is '
+          'kept. When they come, tap "Make the bill".',
+    ),
+    _FaqItem(
+      question: 'How do I send goods to my godown or my other shop?',
+      answer:
+          'Open "Send to another place". Put the goods in the parcel and send '
+          'it. The other side opens it and counts. In the morning Home says '
+          'what the shop needs from the godown.',
+    ),
+    _FaqItem(
+      question: 'How do I close the day?',
+      answer:
+          'In the evening Home says "Close the day". Count the money in the '
+          'drawer and type it. Then you see how much there should be, and you '
+          'can send the day on WhatsApp.',
+    ),
+    _FaqItem(
+      question: 'I made a mistake. Can I put it back?',
+      answer:
+          'Mostly yes. After saving, "Undo" stays for a few seconds. Later: new '
+          'prices are in "What was changed", a list in "Bring your list", and a '
+          'delivery is taken back on its own page.',
     ),
     _FaqItem(
       question: 'How do I add my staff?',
       answer:
-          'Only admins can do this. Go to Settings > Staff, customers and '
-          'suppliers > User management to add people, change roles or remove '
-          'someone. You can choose what each person can do.',
+          'Open Settings > People and tap "Give a key". Write the name and '
+          'choose what they will do. Send them the link on WhatsApp and tell '
+          'them the six digits yourself. To change what somebody may do, tap '
+          'their name. There you also take the key back.',
     ),
     _FaqItem(
       question: 'How do batches work?',
       answer:
-          'Batches help you follow expiry dates. Open Batches and choose '
-          'Add batch. Write the batch number, the expiry date and how many. '
+          'Batches help you follow expiry dates. Open "Batches and expiry" and '
+          'choose Add batch. Write the batch number, the expiry date and how many. '
           'The app tells you before a batch expires.',
     ),
     _FaqItem(
-      question: 'How do invoices and payments work?',
+      question: 'How do I make a bill?',
       answer:
-          'Open Billing to make invoices, save payments and see who still '
-          'has to pay. You can change a draft invoice. An admin can set the '
-          'invoice number and tax in Settings > Bills and GST.',
+          'At the counter: open "Fast POS", tap what they take, then "Pay". For '
+          'a bill with GST and address: open Billing and tap "New bill". You are '
+          'asked if it is paid, later, or a part. The bill number and GST are in '
+          'Settings > Bills and GST.',
     ),
     _FaqItem(
       question:
@@ -110,8 +152,9 @@ class HelpScreen extends StatelessWidget {
     _FaqItem(
       question: 'Why can I not find a menu?',
       answer:
-          'Admins manage people and roles in Settings. A role decides what a '
-          'person can see and do. If you cannot find a menu, ask an admin.',
+          'You see what the owner opened for you. If something is missing, ask '
+          'them. The owner can also hide things nobody needs, in Settings > '
+          'What the app shows.',
     ),
   ];
 
@@ -122,13 +165,13 @@ class HelpScreen extends StatelessWidget {
       AppTheme.peacock,
     ),
     (
-      'Set up locations',
+      'Say where your goods lie',
       'Shop, godown or shelf. Add them in Settings.',
       AppTheme.leaf,
     ),
     (
-      'Add your stock in and stock out',
-      'Use Stock In when goods come and Stock Out when they go.',
+      'Write down what comes and what goes',
+      '"Goods came in" when they come, "Goods went out" when they go without a bill.',
       AppTheme.marigoldDeep,
     ),
     (

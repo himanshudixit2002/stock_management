@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import '../models/stock_transaction_model.dart';
 import '../models/stock_hold_model.dart';
 import '../services/database_service.dart';
 import '../services/stock_calculations.dart';
 import '../utils/error_helpers.dart';
+import '../utils/kept_words.dart';
 import 'package:intl/intl.dart';
 import '../utils/date_formats.dart';
 
@@ -58,70 +60,165 @@ class StockProvider extends ChangeNotifier {
   /// Every row as it was written, mistakes too, newest first. For the screens
   /// that show the history itself.
   List<StockTransactionModel> get history => _history;
+
+  // --- From before the newest changes, for the reports ---
+  //
+  // Only the newest [transactionFetchLimit] are loaded. In a busy shop those are
+  // eight days, and a month's profit was worked out with the damage of eight.
+
+  /// All damage there ever was. There is little of it.
+  List<StockTransactionModel> _damage = const [];
+  StreamSubscription? _damageSubscription;
+  bool _wantsDamage = false;
+
+  /// Every change from [_olderFrom] up to the newest ones, once asked for.
+  List<StockTransactionModel> _older = const [];
+  DateTime? _olderFrom;
+  bool _loadingOlder = false;
+
+  bool get isLoadingOlder => _loadingOlder;
+
+  /// From this moment on every stock change is here. Null when all of them are.
+  DateTime? get knownFrom =>
+      transactionsTruncated ? _olderFrom ?? history.last.date : null;
+
+  /// How far back [loadOlder] goes. Each change it brings costs a read.
+  static const int olderDays = 62;
+
+  /// What the reports add up: [allTransactions], and from before them all the
+  /// damage and what [loadOlder] brought.
+  List<StockTransactionModel> get reportTransactions {
+    final newest = allTransactions;
+    if (!transactionsTruncated || (_older.isEmpty && _damage.isEmpty)) {
+      return newest;
+    }
+    if (_joined case (final a, final b, final c, final all)
+        when identical(a, newest) &&
+            identical(b, _older) &&
+            identical(c, _damage)) {
+      return all;
+    }
+    final all = joinPast(newest, _older, _damage);
+    _joined = (newest, _older, _damage, all);
+    return all;
+  }
+
+  (
+    List<StockTransactionModel>,
+    List<StockTransactionModel>,
+    List<StockTransactionModel>,
+    List<StockTransactionModel>,
+  )?
+  _joined;
+
+  /// [newest], and what the others have that is not in it, each change once.
+  @visibleForTesting
+  static List<StockTransactionModel> joinPast(
+    List<StockTransactionModel> newest,
+    List<StockTransactionModel> older,
+    List<StockTransactionModel> damage,
+  ) {
+    final seen = {for (final t in newest) t.id};
+    return [
+      ...newest,
+      for (final t in StockTransactionModel.withoutUndone(older))
+        if (seen.add(t.id)) t,
+      for (final t in damage)
+        if (seen.add(t.id)) t,
+    ];
+  }
+
+  /// Asks for the damage from before the newest changes. Costs nothing while
+  /// those are all there is.
+  void loadDamage() {
+    _wantsDamage = true;
+    if (!transactionsTruncated || _damageSubscription != null) return;
+    if (_databaseService.companyId.isEmpty) return;
+    _damageSubscription = _databaseService
+        .getTransactionsByType(TransactionType.damage)
+        .listen(
+          (rows) {
+            _damage = rows;
+            notifyListeners();
+          },
+          // The reports then say what they counted, as before.
+          onError: (_) {},
+        );
+  }
+
+  /// Brings every change since [from], for a report on days that go further back
+  /// than the newest ones. False when it did not work.
+  Future<bool> loadOlder(DateTime from) async {
+    final known = knownFrom;
+    if (_loadingOlder || known == null || !from.isBefore(known)) return true;
+    _loadingOlder = true;
+    notifyListeners();
+    try {
+      final rows = await _databaseService.getAllTransactionsOnce(
+        startDate: from,
+        endDate: known,
+      );
+      final here = {for (final t in _history) t.id};
+      _older = [
+        for (final t in rows)
+          if (!here.contains(t.id)) t,
+      ];
+      _olderFrom = from;
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _loadingOlder = false;
+      notifyListeners();
+    }
+  }
+
+  void _forgetPast() {
+    _damageSubscription?.cancel();
+    _damageSubscription = null;
+    _damage = const [];
+    _older = const [];
+    _olderFrom = null;
+    _loadingOlder = false;
+    _joined = null;
+  }
+
+  /// The newest changes move on with every sale. What drops out of them stays
+  /// with the older ones, or there would be a hole between the two.
+  void _keepWhatDropsOut(List<StockTransactionModel> now) {
+    if (_olderFrom == null || now.isEmpty) return;
+    final here = {for (final t in now) t.id};
+    final oldest = now.last.date;
+    final dropped = [
+      for (final t in _history)
+        if (!here.contains(t.id) && !t.date.isAfter(oldest)) t,
+    ];
+    if (dropped.isNotEmpty) _older = [...dropped, ..._older];
+  }
+
   List<StockHoldModel> get stockHolds => _stockHolds;
 
-  // Hold views are read straight from build methods, and each one used to
-  // re-filter [_stockHolds] from scratch — [activeChallans] alone was three
-  // chained passes. Cached against [_stockHolds], which the stream replaces
-  // whole, so an identity hit means the cache is still valid.
-  List<StockHoldModel>? _holdsCacheSource;
-  List<StockHoldModel>? _cachedActiveHolds;
-  Map<String, List<StockHoldModel>>? _cachedActiveHoldsByChallan;
-  List<String>? _cachedActiveChallans;
+  /// Whether [stockHolds] is what the shop has, and not only what came so far.
+  bool get knowsHolds => _knowsHolds;
+  bool _knowsHolds = false;
 
-  void _ensureHoldCaches() {
-    if (identical(_holdsCacheSource, _stockHolds)) return;
-    _holdsCacheSource = _stockHolds;
-    _cachedActiveHolds = null;
-    _cachedActiveHoldsByChallan = null;
-    _cachedActiveChallans = null;
-  }
-
+  /// What is kept aside now. Kept until the stream brings another list, since
+  /// pages ask for it while they are drawn.
   List<StockHoldModel> get activeHolds {
-    _ensureHoldCaches();
-    return _cachedActiveHolds ??= _stockHolds
-        .where(
-          (h) =>
-              h.status == StockHoldStatus.active ||
-              h.status == StockHoldStatus.partiallyConsumed,
-        )
-        .toList();
-  }
-
-  /// Active holds grouped by challan number, preserving creation order.
-  /// Holds without a challan are grouped under an empty-string key.
-  Map<String, List<StockHoldModel>> get activeHoldsByChallan {
-    _ensureHoldCaches();
-    if (_cachedActiveHoldsByChallan != null) {
-      return _cachedActiveHoldsByChallan!;
+    if (!identical(_activeHoldsOf, _stockHolds)) {
+      _activeHoldsOf = _stockHolds;
+      _activeHolds = [
+        for (final hold in _stockHolds)
+          if (hold.status == StockHoldStatus.active ||
+              hold.status == StockHoldStatus.partiallyConsumed)
+            hold,
+      ];
     }
-    final map = <String, List<StockHoldModel>>{};
-    for (final hold in activeHolds) {
-      if (hold.remainingQuantity <= 0) continue;
-      map.putIfAbsent(hold.challanNumber.trim(), () => []).add(hold);
-    }
-    return _cachedActiveHoldsByChallan = map;
+    return _activeHolds;
   }
 
-  /// Distinct challan numbers that still have active held stock.
-  List<String> get activeChallans {
-    _ensureHoldCaches();
-    return _cachedActiveChallans ??=
-        (activeHoldsByChallan.keys.where((c) => c.isNotEmpty).toList()..sort());
-  }
-
-  /// Active holds (with remaining qty) for a given product.
-  List<StockHoldModel> activeHoldsForProduct(String productId) => activeHolds
-      .where((h) => h.productId == productId && h.remainingQuantity > 0)
-      .toList();
-
-  /// Active holds belonging to a specific challan number.
-  List<StockHoldModel> activeHoldsForChallan(String challanNumber) {
-    final key = challanNumber.trim();
-    return activeHolds
-        .where((h) => h.challanNumber.trim() == key && h.remainingQuantity > 0)
-        .toList();
-  }
+  List<StockHoldModel>? _activeHoldsOf;
+  List<StockHoldModel> _activeHolds = const [];
 
   // --- Analytics cache ---
   bool _filtersDirty = true;
@@ -266,7 +363,7 @@ class StockProvider extends ChangeNotifier {
     }
     _cachedTransferTotal = recentTransactions
         .where((t) => t.type == TransactionType.transfer)
-        .fold<int>(0, (sum, t) => sum + t.quantity);
+        .fold<int>(0, (sum, t) => sum + t.counted);
     return _cachedTransferTotal!;
   }
 
@@ -290,7 +387,7 @@ class StockProvider extends ChangeNotifier {
           TransactionType.holdRelease: 0,
         },
       );
-      map[dayKey]![t.type] = (map[dayKey]![t.type] ?? 0) + t.quantity;
+      map[dayKey]![t.type] = (map[dayKey]![t.type] ?? 0) + t.counted;
     }
     final sortedEntries = map.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
@@ -332,7 +429,7 @@ class StockProvider extends ChangeNotifier {
       TransactionType.holdRelease: 0,
     };
     for (final t in recentTransactions) {
-      map[t.type] = (map[t.type] ?? 0) + t.quantity;
+      map[t.type] = (map[t.type] ?? 0) + t.counted;
     }
     _cachedTransactionQuantityByType = map;
     return map;
@@ -490,7 +587,7 @@ class StockProvider extends ChangeNotifier {
           TransactionType.holdRelease: 0,
         },
       );
-      map[weekKey]![t.type] = (map[weekKey]![t.type] ?? 0) + t.quantity;
+      map[weekKey]![t.type] = (map[weekKey]![t.type] ?? 0) + t.counted;
     }
     final sorted = map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
     _cachedTransactionsByWeek = Map.fromEntries(sorted);
@@ -516,7 +613,7 @@ class StockProvider extends ChangeNotifier {
           TransactionType.holdRelease: 0,
         },
       );
-      map[monthKey]![t.type] = (map[monthKey]![t.type] ?? 0) + t.quantity;
+      map[monthKey]![t.type] = (map[monthKey]![t.type] ?? 0) + t.counted;
     }
     final sorted = map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
     _cachedTransactionsByMonth = Map.fromEntries(sorted);
@@ -567,7 +664,7 @@ class StockProvider extends ChangeNotifier {
         case TransactionType.damage:
           damage += t.quantity;
         case TransactionType.transfer:
-          transfer += t.quantity;
+          transfer += t.counted;
         case TransactionType.adjustment:
         case TransactionType.hold:
         case TransactionType.holdRelease:
@@ -625,7 +722,7 @@ class StockProvider extends ChangeNotifier {
     };
     for (final t in _recentTransactions) {
       if (!t.date.isBefore(today)) {
-        map[t.type] = (map[t.type] ?? 0) + t.quantity;
+        map[t.type] = (map[t.type] ?? 0) + t.counted;
       }
     }
     return map;
@@ -649,6 +746,8 @@ class StockProvider extends ChangeNotifier {
   Timer? _loadingTimeout;
 
   void reset() {
+    _forgetPast();
+    _wantsDamage = false;
     _transactionsSubscription?.cancel();
     _holdsSubscription?.cancel();
     _transactionsSubscription = null;
@@ -658,6 +757,7 @@ class StockProvider extends ChangeNotifier {
     _recentTransactions = [];
     _history = [];
     _stockHolds = [];
+    _knowsHolds = false;
     _isLoading = false;
     _operationInFlight = false;
     _errorMessage = null;
@@ -680,6 +780,7 @@ class StockProvider extends ChangeNotifier {
     _transactionsSubscription?.cancel();
     _holdsSubscription?.cancel();
     _loadingTimeout?.cancel();
+    _forgetPast();
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -699,10 +800,12 @@ class StockProvider extends ChangeNotifier {
         .listen(
           (transactions) {
             _loadingTimeout?.cancel();
+            _keepWhatDropsOut(transactions);
             _history = transactions;
             _recentTransactions = StockTransactionModel.withoutUndone(
               transactions,
             );
+            if (_wantsDamage) loadDamage();
             _invalidateAnalytics();
             _isLoading = false;
             _errorMessage = null;
@@ -727,9 +830,16 @@ class StockProvider extends ChangeNotifier {
         .listen(
           (holds) {
             _stockHolds = holds;
+            _knowsHolds = true;
             notifyListeners();
           },
-          onError: (error) {
+          onError: (Object error) {
+            // Not everybody may see it. That is no fault, and the history of the
+            // stock said "You are not allowed to do this." because of it.
+            if (error is FirebaseException &&
+                error.code == 'permission-denied') {
+              return;
+            }
             _errorMessage = friendlyError(
               error,
               fallback: 'Could not load what is kept aside.',
@@ -773,7 +883,7 @@ class StockProvider extends ChangeNotifier {
       }
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not update location.');
+      _errorMessage = friendlyError(e, fallback: 'Could not change the place.');
       notifyListeners();
       return false;
     }
@@ -804,7 +914,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Choose a location.';
+      _errorMessage = 'Choose a place.';
       notifyListeners();
       return false;
     }
@@ -865,7 +975,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Choose a location.';
+      _errorMessage = 'Choose a place.';
       notifyListeners();
       return false;
     }
@@ -955,65 +1065,6 @@ class StockProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> transferStock({
-    required String productId,
-    required String productName,
-    required int quantity,
-    required String fromLocation,
-    required String toLocation,
-    required String userId,
-    required String userName,
-    String reason = '',
-    String? expectedBaseUnit,
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    if (quantity <= 0) {
-      _errorMessage = 'Write a number above 0.';
-      notifyListeners();
-      return false;
-    }
-    if (fromLocation.trim() == toLocation.trim()) {
-      _errorMessage = 'Choose two different places.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      await _databaseService.transferStock(
-        expectedBaseUnit: expectedBaseUnit,
-        productId: productId,
-        productName: productName,
-        quantity: quantity,
-        fromLocation: fromLocation,
-        toLocation: toLocation,
-        userId: userId,
-        userName: userName,
-        reason: reason,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not save the stock change.',
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
   /// Corrects stock at [location].
   ///
   /// Prefer [countedQuantity] wherever the user typed a physical count: the
@@ -1047,7 +1098,7 @@ class StockProvider extends ChangeNotifier {
       return false;
     }
     if (location.trim().isEmpty) {
-      _errorMessage = 'Choose a location.';
+      _errorMessage = 'Choose a place.';
       notifyListeners();
       return false;
     }
@@ -1073,10 +1124,9 @@ class StockProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not save the correction.',
-      );
+      _errorMessage = e is KeptShortException
+          ? e.wordsFor(keptForOf(_stockHolds, productId, place: e.place))
+          : friendlyError(e, fallback: 'Could not save the correction.');
       _isLoading = false;
       _operationInFlight = false;
       notifyListeners();
@@ -1092,241 +1142,6 @@ class StockProvider extends ChangeNotifier {
     TransactionType type,
   ) {
     return _databaseService.getTransactionsByType(type);
-  }
-
-  Future<bool> createStockHold({
-    required String productId,
-    required String productName,
-    required int quantity,
-    String location = '',
-    required String userId,
-    required String userName,
-    StockHoldSourceType sourceType = StockHoldSourceType.manual,
-    String sourceId = '',
-    String challanNumber = '',
-    String reason = '',
-    String notes = '',
-    DateTime? expiresAt,
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    if (quantity <= 0) {
-      _errorMessage = 'Write a number above 0.';
-      notifyListeners();
-      return false;
-    }
-    // Location-bound holds (sales orders, invoices) must specify a location;
-    // manual holds reserve at the product level and pick a location at despatch.
-    if (sourceType != StockHoldSourceType.manual && location.trim().isEmpty) {
-      _errorMessage = 'Choose a location.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.createStockHold(
-        productId: productId,
-        productName: productName,
-        quantity: quantity,
-        location: location,
-        userId: userId,
-        userName: userName,
-        sourceType: sourceType,
-        sourceId: sourceId,
-        challanNumber: challanNumber,
-        reason: reason,
-        notes: notes,
-        expiresAt: expiresAt,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not keep it aside.');
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Creates several location-less manual holds under one challan in a single
-  /// transaction. Returns true only if every item was reserved.
-  Future<bool> createStockHoldsBatch({
-    required List<StockHoldBatchItem> items,
-    required String userId,
-    required String userName,
-    String challanNumber = '',
-    String reason = '',
-    String notes = '',
-    DateTime? expiresAt,
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    if (items.where((e) => e.quantity > 0).isEmpty) {
-      _errorMessage = 'Add at least one item with a quantity.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.createStockHoldsBatch(
-        items: items,
-        userId: userId,
-        userName: userName,
-        challanNumber: challanNumber,
-        reason: reason,
-        notes: notes,
-        expiresAt: expiresAt,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not keep it aside.');
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> releaseStockHold({
-    required String holdId,
-    required String userId,
-    required String userName,
-    String reason = '',
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.releaseStockHold(
-        holdId: holdId,
-        userId: userId,
-        userName: userName,
-        reason: reason,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not free the stock.');
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> releaseStockHoldQuantity({
-    required String holdId,
-    required int quantity,
-    required String userId,
-    required String userName,
-    String reason = '',
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    if (quantity <= 0) {
-      _errorMessage = 'Write a number above 0.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.releaseStockHoldQuantity(
-        holdId: holdId,
-        quantity: quantity,
-        userId: userId,
-        userName: userName,
-        reason: reason,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not free the kept-aside stock.',
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> dispatchHoldQuantity({
-    required String holdId,
-    required int quantity,
-    required String userId,
-    required String userName,
-    String location = '',
-    String reason = '',
-  }) async {
-    if (_operationInFlight) {
-      _errorMessage = 'The last change is still being saved. Wait a moment.';
-      notifyListeners();
-      return false;
-    }
-    if (quantity <= 0) {
-      _errorMessage = 'Write a number above 0.';
-      notifyListeners();
-      return false;
-    }
-    _isLoading = true;
-    _operationInFlight = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _databaseService.dispatchHoldQuantity(
-        holdId: holdId,
-        quantity: quantity,
-        userId: userId,
-        userName: userName,
-        location: location,
-        reason: reason,
-      );
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not send it.');
-      _isLoading = false;
-      _operationInFlight = false;
-      notifyListeners();
-      return false;
-    }
   }
 
   // --- Filter operations ---
@@ -1392,6 +1207,7 @@ class StockProvider extends ChangeNotifier {
   @override
   void dispose() {
     _loadingTimeout?.cancel();
+    _damageSubscription?.cancel();
     _transactionsSubscription?.cancel();
     _holdsSubscription?.cancel();
     super.dispose();
