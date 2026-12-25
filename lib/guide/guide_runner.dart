@@ -8,9 +8,9 @@ import 'guide_book.dart';
 import 'stock_watch.dart';
 import 'target.dart';
 
-/// Something on the screen, as it is now: where, what stands on it, and what is
-/// written in it.
-typedef Spot = ({Rect rect, String words, String written});
+/// Something on the screen, as it is now: where, what stands on it, what is written
+/// in it, and whether the cursor stands there.
+typedef Spot = ({Rect rect, String words, String written, bool hasCursor});
 
 /// The screen, for [GuideRunner]. In the app this is `GuideLayer`.
 abstract interface class GuideStage {
@@ -114,7 +114,7 @@ class GuideRunner extends ChangeNotifier {
   Timer? _eye, _clock;
   Completer<bool>? _waiting;
 
-  bool _pressed = false, _wrote = false;
+  bool _pressed = false, _wrote = false, _hadCursor = false;
   String _found = '', _last = '';
   int _quiet = 0, _missing = 0, _cheered = 0;
 
@@ -280,6 +280,12 @@ class GuideRunner extends ChangeNotifier {
       // What stood in it already may be right as it is. Then the person goes on by
       // themselves.
       if (written.isNotEmpty && written != _found) _wrote = true;
+      // Enter took the cursor to a later box, also when this one stays empty.
+      if (spot.hasCursor) {
+        _hadCursor = true;
+      } else if (_hadCursor) {
+        if (_cursorFrom(_i + 1) case final there?) return _comes(there);
+      }
       final next = _nextFrom(_i + 1);
       final finished = switch (way.by) {
         Doing.tap => _pressed,
@@ -333,6 +339,7 @@ class GuideRunner extends ChangeNotifier {
             rect: spot.rect,
             words: spot.words,
             written: stage.find(reads)?.written ?? '',
+            hasCursor: spot.hasCursor,
           ),
         );
       }
@@ -343,6 +350,13 @@ class GuideRunner extends ChangeNotifier {
   int? _nextFrom(int step) {
     for (var i = step; i < _steps.length; i++) {
       if (_onScreen(i) != null) return i;
+    }
+    return null;
+  }
+
+  int? _cursorFrom(int step) {
+    for (var i = step; i < _steps.length; i++) {
+      if (_onScreen(i)?.$2.hasCursor ?? false) return i;
     }
     return null;
   }
@@ -407,6 +421,7 @@ class GuideRunner extends ChangeNotifier {
     _way = way;
     _spot = spot;
     _pressed = _wrote = false;
+    _hadCursor = spot.hasCursor;
     _found = _last = spot.written;
     _quiet = _missing = 0;
     _coming = null;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../utils/buyer_habits.dart';
 import '../../../utils/currency.dart';
@@ -118,6 +119,7 @@ class BillLinePad extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 6, 13, 0),
                   child: NumberPad(
+                    key: GuidePart.pad,
                     keyHeight: low ? 46 : 54,
                     onFigure: _figure,
                     onBack: _back,
@@ -210,6 +212,7 @@ class BillLinePad extends StatelessWidget {
     }) => Expanded(
       flex: flex,
       child: PadBox(
+        key: slot == BillSlot.packs ? GuidePart.count : null,
         label: label,
         said: said,
         hint: hint,

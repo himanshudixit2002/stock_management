@@ -22,12 +22,17 @@ class Screen implements GuideStage {
   @override
   bool isCovered = false;
 
-  void put(String words, {double top = 100, String written = ''}) =>
-      things[words] = (
-        rect: Rect.fromLTWH(20, top, 200, 48),
-        words: words,
-        written: written,
-      );
+  void put(
+    String words, {
+    double top = 100,
+    String written = '',
+    bool cursor = false,
+  }) => things[words] = (
+    rect: Rect.fromLTWH(20, top, 200, 48),
+    words: words,
+    written: written,
+    hasCursor: cursor,
+  );
 
   void write(String words, String written) =>
       put(words, top: things[words]!.rect.top, written: written);
@@ -323,6 +328,33 @@ void main() {
       screen.put('Put 1 thing in stock', top: 700);
       wait(time, .8);
       expect(runner.number, 5);
+    });
+  });
+
+  test('Enter in an empty box takes the cursor on: he follows it', () {
+    run((time) {
+      const job = Guide(
+        steps: [
+          GuideStep([Way(Target.words('Who'), _say, by: Doing.typing)]),
+          GuideStep([Way(Target.words('Next'), _say)]),
+          GuideStep([Way(Target.words('What'), _say, by: Doing.typing)]),
+        ],
+        done: Target.words('Done.'),
+      );
+      screen
+        ..page = 'job'
+        ..put('Who', cursor: true)
+        ..put('Next', top: 200)
+        ..put('What', top: 300);
+      unawaited(runner.start(topic(guide: job)));
+      wait(time, 4);
+      expect(runner.number, 1);
+      screen.put('Who');
+      wait(time, 1);
+      expect(runner.number, 1, reason: 'it is only gone');
+      screen.put('What', top: 300, cursor: true);
+      wait(time, 1);
+      expect(runner.number, 3);
     });
   });
 

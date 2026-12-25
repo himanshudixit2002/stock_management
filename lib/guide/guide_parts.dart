@@ -25,6 +25,13 @@ abstract final class GuidePart {
   /// Where one types how many, with its buttons.
   static const howMany = ValueKey('guide-how-many');
 
+  /// The blocks with the customers, and with what they mostly take.
+  static const whoBuys = ValueKey('guide-who-buys');
+  static const oftenTaken = ValueKey('guide-often-taken');
+
+  /// "Paid, later, a part."
+  static const isItPaid = ValueKey('guide-is-it-paid');
+
   /// The reasons to tap.
   static const reasons = ValueKey('guide-reasons');
 }

@@ -368,6 +368,8 @@ class ProductTestApp {
     Size size = const Size(390, 844),
     double textScale = 1,
     bool dark = false,
+    // Stands in the place of the app and of [screen], with the same shop.
+    Widget? app,
   }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = size;
@@ -405,24 +407,26 @@ class ProductTestApp {
           ),
           ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ],
-        child: MaterialApp(
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          onGenerateRoute: (settings) {
-            if (settings.name == '/') {
-              return MaterialPageRoute<void>(
-                settings: settings,
-                builder: (_) => screen,
-              );
-            }
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => const Scaffold(body: Text('another screen')),
-            );
-          },
-        ),
+        child:
+            app ??
+            MaterialApp(
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              onGenerateRoute: (settings) {
+                if (settings.name == '/') {
+                  return MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (_) => screen,
+                  );
+                }
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => const Scaffold(body: Text('another screen')),
+                );
+              },
+            ),
       ),
     );
-    await tester.pumpAndSettle();
+    app == null ? await tester.pumpAndSettle() : await tester.pump();
   }
 }

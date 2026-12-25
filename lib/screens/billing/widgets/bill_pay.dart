@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../services/credit_control_service.dart';
 import '../../../utils/currency.dart';
@@ -54,28 +55,32 @@ class BillPay extends StatelessWidget {
         ],
         if (form.held > 0) ...[_held(context), const SizedBox(height: 12)],
         if (!nothing) ...[
-          Row(
-            spacing: 8,
-            children: [
-              for (final one in BillPaid.values)
-                Expanded(
-                  child: PayBlock(
-                    key: Key('bill-paid-${one.name}'),
-                    words: switch (one) {
-                      BillPaid.full => 'Paid',
-                      BillPaid.later => 'Later',
-                      BillPaid.part => 'A part',
-                    },
-                    icon: switch (one) {
-                      BillPaid.full => Icons.payments_rounded,
-                      BillPaid.later => Icons.menu_book_rounded,
-                      BillPaid.part => Icons.pie_chart_rounded,
-                    },
-                    isChosen: paid == one,
-                    onTap: () => form.setPaid(one),
+          GuideMark(
+            part: GuidePart.isItPaid,
+            when: paid == null,
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final one in BillPaid.values)
+                  Expanded(
+                    child: PayBlock(
+                      key: Key('bill-paid-${one.name}'),
+                      words: switch (one) {
+                        BillPaid.full => 'Paid',
+                        BillPaid.later => 'Later',
+                        BillPaid.part => 'A part',
+                      },
+                      icon: switch (one) {
+                        BillPaid.full => Icons.payments_rounded,
+                        BillPaid.later => Icons.menu_book_rounded,
+                        BillPaid.part => Icons.pie_chart_rounded,
+                      },
+                      isChosen: paid == one,
+                      onTap: () => form.setPaid(one),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           if (!form.saidPaid && paid != null && form.habits.last != null)
             _quiet(context, _asBefore(paid)),

@@ -1,0 +1,70 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/screens/billing/create_invoice_screen.dart';
+import 'package:stock_management/widgets/guide/guide_layer.dart';
+
+import '../../helpers/firebase_test_setup.dart';
+import '../../helpers/screen_shots.dart';
+import '../../screens/billing/bill_shop.dart';
+import 'newcomer.dart';
+
+void main() {
+  setUpAll(() async {
+    await setupFirebaseForTests();
+    await loadAppFonts();
+    await GuideLayer.ready();
+  });
+
+  final page = JobApp(
+    pages: (route) => route.name == AppRoutes.createInvoice
+        ? const CreateInvoiceScreen()
+        : null,
+  );
+
+  for (final size in const [phone, computer]) {
+    final onPhone = size == phone;
+
+    for (final known in const [true, false]) {
+      testWidgets(
+        'a bill for ${known ? 'a customer' : 'somebody who came in'}, '
+        '${size.width.round()} wide',
+        (tester) async {
+          final shop = BillShop();
+          await tester.runAsync(() async {
+            await shop.product('tea', name: 'Masala Chai', price: 100);
+            await shop.product('oil', name: 'Sunflower Oil', price: 150);
+          });
+          await shop.show(tester, page, app: page, size: size);
+          final somebody = Newcomer(
+            tester,
+            'createInvoice',
+            does: {
+              'Who buys?': onPhone
+                  ? Newcomer.onWords(
+                      tester,
+                      known ? 'Asha Stores' : 'Just came in',
+                    )
+                  : Newcomer.types(tester, known ? 'Asha' : '', enter: true),
+              'or type its name': Newcomer.types(tester, 'chai'),
+              'Type its name': Newcomer.types(tester, 'chai', enter: !onPhone),
+              'Tap the right one': Newcomer.onWords(tester, 'Masala Chai'),
+              'How many?': onPhone
+                  ? Newcomer.onPad(tester, '7')
+                  : Newcomer.types(tester, '7', enter: true),
+              'Is it paid?': Newcomer.onWords(tester, 'Paid'),
+            },
+            watch: ({required isDone}) async => expect(
+              await tester.runAsync(shop.bills),
+              isDone ? hasLength(1) : isEmpty,
+            ),
+          );
+          await somebody.follow();
+          final bill = (await tester.runAsync(shop.bills))!.single;
+          expect((bill.grandTotal, bill.amountPaid), (700, 700));
+          expect(bill.customerId, known ? 'asha' : '');
+          await somebody.close();
+        },
+      );
+    }
+  }
+}

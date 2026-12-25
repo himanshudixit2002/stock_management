@@ -306,7 +306,12 @@ class GuideLayerState extends State<GuideLayer>
       return null;
     }
     _lastSeen[target] = seen;
-    return (rect: seen.rect, words: seen.words, written: seen.written);
+    return (
+      rect: seen.rect,
+      words: seen.words,
+      written: seen.written,
+      hasCursor: seen.hasCursor,
+    );
   }
 
   @override

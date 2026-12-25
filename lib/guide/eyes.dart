@@ -24,6 +24,15 @@ class Seen {
 
   Rect get rect => _rectOf(_element.renderObject! as RenderBox);
 
+  bool get hasCursor {
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (at is! Element || !at.mounted) return false;
+    if (identical(at, _element)) return true;
+    var isIn = false;
+    at.visitAncestorElements((up) => !(isIn = identical(up, _element)));
+    return isIn;
+  }
+
   /// What somebody has written in it. Without a box to write in, all the words that
   /// stand there: a number that was tapped in on a pad.
   String get written {

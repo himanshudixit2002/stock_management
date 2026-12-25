@@ -79,6 +79,127 @@ const _thenTap = Say('Then tap {it}.', 'Phir {it} dabaiye.');
 /// The words are those on the buttons. A test does every job on the real page, on
 /// a phone and on a computer: when a button gets another name, it turns red.
 const Map<String, Guide> guides = {
+  'addProduct': Guide(
+    steps: [
+      GuideStep([
+        Way(
+          Target.words('Product name'),
+          Say('What is it called? Type its name.', 'Naam kya hai? Likhiye.'),
+          by: Doing.typing,
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(Key('form-price')),
+          Say('What do you sell it for?', 'Kitne mein bechte ho?'),
+          by: Doing.typing,
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(Key('form-count')),
+          Say('How many are there now?', 'Abhi kitne hain?'),
+          by: Doing.typing,
+        ),
+      ]),
+      GuideStep([Way(Target.key(Key('form-save')), _thenTap)]),
+    ],
+    told: r'added|product',
+  ),
+  'createInvoice': Guide(
+    steps: [
+      // A phone: tiles, and a pad for the numbers.
+      GuideStep([
+        Way(
+          Target.key(GuidePart.whoBuys),
+          Say(
+            'Who buys? Tap the name, or "Just came in".',
+            'Kaun khareed raha hai? Naam ya "Just came in" dabaiye.',
+          ),
+        ),
+      ], onDesk: false),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.found),
+          Say('Tap the right one.', 'Jo sahi hai, use dabaiye.'),
+        ),
+        Way(
+          Target.key(GuidePart.oftenTaken),
+          Say(
+            'What do they take? Tap it, or type its name.',
+            'Kya le rahe hain? Dabaiye, ya naam likhiye.',
+          ),
+        ),
+        Way(
+          Target.key(Key('bill-words')),
+          Say(
+            'What do they take? Type its name.',
+            'Kya le rahe hain? Naam likhiye.',
+          ),
+          by: Doing.typing,
+        ),
+      ], onDesk: false),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.pad),
+          Say('How many? Type it.', 'Kitne? Likhiye.'),
+          by: Doing.typing,
+          reads: Target.key(GuidePart.count),
+        ),
+      ], onDesk: false),
+      GuideStep([Way(Target.words('Next'), _thenTap)], onDesk: false),
+      GuideStep([
+        Way(
+          Target.key(Key('bill-next')),
+          Say('Is that all? Then tap here.', 'Bas itna hi? To yahan dabaiye.'),
+        ),
+      ], onDesk: false),
+      // A computer: everything is typed.
+      GuideStep([
+        Way(
+          Target.words('Who buys?'),
+          Say(
+            'Who buys? Type a name. Nobody you know? Press Enter.',
+            'Kaun khareed raha hai? Naam likhiye, ya sirf Enter dabaiye.',
+          ),
+          by: Doing.typing,
+        ),
+      ], onPhone: false),
+      GuideStep([
+        Way(
+          Target.key(Key('goods-search')),
+          Say(
+            'What do they take? Type its name. Press Enter.',
+            'Kya le rahe hain? Naam likhiye. Enter dabaiye.',
+          ),
+          by: Doing.typing,
+        ),
+      ], onPhone: false),
+      GuideStep([
+        Way(
+          Target.cursor(butNot: Key('goods-search')),
+          Say(
+            'How many? Type it. Then press Enter.',
+            'Kitne? Likhiye. Phir Enter dabaiye.',
+          ),
+          by: Doing.typing,
+        ),
+      ], onPhone: false),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.isItPaid),
+          Say('Is it paid? Tap one.', 'Paisa mila? Ek dabaiye.'),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(Key('bill-save')),
+          Say('All right? Then tap here.', 'Sab sahi hai? To yahan dabaiye.'),
+        ),
+      ]),
+    ],
+    done: Target.words('The bill is made'),
+  ),
   'adjust': Guide(
     steps: [
       ..._whichProduct,
