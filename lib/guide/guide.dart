@@ -42,26 +42,43 @@ class Way {
 /// One thing to do. It can look different from shop to shop: then it has several
 /// [ways], and the first one that is on the screen is taken.
 class GuideStep {
-  const GuideStep(this.ways, {this.onDesk = true, this.onPhone = true});
+  const GuideStep(
+    this.ways, {
+    this.onDesk = true,
+    this.onPhone = true,
+    this.asks = false,
+  });
 
   final List<Way> ways;
   final bool onDesk;
   final bool onPhone;
+
+  /// Only in a question or a list that lies over the page. The page itself may have
+  /// a button with the same words.
+  final bool asks;
 }
 
 /// A job, from its page to its end, step by step.
 class Guide {
   const Guide({
     required this.steps,
-    required this.done,
+    this.done,
+    this.told,
     this.said,
     this.alsoOn = const {},
-  });
+  }) : assert(
+         done != null || told != null,
+         'he would never know that it is done',
+       );
 
   final List<GuideStep> steps;
 
   /// What is on the screen only when it was really done.
-  final Target done;
+  final Target? done;
+
+  /// How the app itself says that it was done, as a pattern: "Counted 12 pcs". For
+  /// a page that is gone at once.
+  final String? told;
 
   /// What he says then, when "Done!" is not enough.
   final Say? said;

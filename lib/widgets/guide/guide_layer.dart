@@ -20,6 +20,7 @@ import '../../guide/stock_watch.dart';
 import '../../guide/target.dart';
 import '../../guide/ways.dart';
 import '../../providers/home_customization_provider.dart';
+import '../../utils/app_news.dart';
 import '../chiku/chiku.dart';
 import '../chiku/chiku_door.dart';
 import '../chiku/chiku_touch.dart';
@@ -309,6 +310,12 @@ class GuideLayerState extends State<GuideLayer>
   }
 
   @override
+  bool has(Target target) => _eyes.has(target);
+
+  @override
+  ({int number, String words}) get news => AppNews.last;
+
+  @override
   Future<void> bring(Target target) => _eyes.bring(
     target,
     ride: reduceMotion(context)
@@ -408,6 +415,10 @@ class GuideLayerState extends State<GuideLayer>
     if (_perch case final perch?) {
       final edge = _rectOf(perch);
       if (_onPerch && edge != null && !him.walking) him.at = _seatOn(edge);
+      if (identical(perch, _sayKey) && (_sinceFoot += seconds) > .2) {
+        _sinceFoot = 0;
+        _lookAtFoot();
+      }
       return;
     }
     final shown = _shown;
@@ -425,6 +436,15 @@ class GuideLayerState extends State<GuideLayer>
     him.look = there ? rect.center : him.head;
     if (him.move == null) him.point = there ? rect.center : null;
     if (runner.way?.by == Doing.typing) _countAlong(now.written, seconds);
+  }
+
+  /// Where the lower end of the page is taken: "3 pcs went out, Undo".
+  double? _foot;
+  double _sinceFoot = 0;
+
+  void _lookAtFoot() {
+    final foot = _eyes.foot;
+    if (foot != _foot) setState(() => _foot = foot);
   }
 
   /// He counts while a number is typed.
@@ -666,6 +686,12 @@ class GuideLayerState extends State<GuideLayer>
     return true;
   }
 
+  /// Not so low that it covers a message, but always in the lower half.
+  double get _lowest => math.max(
+    _page.height / 2,
+    math.min(_room.bottom, _foot ?? double.infinity),
+  );
+
   static Target _nameOf(Topic? topic) => Target.words(topic?.name ?? '');
 
   /// With less movement he does not run. He is simply there.
@@ -764,6 +790,7 @@ class GuideLayerState extends State<GuideLayer>
   void _sayBelow(GuideAt at) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || runner.at != at) return;
+      _lookAtFoot();
       await sitOn(_sayKey);
       if (!mounted || runner.at != at) return;
       switch (at) {
@@ -871,7 +898,7 @@ class GuideLayerState extends State<GuideLayer>
           Positioned(
             left: 12,
             right: 12,
-            bottom: _page.height - _room.bottom + 14,
+            bottom: _page.height - _lowest + 14,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),

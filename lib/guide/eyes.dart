@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../widgets/floating_bottom_nav.dart' show FloatingBottomNav;
+import 'guide_parts.dart';
 import 'target.dart';
 
 /// Something on the screen that a guide can point at.
@@ -100,6 +102,25 @@ class Eyes {
     }
     return find(target);
   }
+
+  /// The upper edge of what stands at the lower end of the page and has to stay free:
+  /// a message with its "Undo", or the bar with the tabs.
+  double? get foot {
+    double? top;
+    _walk((e) {
+      if (e.widget is! SnackBar && e.widget is! FloatingBottomNav) return true;
+      if (_isDrawn(e)) {
+        final at = _rectOf(e.renderObject! as RenderBox).top;
+        top = math.min(top ?? at, at);
+      }
+      return false;
+    });
+    return top;
+  }
+
+  /// Whether [target] is on the page at all, also further down, where no finger can
+  /// reach it yet.
+  bool has(Target target) => _all(target).any((seen) => seen.isThere);
 
   /// Where the thing with [key] is drawn, also when something lies over it.
   Rect? placeOf(Key key) => _byKey(key).firstOrNull?.rect;
@@ -225,7 +246,11 @@ class Eyes {
   Iterable<Seen> _byKey(Key key) {
     final found = <Seen>[];
     _walk((e) {
-      if (e.widget.key != key || !_isDrawn(e)) return true;
+      final isIt = switch (e.widget) {
+        final GuideMark mark => mark.when && mark.part == key,
+        final w => w.key == key,
+      };
+      if (!isIt || !_isDrawn(e)) return true;
       found.add(Seen._(e, _wordsIn(e), canPress: true));
       return false;
     });
@@ -275,7 +300,14 @@ class Eyes {
     if (!e.mounted || !_isDrawn(e)) return false;
     final view = View.maybeOf(e);
     if (view == null) return false;
-    final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
+    // The keyboard lies over the lower end.
+    final ratio = view.devicePixelRatio, full = view.physicalSize / ratio;
+    final screen = Rect.fromLTRB(
+      0,
+      0,
+      full.width,
+      full.height - view.viewInsets.bottom / ratio,
+    );
     final rect = seen.rect;
     if (rect.isEmpty) return false;
     if (whole &&
@@ -286,6 +318,17 @@ class Eyes {
     }
     final part = rect.intersect(screen);
     if (part.width < 1 || part.height < math.min(12, rect.height)) return false;
+    // The bar at the top may lie over its upper edge.
+    if (whole &&
+        rect.height > 24 &&
+        rect.height < screen.height * .8 &&
+        !_isOnTop(
+          e.renderObject!,
+          Offset(part.center.dx, part.top + 5),
+          view.viewId,
+        )) {
+      return false;
+    }
     // Its middle may be a gap between two of its children.
     return [
       part.center,

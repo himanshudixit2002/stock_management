@@ -4,11 +4,143 @@ import 'guide.dart';
 import 'guide_parts.dart';
 import 'target.dart';
 
+/// Which product it is about, on the pages that ask for it first. On a phone it is
+/// chosen from a list, on a computer typed right in the page.
+const _whichProduct = [
+  GuideStep([
+    Way(
+      Target.any([
+        Target.words('Tap to select a product'),
+        Target.words('Tap to choose a product'),
+      ]),
+      Say('Which product? Tap here.', 'Kaunsa product? Yahan dabaiye.'),
+    ),
+  ], onDesk: false),
+  GuideStep(
+    [
+      Way(
+        Target.key(GuidePart.picker),
+        Say('Tap the right one.', 'Jo sahi hai, use dabaiye.'),
+      ),
+    ],
+    onDesk: false,
+    asks: true,
+  ),
+  GuideStep([
+    Way(
+      Target.key(Key('goods-search')),
+      Say(
+        'Type its name. Then press Enter.',
+        'Naam likhiye. Phir Enter dabaiye.',
+      ),
+      by: Doing.typing,
+    ),
+  ], onPhone: false),
+];
+
+/// Where it lies. A shop with one place is not asked.
+const _whichPlace = [
+  GuideStep([
+    Way(
+      Target.words('Choose the place'),
+      Say('Where is it? Tap here.', 'Kahan rakha hai? Yahan dabaiye.'),
+    ),
+  ], onDesk: false),
+  GuideStep(
+    [
+      Way(
+        Target.key(GuidePart.picker),
+        Say('Tap the place.', 'Jagah dabaiye.'),
+      ),
+    ],
+    onDesk: false,
+    asks: true,
+  ),
+  GuideStep([
+    Way(
+      Target.key(GuidePart.places),
+      Say('Where is it? Tap the place.', 'Kahan rakha hai? Jagah dabaiye.'),
+    ),
+  ], onPhone: false),
+];
+
+const _howMany = GuideStep([
+  Way(
+    Target.key(GuidePart.howMany),
+    Say('How many? Type it.', 'Kitne? Likhiye.'),
+    by: Doing.typing,
+  ),
+]);
+
+const _thenTap = Say('Then tap {it}.', 'Phir {it} dabaiye.');
+
 /// The jobs he leads through on the real page, step by step, by topic.
 ///
 /// The words are those on the buttons. A test does every job on the real page, on
 /// a phone and on a computer: when a button gets another name, it turns red.
 const Map<String, Guide> guides = {
+  'adjust': Guide(
+    steps: [
+      ..._whichProduct,
+      ..._whichPlace,
+      GuideStep([
+        Way(
+          Target.words('You counted'),
+          Say('Type how many you counted.', 'Aapne kitne gine, likhiye.'),
+          by: Doing.typing,
+        ),
+      ]),
+      GuideStep([Way(Target.words('Save correction'), _thenTap)]),
+    ],
+    told: r'^Counted ',
+  ),
+  'damage': Guide(
+    steps: [
+      ..._whichProduct,
+      ..._whichPlace,
+      _howMany,
+      GuideStep([
+        Way(
+          Target.key(GuidePart.reasons),
+          Say('What happened? Tap one.', 'Kya hua? Ek dabaiye.'),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.any([
+            Target.words('Report Damage'),
+            Target.words('Keep it for their van'),
+          ]),
+          _thenTap,
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.words('Report Damage'),
+          Say(
+            'Look once more. All right? Tap {it}.',
+            'Ek baar dekhiye. Sahi hai? {it} dabaiye.',
+          ),
+        ),
+      ], asks: true),
+    ],
+    told: r'^Damage reported|^Damaged: | waits for ',
+  ),
+  'stockOut': Guide(
+    steps: [
+      ..._whichProduct,
+      ..._whichPlace,
+      _howMany,
+      GuideStep([
+        Way(
+          Target.key(GuidePart.reasons),
+          Say('Why do they go? Tap one.', 'Kyun ja raha hai? Ek dabaiye.'),
+        ),
+      ]),
+      GuideStep([Way(Target.start('Take '), _thenTap)]),
+    ],
+    told: r' went out$| waits for ',
+  ),
   'stockIn': Guide(
     steps: [
       GuideStep([

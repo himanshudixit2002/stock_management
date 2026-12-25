@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../config/theme.dart';
+import '../guide/guide_parts.dart';
 import '../utils/responsive.dart';
 import 'animations.dart';
 import 'show_sheet.dart';
@@ -226,6 +227,7 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                         ),
                       )
                     : ListView.builder(
+                        key: GuidePart.picker,
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),

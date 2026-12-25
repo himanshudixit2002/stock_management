@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:stock_management/config/theme.dart';
@@ -156,7 +157,14 @@ class Newcomer {
     String text, {
     bool enter = false,
   }) => (at) async {
-    await tester.tapAt(at.center);
+    // There may be buttons beside the box: "+5".
+    final boxes = find
+        .byType(TextField)
+        .hitTestable()
+        .evaluate()
+        .map((e) => tester.getRect(find.byWidget(e.widget)))
+        .where(at.inflate(2).overlaps);
+    await tester.tapAt(boxes.firstOrNull?.center ?? at.center);
     await tester.pump(const Duration(milliseconds: 300));
     tester.testTextInput.enterText(text);
     await tester.pump(const Duration(milliseconds: 100));
@@ -238,7 +246,9 @@ class Newcomer {
       final sentence = way.say.of(GuideTongue.english, put: {'it': spot.words});
       said.add(sentence);
       final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-      if (!(Offset.zero & size).contains(spot.rect.center)) {
+      final screen = (Offset.zero & size).inflate(1);
+      if (!screen.contains(spot.rect.topLeft) ||
+          !screen.contains(spot.rect.bottomRight)) {
         _stuck('it is not on the screen: ${spot.rect}');
       }
       final bubble = tester.getRect(find.byType(GuideSay));
@@ -268,7 +278,23 @@ class Newcomer {
       tester,
       'job_${topicId}_${tester.view.physicalSize.width.round()}_${said.length + 1}',
     );
-    expect(tester.takeException(), isNull);
+    final wrong = tester.takeException();
+    // There is no loudspeaker in a test.
+    if (wrong is! MissingPluginException) expect(wrong, isNull);
+    // "Undo" can still be pressed.
+    for (final message in find.byType(SnackBar).evaluate()) {
+      final undo = find.descendant(
+        of: find.byWidget(message.widget),
+        matching: find.byType(Text),
+      );
+      expect(
+        tester
+            .getRect(find.byType(GuideSay))
+            .overlaps(tester.getRect(undo.first)),
+        isFalse,
+        reason: 'he covers what the app says',
+      );
+    }
     await watch?.call(isDone: true);
   }
 

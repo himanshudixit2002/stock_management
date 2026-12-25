@@ -17,6 +17,7 @@ import '../../providers/vendor_provider.dart';
 import '../../services/buy_lists.dart';
 import '../../services/give_back_service.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/give_back.dart';
 import '../../utils/gone_without_bill.dart';
@@ -571,6 +572,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       index: 2,
       children: [
         QuantityStepper(
+          key: GuidePart.howMany,
           controller: _quantityController,
           unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
           packUnit: _selectedProduct?.packUnit ?? 'box',
@@ -764,6 +766,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                   many: _buildLocationField(context, product!, places),
                 ),
               StockHowMany(
+                key: GuidePart.howMany,
                 controller: _quantityController,
                 focusNode: quantityFocus,
                 product: product,
@@ -917,25 +920,29 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final reason in goneReasons)
-                ChoiceChip(
-                  label: Text(reason),
-                  selected: chosen == reason,
-                  onSelected: (on) => setState(() {
-                    _reasonController.text = on ? reason : '';
-                    if (_goesBack) {
-                      _guessSupplier();
-                    } else {
-                      _selectedVendorId = '';
-                      _selectedVendorName = '';
-                    }
-                  }),
-                ),
-            ],
+          GuideMark(
+            part: GuidePart.reasons,
+            when: said.isEmpty,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final reason in goneReasons)
+                  ChoiceChip(
+                    label: Text(reason),
+                    selected: chosen == reason,
+                    onSelected: (on) => setState(() {
+                      _reasonController.text = on ? reason : '';
+                      if (_goesBack) {
+                        _guessSupplier();
+                      } else {
+                        _selectedVendorId = '';
+                        _selectedVendorName = '';
+                      }
+                    }),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(

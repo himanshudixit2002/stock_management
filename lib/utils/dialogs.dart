@@ -7,6 +7,7 @@ import '../config/motion.dart';
 import '../config/theme.dart';
 import '../services/unsent_changes.dart';
 import '../widgets/animations.dart';
+import 'app_news.dart';
 import 'desk.dart';
 import 'same_name.dart';
 
@@ -374,6 +375,7 @@ void showSuccessSnackBar(
   String message, {
   double foot = 0,
 }) {
+  AppNews.done(message);
   // The green is dark by day and light by night, and so are the words on it.
   final ink = AppTheme.isDark(context) ? AppTheme.toyInk : Colors.white;
   if (_showAbove(
@@ -433,6 +435,7 @@ void showUndoSnackBar(
   VoidCallback onUndo, {
   double foot = 0,
 }) {
+  AppNews.done(message);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(

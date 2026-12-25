@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
+import '../utils/app_news.dart';
 import 'desk/marigold_key.dart';
 
 class _CheckPainter extends CustomPainter {
@@ -43,6 +44,7 @@ Future<void> showSuccessOverlay(
   bool popAfter = true,
   Object? popResult,
 }) async {
+  AppNews.done(message);
   final overlay = Overlay.of(context);
   final originRoute = ModalRoute.of(context);
   late final OverlayEntry entry;

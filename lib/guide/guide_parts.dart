@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// Parts of the pages that have no words of their own, by which a guide of Chiku
 /// finds them. Everything else he finds by the words on it.
@@ -15,4 +15,34 @@ abstract final class GuidePart {
   /// The keys with the ten figures, and where the number appears.
   static const pad = ValueKey('guide-pad');
   static const count = ValueKey('guide-count');
+
+  /// The rows on a sheet to choose from.
+  static const picker = ValueKey('guide-picker');
+
+  /// The places as buttons, on a computer.
+  static const places = ValueKey('guide-places');
+
+  /// Where one types how many, with its buttons.
+  static const howMany = ValueKey('guide-how-many');
+
+  /// The reasons to tap.
+  static const reasons = ValueKey('guide-reasons');
+}
+
+/// Marks [child] as a [part] of the page, but only [when] there is something left
+/// to do there: he does not ask for a place that is chosen already.
+class GuideMark extends StatelessWidget {
+  const GuideMark({
+    super.key,
+    required this.part,
+    this.when = true,
+    required this.child,
+  });
+
+  final Key part;
+  final bool when;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

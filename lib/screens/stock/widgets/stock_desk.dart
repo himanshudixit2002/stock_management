@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/product_model.dart';
 import '../../../models/stock_transaction_model.dart';
 import '../../../providers/auth_provider.dart';
@@ -334,50 +335,56 @@ class StockPlaces extends StatelessWidget {
     return DeskLabel(
       label,
       error: error,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, place) in places.indexed)
-                ChoiceChip(
-                  focusNode: i == 0 ? focusNode : null,
-                  label: Text.rich(
-                    TextSpan(
-                      text: place,
-                      children: [
-                        if (line?.call(place) case final line?)
-                          TextSpan(
-                            text: '  $line',
-                            style: const TextStyle(fontWeight: FontWeight.w400),
-                          ),
-                      ],
-                    ),
-                  ),
-                  selected: place == chosen,
-                  onSelected: (on) => onChosen(on ? place : null),
-                ),
-              if (onNew case final onNew?)
-                ActionChip(
-                  avatar: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('A new place'),
-                  onPressed: onNew,
-                ),
-            ],
-          ),
-          if (help case final help?) ...[
-            const SizedBox(height: 8),
-            Text(
-              help,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ],
-        ],
+      child: GuideMark(
+        part: GuidePart.places,
+        when: chosen == null || chosen!.isEmpty,
+        child: _choices(context),
       ),
     );
   }
+
+  Widget _choices(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (i, place) in places.indexed)
+            ChoiceChip(
+              focusNode: i == 0 ? focusNode : null,
+              label: Text.rich(
+                TextSpan(
+                  text: place,
+                  children: [
+                    if (line?.call(place) case final line?)
+                      TextSpan(
+                        text: '  $line',
+                        style: const TextStyle(fontWeight: FontWeight.w400),
+                      ),
+                  ],
+                ),
+              ),
+              selected: place == chosen,
+              onSelected: (on) => onChosen(on ? place : null),
+            ),
+          if (onNew case final onNew?)
+            ActionChip(
+              avatar: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('A new place'),
+              onPressed: onNew,
+            ),
+        ],
+      ),
+      if (help case final help?) ...[
+        const SizedBox(height: 8),
+        Text(
+          help,
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+        ),
+      ],
+    ],
+  );
 }
 
 /// Boxes and loose pieces typed apart, with their sum in [total].

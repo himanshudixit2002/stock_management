@@ -42,8 +42,40 @@ class Screen implements GuideStage {
     _ => null,
   };
 
+  /// Further down on the page.
+  final Map<String, double> lower = {};
+
+  /// Something lies over the page: it cannot be scrolled there.
+  bool isStuck = false;
+
   @override
-  Future<void> bring(Target target) async {}
+  ({int number, String words}) news = (number: 3, words: 'Counted 1 pcs');
+
+  void say(String words) => news = (number: news.number + 1, words: words);
+
+  @override
+  bool has(Target target) => switch (target) {
+    _ when find(target) != null => true,
+    WordsTarget(:final words) => lower.containsKey(words),
+    StartTarget(:final words) => lower.keys.any((k) => k.startsWith(words)),
+    _ => false,
+  };
+
+  @override
+  Future<void> bring(Target target) async {
+    if (isStuck || find(target) != null) return;
+    for (final words in [...lower.keys]) {
+      final top = lower[words]!;
+      put(words, top: top);
+      if (find(target) == null) {
+        things.remove(words);
+        continue;
+      }
+      did.add('bring $words');
+      lower.remove(words);
+    }
+  }
+
   @override
   bool isOpen(Topic topic) => page == topic.id;
   @override
@@ -111,14 +143,14 @@ void main() {
       time.elapse(Duration(milliseconds: (seconds * 1000).round()));
 
   /// To the first step, on the page.
-  void begin(FakeAsync time, {Topic? on}) {
+  void begin(FakeAsync time, {Topic? on, int? of}) {
     screen
       ..page = 'job'
       ..put('Metro');
     unawaited(runner.start(on ?? topic()));
     wait(time, 7);
     expect(runner.at, GuideAt.step);
-    expect((runner.number, runner.of), (1, screen.isDesk ? 4 : 5));
+    expect((runner.number, runner.of), (1, of ?? (screen.isDesk ? 4 : 5)));
   }
 
   test('the button is here: he walks to it, says its name, and opens it', () {
@@ -331,6 +363,64 @@ void main() {
         ..put('Next', top: 600);
       wait(time, 1);
       expect(runner.number, 3);
+    });
+  });
+
+  test('the next thing is further down: he brings it, but hurries nobody', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..put('How many', top: 500)
+        ..put('Put 1 thing in stock', top: 900)
+        ..lower['Next'] = 640;
+      wait(time, 1.5);
+      expect(runner.number, 3);
+      screen.write('How many', '20');
+      wait(time, 1.5);
+      expect(runner.number, 3, reason: 'they may still be typing');
+      wait(time, 2);
+      // Not to the last button, which can be seen: this one comes before it.
+      expect(runner.number, 4);
+      expect(screen.did, contains('bring Next'));
+    });
+  });
+
+  test('it is covered: he takes the one that can be reached', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..isStuck = true
+        ..things.clear()
+        ..put('Put 1 thing in stock', top: 700)
+        ..lower['Next'] = 640;
+      wait(time, 2);
+      expect(runner.number, 5);
+    });
+  });
+
+  test('the app says it is saved, and the page is gone at once', () {
+    run((time) {
+      const job = Guide(
+        steps: [
+          GuideStep([Way(Target.words('Metro'), _say)]),
+        ],
+        told: r'^Counted \d+',
+      );
+      begin(time, on: topic(guide: job), of: 1);
+      wait(time, 2);
+      expect(runner.at, GuideAt.step, reason: 'that was said before');
+      screen.say('A copy is made');
+      wait(time, 1);
+      expect(runner.at, GuideAt.step);
+      screen
+        ..say('Counted 12 pcs at Shop')
+        ..things.clear()
+        ..page = null;
+      wait(time, .3);
+      expect(runner.at, GuideAt.done);
     });
   });
 

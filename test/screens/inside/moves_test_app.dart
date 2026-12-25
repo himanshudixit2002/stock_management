@@ -416,6 +416,8 @@ class MovesApp {
     double textScale = 1,
     bool dark = false,
     bool still = false,
+    // Stands in the place of the app and of [screen], with the same shop.
+    Widget? app,
   }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = size;
@@ -461,20 +463,25 @@ class MovesApp {
             create: (_) => _BillingOn(),
           ),
         ],
-        child: MaterialApp(
-          navigatorKey: navigator,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          home: const Scaffold(body: Center(child: Text('the page before'))),
-          onGenerateRoute: (settings) {
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => const Scaffold(body: Text('another page')),
-            );
-          },
-        ),
+        child:
+            app ??
+            MaterialApp(
+              navigatorKey: navigator,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              home: const Scaffold(
+                body: Center(child: Text('the page before')),
+              ),
+              onGenerateRoute: (settings) {
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => const Scaffold(body: Text('another page')),
+                );
+              },
+            ),
       ),
     );
+    if (app != null) return tester.pump();
     navigator.currentState!.push(
       MaterialPageRoute<void>(builder: (_) => screen),
     );

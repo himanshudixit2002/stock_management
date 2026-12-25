@@ -23,8 +23,14 @@ abstract interface class GuideStage {
   /// What [target] is right now, if a finger can reach it.
   Spot? find(Target target);
 
+  /// Whether it is on the page at all, also further down.
+  bool has(Target target);
+
   /// Scrolls to it.
   Future<void> bring(Target target);
+
+  /// The last thing the app said was done, and how many there were.
+  ({int number, String words}) get news;
 
   /// Whether the page of [topic], or one that belongs to its job, is on top.
   bool isOpen(Topic topic);
@@ -74,6 +80,9 @@ class GuideRunner extends ChangeNotifier {
   /// In looks: written and then left alone; nothing there; cheering.
   static const _quietLooks = 5, _lostLooks = 8, _cheerLooks = 40;
 
+  /// Before he moves the page under somebody who may still be typing.
+  static const _restLooks = 8;
+
   static const _opensIt = Say(
     'This is {it}. I open it for you.',
     'Yeh hai {it}. Main khol deta hoon.',
@@ -118,6 +127,12 @@ class GuideRunner extends ChangeNotifier {
 
   /// "1 thing is in." may still stand there from last time.
   bool _doneIsNews = false;
+  int _newsBefore = 0;
+
+  /// The page is on its way to something further down, and what could not be had
+  /// that way: it is covered.
+  bool _brings = false;
+  final Set<int> _outOfReach = {};
 
   // ------------------------------------------------------------------ from start
 
@@ -180,7 +195,10 @@ class GuideRunner extends ChangeNotifier {
   Future<void> _begin(Guide guide, int run) async {
     _steps = guide.stepsFor(desk: stage.isDesk);
     _stock?.begin();
-    _doneIsNews = stage.find(guide.done) == null;
+    _doneIsNews = !_seesDone(guide);
+    _newsBefore = stage.news.number;
+    _brings = false;
+    _outOfReach.clear();
     var first = _nextFrom(0);
     if (first == null) {
       // Further down, perhaps.
@@ -229,14 +247,29 @@ class GuideRunner extends ChangeNotifier {
     }
   }
 
+  bool _seesDone(Guide guide) => switch (guide.done) {
+    final done? => stage.find(done) != null,
+    null => false,
+  };
+
+  /// The app said it, or it stands on the page.
+  bool _isDone(Guide guide) {
+    final news = stage.news;
+    if (guide.told case final told? when news.number > _newsBefore) {
+      if (RegExp(told).hasMatch(news.words)) return true;
+    }
+    if (_seesDone(guide)) return _doneIsNews;
+    _doneIsNews = true;
+    return false;
+  }
+
   void _lookAtStep(Topic topic, Guide guide) {
-    if (stage.find(guide.done) == null) {
-      _doneIsNews = true;
-    } else if (_doneIsNews) {
+    if (_isDone(guide)) {
       _news = _stock?.change;
       _cheered = 0;
       return _go(GuideAt.done);
     }
+    if (_brings) return;
     final here = _onScreen(_i);
     if (here != null) {
       final (way, spot) = here;
@@ -256,14 +289,25 @@ class GuideRunner extends ChangeNotifier {
           (_wrote || next != null && !_there.contains(next)) &&
               (written.isEmpty || _quiet >= _quietLooks),
       };
-      if (finished && next != null) return _comes(next);
+      if (finished) {
+        final lower = _lowerFrom(_i + 1, before: next);
+        if (lower == null) {
+          if (next != null) return _comes(next);
+        } else if (way.by == Doing.tap || _quiet >= _restLooks) {
+          unawaited(_bring(lower));
+          return;
+        }
+      }
       if (_at == GuideAt.lost || !identical(way, _way)) return _comes(_i);
       _coming = null;
       return _see(spot);
     }
-    if (_nextFrom(_i + 1) ?? _backFrom(_i) case final other?) {
-      return _comes(other);
+    final next = _nextFrom(_i + 1);
+    if (_lowerFrom(_i + 1, before: next) case final lower?) {
+      unawaited(_bring(lower));
+      return;
     }
+    if (next ?? _backFrom(_i) case final other?) return _comes(other);
     _coming = null;
     if (stage.isCovered) {
       _missing = 0;
@@ -278,6 +322,7 @@ class GuideRunner extends ChangeNotifier {
   }
 
   (Way, Spot)? _onScreen(int step) {
+    if (_steps[step].asks && !stage.isCovered) return null;
     for (final way in _steps[step].ways) {
       if (stage.find(way.target) case final spot?) {
         final reads = way.reads;
@@ -300,6 +345,41 @@ class GuideRunner extends ChangeNotifier {
       if (_onScreen(i) != null) return i;
     }
     return null;
+  }
+
+  /// The first step after this one that is on the page, but further down, and comes
+  /// earlier than [before], which can be seen.
+  int? _lowerFrom(int step, {int? before}) {
+    for (var i = step; i < (before ?? _steps.length); i++) {
+      if (_outOfReach.contains(i)) continue;
+      if (_steps[i].asks && !stage.isCovered) continue;
+      if (_steps[i].ways.any((way) => stage.has(way.target))) return i;
+    }
+    return null;
+  }
+
+  Future<void> _bring(int step) async {
+    // The page may still be building itself.
+    final coming = (step, _steps[step].ways.first);
+    if (coming != _coming) {
+      _coming = coming;
+      return;
+    }
+    _brings = true;
+    final run = _run;
+    for (final way in _steps[step].ways) {
+      if (!stage.has(way.target)) continue;
+      await stage.bring(way.target);
+      break;
+    }
+    if (run != _run) return;
+    _brings = false;
+    if (_at != GuideAt.step && _at != GuideAt.lost) return;
+    if (_onScreen(step) == null) {
+      _outOfReach.add(step);
+    } else {
+      _take(step);
+    }
   }
 
   /// Something earlier has to be done again. The first of what has just appeared,
@@ -330,12 +410,23 @@ class GuideRunner extends ChangeNotifier {
     _found = _last = spot.written;
     _quiet = _missing = 0;
     _coming = null;
+    _outOfReach.clear();
     _there = {
       for (var i = 0; i < _steps.length; i++)
         if (_onScreen(i) != null) i,
     };
     _go(GuideAt.step);
-    unawaited(stage.walkTo(spot.rect));
+    unawaited(_show(way, spot));
+  }
+
+  /// All of it comes into view, and then he goes there.
+  Future<void> _show(Way way, Spot spot) async {
+    final run = _run;
+    await stage.bring(way.target);
+    if (run != _run || !identical(way, _way) || _at != GuideAt.step) return;
+    final now = stage.find(way.target) ?? spot;
+    _see(now);
+    await stage.walkTo(now.rect);
   }
 
   void _see(Spot? spot) {
