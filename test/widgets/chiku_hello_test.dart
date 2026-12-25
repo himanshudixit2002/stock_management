@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
+import 'package:stock_management/widgets/chiku/chiku_drawing.dart' show Fur;
 import 'package:stock_management/widgets/desk/desk_nav.dart';
 import 'package:stock_management/widgets/desk/desk_shell.dart';
 import 'package:stock_management/widgets/floating_bottom_nav.dart'
@@ -137,13 +139,39 @@ void main() {
 
   final hello = find.byType(ChikuHello);
 
+  /// How many dots of the picture have the pink of his cheeks and ears. Nothing else
+  /// on it has that.
+  Future<int> pinkOf(WidgetTester tester) async {
+    final picture = tester.renderObject<RenderRepaintBoundary>(
+      find.descendant(of: hello, matching: find.byType(RepaintBoundary)).first,
+    );
+    final dots = (await tester.runAsync(() async {
+      final image = await picture.toImage();
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!.buffer.asUint32List();
+    }))!;
+    final pink = Fur.pink.toARGB32() & 0xffffff;
+    int near(int dot) {
+      // Red, green and blue stand the other way round in a picture.
+      final (r, g, b) = (dot & 255, dot >> 8 & 255, dot >> 16 & 255);
+      return (r - (pink >> 16)).abs() +
+          (g - (pink >> 8 & 255)).abs() +
+          (b - (pink & 255)).abs();
+    }
+
+    return dots.where((dot) => near(dot) < 24).length;
+  }
+
   testWidgets('he says hello on Home, and never again', (tester) async {
     await open(tester);
     expect(hello, findsNothing, reason: 'Home comes first');
     await pass(tester, 2);
     expect(hello, findsOneWidget);
     expect(ChikuDoor.out.value, isTrue, reason: 'there is only one of him');
+    expect(await pinkOf(tester), 0, reason: 'only his parcel');
     await pass(tester, 4.5);
+    expect(await pinkOf(tester), greaterThan(100));
     expect(find.text("Hello! I'm Chiku."), findsOneWidget);
     expect(find.text('Need any help? Just ask me.'), findsOneWidget);
     expect(
@@ -299,6 +327,7 @@ void main() {
     expect(hello, findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
     expect(find.text("Hello! I'm Chiku."), findsOneWidget);
+    expect(await pinkOf(tester), greaterThan(100), reason: 'he is in it');
     await tester.tap(find.text('Okay'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));

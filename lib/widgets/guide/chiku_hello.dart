@@ -148,6 +148,7 @@ class ChikuHelloState extends State<ChikuHello>
     if (_said == 4) return;
     _grown = _open = _out = _outTo = _rays = 1;
     _high = _falls = 0;
+    _opens = true;
     _said = 4;
     _act = _Act.speaks;
     _him
