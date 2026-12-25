@@ -20,6 +20,7 @@ from facts import fact_store
 from test_model import Google, says
 from test_shop_scan import WAV
 from test_spending import COSTS, HARD, JPEG, PDF, PHONE
+from test_voice import tone
 
 import model
 
@@ -37,7 +38,7 @@ def google(monkeypatch):
     monkeypatch.setattr(model, "_async_client", lambda: httpx.AsyncClient(transport=transport))
     monkeypatch.setattr(model, "_client", httpx.Client(transport=transport))
     monkeypatch.setattr(model.httpx, "post", lambda *_, **__: made.asked.append("counted") or httpx.Response(200, json={"totalTokens": 5}))
-    monkeypatch.setattr(voice_cloud, "_post", lambda *_: made.asked.append("spoken") or b"mp3")
+    monkeypatch.setattr(voice_cloud, "_ask_google", lambda *_: made.asked.append("spoken") or iter([tone(600)]))
     shop_scan.reset()
     return made
 
@@ -75,7 +76,7 @@ def file(data, mime="image/jpeg"):
 # Google is not asked
 # ---------------------------------------------------------------------------
 
-EVERYTHING = {**COSTS, "/api/speak": {"text": "Hello there"}, "/api/bills/scan": file(PDF, "application/pdf")}
+EVERYTHING = {**COSTS, "/api/speak": {"text": "Hello there"}, "/api/voice": {"lines": [{"text": "Hello there"}]}, "/api/bills/scan": file(PDF, "application/pdf")}
 
 
 @pytest.mark.parametrize("path", EVERYTHING)
@@ -97,7 +98,7 @@ def test_a_customer_always_gets_the_real_one(api, shop, google, hosted, path):
     for device in (PHONE, "", "Practice", "practice-2"):
         google.asked.clear()
         shop_scan.reset()
-        voice_cloud._clips.clear()
+        voice_cloud._takes.clear()
         reply = send(api, path, device, **EVERYTHING[path])
         assert google.asked and "ractice" not in reply.text, device
 

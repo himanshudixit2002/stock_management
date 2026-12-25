@@ -8,10 +8,14 @@ python-dotenv>=1.2.3           # .env on a developer's machine
 # The shop's records
 firebase-admin>=6.0.0          # brings google-auth and Firestore
 
-# Google's models and voice, called over plain HTTP (model.py, voice_cloud.py)
+# Google's models, called over plain HTTP (model.py)
 httpx>=0.27.0
 google-auth>=2.23.0
 requests>=2.31.0               # google-auth signs in with it
+
+# Nova's voice: sent while it is being made, which plain HTTP cannot do, and packed as MP3
+google-cloud-texttospeech>=2.29.0
+lameenc>=1.8.0
 
 # Names that sound alike
 rapidfuzz>=3.6.0

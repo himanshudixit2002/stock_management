@@ -42,7 +42,8 @@ _TAGS = re.compile(r"\[(?:STATS|ACTION|PENDING):.*?\]", re.DOTALL)
 _MARKS = re.compile(r"[*~`]+|(?<!\w)_|_(?!\w)")
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _SENTENCE = re.compile(r"(?<=[.!?।])\s+")
-_RUPEES = re.compile(r"₹\s?(-?[\d,]+(?:\.\d+)?)")
+# "₹40/kg" and "₹10-15" are left to voice_words.py: there the rupees come after more than the number.
+_RUPEES = re.compile(r"(?<!\d[–-])₹\s?(-?\d+(?:,\d+)*(?:\.\d+)?(?:\s(?:lakhs?|lacs?|crores?|hazaar|thousand)\b)?)(?![\d/+–A-Za-z-]|[,.]\d)")
 _WORD = re.compile(r"[A-Za-z]+(?:'[a-z]+)?")
 
 
@@ -118,21 +119,32 @@ def _english(said: str) -> str:
 def _hindi(said: str) -> str:
     said = _RUPEES.sub(r"\1 रुपये", said)
     said = re.sub(r"(\d)\.00\b", r"\1", said).replace("→", " से ").replace("%", " परसेंट")
-    said = re.sub(r"\bpcs\b", "पीस", said)
+    said = in_script(re.sub(r"\bpcs\b", "पीस", said))
+    return re.sub(r"\s+", " ", re.sub(r"(?<=[\u0900-\u097F])\.(?=\s|$)", "।", said)).strip()
+
+
+# People and goods with the name of a Hindi word: "Das ka udhaar" is not what ten owe.
+_NAMES_TOO = set("das band banana sun teen bees mast mat goli gin logo manga mil mile late clear petrol".split())
+_AFTER_A_NAME = re.compile(r"-|\s+(?:[A-Z]|(?:ka|ke|ki|ko|se|par|pe|ne|mein|aur|ab)\b)")
+
+
+def in_script(said: str) -> str:
+    """The Hindi words of [said] in Hindi letters, word for word. Names and English stay as they are."""
 
     def script(m: re.Match) -> str:
         word = m.group(0)
+        if len(word) > 1 and word.isupper():
+            return word                          # "AA Battery"
         # A capital inside a sentence is a name, and names keep their letters.
         start = m.start() == 0 or said[: m.start()].rstrip()[-1:] in ".!?।"
-        if word[0].isupper() and not start:
+        if word[0].isupper() and (not start or word.lower() in _NAMES_TOO and _AFTER_A_NAME.match(said, m.end())):
             return word
         # "The Power" is a name; "kitne the" is not.
         if word.lower() == "the" and said[m.end() :].lstrip()[:1].isupper():
             return word
         return HINDI.get(word.lower(), word)
 
-    said = _WORD.sub(script, said)
-    return re.sub(r"\s+", " ", re.sub(r"(?<=[\u0900-\u097F])\.(?=\s|$)", "।", said)).strip()
+    return _WORD.sub(script, said)
 
 
 def unwritten(text: str) -> List[str]:

@@ -14,7 +14,8 @@ from typing import Optional
 
 # Distinctly Hindi tokens as they are typed on a phone keyboard. English
 # inventory words (`stock`, `order`) are omitted on purpose — they appear in
-# both languages and would paint every lookup as Hinglish.
+# both languages and would paint every lookup as Hinglish. The app has the same list
+# (nova_voices.dart), for what it says before this server has seen the line.
 _MARKERS = frozenset({
     "kya", "hai", "hain", "ho", "hun", "hoon", "kitna", "kitne", "kitni",
     "dikhao", "dikha", "dikhaiye", "batao", "bata", "bataiye", "karo",
@@ -34,6 +35,8 @@ _MARKERS = frozenset({
     "ne", "diya", "diye", "liya", "liye", "lena", "dena", "rakh", "rakho", "mangao", "yaad", "dila", "dilao", "kal", "aaj",
     "parso", "mila", "mili", "tha", "thi", "rupaye", "sabse", "paas", "kharch", "hisaab", "bhejo", "bhej", "kuch", "bhi",
     "phir", "raha", "rahi", "bolo", "sunao", "suno", "zara", "jara",
+    "bana", "banao", "badal", "badlo", "khol", "kholo", "likh", "likho", "hatao", "jodo", "laga", "lagao", "kardo", "rahe", "hua", "hui",
+    "kise", "kiska", "kiski", "kiske", "kisse", "bache", "samaan", "saamaan", "hisab", "paise", "aap", "aapka", "ke", "kyon", "sab",
 })
 
 _WORD = re.compile(r"[a-zA-Z]+")

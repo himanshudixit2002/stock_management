@@ -10,20 +10,22 @@ and made-up bills and shelves that go through the same checks as real ones.
   itself the device ``practice``. Anybody may say so: they only get answers that are made up.
 
 What is made up says so: the supplier is "Practice Traders", an advice begins with "Practice
-answer". Nothing of it is remembered for anybody else.
+answer". Her voice only hums. Nothing of it is remembered for anybody else.
 """
 
 from __future__ import annotations
 
+import array
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from rapidfuzz import fuzz, process
 
@@ -228,6 +230,26 @@ def _setup_plan(description: str) -> str:
         "business_type": kind, "business_label": kind.replace("_", " ").title(), "summary": "This is a practice plan, made without the real AI.", "details": {}, "tax_rate": None,
         "needs": ["billing", "counter", "credit"], "unsure": ["gst"], "categories": ["Practice goods", "Other"], "units": ["pcs", "kg"], "sizes": [], "locations": ["Shop"], "brands": [], "items": [], "settings": [],
     })
+
+
+# ---------------- her voice ----------------
+
+
+def hum(line: Sequence[Any]) -> Iterator[bytes]:
+    """[line] hummed, a note for each syllable and a rest where she breathes. So words that light
+    up, turns and pauses can be tried for nothing, and nobody takes it for her."""
+    rate = 24_000
+
+    def note(ms: int, loud: int, pitch: float) -> bytes:
+        count = rate * ms // 1000
+        wave = (math.sin(2 * math.pi * pitch * n / rate) * min(1.0, n / 240, (count - n) / 240) for n in range(count))
+        return array.array("h", (int(loud * w) for w in wave)).tobytes()
+
+    for word in line:
+        for at in range(round(word.beats)):
+            yield note(140, 5000, 220 - 12 * (at % 3)) + bytes(2 * rate * 20 // 1000)
+        if word.rest:
+            yield bytes(2 * rate * 280 // 1000)
 
 
 _MAKERS = {

@@ -12,15 +12,16 @@ It is worked on once (``_once``): the second gets the reply to the first. Otherw
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import time
 from collections import OrderedDict
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, Iterator, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import auth
 import log
@@ -211,8 +212,58 @@ async def warm(principal: auth.Principal = Depends(auth.verified_principal)) -> 
     answers, and it can be done while they are still speaking.
     """
     facts: InventoryFacts = await asyncio.to_thread(fact_store.get, principal.company_id)
-    await asyncio.gather(asyncio.to_thread(names_for, facts), asyncio.to_thread(model.warm))
+    await asyncio.gather(asyncio.to_thread(names_for, facts), asyncio.to_thread(model.warm), asyncio.to_thread(voice_cloud.wake))
     return {"status": "ready", "natural_voice": voice_cloud.enabled()}
+
+
+class VoiceLine(BaseModel):
+    text: str
+    lang: str = "en-IN"
+    # The same words in every shop, like a question of the setup talk. They are made once for all.
+    same: bool = False
+
+
+class VoiceRequest(BaseModel):
+    lines: List[VoiceLine] = Field(max_length=12)
+
+
+@router.post("/api/voice")
+async def voice(request: VoiceRequest, principal: auth.Principal = Depends(auth.verified_principal)) -> StreamingResponse:
+    """Lines in Nova's voice, a line of JSON for each piece as soon as it is made.
+
+    First ``voice``, which the app keeps pieces under. Then for each piece ``line``, ``sound``
+    (base64), ``ms``, ``ends`` (when each of its words is over) and ``shape`` (how loud), and
+    ``end`` after the last piece of a line. ``quiet`` says why there is no more.
+
+    Not counted against the questions a shop may ask: every answer is followed by one of
+    these. It has limits of its own (``voice_cloud.py``).
+    """
+    name = voice_cloud.voice()
+
+    def begin(line: VoiceLine) -> Optional[Iterator[voice_cloud.Piece]]:
+        try:
+            return voice_cloud.speak(line.text, line.lang, line.same, principal.uid)
+        except voice_cloud.Quiet as why:
+            if str(why) != "nothing":
+                raise
+            return None                          # a name in letters she cannot read, say
+
+    def out() -> Iterator[Dict[str, Any]]:
+        yield {"voice": voice_cloud.voice_id(name)}
+        try:
+            # All are begun at once, so that the second is there when the first has been said.
+            lines = [begin(line) for line in request.lines]
+            if not any(lines):
+                raise voice_cloud.Quiet("nothing")
+            for at, pieces in enumerate(lines):
+                for piece in pieces or ():
+                    yield {"line": at, "sound": base64.b64encode(piece.sound).decode(), "ms": piece.ms, "ends": piece.ends, "shape": piece.shape}
+                yield {"line": at, "end": True}
+            voice_cloud.settle()
+        except voice_cloud.Quiet as why:
+            yield {"quiet": str(why)}
+
+    return StreamingResponse((json.dumps(row) + "\n" for row in out()), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 class SpeakRequest(BaseModel):
@@ -221,13 +272,9 @@ class SpeakRequest(BaseModel):
 
 
 @router.post("/api/speak", response_class=Response)
-async def speak(request: SpeakRequest, _: auth.Principal = Depends(auth.verified_principal)) -> Response:
-    """One line in the natural voice, or 204 to say it with the phone's own.
-
-    Not counted against the questions a shop may ask: every answer is followed by one of
-    these. It has a monthly limit of its own.
-    """
-    clip, why = await asyncio.to_thread(voice_cloud.say, request.text, request.lang)
+async def speak(request: SpeakRequest, principal: auth.Principal = Depends(auth.verified_principal)) -> Response:
+    """The whole line as one clip, for apps before 1.0.46, or 204: they then use the phone's own voice."""
+    clip, why = await asyncio.to_thread(voice_cloud.whole, request.text, request.lang, principal.uid)
     if clip is None:
         return Response(status_code=204, headers={"x-nova-voice": why})
     return Response(clip, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})

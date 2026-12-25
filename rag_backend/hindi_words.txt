@@ -18,6 +18,7 @@ aata आता
 aath आठ
 aaya आया
 aaye आए
+aayega आएगा
 aayi आई
 ab अब
 abhi अभी
@@ -451,6 +452,7 @@ kholti खोलती
 kholun खोलूँ
 khud ख़ुद
 khul खुल
+khula खुला
 khulega खुलेगा
 khushi ख़ुशी
 ki की
@@ -664,6 +666,7 @@ rukiye रुकिए
 rupaye रुपये
 saaf साफ़
 saal साल
+saamaan सामान
 saamne सामने
 saara सारा
 saare सारे

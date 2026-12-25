@@ -10,7 +10,6 @@ import inspect
 import json
 import os
 import re
-import threading
 
 import chips
 import hearing
@@ -22,7 +21,6 @@ import persona
 import phrases
 import pytest
 import units
-import voice_cloud
 import voice_text
 from asks import WHEN, Ask
 from conftest import Talk, bill, customers, open_shop, product, sold, words_of
@@ -259,49 +257,6 @@ def test_every_hindi_line_of_her_manners_can_be_spoken():
                 line = fn(**{k: True if k == "hinglish" else given[k] for k in asks_for})
                 left.update({w: name for w in foreign(line)})
     assert not left
-
-
-# ---------------------------------------------------------------------------
-# The natural voice
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def voice(monkeypatch):
-    """Turned on, with a made-up Google that gives back three letters."""
-    made = []
-    monkeypatch.setenv("NOVA_CLOUD_VOICE", "Sulafat")
-    monkeypatch.setattr(voice_cloud, "_post", lambda body: made.append(body) or b"mp3")
-    return made
-
-
-def test_the_natural_voice_is_off_until_somebody_turns_it_on():
-    assert voice_cloud.say("Namaste", "hi-IN") == (None, "off")
-
-
-def test_a_line_said_before_is_not_paid_for_twice(voice, monkeypatch):
-    assert voice_cloud.say("नमस्ते", "hi-IN") == voice_cloud.say("नमस्ते", "hi-IN") == (b"mp3", "")
-    assert len(voice) == 1 and voice[0]["voice"] == {"languageCode": "hi-IN", "name": "hi-IN-Chirp3-HD-Sulafat"}
-    monkeypatch.setattr(voice_cloud, "MONTHLY_CHARS", 10)
-    assert voice_cloud.say("kuch aur, thoda lamba", "hi-IN") == (None, "monthly limit reached")
-
-
-def test_when_the_natural_voice_fails_the_phones_own_is_used(voice, monkeypatch):
-    def broken(_):
-        raise TimeoutError("slow")
-
-    monkeypatch.setattr(voice_cloud, "_post", broken)
-    assert voice_cloud.say("hello there", "en-IN") == (None, "unavailable")
-    assert not voice_cloud._making
-
-
-def test_a_line_asked_for_twice_at_once_is_made_once(monkeypatch):
-    made, go = [], threading.Event()
-    monkeypatch.setenv("NOVA_CLOUD_VOICE", "Sulafat")
-    monkeypatch.setattr(voice_cloud, "_post", lambda body: made.append(body) or go.wait(2) and b"mp3")
-    voice_cloud.ahead({"text": "अभी बताती हूँ", "lang": "hi-IN"})
-    threading.Timer(0.05, go.set).start()
-    assert voice_cloud.say("अभी बताती हूँ", "hi-IN") == (b"mp3", "") and len(made) == 1
 
 
 # ---------------------------------------------------------------------------
