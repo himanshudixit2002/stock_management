@@ -195,7 +195,6 @@ void main() {
       expect(find.text('−3 pcs'), findsOneWidget);
       expect(find.text('−30 pcs'), findsOneWidget);
       expect(find.text('8 pcs'), findsOneWidget);
-      expect(find.text('About 1 a day'), findsOneWidget);
     });
 
     testWidgets('loads its history once, whatever else changes', (

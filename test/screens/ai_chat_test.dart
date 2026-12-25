@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/ai/ai_chat_screen.dart';
 import 'package:stock_management/screens/ai/widgets/chat_empty_state.dart';
-import 'package:stock_management/screens/ai/widgets/chat_payload_cards.dart';
 import 'package:stock_management/screens/ai/widgets/chat_status.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 
@@ -44,7 +43,7 @@ AskStream _streamOf(List<Map<String, dynamic>> events) {
 
 Map<String, dynamic> _done(String answer) => {
   'type': 'done',
-  'response': RagResponse(answer, null, responseKind: 'prose'),
+  'response': RagResponse(answer, responseKind: 'prose'),
 };
 
 /// Repeated `pump()` rather than `pumpAndSettle()`: the entrance animations and
@@ -416,7 +415,6 @@ void main() {
               'type': 'done',
               'response': RagResponse(
                 'Confirm bulk change',
-                null,
                 responseKind: 'bulk_preview',
                 pendingAction: bulkAction(),
               ),
@@ -435,6 +433,51 @@ void main() {
       expect(find.text('Confirm all 2'), findsOneWidget);
     });
 
+    testWidgets('a card for several products says where each one goes', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          askStream: _streamOf([
+            {
+              'type': 'done',
+              'response': RagResponse(
+                'Adding 5 Mango Drink and 3 Hand Wash. Shall I?',
+                responseKind: 'bulk_preview',
+                pendingAction: {
+                  'tool': '__bulk__',
+                  'inner_tool': 'update_stock',
+                  'title': 'Add stock to 2 products',
+                  'count': 2,
+                  'targets': [
+                    {
+                      'name': 'Mango Drink',
+                      'stock': 0,
+                      'change': 5,
+                      'place': 'Main Store',
+                    },
+                    {
+                      'name': 'Hand Wash',
+                      'stock': 2,
+                      'change': 3,
+                      'place': 'Warehouse',
+                    },
+                  ],
+                },
+              ),
+            },
+          ]),
+        ),
+      );
+      await _settle(tester);
+      await _ask(tester, '5 mango drink aur 3 hand wash aa gaye');
+      await _settle(tester);
+
+      expect(find.text('Add stock to 2 products'), findsOneWidget);
+      expect(find.text('Main Store'), findsOneWidget);
+      expect(find.text('Warehouse'), findsOneWidget);
+    });
+
     testWidgets('a long bulk list collapses and expands', (tester) async {
       await tester.pumpWidget(
         _host(
@@ -443,7 +486,6 @@ void main() {
               'type': 'done',
               'response': RagResponse(
                 'Confirm bulk change',
-                null,
                 responseKind: 'bulk_preview',
                 pendingAction: bulkAction(count: 9),
               ),
@@ -477,7 +519,6 @@ void main() {
           'type': 'done',
           'response': RagResponse(
             'ok',
-            null,
             responseKind: asked.length == 1 ? 'bulk_preview' : 'executed',
             pendingAction: asked.length == 1 ? bulkAction() : null,
           ),
@@ -511,7 +552,6 @@ void main() {
           'type': 'done',
           'response': RagResponse(
             '2 products are low.',
-            null,
             responseKind: 'report',
             suggestions: asked.length == 1
                 ? const [
@@ -559,7 +599,6 @@ void main() {
             asked.length == 1
                 ? 'Confirm this change'
                 : 'Cancelled — nothing was changed.',
-            null,
             responseKind: asked.length == 1 ? 'preview' : 'prose',
             pendingAction: asked.length == 1
                 ? {
@@ -601,7 +640,7 @@ void main() {
       }) async* {
         asked.add(question);
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        yield {'type': 'done', 'response': RagResponse('ok', null)};
+        yield {'type': 'done', 'response': RagResponse('ok')};
       }
 
       await tester.pumpWidget(_host(askStream: ask));
@@ -629,7 +668,6 @@ void main() {
               'type': 'done',
               'response': RagResponse(
                 '2 low',
-                null,
                 responseKind: 'report',
                 items: const [
                   {'name': 'Cannula 18G', 'stock': 4, 'threshold': 20},
@@ -663,7 +701,6 @@ void main() {
               'type': 'done',
               'response': RagResponse(
                 'Confirm this change',
-                null,
                 responseKind: 'preview',
                 pendingAction: const {
                   'tool': 'update_stock',
@@ -716,7 +753,6 @@ void main() {
                     'type': 'done',
                     'response': RagResponse(
                       'Confirm this change',
-                      null,
                       responseKind: 'preview',
                       pendingAction: const {
                         'tool': 'update_stock',
@@ -730,11 +766,7 @@ void main() {
                 } else {
                   yield {
                     'type': 'done',
-                    'response': RagResponse(
-                      'Done.',
-                      null,
-                      responseKind: 'executed',
-                    ),
+                    'response': RagResponse('Done.', responseKind: 'executed'),
                   };
                 }
               },
@@ -768,7 +800,6 @@ void main() {
                   'type': 'done',
                   'response': RagResponse(
                     'Confirm this change',
-                    null,
                     responseKind: 'preview',
                     pendingAction: {
                       'tool': 'update_stock',
@@ -815,7 +846,6 @@ void main() {
                     'type': 'done',
                     'response': RagResponse(
                       'Confirm this change',
-                      null,
                       responseKind: 'preview',
                       pendingAction: const {
                         'tool': 'update_stock',
@@ -831,18 +861,13 @@ void main() {
                     'type': 'done',
                     'response': const RagResponse(
                       'Network error.',
-                      null,
                       failed: true,
                     ),
                   };
                 } else {
                   yield {
                     'type': 'done',
-                    'response': RagResponse(
-                      'Done.',
-                      null,
-                      responseKind: 'executed',
-                    ),
+                    'response': RagResponse('Done.', responseKind: 'executed'),
                   };
                 }
               },
@@ -864,29 +889,6 @@ void main() {
 
       expect(find.text('Confirmed'), findsOneWidget);
       expect(turns, 3);
-    });
-
-    testWidgets('stats card shows the real pending count', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const Scaffold(
-            body: ChatStatsCard(
-              stats: {
-                'total': 4,
-                'low': 2,
-                'out': 0,
-                'pending': 2,
-                'pending_so': 0,
-                'pending_po': 0,
-              },
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Waiting'), findsOneWidget);
-      expect(find.text('2'), findsWidgets);
     });
   });
 

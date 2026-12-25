@@ -7,14 +7,12 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../models/purchase_order_model.dart';
-import '../../models/stock_transaction_model.dart';
 import '../../models/vendor_model.dart';
 import '../../providers/product_provider.dart';
-import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../services/stock_calculations.dart';
+import '../../services/stock_plan.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -26,23 +24,18 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_plan.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
-import 'stock_forecast_screen.dart' show StockLasts;
 
 class _ReorderItem {
-  final ProductModel product;
-  final double avgDailyUsage;
-  final int daysUntilStockout;
-  final int suggestedQty;
+  _ReorderItem(this.plan);
+
+  final ProductPlan plan;
   bool selected = false;
 
-  _ReorderItem({
-    required this.product,
-    required this.avgDailyUsage,
-    required this.daysUntilStockout,
-    required this.suggestedQty,
-  });
+  ProductModel get product => plan.product;
+  int get suggestedQty => plan.demand.quantity;
 }
 
 class ReorderSuggestionsScreen extends StatefulWidget {
@@ -68,61 +61,6 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<ProductProvider>().loadAnalytics();
     });
-  }
-
-  List<_ReorderItem> _compute(
-    List<ProductModel> products,
-    List<StockTransactionModel> transactions,
-    List<VendorModel> vendors,
-  ) {
-    final now = DateTime.now();
-    // The oldest movement on record, so a workspace younger than the window
-    // gets its burn divided by the days it has actually existed rather than a
-    // flat 30 — which used to understate a new workspace's demand tenfold.
-    DateTime? firstAt;
-    for (final t in transactions) {
-      if (firstAt == null || t.date.isBefore(firstAt)) firstAt = t.date;
-    }
-
-    final leadTimeByVendor = {
-      for (final v in vendors)
-        if (v.leadTimeDays > 0) v.id: v.leadTimeDays,
-    };
-
-    final items = <_ReorderItem>[];
-    for (final p in products) {
-      if (!p.needsReorder) continue;
-
-      // One shared definition, so this screen, the forecast, the reports and
-      // the AI dashboard finally agree about the same product.
-      final avgDaily = StockCalculations.dailyBurnRate(
-        transactions,
-        p.id,
-        now: now,
-        firstTransactionAt: firstAt,
-      );
-      final supply = StockCalculations.daysOfSupply(p, avgDaily);
-      final daysLeft = supply.isFinite ? supply.floor() : 999;
-
-      items.add(
-        _ReorderItem(
-          product: p,
-          avgDailyUsage: avgDaily,
-          daysUntilStockout: daysLeft,
-          suggestedQty: StockCalculations.suggestedReorderQuantity(
-            p,
-            avgDaily,
-            // The supplier's own figure, which the user already entered on the
-            // vendor. Ignoring it was how a 21-day lead time got an order sized
-            // for three days of cover.
-            leadTimeDays: leadTimeByVendor[p.preferredVendorId] ?? 7,
-          ),
-        ),
-      );
-    }
-
-    items.sort((a, b) => a.daysUntilStockout.compareTo(b.daysUntilStockout));
-    return items;
   }
 
   int _getQty(_ReorderItem item) =>
@@ -255,15 +193,10 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final productProvider = context.watch<ProductProvider>();
-    final products = productProvider.analyticsProducts;
-    final isLoading = productProvider.isLoadingAnalytics;
-    final transactions = context.watch<StockProvider>().allTransactions;
-    final items = _compute(
-      products,
-      transactions,
-      context.watch<VendorProvider>().vendors,
-    );
+    final isLoading = context.watch<ProductProvider>().isLoadingAnalytics;
+    final items = [
+      for (final line in shopPlan(context).toBuy) _ReorderItem(line),
+    ];
 
     final filtered = _categoryFilter == null
         ? items
@@ -388,7 +321,8 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Going by what was sold in the last 30 days.',
+                        'Going by what you sold, and how long the supplier '
+                        'takes.',
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.35,
@@ -423,7 +357,8 @@ class _ReorderSuggestionsScreenState extends State<ReorderSuggestionsScreen> {
               ? const EmptyStateWidget(
                   icon: Icons.shopping_basket_rounded,
                   title: 'Nothing to buy now',
-                  subtitle: 'Everything is above its low stock limit.',
+                  subtitle:
+                      'What you have will last until the supplier can come.',
                 )
               : ListView.builder(
                   padding: EdgeInsets.fromLTRB(side, 0, side, 24),
@@ -471,12 +406,15 @@ class _ReorderCard extends StatelessWidget {
 
   /// The same colours as on "How long stock will last".
   StatusBadge _state(BuildContext context) {
-    final days = item.daysUntilStockout;
+    final days = item.plan.daysLeft;
     if (item.product.availableQuantity <= 0) {
       return StatusBadge('Finished', color: AppTheme.danger(context));
     }
-    if (item.avgDailyUsage <= 0) {
-      return StatusBadge('Not selling now', color: AppTheme.textSec(context));
+    if (days == null) {
+      return StatusBadge(
+        item.plan.tooEarly ? 'Too early to say' : 'Not selling now',
+        color: AppTheme.textSec(context),
+      );
     }
     return StatusBadge(
       days == 0
@@ -490,21 +428,6 @@ class _ReorderCard extends StatelessWidget {
           ? AppTheme.warning(context)
           : AppTheme.success(context),
     );
-  }
-
-  /// What is left, the limit that put it on this list, and how fast it goes.
-  String get _why {
-    final p = item.product;
-    final left = p.availableQuantity;
-    final limit = p.lowStockThreshold;
-    final speed = StockLasts(p, item.avgDailyUsage, null).speed;
-    return [
-      if (left > 0)
-        limit > 0 ? '$left left, limit $limit.' : '$left left.'
-      else if (limit > 0)
-        'Your limit is $limit.',
-      if (item.avgDailyUsage > 0) 'Sells ${speed.toLowerCase()}.',
-    ].join(' ');
   }
 
   @override
@@ -523,7 +446,7 @@ class _ReorderCard extends StatelessWidget {
     return RecordCard(
       leading: ProductAvatar.of(item.product),
       title: item.product.name,
-      subtitle: _why,
+      subtitle: item.plan.why,
       badges: [_state(context), if (under) howMany],
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

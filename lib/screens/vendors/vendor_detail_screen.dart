@@ -30,6 +30,7 @@ import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
+import '../../utils/shop_plan.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import 'vendor_list_screen.dart' show SupplierStars;
 
@@ -157,7 +158,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       _buildTotals(vendor, scorecard, billingOn: billingOn),
     ]);
     final products = _stack([
-      _buildPurchaseOrderSection(vendor, allProducts),
+      _buildPurchaseOrderSection(vendor),
       _buildLinkedProductsSection(linkedProducts, allProducts, vendor),
     ]);
     final past = [
@@ -392,12 +393,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         : 'Only $left';
   }
 
-  /// "Only 4 pcs left, limit 10".
-  String _whyOrder(Map<String, dynamic> item) {
-    final left = item['currentQty'] as int;
-    final now = left <= 0 ? 'Finished' : 'Only $left ${item['unit']} left';
-    return '$now, limit ${item['threshold']}';
-  }
+  /// "4 left, limit 10. Sells about 2 a day.", as on "Buy again".
+  String _whyOrder(Map<String, dynamic> item) =>
+      '${(item['currentQty'] as int) <= 0 ? 'Finished. ' : ''}${item['why']}';
 
   Widget _quiet(String text) => Text(
     text,
@@ -445,19 +443,14 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     );
   }
 
-  Widget _buildPurchaseOrderSection(
-    VendorModel vendor,
-    List<ProductModel> allProducts,
-  ) {
+  Widget _buildPurchaseOrderSection(VendorModel vendor) {
     final vendorProvider = context.read<VendorProvider>();
-    final poItems = vendorProvider.generatePurchaseOrderDraft(
-      vendor.id,
-      allProducts,
-    );
+    final plan = shopPlan(context);
+    final poItems = vendorProvider.generatePurchaseOrderDraft(vendor.id, plan);
     if (poItems.isEmpty) {
       return GlassSectionCard(
         title: 'Time to order',
-        child: _quiet('Nothing from this supplier is running low.'),
+        child: _quiet('Nothing to buy from this supplier now.'),
       );
     }
 
@@ -511,14 +504,11 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
             label: 'Order on WhatsApp',
             icon: Icons.chat_rounded,
             onPressed: () {
-              final products = allProducts
-                  .where(
-                    (p) => p.preferredVendorId == vendor.id && p.needsReorder,
-                  )
-                  .toList();
               shareLowStockNudgeOnWhatsApp(
                 context,
-                products: products,
+                products: [
+                  for (final line in plan.toBuyFrom(vendor.id)) line.product,
+                ],
                 phone: vendor.phone,
               );
             },

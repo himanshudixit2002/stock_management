@@ -5,8 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
-import '../models/product_model.dart';
 import '../models/purchase_order_model.dart';
+import '../services/stock_plan.dart';
 import 'currency.dart';
 import 'upi_payment_helper.dart';
 
@@ -303,26 +303,10 @@ class WhatsAppShare {
     return withReferralFooter(buf.toString(), language: language);
   }
 
-  static int suggestedReorderQty(ProductModel product) {
-    final suggested = (product.lowStockThreshold * 2) - product.quantity;
-    if (suggested > 0) return suggested;
-    return product.lowStockThreshold > 0 ? product.lowStockThreshold : 1;
-  }
-
-  static String buildLowStockNudgeMessage({
-    required ProductModel product,
-    BillingSettings? bs,
-    WhatsAppShareLanguage language = WhatsAppShareLanguage.english,
-  }) {
-    return buildLowStockNudgeMessages(
-      products: [product],
-      bs: bs,
-      language: language,
-    );
-  }
-
+  /// Asks a supplier for [lines]. How many comes from the plan. Where that says
+  /// to wait, no number is made up: the owner can still write one before sending.
   static String buildLowStockNudgeMessages({
-    required List<ProductModel> products,
+    required List<ProductPlan> lines,
     BillingSettings? bs,
     WhatsAppShareLanguage language = WhatsAppShareLanguage.english,
   }) {
@@ -330,44 +314,33 @@ class WhatsAppShare {
     final business = (bs?.businessName.isNotEmpty ?? false)
         ? bs!.businessName
         : 'Our Store';
-    final buf = StringBuffer();
-    if (products.length == 1) {
-      final p = products.first;
-      final qty = suggestedReorderQty(p);
-      if (hinglish) {
-        buf
-          ..writeln('Low stock reorder — $business')
-          ..writeln('Item: ${p.name}')
-          ..writeln(
-            'Stock: ${p.formatQuantity(p.availableQuantity)} / ${p.formatQuantity(p.lowStockThreshold)}',
-          )
-          ..writeln('Kripya $qty ${p.unit} order karein.');
-      } else {
-        buf
-          ..writeln('Low stock reorder — $business')
-          ..writeln('Item: ${p.name}')
-          ..writeln(
-            'On hand: ${p.formatQuantity(p.availableQuantity)} / ${p.formatQuantity(p.lowStockThreshold)}',
-          )
-          ..writeln('Please reorder $qty ${p.unit}.');
-      }
+    String left(ProductPlan line) =>
+        line.product.formatQuantity(line.product.availableQuantity);
+    String? howMany(ProductPlan line) => line.demand.buyNow
+        ? line.product.formatQuantity(line.demand.quantity)
+        : null;
+    final buf = StringBuffer()..writeln('Low stock reorder — $business');
+    if (lines case [final line]) {
+      final many = howMany(line);
+      buf
+        ..writeln('Item: ${line.product.name}')
+        ..writeln('${hinglish ? 'Stock' : 'On hand'}: ${left(line)}')
+        ..writeln(
+          hinglish
+              ? 'Kripya ${many == null ? '' : '$many '}order karein.'
+              : 'Please reorder${many == null ? '' : ' $many'}.',
+        );
     } else {
-      buf.writeln(
-        hinglish
-            ? 'Low stock reorder — $business'
-            : 'Low stock reorder — $business',
-      );
-      for (final p in products.take(12)) {
-        final qty = suggestedReorderQty(p);
+      for (final line in lines.take(12)) {
+        final many = howMany(line);
         buf.writeln(
-          '- ${p.name}: ${p.formatQuantity(p.availableQuantity)} / ${p.formatQuantity(p.lowStockThreshold)} (order $qty ${p.unit})',
+          '- ${line.product.name}: ${left(line)} left'
+          '${many == null ? '' : ' (order $many)'}',
         );
       }
-      if (products.length > 12) {
+      if (lines.length > 12) {
         buf.writeln(
-          hinglish
-              ? '+${products.length - 12} aur items'
-              : '+${products.length - 12} more items',
+          '+${lines.length - 12} ${hinglish ? 'aur items' : 'more items'}',
         );
       }
     }

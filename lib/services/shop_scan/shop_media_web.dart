@@ -47,16 +47,16 @@ Future<ShopVideo> openShopVideo(XFile file) async {
 }
 
 /// A photo straight from a camera can be 10 MB; what is read from it fits in
-/// a fraction of that.
-Future<Uint8List> shrinkPhoto(Uint8List bytes) async {
+/// a fraction of that. [side] is the longest it may be.
+Future<Uint8List> shrinkPhoto(Uint8List bytes, {int side = kPhotoSide}) async {
   try {
     final bitmap = await web.window
         .createImageBitmap(web.Blob([bytes.toJS].toJS))
         .toDart;
     try {
-      final side = math.max(bitmap.width, bitmap.height);
-      if (side <= kPhotoSide && bytes.length < 700 * 1024) return bytes;
-      final small = await _jpeg(bitmap, bitmap.width, bitmap.height);
+      final longest = math.max(bitmap.width, bitmap.height);
+      if (longest <= side && bytes.length < 700 * 1024) return bytes;
+      final small = await _jpeg(bitmap, bitmap.width, bitmap.height, side);
       return small ?? bytes;
     } finally {
       bitmap.close();
@@ -145,13 +145,14 @@ Future<void> _once(web.HTMLElement element, String event, Duration limit) {
   return (canvas, canvas.getContext('2d')! as web.CanvasRenderingContext2D);
 }
 
-/// [source] as a JPEG no larger than [kPhotoSide].
+/// [source] as a JPEG no longer than [side].
 Future<Uint8List?> _jpeg(
   web.CanvasImageSource source,
   int width,
-  int height,
-) async {
-  final scale = math.min(1, kPhotoSide / math.max(width, height));
+  int height, [
+  int side = kPhotoSide,
+]) async {
+  final scale = math.min(1, side / math.max(width, height));
   final (w, h) = ((width * scale).round(), (height * scale).round());
   final (canvas, context) = _canvas(w, h);
   context.drawImage(source, 0, 0, w, h);

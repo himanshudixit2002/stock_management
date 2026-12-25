@@ -45,19 +45,20 @@ Future<NovaOutcome> carryOutNovaAction(
   if (tool == NovaSettings.tool) return NovaSettings.run(context, action);
 
   final args = Map<String, dynamic>.from(action['args'] as Map? ?? const {});
-  if (tool == 'remind_customer') return _remind(context, args);
-  if (tool == 'start_bill') return _startBill(context, args);
-
   final user = context.read<AuthProvider>().currentUser;
   final products = context.read<ProductProvider>();
-  final outcome = await NovaActionRunner(
-    DatabaseService(),
-    userId: user?.uid ?? '',
-    userName: user?.name ?? '',
-    symbol: Money.symbolOf(context, listen: false),
-  ).run(action);
-  await _refresh(products, outcome);
-  return outcome;
+  final outcome = await switch (tool) {
+    'remind_customer' => _remind(context, args),
+    'start_bill' => _startBill(context, args),
+    _ => NovaActionRunner(
+      DatabaseService(),
+      userId: user?.uid ?? '',
+      userName: user?.name ?? '',
+      symbol: Money.symbolOf(context, listen: false),
+    ).run(action),
+  };
+  if (outcome.changedNothing) return outcome;
+  return outcome.followedBy(await _refresh(products, outcome));
 }
 
 /// Runs an [NovaOutcome.undo] and refreshes the same way.
@@ -75,13 +76,15 @@ Future<NovaOutcome> undoNovaAction(
   }
 }
 
-Future<void> _refresh(ProductProvider products, NovaOutcome outcome) async {
+/// Reads again what [outcome] changed, here and at Nova's. Returns what she says
+/// next, if anything.
+Future<RagResponse?> _refresh(ProductProvider products, NovaOutcome outcome) {
   if (outcome.productIds.isNotEmpty) {
     unawaited(products.refreshProductsByIds(outcome.productIds));
     unawaited(products.loadAnalytics(force: true));
   }
-  // Awaited: the next question may be asked the moment this returns.
-  await RagApiService.actionDone();
+  // Waited for: the next question may be asked the moment this returns.
+  return RagApiService.actionDone();
 }
 
 Future<NovaOutcome> _remind(

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/vendor_model.dart';
-import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 import '../utils/error_helpers.dart';
 import '../utils/validators.dart';
 import '../services/database_service.dart';
+import '../services/stock_plan.dart';
 
 class VendorProvider extends ChangeNotifier {
   final DatabaseService _databaseService = DatabaseService();
@@ -268,43 +268,22 @@ class VendorProvider extends ChangeNotifier {
     return sorted;
   }
 
+  /// What to buy now from [vendorId], as [plan] says on every other page.
   List<Map<String, dynamic>> generatePurchaseOrderDraft(
     String vendorId,
-    List<ProductModel> allProducts,
-  ) {
-    final items = <Map<String, dynamic>>[];
-    for (final p in allProducts) {
-      if (p.preferredVendorId == vendorId && p.needsReorder) {
-        final suggestedQty = (p.lowStockThreshold * 2) - p.quantity;
-        items.add({
-          'productId': p.id,
-          'productName': p.name,
-          'currentQty': p.quantity,
-          'threshold': p.lowStockThreshold,
-          'suggestedOrderQty': suggestedQty > 0
-              ? suggestedQty
-              : p.lowStockThreshold,
-          'unit': p.unit,
-        });
-      }
-    }
-    return items;
-  }
-
-  Map<String, List<ProductModel>> lowStockByVendor(
-    List<ProductModel> allProducts,
-  ) {
-    final map = <String, List<ProductModel>>{};
-    for (final p in allProducts) {
-      if (p.preferredVendorId.isNotEmpty && p.needsReorder) {
-        final key = p.preferredVendorName.isNotEmpty
-            ? p.preferredVendorName
-            : p.preferredVendorId;
-        map.putIfAbsent(key, () => []).add(p);
-      }
-    }
-    return map;
-  }
+    StockPlan plan,
+  ) => [
+    for (final line in plan.toBuyFrom(vendorId))
+      {
+        'productId': line.product.id,
+        'productName': line.product.name,
+        'currentQty': line.product.availableQuantity,
+        'threshold': line.product.lowStockThreshold,
+        'suggestedOrderQty': line.demand.quantity,
+        'unit': line.product.baseUnit,
+        'why': line.why,
+      },
+  ];
 
   double weightedAverageCost(
     String productId,

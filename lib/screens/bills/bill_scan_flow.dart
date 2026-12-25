@@ -1,7 +1,4 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -16,19 +13,9 @@ import 'bill_review_screen.dart';
 
 enum BillPickSource { camera, gallery, pdf }
 
-class PickedBill {
-  const PickedBill({
-    required this.bytes,
-    required this.mimeType,
-    required this.filename,
-  });
-
-  final Uint8List bytes;
-  final String mimeType;
-  final String filename;
-}
-
-typedef BillPickerFn = Future<PickedBill?> Function(BillPickSource source);
+/// Gives at most [most] pages. None when the owner changed their mind.
+typedef BillPickerFn =
+    Future<List<BillPage>> Function(BillPickSource source, int most);
 
 /// Camera / gallery / PDF → progress pill → review. Nothing writes until Confirm.
 class BillScanFlow {
@@ -75,23 +62,12 @@ class BillScanFlow {
     );
     if (source == null || !context.mounted) return;
 
-    final pick = picker ?? _defaultPicker;
-    PickedBill? picked;
-    try {
-      picked = await pick(source);
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open the picker: $e')),
-        );
-      }
-      return;
-    }
-    if (picked == null || !context.mounted) return;
+    final pages = await _allPages(context, source, picker ?? _defaultPicker);
+    if (pages.isEmpty || !context.mounted) return;
 
     await _scanAndReview(
       context,
-      picked: picked,
+      pages: pages,
       scanner: scanner,
       committer: committer,
       catalog: catalog,
@@ -99,38 +75,72 @@ class BillScanFlow {
     );
   }
 
-  static Future<PickedBill?> _defaultPicker(BillPickSource source) async {
-    if (source == BillPickSource.camera && !kIsWeb) {
-      final shot = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        maxWidth: 2048,
-        maxHeight: 2048,
-        imageQuality: 85,
+  /// One photo is most bills. A long one is asked for page by page.
+  static Future<List<BillPage>> _allPages(
+    BuildContext context,
+    BillPickSource source,
+    BillPickerFn pick,
+  ) async {
+    final pages = <BillPage>[];
+    while (context.mounted) {
+      final room = BillScanService.mostPages - pages.length;
+      try {
+        pages.addAll((await pick(source, room)).take(room));
+      } catch (e) {
+        debugPrint('Bill picker failed: ${e.runtimeType}');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not open that. Please try again.'),
+            ),
+          );
+        }
+      }
+      // A PDF has all its pages in it.
+      if (pages.isEmpty || source == BillPickSource.pdf || !context.mounted) {
+        return pages;
+      }
+      final next = await showDialog<_AfterPhoto>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PagesDialog(pages: pages),
       );
-      if (shot == null) return null;
-      final bytes = await shot.readAsBytes();
-      return PickedBill(
-        bytes: bytes,
-        mimeType: BillScanService.mimeForFilename(shot.name),
-        filename: shot.name,
-      );
+      if (next == _AfterPhoto.read) return pages;
+      if (next != _AfterPhoto.another) return const [];
     }
+    return const [];
+  }
 
-    final file = await FilePicker.pickFile(
-      type: source == BillPickSource.pdf ? FileType.custom : FileType.image,
-      allowedExtensions: source == BillPickSource.pdf ? const ['pdf'] : null,
-    );
-    if (file == null) return null;
-    return PickedBill(
-      bytes: await file.readAsBytes(),
-      mimeType: BillScanService.mimeForFilename(
-        file.name,
-        fallback: source == BillPickSource.pdf
-            ? 'application/pdf'
-            : 'image/jpeg',
-      ),
-      filename: file.name,
-    );
+  static Future<List<BillPage>> _defaultPicker(
+    BillPickSource source,
+    int most,
+  ) async {
+    if (source == BillPickSource.pdf) {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      return [if (file != null) BillPage(await file.readAsBytes())];
+    }
+    // The picker makes the photos small before the app ever holds them.
+    final side = kBillPhotoSide.toDouble();
+    final picker = ImagePicker();
+    final photos = source == BillPickSource.camera
+        ? [
+            ?await picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: side,
+              maxHeight: side,
+              imageQuality: kBillPhotoQuality,
+            ),
+          ]
+        : await picker.pickMultiImage(
+            maxWidth: side,
+            maxHeight: side,
+            imageQuality: kBillPhotoQuality,
+            limit: most,
+          );
+    return [for (final p in photos) BillPage(await p.readAsBytes())];
   }
 
   static List<BillCatalogItem> catalogFrom(BuildContext context) {
@@ -144,6 +154,7 @@ class BillScanFlow {
               barcode: p.barcode,
               currentStock: p.quantity,
               unit: p.baseUnit,
+              unitsPerPack: p.unitsPerPack,
               costPrice: p.costPrice,
             ),
           )
@@ -155,7 +166,7 @@ class BillScanFlow {
 
   static Future<void> _scanAndReview(
     BuildContext context, {
-    required PickedBill picked,
+    required List<BillPage> pages,
     BillScanFn? scanner,
     BillCommitFn? committer,
     List<BillCatalogItem>? catalog,
@@ -170,11 +181,7 @@ class BillScanFlow {
       error = null;
       try {
         final scan = scanner ?? BillScanService().scan;
-        final result = await scan(
-          bytes: picked.bytes,
-          mimeType: picked.mimeType,
-          filename: picked.filename,
-        );
+        final result = await scan(pages);
         if (cancelled.value) return null;
         phase.value = 'Matching with your shop items…';
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -238,8 +245,7 @@ class BillScanFlow {
       MaterialPageRoute(
         builder: (_) => BillReviewScreen(
           scan: result!,
-          billBytes: picked.bytes,
-          fallbackMimeType: picked.mimeType,
+          pages: pages,
           catalog: items,
           onCommit: committer,
           onScanNext: () => Navigator.of(context).pop('scan_next'),
@@ -255,6 +261,81 @@ class BillScanFlow {
         catalog: items,
       );
     }
+  }
+}
+
+enum _AfterPhoto { read, another }
+
+/// What was photographed, and whether there is more of it.
+class _PagesDialog extends StatelessWidget {
+  const _PagesDialog({required this.pages});
+
+  final List<BillPage> pages;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = (MediaQuery.sizeOf(context).height * 0.4).clamp(
+      120.0,
+      340.0,
+    );
+    final full = pages.length >= BillScanService.mostPages;
+    return AlertDialog(
+      title: Text(pages.length == 1 ? '1 page' : '${pages.length} pages'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            // The page just added is the one to look at.
+            reverse: true,
+            child: Row(
+              spacing: 10,
+              children: [
+                for (final (i, page) in pages.indexed)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                    child: Image.memory(
+                      page.bytes,
+                      height: height,
+                      cacheHeight: 900,
+                      semanticLabel: 'Page ${i + 1}',
+                      errorBuilder: (context, _, _) => Container(
+                        width: height * 0.7,
+                        height: height,
+                        color: AppTheme.toyTile(context),
+                        child: Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text('Can you read it, from the first item to the total?'),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, _AfterPhoto.read),
+            child: const Text('Read this bill'),
+          ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: full
+                ? null
+                : () => Navigator.pop(context, _AfterPhoto.another),
+            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            label: const Text('Add another page'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

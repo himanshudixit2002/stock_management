@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../config/constants.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/stock_places.dart';
 import '../config/plan_limits.dart';
 import '../models/billing_settings_model.dart';
 import '../models/company_plan_model.dart';
@@ -824,10 +825,8 @@ class DatabaseService {
       // dot ("Rack 1.2") would create a nested map that _toIntMap reads back
       // as 0 — silently destroying the stock. This also keeps addStock
       // consistent with removeStock, which already writes the map whole.
-      final locMap = _toIntMap(
-        (snapshot.data()?['locationQuantities'] as Map<dynamic, dynamic>?),
-      );
       final bucket = _normalizeLocation(location);
+      final locMap = placesBeforeAdding(snapshot.data(), bucket);
       locMap[bucket] = (locMap[bucket] ?? 0) + quantity;
 
       final updates = <String, dynamic>{
@@ -3131,9 +3130,7 @@ class DatabaseService {
         // 'locationQuantities.$location' shorthand: that is a Firestore *field
         // path*, so a location containing a dot ("Rack 1.2") wrote a nested map
         // that read back as 0 and silently lost the received stock.
-        final locMap = _toIntMap(
-          snap.data()?['locationQuantities'] as Map<dynamic, dynamic>?,
-        );
+        final locMap = placesBeforeAdding(snap.data(), bucket);
         locMap[bucket] = (locMap[bucket] ?? 0) + receivedByProduct[id]!;
         txn.update(productRefs[id]!, {
           'quantity': _sumMapValues(locMap),
@@ -4246,9 +4243,7 @@ class DatabaseService {
           _assertAvailableAtLocation(data, bucket, -delta);
         }
 
-        final locMap = _toIntMap(
-          data['locationQuantities'] as Map<dynamic, dynamic>?,
-        );
+        final locMap = placesBeforeAdding(data, bucket);
         final next = (locMap[bucket] ?? 0) + delta;
         if (next <= 0) {
           locMap.remove(bucket);

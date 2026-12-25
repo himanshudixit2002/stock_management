@@ -9,6 +9,7 @@ import '../../providers/product_provider.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/product_look.dart';
+import '../../utils/shop_plan.dart';
 import '../../widgets/permission_gate.dart';
 import '../pos/widgets/pos_ui.dart';
 import 'report_data.dart';
@@ -68,9 +69,11 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
     };
     double sum(List<ReportRow> g) => g.fold(0, (a, r) => a + r.sold);
     final stars = groups.first;
+    // Those that "Buy again" lists, since that is where the button leads.
+    final plan = shopPlan(context);
     final short = [
       for (final r in stars)
-        if (byId[r.id] case final p? when p.needsReorder) p,
+        if (plan[r.id] case final line? when line.demand.buyNow) line.product,
     ];
     final colors = [
       AppTheme.primary(context),

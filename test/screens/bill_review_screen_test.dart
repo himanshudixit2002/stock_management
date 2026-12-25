@@ -246,4 +246,166 @@ void main() {
     );
     expect(button.onPressed, isNull);
   });
+
+  /// Two boxes, and the server is not sure of which product.
+  BillScanResult boxes({
+    bool? addsUp = true,
+    String checkNote = 'The rows add up to the total of the bill.',
+    bool? gstInPrice,
+    DateTime? alreadyAdded,
+    String status = 'ambiguous',
+  }) => BillScanResult.fromJson({
+    'supplier_name': 'Om Sai Agencies',
+    'adds_up': addsUp,
+    'check_note': checkNote,
+    'gst_in_price': gstInPrice,
+    'already_added': alreadyAdded?.toIso8601String(),
+    'lines': [
+      {
+        'line_id': 'line-1',
+        'raw_name': 'KURKURE MM',
+        'qty': 48,
+        'unit': 'pcs',
+        'buy_rate': 7.6,
+        'status': status,
+        'said_qty': 2,
+        'said_unit': 'BOX',
+        'note': 'Please check this one.',
+        'before_stock': status == 'matched' ? 30 : null,
+        'after_stock': status == 'matched' ? 78 : null,
+        'matched_product': status == 'matched' ? _small : null,
+        'candidates': [_small, if (status != 'matched') _large],
+        'new_item': status == 'matched'
+            ? null
+            : {
+                'name': 'KURKURE MM',
+                'qty': 2,
+                'unit': 'box',
+                'buy_rate': 182.4,
+              },
+      },
+    ],
+  });
+
+  Finder field(String label) => find.widgetWithText(TextFormField, label);
+  String textIn(WidgetTester tester, String label) =>
+      tester.widget<TextFormField>(field(label)).controller!.text;
+
+  testWidgets('another product brings its own count and price', (tester) async {
+    await _phone(tester);
+    final scan = boxes();
+    await tester.pumpWidget(_host(scan));
+    expect(textIn(tester, 'How many'), '48');
+    expect(find.text('2 BOX = 48 pcs'), findsOneWidget);
+    expect(find.text('Please check this one.'), findsOneWidget);
+
+    await tester.tap(find.text('Kurkure Masala Munch 85g'));
+    await tester.pump();
+    expect(textIn(tester, 'How many'), '24');
+    expect(textIn(tester, 'Buying price'), '15.20');
+    expect(find.text('2 BOX = 24 pcs'), findsOneWidget);
+    expect(find.text('Stock goes from 5 to 29'), findsOneWidget);
+    expect(find.text('Please check this one.'), findsNothing);
+  });
+
+  testWidgets('a number the owner wrote stays when a product is chosen', (
+    tester,
+  ) async {
+    await _phone(tester);
+    final scan = boxes();
+    await tester.pumpWidget(_host(scan));
+    await tester.enterText(field('How many'), '50');
+    await tester.pump();
+    await tester.tap(find.text('Kurkure Masala Munch 85g'));
+    await tester.pump();
+    expect(textIn(tester, 'How many'), '50');
+    expect(find.text('Stock goes from 5 to 55'), findsOneWidget);
+  });
+
+  testWidgets('a wrong match can be changed, and blocks until it is', (
+    tester,
+  ) async {
+    await _phone(tester);
+    final scan = boxes(status: 'matched');
+    await tester.pumpWidget(_host(scan));
+    expect(find.text('Stock goes from 30 to 78'), findsOneWidget);
+    await tester.tap(find.text('Not this one?'));
+    await tester.pump();
+    expect(find.text('Which of your products is it?'), findsOneWidget);
+    expect(find.text('1 item still needs a choice'), findsOneWidget);
+    await tester.tap(find.text('It is new'));
+    await tester.pump();
+    expect(scan.lines.single.createNew, isTrue);
+    expect(find.text('Add 1 item to stock'), findsOneWidget);
+  });
+
+  testWidgets('whether the bill adds up is told once, at the top', (
+    tester,
+  ) async {
+    await _phone(tester);
+    await tester.pumpWidget(_host(boxes(gstInPrice: false)));
+    expect(
+      find.text('The rows add up to the total of the bill.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    expect(
+      find.text('The buying prices here are without GST.'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      _host(boxes(addsUp: false, checkNote: 'A row may be missing.')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+  });
+
+  testWidgets('a bill that was added before says so, and can still be added', (
+    tester,
+  ) async {
+    await _phone(tester);
+    await tester.pumpWidget(
+      _host(boxes(status: 'matched', alreadyAdded: DateTime(2026, 12, 18))),
+    );
+    expect(
+      find.text(
+        'You added this bill on 18 Dec 2026. '
+        'If you add it again, the stock goes in twice.',
+      ),
+      findsOneWidget,
+    );
+    final button = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Add 1 item to stock'),
+    );
+    expect(button.onPressed, isNotNull);
+  });
+
+  testWidgets('a reply from an older server shows no empty box', (
+    tester,
+  ) async {
+    await _phone(tester);
+    await tester.pumpWidget(_host(_scan()));
+    expect(find.textContaining('total of the bill'), findsNothing);
+    expect(find.byIcon(Icons.info_rounded), findsNothing);
+  });
 }
+
+const _small = {
+  'product_id': 'small',
+  'name': 'Kurkure Masala Munch 40g',
+  'current_stock': 30,
+  'unit': 'pcs',
+  'qty': 48,
+  'buy_rate': 7.6,
+  'note': 'Please check this one.',
+};
+const _large = {
+  'product_id': 'large',
+  'name': 'Kurkure Masala Munch 85g',
+  'current_stock': 5,
+  'unit': 'pcs',
+  'qty': 24,
+  'buy_rate': 15.2,
+  'note': '',
+};

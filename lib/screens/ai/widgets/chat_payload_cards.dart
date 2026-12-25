@@ -23,172 +23,6 @@ bool _canStockIn(BuildContext context) {
 /// (12 and 12.5 throughout) and used the const `AppTheme.primaryColor`, which is
 /// the light-mode teal and sat at poor contrast on the dark ground.
 
-/// The `[STATS:{…}]` payload: a health bar plus the four headline counts.
-class ChatStatsCard extends StatelessWidget {
-  const ChatStatsCard({super.key, required this.stats});
-
-  final Map<String, dynamic> stats;
-
-  int _int(String key) {
-    final v = stats[key];
-    return v is num ? v.toInt() : 0;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final total = _int('total').clamp(0, 1 << 30);
-    final low = _int('low').clamp(0, total);
-    final out = _int('out').clamp(0, total);
-    final hasReorder = stats.containsKey('reorder');
-    final fourthLabel = hasReorder ? 'Buy again' : 'Waiting';
-    final fourthValue =
-        (hasReorder
-                ? _int('reorder')
-                : (stats.containsKey('pending')
-                      ? _int('pending')
-                      : _int('pending_so') + _int('pending_po')))
-            .clamp(0, 1 << 30);
-    final healthy = (total - low - out).clamp(0, total);
-
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingLG),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Stock health',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-              _HealthPill(low: low, out: out),
-            ],
-          ),
-          const SizedBox(height: AppTheme.spacingMD),
-          if (total > 0)
-            Semantics(
-              label:
-                  'Stock: $healthy good, $low low, $out finished, out of $total products',
-              excludeSemantics: true,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                child: SizedBox(
-                  height: 8,
-                  child: Row(
-                    children: [
-                      if (healthy > 0)
-                        Expanded(
-                          flex: healthy,
-                          child: ColoredBox(color: AppTheme.success(context)),
-                        ),
-                      if (low > 0)
-                        Expanded(
-                          flex: low,
-                          child: ColoredBox(color: AppTheme.warning(context)),
-                        ),
-                      if (out > 0)
-                        Expanded(
-                          flex: out,
-                          child: ColoredBox(color: AppTheme.danger(context)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: AppTheme.spacingLG),
-          // Wrap, not a Row of Expanded: four labelled figures in one row
-          // ellipsised "Pending" on a narrow phone even before text scaling.
-          Wrap(
-            spacing: AppTheme.spacingXL,
-            runSpacing: AppTheme.spacingMD,
-            children: [
-              _Stat('Catalog', total, AppTheme.primary(context)),
-              _Stat('Low', low, AppTheme.warning(context)),
-              _Stat('Out', out, AppTheme.danger(context)),
-              _Stat(fourthLabel, fourthValue, AppTheme.info(context)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HealthPill extends StatelessWidget {
-  const _HealthPill({required this.low, required this.out});
-
-  final int low;
-  final int out;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    final (label, color, ink) = out > 0
-        ? (
-            'Action needed',
-            AppTheme.danger(context),
-            dark ? AppTheme.danger(context) : const Color(0xFF991B1B),
-          )
-        : low > 0
-        ? ('Watch list', AppTheme.warning(context), AppTheme.warning(context))
-        : (
-            'All healthy',
-            AppTheme.success(context),
-            dark ? AppTheme.success(context) : const Color(0xFF065F46),
-          );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppTheme.tint(context, color),
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: ink,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value, this.color);
-  final String label;
-  final int value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$value',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-            fontFeatures: AppTheme.tabular,
-          ),
-        ),
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-      ],
-    );
-  }
-}
-
 /// The rows behind a list answer — low stock, a reorder plan, dead stock.
 ///
 /// Replaces a card that only ever handled low stock and was never rendered at
@@ -516,6 +350,9 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
 
   String get _summary {
     final targets = _targets;
+    // "Add stock to 2 products", when the server has said it.
+    final title = widget.action['title'];
+    if (title is String && title.trim().isNotEmpty) return title.trim();
     final count = widget.action['count'] is num
         ? (widget.action['count'] as num).toInt()
         : targets.length;
@@ -677,15 +514,29 @@ class _TargetRow extends StatelessWidget {
         ? (target['change'] as num).toInt()
         : 0;
     final style = Theme.of(context).textTheme.bodySmall;
+    final place = target['place']?.toString().trim() ?? '';
 
     return Row(
       children: [
         Expanded(
-          child: Text(
-            target['name']?.toString() ?? 'Unknown product',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                target['name']?.toString() ?? 'Unknown product',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+              // Where it goes, or comes from, in a shop with several places.
+              if (place.isNotEmpty)
+                Text(
+                  place,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style?.copyWith(color: AppTheme.textTer(context)),
+                ),
+            ],
           ),
         ),
         const SizedBox(width: AppTheme.spacingSM),
@@ -1055,63 +906,6 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
                   child: const Text('Edit'),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Shown when the workspace has too little movement history to answer from.
-class ChatNoHistoryCard extends StatelessWidget {
-  const ChatNoHistoryCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingLG),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        border: Border.all(color: AppTheme.dividerC(context)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.history_toggle_off_rounded,
-            size: 19,
-            color: AppTheme.textTer(context),
-          ),
-          const SizedBox(width: AppTheme.spacingMD),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Not enough stock changes saved yet',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Save your stock in and stock out for some days. Then I can tell '
-                  'you how much you may sell.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (_canStockIn(context)) ...[
-                  const SizedBox(height: AppTheme.spacingSM),
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, AppRoutes.stockIn),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: const Size(0, 44),
-                    ),
-                    child: const Text('Record stock in'),
-                  ),
-                ],
-              ],
-            ),
           ),
         ],
       ),

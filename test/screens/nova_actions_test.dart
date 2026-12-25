@@ -463,7 +463,6 @@ void main() {
 
     RagResponse card(String _) => RagResponse(
       '**Title of record_payment**\n- Paid by: UPI',
-      null,
       responseKind: 'preview',
       pendingAction: _action('record_payment', {'amount': 5000}),
     );
@@ -515,6 +514,34 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
+    testWidgets('the other thing said in the same breath comes next', (
+      tester,
+    ) async {
+      result = NovaOutcome(
+        'Recorded **₹5,000** from **Sharma**.',
+        next: RagResponse(
+          '**₹2,000** received from **Gupta**. Shall I note it?',
+          responseKind: 'preview',
+          pendingAction: {
+            ..._action('record_payment', {'amount': 2000}),
+            'title': 'Record 2,000 from Gupta',
+          },
+        ),
+      );
+      await tester.pumpWidget(screen(card));
+      await tester.pump(const Duration(milliseconds: 600));
+      await say(tester, 'Sharma paid 5000 and Gupta 2000');
+      await tester.tap(find.text('Do it'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(find.textContaining('Recorded'), findsOneWidget);
+      expect(find.text('Record 2,000 from Gupta'), findsOneWidget);
+      expect(find.text('Do it'), findsOneWidget, reason: 'only the new card');
+      expect(carried, hasLength(1), reason: 'and that one waits for a yes');
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('opening a screen never reaches the server', (tester) async {
       await tester.pumpWidget(screen(card));
       await tester.pump(const Duration(milliseconds: 600));
@@ -534,7 +561,6 @@ void main() {
               ? card(q)
               : const RagResponse(
                   'Sharma owes the most.',
-                  null,
                   actions: [
                     {
                       'label': 'Remind Sharma',

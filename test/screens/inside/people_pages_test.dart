@@ -255,7 +255,7 @@ void main() {
         tester,
         (_) => const GlobalSearchScreen(),
         then: () async {
-          await _search(tester, 'a');
+          await _search(tester, 'm');
           expect(find.text('Mango Drink 1L'), findsWidgets);
           await _toEnd(tester);
         },
@@ -471,9 +471,11 @@ void main() {
       height: 2400,
     );
     expect(find.text('₹8,537.40'), findsNWidgets(2));
-    // The limit stands with what has to be ordered, and low is a word.
-    expect(find.text('Only 4 pcs left, limit 10'), findsOneWidget);
-    expect(find.text('Finished, limit 12'), findsOneWidget);
+    // Why it has to be ordered, as on "Buy again", and low is a word.
+    expect(find.text('4 left, limit 10.'), findsOneWidget);
+    expect(find.text('16 pcs'), findsOneWidget);
+    expect(find.text('Finished. Your limit is 12.'), findsOneWidget);
+    expect(find.text('24 pcs'), findsOneWidget);
     expect(find.text('Only 4 pcs left'), findsOneWidget);
   });
 

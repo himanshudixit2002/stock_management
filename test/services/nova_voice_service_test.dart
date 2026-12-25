@@ -620,9 +620,24 @@ void main() {
       'nahi 30',
       'maggi',
       '',
+      // They ask. They do not say yes.
+      'sahi hai?',
+      'ok?',
+      'ok 👎',
+      'haan ❌',
     ]) {
       expect(novaSaidYes(said), isFalse, reason: said);
       expect(novaSaidNo(said), isFalse, reason: said);
+    }
+    expect(novaSaidNo('👎🏽'), isTrue);
+  });
+
+  test('a word people say to any answer is only half a yes', () {
+    for (final said in ['accha', 'ok', 'theek hai', 'ठीक है', 'ok thanks']) {
+      expect(novaSaidMaybe(said), isTrue, reason: said);
+    }
+    for (final said in ['haan', 'ok kar do', 'yes', 'हाँ', 'nahi', 'maggi']) {
+      expect(novaSaidMaybe(said), isFalse, reason: said);
     }
   });
 
