@@ -685,19 +685,52 @@ void main() {
     });
   });
 
-  test('a sheet lies over the page: he waits, also for a minute', () {
+  test('a sheet that is not of his job: he steps aside, and comes back', () {
     run((time) {
       begin(time);
       screen
         ..things.clear()
         ..isCovered = true;
+      wait(time, .4);
+      expect(runner.at, GuideAt.step, reason: 'it may be the next one of his');
+      wait(time, .8);
+      expect((runner.at, runner.spot), (GuideAt.aside, null));
       wait(time, 60);
-      expect(runner.at, GuideAt.step);
+      expect(runner.at, GuideAt.aside);
+      runner.tapped(const Offset(100, 120));
+      // It was closed again: he is where he was.
+      screen
+        ..did.clear()
+        ..isCovered = false
+        ..put('Metro');
+      wait(time, 1.5);
+      expect((runner.at, runner.number), (GuideAt.step, 1));
+      expect(screen.did, ['walk 100']);
+      // Or they went on meanwhile.
+      screen
+        ..things.clear()
+        ..isCovered = true;
+      wait(time, 5);
+      expect(runner.at, GuideAt.aside);
       screen
         ..isCovered = false
         ..put('Chai', top: 300);
       wait(time, 1.5);
-      expect(runner.number, 2);
+      expect((runner.at, runner.number), (GuideAt.step, 2));
+    });
+  });
+
+  test('a sheet of his job that needs a moment: he stays', () {
+    run((time) {
+      begin(time);
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..things.clear()
+        ..isCovered = true;
+      wait(time, .5);
+      screen.put('Chai', top: 300);
+      wait(time, 1);
+      expect((runner.at, runner.number), (GuideAt.step, 2));
     });
   });
 

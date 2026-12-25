@@ -266,6 +266,11 @@ class Newcomer {
 
   Future<void> follow({int most = 14}) async {
     await _asks();
+    // A sheet of the job itself is his business: he may not leave there.
+    final him = runner, asides = <String>[];
+    him.addListener(() {
+      if (him.at == GuideAt.aside) asides.add('after step ${him.number}');
+    });
     for (var n = 0; n < most; n++) {
       await _until(
         () =>
@@ -355,6 +360,7 @@ class Newcomer {
       );
     }
     await watch?.call(isDone: true);
+    if (asides.isNotEmpty) _stuck('he goes away in the middle: $asides');
   }
 
   /// He goes home, and the page with him.

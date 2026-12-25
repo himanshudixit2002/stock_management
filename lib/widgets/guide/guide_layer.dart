@@ -604,6 +604,8 @@ class GuideLayerState extends State<GuideLayer>
     setState(() => _out = true);
   }
 
+  bool get _mayRest => const {GuideAt.home, GuideAt.aside}.contains(runner.at);
+
   Future<void> _goHome() async {
     if (!_out) return;
     _shown = null;
@@ -635,7 +637,7 @@ class GuideLayerState extends State<GuideLayer>
       if (!mounted) return;
     }
     // Called again in the meantime.
-    if (runner.at != GuideAt.home || _perch != null) return;
+    if (!_mayRest || _perch != null) return;
     _ticker.stop();
     _looksAgain?.cancel();
     _looksAgain = null;
@@ -907,7 +909,7 @@ class GuideLayerState extends State<GuideLayer>
     if (now != _was) {
       _was = now;
       switch (now) {
-        case GuideAt.home:
+        case GuideAt.home || GuideAt.aside:
           unawaited(_goHome());
         case GuideAt.walking:
           _comeOut();

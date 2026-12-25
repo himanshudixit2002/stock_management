@@ -75,6 +75,10 @@ enum GuideAt {
   tells,
   step,
 
+  /// They have opened something that is not of the job. He waits in his door until it
+  /// is closed.
+  aside,
+
   /// Nothing he knows is on the screen.
   lost,
   done,
@@ -96,6 +100,9 @@ class GuideRunner extends ChangeNotifier {
 
   /// In looks: written and then left alone; nothing there; cheering.
   static const _quietLooks = 7, _lostLooks = 8, _cheerLooks = 40;
+
+  /// A sheet of the job needs a moment until it has something on it.
+  static const _asideLooks = 3;
 
   /// Before he moves the page under somebody who may still be typing.
   static const _restLooks = 8;
@@ -152,7 +159,7 @@ class GuideRunner extends ChangeNotifier {
 
   bool _pressed = false, _wrote = false, _hadCursor = false;
   String _found = '', _last = '';
-  int _quiet = 0, _missing = 0, _cheered = 0;
+  int _quiet = 0, _missing = 0, _under = 0, _cheered = 0;
 
   /// The steps that could be done already when he came to this one.
   Set<int> _there = const {};
@@ -315,7 +322,7 @@ class GuideRunner extends ChangeNotifier {
       case GuideAt.tells:
         if (!stage.isOpen(topic) && !stage.isCovered) return stop();
         if (_way case final way?) _see(stage.find(way.target));
-      case GuideAt.step || GuideAt.lost:
+      case GuideAt.step || GuideAt.aside || GuideAt.lost:
         _lookAtStep(topic, topic.guide!);
       case GuideAt.done:
         if (_news == null && _cheered < _newsLooks) {
@@ -370,7 +377,7 @@ class GuideRunner extends ChangeNotifier {
     final here = _onScreen(_i);
     if (here != null) {
       final (way, spot) = here;
-      _missing = 0;
+      _missing = _under = 0;
       final written = spot.written;
       _quiet = written == _last ? _quiet + 1 : 0;
       _last = written;
@@ -410,7 +417,7 @@ class GuideRunner extends ChangeNotifier {
           return;
         }
       }
-      if (_at == GuideAt.lost || !identical(way, _way)) return _comes(_i);
+      if (_at != GuideAt.step || !identical(way, _way)) return _comes(_i);
       _coming = null;
       return _see(spot);
     }
@@ -421,7 +428,16 @@ class GuideRunner extends ChangeNotifier {
     }
     if (next ?? _backFrom(_i) case final other?) return _comes(other);
     _coming = null;
-    if (stage.isCovered || stage.isLoading) {
+    if (stage.isCovered) {
+      _missing = 0;
+      if (_at != GuideAt.aside && ++_under >= _asideLooks) {
+        _spot = null;
+        _go(GuideAt.aside);
+      }
+      return;
+    }
+    _under = 0;
+    if (stage.isLoading) {
       _missing = 0;
       return;
     }
@@ -481,6 +497,9 @@ class GuideRunner extends ChangeNotifier {
     return null;
   }
 
+  bool get _isAtJob =>
+      const {GuideAt.step, GuideAt.aside, GuideAt.lost}.contains(_at);
+
   Future<void> _bring(int step) async {
     // The page may still be building itself.
     final coming = (step, _steps[step].ways.first);
@@ -497,7 +516,7 @@ class GuideRunner extends ChangeNotifier {
     }
     if (run != _run) return;
     _brings = false;
-    if (_at != GuideAt.step && _at != GuideAt.lost) return;
+    if (!_isAtJob) return;
     if (_onScreen(step) == null) {
       _outOfReach.add(step);
     } else {
@@ -533,7 +552,7 @@ class GuideRunner extends ChangeNotifier {
     _finds = true;
     _hadCursor = spot.hasCursor;
     _found = _last = spot.written;
-    _quiet = _missing = 0;
+    _quiet = _missing = _under = 0;
     _coming = null;
     _outOfReach.clear();
     _there = {
@@ -622,8 +641,7 @@ class GuideRunner extends ChangeNotifier {
   void pause() => _eye?.cancel();
 
   void resume() {
-    const watched = {GuideAt.tells, GuideAt.step, GuideAt.lost, GuideAt.done};
-    if (watched.contains(_at)) _watch();
+    if (_isAtJob || _at == GuideAt.tells || _at == GuideAt.done) _watch();
   }
 
   void _go(GuideAt at) {

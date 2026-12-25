@@ -370,18 +370,31 @@ class HomeTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  unnamed && user.companyName.isNotEmpty
-                      ? user.companyName
-                      : 'Hi, $firstName',
-                  style: AppTheme.display(
-                    20,
-                    weight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppTheme.textPri(context),
+                // A name that is a little too long gets smaller. Only a very long one
+                // is cut.
+                LayoutBuilder(
+                  builder: (context, room) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: room.maxWidth * 1.3,
+                      ),
+                      child: Text(
+                        unnamed && user.companyName.isNotEmpty
+                            ? user.companyName
+                            : 'Hi, $firstName',
+                        style: AppTheme.display(
+                          20,
+                          weight: FontWeight.w700,
+                          height: 1.2,
+                          color: AppTheme.textPri(context),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 if (user.companyName.isNotEmpty)
                   Text(

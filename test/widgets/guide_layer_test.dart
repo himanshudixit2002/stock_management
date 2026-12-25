@@ -682,6 +682,38 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a sheet of their own: he leaves it to them, and comes back', (
+    tester,
+  ) async {
+    for (final still in const [false, true]) {
+      final layer = await open(tester, still: still);
+      _pages.currentState!.pushNamed('/job');
+      await pass(tester, .5);
+      unawaited(layer.runner.start(_topic()));
+      await pass(tester, 3);
+      expect(find.byType(GuideSay), findsOneWidget);
+      unawaited(
+        showModalBottomSheet<void>(
+          context: _pages.currentContext!,
+          builder: (_) => const SizedBox(height: 400, child: Text('Paste')),
+        ),
+      );
+      await pass(tester, 3.5);
+      expect(find.text('Paste'), findsOneWidget);
+      expect(find.byType(GuideSay), findsNothing);
+      expect(layer.isOut, isFalse, reason: 'nor does he stand on it');
+      _pages.currentState!.pop();
+      await pass(tester, 3);
+      expect((layer.runner.at, layer.runner.number), (GuideAt.step, 1));
+      expect(find.byType(GuideSay), findsOneWidget);
+      expect(layer.isOut, isTrue);
+      await tester.tap(find.text('Metro'));
+      await pass(tester, 2);
+      expect(layer.runner.number, 2);
+      await close(tester);
+    }
+  });
+
   testWidgets('nothing he knows is there: he asks', (tester) async {
     final layer = await open(tester);
     _pages.currentState!.pushNamed('/job');
