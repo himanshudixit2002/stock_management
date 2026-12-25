@@ -1,0 +1,2036 @@
+{
+ "a list": {
+  "answer": "Arre, **Fortune Sunflower Oil 1L** khatam hai. **Amul Milk 1L**, **Lays Magic Masala** aur 3 cheezein bhi kam hain. Jo mangwana hai, sabka order bana doon?\n\n| Cheez | Bacha | Limit | Chalega |\n| :--- | :--- | :--- | :--- |\n| **Fortune Sunflower Oil 1L** | 0 | 18 | khatam |\n| **Amul Milk 1L** | 6 | 20 | aaj |\n| **Lays Magic Masala** | 3 | 25 | 1 din |\n| **Maggi 2-Minute Noodles 70g** | 48 | 60 | 8 din |\n| **Aashirvaad Atta 5kg** | 8 | 12 | 12 din |\n| **Clinic Plus Shampoo 175ml** | 7 | 8 | nahi bikta |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": [
+   {
+    "id": "k_oil",
+    "barcode": "BCOIL",
+    "name": "Fortune Sunflower Oil 1L",
+    "stock": 0,
+    "available": 0,
+    "threshold": 18,
+    "category": "Oils",
+    "unit": "pcs",
+    "suggested_reorder_qty": 99,
+    "days_of_cover": 0.0,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_milk",
+    "barcode": "BCMILK",
+    "name": "Amul Milk 1L",
+    "stock": 6,
+    "available": 6,
+    "threshold": 20,
+    "category": "Dairy",
+    "unit": "pcs",
+    "suggested_reorder_qty": 285,
+    "days_of_cover": 0.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_lays",
+    "barcode": "BCLAYS",
+    "name": "Lays Magic Masala",
+    "stock": 3,
+    "available": 3,
+    "threshold": 25,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 87,
+    "days_of_cover": 1.1,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_maggi",
+    "barcode": "BCMAGGI",
+    "name": "Maggi 2-Minute Noodles 70g",
+    "stock": 48,
+    "available": 48,
+    "threshold": 60,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 112,
+    "days_of_cover": 8.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_atta",
+    "barcode": "BCATTA",
+    "name": "Aashirvaad Atta 5kg",
+    "stock": 8,
+    "available": 8,
+    "threshold": 12,
+    "category": "Staples",
+    "unit": "pcs",
+    "suggested_reorder_qty": 15,
+    "days_of_cover": 12.4,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_clinic",
+    "barcode": "BCCLINIC",
+    "name": "Clinic Plus Shampoo 175ml",
+    "stock": 7,
+    "available": 7,
+    "threshold": 8,
+    "category": "Personal Care",
+    "unit": "pcs",
+    "suggested_reorder_qty": 9,
+    "days_of_cover": null,
+    "health": "dead_stock"
+   }
+  ],
+  "visual": {
+   "type": "bar_chart",
+   "title": "Kitna bacha hai",
+   "unit": "",
+   "format": "number",
+   "items": [
+    {
+     "label": "Fortune Sunflower Oil 1L",
+     "value": 0.0,
+     "secondary": "limit 18, khatam",
+     "tone": "danger",
+     "target": 18
+    },
+    {
+     "label": "Amul Milk 1L",
+     "value": 6.0,
+     "secondary": "limit 20, aaj",
+     "tone": "warning",
+     "target": 20
+    },
+    {
+     "label": "Lays Magic Masala",
+     "value": 3.0,
+     "secondary": "limit 25, 1 din",
+     "tone": "warning",
+     "target": 25
+    },
+    {
+     "label": "Maggi 2-Minute Noodles 70g",
+     "value": 48.0,
+     "secondary": "limit 60, 8 din",
+     "tone": "warning",
+     "target": 60
+    },
+    {
+     "label": "Aashirvaad Atta 5kg",
+     "value": 8.0,
+     "secondary": "limit 12, 12 din",
+     "tone": "warning",
+     "target": 12
+    },
+    {
+     "label": "Clinic Plus Shampoo 175ml",
+     "value": 7.0,
+     "secondary": "limit 8, nahi bikta",
+     "tone": "warning",
+     "target": 8
+    }
+   ],
+   "replaces_table": true
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Kya mangwana hai",
+    "prompt": "what should i order"
+   },
+   {
+    "label": "Pehle kya khatam hoga",
+    "prompt": "what will finish first"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Sab mangwao",
+    "prompt": "order everything that needs buying",
+    "icon": "order"
+   },
+   {
+    "label": "Buy again",
+    "open": "reorder",
+    "icon": "open"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 25
+    }
+   ]
+  },
+  "speech": {
+   "text": "अरे, Fortune Sunflower Oil 1L ख़त्म है। Amul Milk 1L, Lays Magic Masala और 3 चीज़ें भी कम हैं। जो मंगवाना है, सबका order बना दूँ?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kya kam hai"
+   },
+   {
+    "id": "filter1",
+    "step": "Kept what is at its limit or below",
+    "kind": "filter",
+    "status": "done",
+    "detail": "6 of 25"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "one product": {
+  "answer": "**Vim Bar 200g** ke **40** piece hain.",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "product_detail",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": [
+   {
+    "id": "k_vim",
+    "barcode": "BCVIM",
+    "name": "Vim Bar 200g",
+    "stock": 40,
+    "available": 40,
+    "threshold": 20,
+    "category": "Household",
+    "unit": "pcs",
+    "suggested_reorder_qty": 0,
+    "days_of_cover": null,
+    "health": "dead_stock"
+   }
+  ],
+  "visual": {
+   "type": "product_card",
+   "name": "Vim Bar 200g",
+   "barcode": "BCVIM",
+   "category": "Household",
+   "stock": 40,
+   "available": 40,
+   "held": 0,
+   "threshold": 20,
+   "unit": "pcs",
+   "cost_price": 15.0,
+   "selling_price": 20.0,
+   "margin": 5.0,
+   "margin_pct": 25.0,
+   "health": "dead_stock",
+   "status_label": "Not selling",
+   "days_of_cover": null,
+   "burn_rate": 0.0,
+   "location": "Dukaan",
+   "suggested_reorder_qty": 0,
+   "stock_value": 800.0
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Kitna bika",
+    "prompt": "how many Vim Bar 200g sold"
+   },
+   {
+    "label": "Kitne din chalega",
+    "prompt": "how many days will Vim Bar 200g last"
+   }
+  ],
+  "actions": null,
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 1
+    }
+   ]
+  },
+  "speech": {
+   "text": "Vim Bar 200g के 40 piece हैं।",
+   "lang": "hi-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Vim Bar 200g"
+   },
+   {
+    "id": "link1",
+    "step": "Found Vim Bar 200g",
+    "kind": "link",
+    "status": "done",
+    "detail": "Household"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "sales": {
+  "answer": "You sold **₹17,600** in the last 30 days, on **3** bills. **₹17,600** of it is still to be paid. Goods worth **₹24,746** more went out without a bill.\n\n| Day | Sold | Bills |\n| :--- | :--- | :--- |\n| **24 Dec** | ₹0 | 0 |\n| **23 Dec** | ₹0 | 0 |\n| **22 Dec** | ₹0 | 0 |\n| **21 Dec** | ₹0 | 0 |\n| **20 Dec** | ₹0 | 0 |\n| **19 Dec** | ₹0 | 0 |\n| **18 Dec** | ₹0 | 0 |\n| **17 Dec** | ₹0 | 0 |\n| **16 Dec** | ₹0 | 0 |\n| **15 Dec** | ₹0 | 0 |\n| **14 Dec** | ₹0 | 0 |\n| **13 Dec** | ₹0 | 0 |\n| **11 Dec** | ₹0 | 0 |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "What sold most",
+    "prompt": "best sellers last 30 days"
+   },
+   {
+    "label": "Profit",
+    "prompt": "profit last 30 days"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Full report",
+    "open": "billingReports",
+    "icon": "open"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "bills",
+     "count": 3
+    }
+   ]
+  },
+  "speech": {
+   "text": "You sold 17,600 rupees in the last 30 days, on 3 bills. 17,600 rupees of it is still to be paid. Goods worth 24,746 rupees more went out without a bill.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Sales, in the last 30 days"
+   },
+   {
+    "id": "compute1",
+    "step": "Added up the sales bills",
+    "kind": "compute",
+    "status": "done",
+    "detail": "3 bills, in the last 30 days"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "best sellers": {
+  "answer": "Superhit! **Amul Milk 1L** sold most in the last 30 days: **115**, for **₹7,590**. Then **Maggi 2-Minute Noodles 70g** and **Bisleri Water 1L**. **Amul Milk 1L** is getting low. Shall I order **285 Amul Milk 1L**?\n\n| Product | Sold | Money |\n| :--- | :--- | :--- |\n| **Amul Milk 1L** | 115 | ₹7,590 |\n| **Maggi 2-Minute Noodles 70g** | 75 | ₹1,050 |\n| **Bisleri Water 1L** | 45 | ₹900 |\n| **Lays Magic Masala** | 30 | ₹600 |\n| **Kurkure Masala Munch** | 26 | ₹520 |\n| **Sugar 1kg** | 25 | ₹1,150 |\n| **Fortune Sunflower Oil 1L** | 22 | ₹3,190 |\n| **Thums Up 750ml** | 20 | ₹800 |\n| **Parle-G Biscuit 800g** | 18 | ₹1,530 |\n| **Mother Dairy Curd 400g** | 14 | ₹490 |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": [
+   {
+    "id": "k_milk",
+    "barcode": "BCMILK",
+    "name": "Amul Milk 1L",
+    "stock": 6,
+    "available": 6,
+    "threshold": 20,
+    "category": "Dairy",
+    "unit": "pcs",
+    "suggested_reorder_qty": 285,
+    "days_of_cover": 0.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_maggi",
+    "barcode": "BCMAGGI",
+    "name": "Maggi 2-Minute Noodles 70g",
+    "stock": 48,
+    "available": 48,
+    "threshold": 60,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 112,
+    "days_of_cover": 8.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_bisleri",
+    "barcode": "BCBISLERI",
+    "name": "Bisleri Water 1L",
+    "stock": 90,
+    "available": 90,
+    "threshold": 40,
+    "category": "Beverages",
+    "unit": "pcs",
+    "suggested_reorder_qty": 65,
+    "days_of_cover": 18.8,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_lays",
+    "barcode": "BCLAYS",
+    "name": "Lays Magic Masala",
+    "stock": 3,
+    "available": 3,
+    "threshold": 25,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 87,
+    "days_of_cover": 1.1,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_kurkure",
+    "barcode": "BCKURKURE",
+    "name": "Kurkure Masala Munch",
+    "stock": 44,
+    "available": 44,
+    "threshold": 25,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 28,
+    "days_of_cover": 20.9,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_sugar",
+    "barcode": "BCSUGAR",
+    "name": "Sugar 1kg",
+    "stock": 60,
+    "available": 60,
+    "threshold": 25,
+    "category": "Staples",
+    "unit": "pcs",
+    "suggested_reorder_qty": 0,
+    "days_of_cover": 34.9,
+    "health": "optimal"
+   },
+   {
+    "id": "k_oil",
+    "barcode": "BCOIL",
+    "name": "Fortune Sunflower Oil 1L",
+    "stock": 0,
+    "available": 0,
+    "threshold": 18,
+    "category": "Oils",
+    "unit": "pcs",
+    "suggested_reorder_qty": 99,
+    "days_of_cover": 0.0,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_thums",
+    "barcode": "BCTHUMS",
+    "name": "Thums Up 750ml",
+    "stock": 36,
+    "available": 36,
+    "threshold": 24,
+    "category": "Beverages",
+    "unit": "pcs",
+    "suggested_reorder_qty": 34,
+    "days_of_cover": 17.0,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_parle",
+    "barcode": "BCPARLE",
+    "name": "Parle-G Biscuit 800g",
+    "stock": 30,
+    "available": 30,
+    "threshold": 20,
+    "category": "Biscuits",
+    "unit": "pcs",
+    "suggested_reorder_qty": 20,
+    "days_of_cover": 20.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_curd",
+    "barcode": "BCCURD",
+    "name": "Mother Dairy Curd 400g",
+    "stock": 16,
+    "available": 16,
+    "threshold": 10,
+    "category": "Dairy",
+    "unit": "pcs",
+    "suggested_reorder_qty": 29,
+    "days_of_cover": 11.8,
+    "health": "at_risk"
+   }
+  ],
+  "visual": {
+   "type": "bar_chart",
+   "title": "Sold",
+   "unit": "",
+   "format": "number",
+   "items": [
+    {
+     "label": "Amul Milk 1L",
+     "value": 115.0,
+     "secondary": "₹7,590",
+     "tone": "primary"
+    },
+    {
+     "label": "Maggi 2-Minute Noodles 70g",
+     "value": 75.0,
+     "secondary": "₹1,050",
+     "tone": "primary"
+    },
+    {
+     "label": "Bisleri Water 1L",
+     "value": 45.0,
+     "secondary": "₹900",
+     "tone": "primary"
+    },
+    {
+     "label": "Lays Magic Masala",
+     "value": 30.0,
+     "secondary": "₹600",
+     "tone": "primary"
+    },
+    {
+     "label": "Kurkure Masala Munch",
+     "value": 26.0,
+     "secondary": "₹520",
+     "tone": "primary"
+    },
+    {
+     "label": "Sugar 1kg",
+     "value": 25.0,
+     "secondary": "₹1,150",
+     "tone": "primary"
+    },
+    {
+     "label": "Fortune Sunflower Oil 1L",
+     "value": 22.0,
+     "secondary": "₹3,190",
+     "tone": "primary"
+    },
+    {
+     "label": "Thums Up 750ml",
+     "value": 20.0,
+     "secondary": "₹800",
+     "tone": "primary"
+    }
+   ]
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "What is not selling",
+    "prompt": "what is not selling"
+   },
+   {
+    "label": "Most profit",
+    "prompt": "which products earn most"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Order 285",
+    "prompt": "order 285 Amul Milk 1L",
+    "icon": "order"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "bills",
+     "count": 3
+    }
+   ]
+  },
+  "speech": {
+   "text": "Superhit! Amul Milk 1L sold most in the last 30 days: 115, for 7,590 rupees. Then Maggi 2-Minute Noodles 70g and Bisleri Water 1L.",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "What sells most"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "side by side": {
+  "answer": "**Parle-G Biscuit 800g** earns you more: about **₹569** a month, against **₹501** for **Maggi 2-Minute Noodles 70g**. **Maggi 2-Minute Noodles 70g** sells more, but leaves less on each. **Maggi 2-Minute Noodles 70g** is getting low. Shall I order **112 Maggi 2-Minute Noodles 70g**?\n\n|  | Maggi 2-Minute Noodles 70g | Parle-G Biscuit 800g |\n| :--- | :--- | :--- |\n| **Left** | 48 | 30 |\n| **Price** | ₹14 | ₹85 |\n| **Sold in a month, about** | 167 | 44 |\n| **Earned on one** | ₹3 | ₹13 |\n| **Earned in a month, about** | ₹501 | ₹569 |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": [
+   {
+    "id": "k_maggi",
+    "barcode": "BCMAGGI",
+    "name": "Maggi 2-Minute Noodles 70g",
+    "stock": 48,
+    "available": 48,
+    "threshold": 60,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 112,
+    "days_of_cover": 8.6,
+    "health": "at_risk"
+   },
+   {
+    "id": "k_parle",
+    "barcode": "BCPARLE",
+    "name": "Parle-G Biscuit 800g",
+    "stock": 30,
+    "available": 30,
+    "threshold": 20,
+    "category": "Biscuits",
+    "unit": "pcs",
+    "suggested_reorder_qty": 20,
+    "days_of_cover": 20.6,
+    "health": "at_risk"
+   }
+  ],
+  "visual": {
+   "type": "comparison",
+   "title": "Maggi 2-Minute Noodles 70g / Parle-G Biscuit 800g",
+   "columns": [
+    "Maggi 2-Minute Noodles 70g",
+    "Parle-G Biscuit 800g"
+   ],
+   "replaces_table": true,
+   "rows": [
+    {
+     "label": "Left",
+     "values": [
+      48.0,
+      30.0
+     ],
+     "format": "number",
+     "best": null
+    },
+    {
+     "label": "Price",
+     "values": [
+      14.0,
+      85.0
+     ],
+     "format": "currency",
+     "best": null
+    },
+    {
+     "label": "Sold in a month, about",
+     "values": [
+      167.0,
+      44.0
+     ],
+     "format": "number",
+     "best": 0
+    },
+    {
+     "label": "Earned on one",
+     "values": [
+      3.0,
+      13.0
+     ],
+     "format": "currency",
+     "best": 1
+    },
+    {
+     "label": "Earned in a month, about",
+     "values": [
+      501.0,
+      569.0
+     ],
+     "format": "currency",
+     "best": 1
+    }
+   ]
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Sold today",
+    "prompt": "how much did i sell today"
+   },
+   {
+    "label": "What is low",
+    "prompt": "what is running low"
+   },
+   {
+    "label": "Who owes me",
+    "prompt": "who owes me money"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Order 112",
+    "prompt": "order 112 Maggi 2-Minute Noodles 70g",
+    "icon": "order"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 2
+    }
+   ]
+  },
+  "speech": {
+   "text": "Parle-G Biscuit 800g earns you more: about 569 rupees a month, against 501 rupees for Maggi 2-Minute Noodles 70g. Maggi 2-Minute Noodles 70g sells more, but leaves less on each. Maggi 2-Minute Noodles 70g is getting low.",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Maggi, Parle-G"
+   },
+   {
+    "id": "compute1",
+    "step": "Held them side by side",
+    "kind": "compute",
+    "status": "done",
+    "detail": "Maggi 2-Minute Noodles 70g, Parle-G Biscuit 800g"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "two times": {
+  "answer": "Sales: in the last 7 days **₹900**, in the last 30 days **₹17,600**. That is **₹128.57** and **₹586.67** a day. Goods that went without a bill: in the last 7 days **₹13,975**, in the last 30 days **₹24,746**.\n\n|  | In the last 7 days | In the last 30 days |\n| :--- | :--- | :--- |\n| **Sales** | ₹900 | ₹17,600 |\n| **Without a bill** | ₹13,975 | ₹24,746 |\n| **Pieces** | 0 | 0 |\n| **Bills** | 1 | 3 |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": {
+   "type": "comparison",
+   "title": "Sales",
+   "columns": [
+    "In the last 7 days",
+    "In the last 30 days"
+   ],
+   "replaces_table": true,
+   "rows": [
+    {
+     "label": "Sales",
+     "values": [
+      900.0,
+      17600.0
+     ],
+     "format": "currency",
+     "best": null
+    },
+    {
+     "label": "Without a bill",
+     "values": [
+      13975.0,
+      24746.0
+     ],
+     "format": "currency",
+     "best": null
+    },
+    {
+     "label": "Pieces",
+     "values": [
+      0.0,
+      0.0
+     ],
+     "format": "number",
+     "best": null
+    },
+    {
+     "label": "Bills",
+     "values": [
+      1.0,
+      3.0
+     ],
+     "format": "number",
+     "best": null
+    }
+   ]
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Sales this month",
+    "prompt": "sales this month"
+   },
+   {
+    "label": "Sales last month",
+    "prompt": "sales last month"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Full report",
+    "open": "billingReports",
+    "icon": "open"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "bills",
+     "count": 4
+    }
+   ]
+  },
+  "speech": {
+   "text": "Sales: in the last 7 days 900, rupees in the last 30 days 17,600 rupees. That is 128.57 rupees and 586.67 rupees a day. Goods that went without a bill: in the last 7 days 13,975, rupees in the last 30 days 24,746 rupees.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Sales, in the last 7 days, Sales, in the last 30 days"
+   },
+   {
+    "id": "compute1",
+    "step": "Added up the sales bills",
+    "kind": "compute",
+    "status": "done",
+    "detail": "in the last 7 days / in the last 30 days"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "stock worth": {
+  "answer": "Your **25** products are worth **₹47,013** at selling price. Sell it all and you earn **₹7,476**.\n\n| Product | Left | At selling price |\n| :--- | :--- | :--- |\n| **India Gate Basmati Rice 5kg** | 14 | ₹7,840 |\n| **Red Label Tea 500g** | 19 | ₹5,035 |\n| **Toor Dal 1kg** | 22 | ₹3,410 |\n| **Amul Butter 500g** | 11 | ₹3,135 |\n| **Amul Ghee 500ml** | 9 | ₹2,970 |\n| **Sugar 1kg** | 60 | ₹2,760 |\n| **Parle-G Biscuit 800g** | 30 | ₹2,550 |\n| **Tata Salt 1kg** | 75 | ₹2,100 |\n| **Colgate Strong Teeth 200g** | 18 | ₹1,980 |\n| **Aashirvaad Atta 5kg** | 8 | ₹1,960 |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": {
+   "type": "metrics",
+   "title": "Your stock",
+   "metrics": [
+    {
+     "label": "At selling price",
+     "value": 47013.0,
+     "format": "currency",
+     "tone": "primary"
+    },
+    {
+     "label": "What it cost",
+     "value": 39537.0,
+     "format": "currency",
+     "tone": "neutral"
+    },
+    {
+     "label": "Profit if all is sold",
+     "value": 7476.0,
+     "format": "currency",
+     "tone": "success"
+    }
+   ]
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "By category",
+    "prompt": "stock worth by category"
+   }
+  ],
+  "actions": null,
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 25
+    }
+   ]
+  },
+  "speech": {
+   "text": "Your 25 products are worth 47,013 rupees at selling price. Sell it all and you earn 7,476 rupees.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "What stock is worth"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "who owes": {
+  "answer": "**3** people owe you **₹17,600**. Most is **Sharma Traders**: **₹12,500**. **₹16,700** of it is late. Shall I remind **Sharma Traders**?\n\n| Customer | Owes | How late |\n| :--- | :--- | :--- |\n| **Sharma Traders** | ₹12,500 | 14 days late |\n| **Gupta General Store** | ₹4,200 | 5 days late |\n| **Verma Kirana** | ₹900 | not late |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "report",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": {
+   "type": "bar_chart",
+   "title": "Who owes how much",
+   "unit": "",
+   "format": "currency",
+   "items": [
+    {
+     "label": "Sharma Traders",
+     "value": 12500.0,
+     "secondary": "14 days late",
+     "tone": "danger"
+    },
+    {
+     "label": "Gupta General Store",
+     "value": 4200.0,
+     "secondary": "5 days late",
+     "tone": "danger"
+    },
+    {
+     "label": "Verma Kirana",
+     "value": 900.0,
+     "secondary": "not late",
+     "tone": "primary"
+    }
+   ]
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Sold today",
+    "prompt": "how much did i sell today"
+   },
+   {
+    "label": "How is the shop",
+    "prompt": "how is my shop doing"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Remind Sharma Traders",
+    "prompt": "remind Sharma Traders to pay",
+    "icon": "remind"
+   },
+   {
+    "label": "Record payment",
+    "prompt": "record a payment from Sharma Traders",
+    "icon": "payment"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "bills",
+     "count": 3
+    }
+   ]
+  },
+  "speech": {
+   "text": "3 people owe you 17,600 rupees. Most is Sharma Traders: 12,500 rupees. 16,700 rupees of it is late.",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Who owes me"
+   },
+   {
+    "id": "compute1",
+    "step": "Added up what is still unpaid",
+    "kind": "compute",
+    "status": "done",
+    "detail": "3 bills"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "nothing there": {
+  "answer": "Aaj koi maal aane ki entry nahi hai.",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "prose",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Kya aana baaki hai",
+    "prompt": "what is on order"
+   },
+   {
+    "label": "Kya mangwana hai",
+    "prompt": "what should i order"
+   }
+  ],
+  "actions": null,
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 25
+    }
+   ]
+  },
+  "speech": {
+   "text": "आज कोई माल आने की entry नहीं है।",
+   "lang": "hi-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Aaj kya aaya"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "a card for the server": {
+  "answer": "Adding **20** to **Maggi 2-Minute Noodles 70g** makes it **68**. Shall I?",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "preview",
+  "executed_actions": [],
+  "pending_action": {
+   "tool": "update_stock",
+   "title": "Add 20 Maggi 2-Minute Noodles 70g",
+   "confirm_label": "Add stock",
+   "args": {
+    "qty_change": 20,
+    "reason": "Stock came in",
+    "location": "Dukaan"
+   },
+   "targets": [],
+   "fields": [
+    {
+     "label": "Stock",
+     "value": "48 → 68 pcs"
+    },
+    {
+     "label": "Place",
+     "value": "Dukaan"
+    }
+   ],
+   "warning": "",
+   "barcode": "BCMAGGI",
+   "product_id": "k_maggi",
+   "product_name": "Maggi 2-Minute Noodles 70g",
+   "preview": {
+    "before": 48,
+    "after": 68,
+    "unit": "pcs",
+    "entered_as": null
+   },
+   "action_id": "a1",
+   "expires_at": "2027-01-01T00:00:00+00:00"
+  },
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Adding 20 to Maggi 2-Minute Noodles 70g makes it 68. Shall I?",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "To do"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "a card for the app": {
+  "answer": "**Sharma Traders** se **₹5,000** mile, likh doon?",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "preview",
+  "executed_actions": [],
+  "pending_action": {
+   "tool": "record_payment",
+   "title": "Record ₹5,000 from Sharma Traders",
+   "confirm_label": "Record payment",
+   "args": {
+    "customer": "Sharma Traders",
+    "amount": 5000,
+    "method": "cash",
+    "allocations": [
+     {
+      "invoice_id": "inv-201",
+      "invoice_number": "INV-201",
+      "amount": 5000
+     }
+    ],
+    "owed_after": 7500.0
+   },
+   "targets": [],
+   "fields": [
+    {
+     "label": "Paid by",
+     "value": "Cash"
+    },
+    {
+     "label": "Goes to",
+     "value": "INV-201"
+    },
+    {
+     "label": "Still to pay",
+     "value": "₹7,500"
+    }
+   ],
+   "warning": "",
+   "runs": "app",
+   "action_id": "a1",
+   "expires_at": "2027-01-01T00:00:00+00:00"
+  },
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Sharma Traders से 5,000 रुपये मिले, लिख दूँ?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kaam"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "a card for many": {
+  "answer": "Ordering **12** products, about **₹41,297**. Shall I?\n\n- Orders: 1\n- Supplier: Supplier not set\n- About: ₹41,297",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "bulk_preview",
+  "executed_actions": [],
+  "pending_action": {
+   "tool": "__bulk__",
+   "title": "Order 12 products",
+   "confirm_label": "Make the order",
+   "args": {
+    "supplier_name": "",
+    "supplier_id": ""
+   },
+   "targets": [
+    {
+     "id": "k_maggi",
+     "barcode": "BCMAGGI",
+     "name": "Maggi 2-Minute Noodles 70g",
+     "stock": 48,
+     "threshold": 60,
+     "change": 112,
+     "before": "48 left",
+     "after": "order 112"
+    },
+    {
+     "id": "k_parle",
+     "barcode": "BCPARLE",
+     "name": "Parle-G Biscuit 800g",
+     "stock": 30,
+     "threshold": 20,
+     "change": 20,
+     "before": "30 left",
+     "after": "order 20"
+    },
+    {
+     "id": "k_atta",
+     "barcode": "BCATTA",
+     "name": "Aashirvaad Atta 5kg",
+     "stock": 8,
+     "threshold": 12,
+     "change": 15,
+     "before": "8 left",
+     "after": "order 15"
+    },
+    {
+     "id": "k_oil",
+     "barcode": "BCOIL",
+     "name": "Fortune Sunflower Oil 1L",
+     "stock": 0,
+     "threshold": 18,
+     "change": 99,
+     "before": "0 left",
+     "after": "order 99"
+    },
+    {
+     "id": "k_milk",
+     "barcode": "BCMILK",
+     "name": "Amul Milk 1L",
+     "stock": 6,
+     "threshold": 20,
+     "change": 285,
+     "before": "6 left",
+     "after": "order 285"
+    },
+    {
+     "id": "k_butter",
+     "barcode": "BCBUTTER",
+     "name": "Amul Butter 500g",
+     "stock": 11,
+     "threshold": 10,
+     "change": 2,
+     "before": "11 left",
+     "after": "order 2"
+    },
+    {
+     "id": "k_curd",
+     "barcode": "BCCURD",
+     "name": "Mother Dairy Curd 400g",
+     "stock": 16,
+     "threshold": 10,
+     "change": 29,
+     "before": "16 left",
+     "after": "order 29"
+    },
+    {
+     "id": "k_thums",
+     "barcode": "BCTHUMS",
+     "name": "Thums Up 750ml",
+     "stock": 36,
+     "threshold": 24,
+     "change": 34,
+     "before": "36 left",
+     "after": "order 34"
+    },
+    {
+     "id": "k_bisleri",
+     "barcode": "BCBISLERI",
+     "name": "Bisleri Water 1L",
+     "stock": 90,
+     "threshold": 40,
+     "change": 65,
+     "before": "90 left",
+     "after": "order 65"
+    },
+    {
+     "id": "k_clinic",
+     "barcode": "BCCLINIC",
+     "name": "Clinic Plus Shampoo 175ml",
+     "stock": 7,
+     "threshold": 8,
+     "change": 9,
+     "before": "7 left",
+     "after": "order 9"
+    },
+    {
+     "id": "k_lays",
+     "barcode": "BCLAYS",
+     "name": "Lays Magic Masala",
+     "stock": 3,
+     "threshold": 25,
+     "change": 87,
+     "before": "3 left",
+     "after": "order 87"
+    },
+    {
+     "id": "k_kurkure",
+     "barcode": "BCKURKURE",
+     "name": "Kurkure Masala Munch",
+     "stock": 44,
+     "threshold": 25,
+     "change": 28,
+     "before": "44 left",
+     "after": "order 28"
+    }
+   ],
+   "fields": [
+    {
+     "label": "Orders",
+     "value": "1"
+    },
+    {
+     "label": "Supplier",
+     "value": "Supplier not set"
+    },
+    {
+     "label": "About",
+     "value": "₹41,297"
+    }
+   ],
+   "warning": "",
+   "inner_tool": "create_purchase_order",
+   "count": 12,
+   "product_name": "12 products",
+   "barcode": "",
+   "product_id": "",
+   "action_id": "a1",
+   "expires_at": "2027-01-01T00:00:00+00:00"
+  },
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Ordering 12 products, about 41,297 rupees. Shall I?",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "To do"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "a card that warns": {
+  "answer": "**Maggi 2-Minute Noodles 70g** ka rate **₹14** se **₹9** kar doon?",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "preview",
+  "executed_actions": [],
+  "pending_action": {
+   "tool": "change_price",
+   "title": "Change price of Maggi 2-Minute Noodles 70g",
+   "confirm_label": "Change price",
+   "args": {
+    "field": "sellingPrice",
+    "changes": [
+     {
+      "product_id": "k_maggi",
+      "name": "Maggi 2-Minute Noodles 70g",
+      "from": 14.0,
+      "to": 9
+     }
+    ]
+   },
+   "targets": [],
+   "fields": [
+    {
+     "label": "Selling price",
+     "value": "₹14 → ₹9"
+    },
+    {
+     "label": "You lose on one",
+     "value": "₹2"
+    }
+   ],
+   "warning": "Maggi 2-Minute Noodles 70g would then sell at a loss.",
+   "runs": "app",
+   "action_id": "a1",
+   "expires_at": "2027-01-01T00:00:00+00:00"
+  },
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Maggi 2-Minute Noodles 70g का rate 14 रुपये से 9 रुपये कर दूँ?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kaam"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "which one": {
+  "answer": "**Amul** mein se kaunsa?",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "clarification",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": [
+   {
+    "name": "Amul Milk 1L",
+    "barcode": "BCMILK",
+    "stock": 6
+   },
+   {
+    "name": "Amul Butter 500g",
+    "barcode": "BCBUTTER",
+    "stock": 11
+   },
+   {
+    "name": "Amul Ghee 500ml",
+    "barcode": "BCGHEE",
+    "stock": 9
+   }
+  ],
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Amul में से कौनसा?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kaam"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "how many": {
+  "answer": "**Maggi 2-Minute Noodles 70g** kitne add karun?",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "clarification",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": [
+   {
+    "name": "10"
+   },
+   {
+    "name": "20"
+   },
+   {
+    "name": "50"
+   }
+  ],
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Maggi 2-Minute Noodles 70g कितने add करूँ?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kaam"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "done": {
+  "answer": "All set. **Maggi 2-Minute Noodles 70g** is now **68**.",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "executed",
+  "executed_actions": [
+   {
+    "tool": "update_stock",
+    "result": {
+     "success": true,
+     "product_name": "Maggi 2-Minute Noodles 70g",
+     "barcode": "BCMAGGI",
+     "old_stock": 48,
+     "new_stock": 68,
+     "qty_change": 20,
+     "location": "Dukaan"
+    }
+   }
+  ],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "All set. Maggi 2-Minute Noodles 70g is now 68.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "an order made": {
+  "answer": "Done! The order for **30 Sugar 1kg** is written. Send it to the supplier from **Purchase Orders**.",
+  "intent": "EXECUTION",
+  "answered_by": "pending",
+  "response_kind": "executed",
+  "executed_actions": [
+   {
+    "tool": "create_purchase_order",
+    "result": {
+     "success": true,
+     "po_id": "PO-1798172979-87a2",
+     "supplier": "",
+     "total_cost": 1200.0,
+     "lines": [
+      {
+       "product_id": "k_sugar",
+       "name": "Sugar 1kg",
+       "quantity": 30
+      }
+     ],
+     "product_name": "Sugar 1kg",
+     "barcode": "BCSUGAR",
+     "reorder_qty": 30
+    }
+   }
+  ],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": [
+   {
+    "label": "See the order",
+    "open": "purchaseOrders",
+    "icon": "open"
+   }
+  ],
+  "evidence": null,
+  "speech": {
+   "text": "Done! The order for 30 Sugar 1kg is written. Send it to the supplier from Purchase Orders.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "two answers": {
+  "answer": "### Aaj ki bikri\n\nAaj abhi tak koi bill nahi bana.\n\n### Kisse paise lene hain\n\n**3** logon se **₹17,600** lena hai. Sabse zyada **Sharma Traders** se: **₹12,500**. **₹16,700** late ho chuka hai. **Sharma Traders** ko yaad dila doon?\n\n| Customer | Lena hai | Kab se |\n| :--- | :--- | :--- |\n| **Sharma Traders** | ₹12,500 | 14 din late |\n| **Gupta General Store** | ₹4,200 | 5 din late |\n| **Verma Kirana** | ₹900 | time baaki hai |",
+  "intent": "ANALYTICS",
+  "answered_by": "deterministic",
+  "response_kind": "prose",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": [
+   {
+    "title": "Aaj ki bikri",
+    "text": "Aaj abhi tak koi bill nahi bana.",
+    "visual": null,
+    "items": null
+   },
+   {
+    "title": "Kisse paise lene hain",
+    "text": "**3** logon se **₹17,600** lena hai. Sabse zyada **Sharma Traders** se: **₹12,500**. **₹16,700** late ho chuka hai. **Sharma Traders** ko yaad dila doon?\n\n| Customer | Lena hai | Kab se |\n| :--- | :--- | :--- |\n| **Sharma Traders** | ₹12,500 | 14 din late |\n| **Gupta General Store** | ₹4,200 | 5 din late |\n| **Verma Kirana** | ₹900 | time baaki hai |",
+    "visual": {
+     "type": "bar_chart",
+     "title": "Kitna lena hai",
+     "unit": "",
+     "format": "currency",
+     "items": [
+      {
+       "label": "Sharma Traders",
+       "value": 12500.0,
+       "secondary": "14 din late",
+       "tone": "danger"
+      },
+      {
+       "label": "Gupta General Store",
+       "value": 4200.0,
+       "secondary": "5 din late",
+       "tone": "danger"
+      },
+      {
+       "label": "Verma Kirana",
+       "value": 900.0,
+       "secondary": "time baaki hai",
+       "tone": "primary"
+      }
+     ]
+    },
+    "items": null
+   }
+  ],
+  "suggestions": [
+   {
+    "label": "Is mahine ki bikri",
+    "prompt": "sales this month"
+   },
+   {
+    "label": "Pichle mahine ki bikri",
+    "prompt": "sales last month"
+   }
+  ],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "आज अभी तक कोई bill नहीं बना। 3 लोगों से 17,600 रुपये लेना है।",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Aaj ki bikri, Kisse paise lene hain"
+   },
+   {
+    "id": "compute1",
+    "step": "Added up the sales bills",
+    "kind": "compute",
+    "status": "done",
+    "detail": "aaj"
+   },
+   {
+    "id": "compute2",
+    "step": "Added up what is still unpaid",
+    "kind": "compute",
+    "status": "done",
+    "detail": "3 bills"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "advice": {
+  "answer": "Yes, order them: you have **48**, enough for about **8 days**. With **100** more it lasts **26 days**. It costs **₹1,100**.",
+  "intent": "KNOWLEDGE",
+  "answered_by": "deterministic",
+  "response_kind": "prose",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": [
+   {
+    "id": "k_maggi",
+    "barcode": "BCMAGGI",
+    "name": "Maggi 2-Minute Noodles 70g",
+    "stock": 48,
+    "available": 48,
+    "threshold": 60,
+    "category": "Snacks",
+    "unit": "pcs",
+    "suggested_reorder_qty": 112,
+    "days_of_cover": 8.6,
+    "health": "at_risk"
+   }
+  ],
+  "visual": {
+   "type": "product_card",
+   "name": "Maggi 2-Minute Noodles 70g",
+   "barcode": "BCMAGGI",
+   "category": "Snacks",
+   "stock": 48,
+   "available": 48,
+   "held": 0,
+   "threshold": 60,
+   "unit": "pcs",
+   "cost_price": 11.0,
+   "selling_price": 14.0,
+   "margin": 3.0,
+   "margin_pct": 21.4,
+   "health": "low_stock",
+   "status_label": "Low stock",
+   "days_of_cover": 8.6,
+   "burn_rate": 5.57,
+   "location": "Dukaan",
+   "suggested_reorder_qty": 112,
+   "stock_value": 672.0
+  },
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "How many sold",
+    "prompt": "how many Maggi 2-Minute Noodles 70g sold"
+   },
+   {
+    "label": "How long it lasts",
+    "prompt": "how many days will Maggi 2-Minute Noodles 70g last"
+   }
+  ],
+  "actions": [
+   {
+    "label": "Order 112",
+    "prompt": "order 112 Maggi 2-Minute Noodles 70g",
+    "icon": "order"
+   }
+  ],
+  "evidence": {
+   "as_of": "2027-01-01T00:00:00+00:00",
+   "records": [
+    {
+     "kind": "products",
+     "count": 1
+    }
+   ]
+  },
+  "speech": {
+   "text": "Yes, order them: you have 48, enough for about 8 days. With 100 more it lasts 26 days. It costs 1,100 rupees.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Advice"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "hello": {
+  "answer": "Good morning! Nova here. **Fortune Sunflower Oil 1L** and 11 more need ordering. Shall I order?",
+  "intent": "KNOWLEDGE",
+  "answered_by": "deterministic",
+  "response_kind": "prose",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Sold today",
+    "prompt": "how much did i sell today"
+   },
+   {
+    "label": "What is low",
+    "prompt": "what is running low"
+   },
+   {
+    "label": "Who owes me",
+    "prompt": "who owes me money"
+   }
+  ],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "Good morning! Nova here. Fortune Sunflower Oil 1L and 11 more need ordering.",
+   "lang": "en-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "Nova"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "not the shop's": {
+  "answer": "I don't know about that. I only see your shop: its stock, sales and payments.",
+  "intent": "KNOWLEDGE",
+  "answered_by": "deterministic",
+  "response_kind": "prose",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": null,
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [
+   {
+    "label": "Sold today",
+    "prompt": "how much did i sell today"
+   },
+   {
+    "label": "What is low",
+    "prompt": "what is running low"
+   },
+   {
+    "label": "Who owes me",
+    "prompt": "who owes me money"
+   }
+  ],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "I don't know about that. I only see your shop: its stock, sales and payments.",
+   "lang": "en-IN"
+  },
+  "expects_reply": false,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Looked at your shop",
+    "detail": "25 products, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Understood",
+    "kind": "route",
+    "status": "done",
+    "detail": "To do"
+   }
+  ],
+  "latency_ms": 12
+ },
+ "unclear": {
+  "answer": "Aap inme se kya pooch rahe hain?\n\n1. Maggi kitna hai\n2. Maggi ka rate",
+  "intent": "EXECUTION",
+  "answered_by": "deterministic",
+  "response_kind": "clarification",
+  "executed_actions": [],
+  "pending_action": null,
+  "clarification_options": [
+   {
+    "name": "Maggi kitna hai"
+   },
+   {
+    "name": "Maggi ka rate"
+   }
+  ],
+  "items": null,
+  "visual": null,
+  "sections": null,
+  "suggestions": [],
+  "actions": null,
+  "evidence": null,
+  "speech": {
+   "text": "आप इनमें से क्या पूछ रहे हैं?",
+   "lang": "hi-IN"
+  },
+  "expects_reply": true,
+  "trace": [
+   {
+    "id": "data",
+    "step": "Aapki dukaan dekhi",
+    "detail": "25 cheezein, 3 bills",
+    "kind": "data",
+    "status": "done"
+   },
+   {
+    "id": "route0",
+    "step": "Baat samjhi",
+    "kind": "route",
+    "status": "done",
+    "detail": "Kaam"
+   }
+  ],
+  "latency_ms": 12
+ }
+}

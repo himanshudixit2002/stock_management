@@ -17,10 +17,9 @@ RUN chmod +x /app/docker-entrypoint.sh \
 
 USER appuser
 
-# Cloud Run injects PORT. One uvicorn worker is correct here: the graph is
-# async end to end, so concurrency comes from the event loop rather than
-# processes (Cloud Run's --concurrency setting governs how many requests one
-# instance accepts). The entrypoint writes FIREBASE_SERVICE_ACCOUNT_JSON to a
+# Cloud Run injects PORT. One uvicorn worker is right here: waiting for the
+# database and for Google is all this server does, and one event loop waits for
+# many at once (Cloud Run's --concurrency says how many). The entrypoint writes FIREBASE_SERVICE_ACCOUNT_JSON to a
 # credentials file when that secret is present (Fly.io); Cloud Run keeps using
 # Application Default Credentials when it is not.
 ENV PORT=8080

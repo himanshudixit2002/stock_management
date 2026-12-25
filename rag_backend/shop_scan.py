@@ -30,19 +30,19 @@ import threading
 import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
-import bill_ocr
 import hearing
-import llm as llm_factory
-from spoken_numbers import said_as, spoken_numbers  # noqa: F401  (spoken_numbers is part of this module's tests)
+import model
+from bill_reader import kind_of
+from spoken_numbers import said_as
 
 logger = logging.getLogger(__name__)
 
-MODEL = os.environ.get("SHOP_SCAN_MODEL", "gemini-3.5-flash-lite")
+MODEL = os.environ.get("SHOP_SCAN_MODEL") or model.QUICK
 # Reads a crowded photo better and costs more, so it is only asked when the first
 # one saw next to nothing in a photo that has plenty in it. "off" never asks it.
-SECOND_MODEL = os.environ.get("SHOP_SCAN_SECOND_MODEL", "gemini-3.5-flash")
+SECOND_MODEL = os.environ.get("SHOP_SCAN_SECOND_MODEL") or model.STRONG
 SECOND_TIMEOUT_SECONDS = 20.0
 TIMEOUT_SECONDS = float(os.environ.get("SHOP_SCAN_TIMEOUT_SECONDS", "45"))
 MONTHLY_PHOTOS = int(os.environ.get("SHOP_SCAN_MONTHLY_PHOTOS", "300"))
@@ -63,11 +63,6 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 with open(os.path.join(os.path.dirname(__file__), "gst_hints.json"), encoding="utf-8") as _handle:
     GST_KINDS: Dict[str, Dict[str, Any]] = json.load(_handle)["kinds"]
 
-# (system prompt, message parts, whether there is speech) -> the model's text
-Reader = Callable[[str, List[Dict[str, Any]], bool], str]
-_reader: Optional[Reader] = None
-_second_reader: Optional[Reader] = None
-
 
 class ShopScanError(Exception):
     def __init__(self, code: str, message: str, status_code: int):
@@ -75,18 +70,6 @@ class ShopScanError(Exception):
         self.code = code
         self.message = message
         self.status_code = status_code
-
-
-def set_reader(fn: Optional[Reader]) -> None:
-    """Install a fake model for tests. Pass None to restore the real one."""
-    global _reader
-    _reader = fn
-
-
-def set_second_reader(fn: Optional[Reader]) -> None:
-    """The same, for the closer look."""
-    global _second_reader
-    _second_reader = fn
 
 
 # ---------------------------------------------------------------------------
@@ -313,17 +296,6 @@ def clean_item(raw: Any, photos: int, listened: bool, categories: List[str], uni
     }
 
 
-def _parse(text: str) -> Dict[str, Any]:
-    start, end = text.find("{"), text.rfind("}")
-    try:
-        parsed = json.loads(text[start : end + 1]) if 0 <= start < end else None
-    except json.JSONDecodeError:
-        parsed = None
-    if not isinstance(parsed, dict):
-        raise ShopScanError("unreadable", "Those photos could not be read. Please try again.", 502)
-    return parsed
-
-
 # ---------------------------------------------------------------------------
 # The monthly allowance
 # ---------------------------------------------------------------------------
@@ -345,23 +317,18 @@ def _month() -> str:
     return datetime.now(_IST).strftime("%Y%m")
 
 
-def _usage_doc(company_id: str):
+def _database():
     if os.environ.get("OFFLINE_MODE") == "1":
         return None
-    from inventory_db import db_firestore
+    import writes
 
-    if db_firestore is None:
-        return None
-    return (
-        db_firestore.collection("companies").document(company_id)
-        .collection("ai_usage").document(f"shop_scan_{_month()}")
-    )
+    return writes._client()
 
 
 def _move(company_id: str, photos: int) -> int:
     """Counts [photos] (negative gives back) and returns the new total."""
-    doc = _usage_doc(company_id)
-    if doc is None:
+    client = _database()
+    if client is None:
         with _lock:
             key = (company_id, _month())
             total = max(0, _used.get(key, 0) + photos)
@@ -369,8 +336,9 @@ def _move(company_id: str, photos: int) -> int:
                 _used[key] = total
             return total
 
-    from inventory_db import db_firestore
     from google.cloud import firestore
+
+    doc = client.collection("companies").document(company_id).collection("ai_usage").document(f"shop_scan_{_month()}")
 
     @firestore.transactional
     def count(txn) -> int:
@@ -380,7 +348,7 @@ def _move(company_id: str, photos: int) -> int:
             txn.set(doc, {"photos": total}, merge=True)
         return total
 
-    return count(db_firestore.transaction())
+    return count(client.transaction())
 
 
 def photos_left(company_id: str) -> int:
@@ -428,7 +396,7 @@ def _decode(raw: Any, limit: int, what: str) -> bytes:
 
 
 def _photo_mime(data: bytes) -> str:
-    mime = bill_ocr._sniff_magic(data)
+    mime = kind_of(data)
     if mime is None or not mime.startswith("image/"):
         raise ShopScanError("unsupported_type", "Use JPEG, PNG, WEBP or HEIC photos.", 415)
     return mime
@@ -446,34 +414,19 @@ def _audio_mime(data: bytes) -> str:
     raise ShopScanError("unsupported_type", "That sound recording cannot be used.", 415)
 
 
-def _ask_model(
-    system: str, parts: List[Dict[str, Any]], listening: bool, model: str = "", timeout: float = 0.0
-) -> str:
-    from langchain_core.messages import HumanMessage, SystemMessage
-    from langchain_google_genai import ChatGoogleGenerativeAI
+_FAILED = {
+    "rate_limited": ("rate_limited", "Many shops are using this right now. Please try again in a minute.", 429),
+    "timeout": ("ocr_timeout", "That took too long. Please try again.", 504),
+    "unreadable": ("unreadable", "Those photos could not be read. Please try again.", 502),
+}
+_NOT_NOW = ("model_unavailable", "Reading photos is not available right now. Please try again.", 503)
 
-    key = llm_factory._gemini_key()
-    if not key and os.environ.get("OFFLINE_MODE") == "1":
-        raise ShopScanError("unavailable", "Reading photos is not set up on this server.", 503)
-    where: Dict[str, Any] = (
-        {"google_api_key": key}
-        if key
-        else {"vertexai": True, "project": llm_factory.GCP_PROJECT, "location": llm_factory.GCP_LOCATION}
+
+def _read(purpose: str, system: str, parts: List[model.Part], listening: bool, name: str, seconds: float) -> Dict[str, Any]:
+    """What the model made of [parts]. Raises [model.ModelError]."""
+    return model.parse(
+        model.ask(purpose, system, parts, schema=response_schema(listening), model=name, timeout=seconds, max_tokens=16384)
     )
-    client = ChatGoogleGenerativeAI(
-        model=model or MODEL,
-        timeout=timeout or TIMEOUT_SECONDS,
-        max_retries=1,
-        response_mime_type="application/json",
-        response_schema=response_schema(listening),
-        **where,
-    )
-    response = client.invoke([SystemMessage(content=system), HumanMessage(content=parts)])
-    llm_factory.usage.record("shop_scan", response)
-    content = getattr(response, "content", "")
-    if isinstance(content, list):
-        content = "".join(p if isinstance(p, str) else str(p.get("text", "")) for p in content)
-    return str(content)
 
 
 def _once_each(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -501,34 +454,36 @@ def _barely_read(photo: int, items: List[Dict[str, Any]]) -> bool:
     return 1 <= len(seen) <= 2 and filled < 0.2
 
 
+def _name_words(item: Dict[str, Any]) -> frozenset:
+    return frozenset(re.findall(r"[^\W_]+", f"{item['brand']} {item['name']}".lower()))
+
+
 def _look_again(
-    photos: List[Dict[str, Any]], items: List[Dict[str, Any]], context: Dict[str, Any], categories: List[str], units: List[str]
+    photos: List[model.Part], items: List[Dict[str, Any]], context: Dict[str, Any], categories: List[str], units: List[str]
 ) -> List[Dict[str, Any]]:
     """What a better reader finds in the photos that gave almost nothing.
 
     Only names it can read in full. From a photo too far away it would name
     famous packs that are not there. Never an error: there is a list already.
     """
-    ask = _second_reader or (_ask_model if _reader is None and SECOND_MODEL != "off" else None)
     which = [n for n in range(len(photos)) if _barely_read(n, items)][:2]
-    if ask is None or not which:
+    if SECOND_MODEL == "off" or not which:
         return []
-    parts: List[Dict[str, Any]] = [{"type": "text", "text": json.dumps({**context, "note": ""}, ensure_ascii=False)}]
+    parts: List[model.Part] = [{"text": json.dumps({**context, "note": ""}, ensure_ascii=False)}]
     for at, n in enumerate(which, start=1):
-        parts += [{"type": "text", "text": f"Photo {at}:"}, photos[n]]
+        parts += [{"text": f"Photo {at}:"}, photos[n]]
     try:
-        extra = {} if _second_reader else {"model": SECOND_MODEL, "timeout": SECOND_TIMEOUT_SECONDS}
-        found = _parse(ask(SYSTEM_PROMPT, parts, False, **extra)).get("items")
-    except Exception as exc:
-        logger.warning("shop_scan second look failed (%s)", type(exc).__name__)
+        found = _read("shop_scan_again", SYSTEM_PROMPT, parts, False, SECOND_MODEL, SECOND_TIMEOUT_SECONDS).get("items")
+    except model.ModelError as exc:
+        logger.warning("shop_scan second look failed (%s)", exc.code)
         return []
-    have = {frozenset(hearing.words(f"{i['brand']} {i['name']}".lower())) for i in items}
+    have = {_name_words(i) for i in items}
     more = []
     for raw in (found if isinstance(found, list) else [])[:MAX_ITEMS]:
         item = clean_item(raw, len(which), False, categories, units)
         if item is None or not item["name_clear"] or item["photo"] < 0:
             continue
-        said = frozenset(hearing.words(f"{item['brand']} {item['name']}".lower()))
+        said = _name_words(item)
         if any(said <= known or known <= said for known in have):
             continue
         item["photo"] = which[item["photo"]]
@@ -576,13 +531,13 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     if repeat is not None:
         return {**repeat[1], "photos_left": photos_left(company_id)}
 
-    parts: List[Dict[str, Any]] = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
-    for n, (data, mime) in enumerate(zip(photos, mimes), start=1):
-        parts.append({"type": "text", "text": f"Photo {n}:"})
-        parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}})
+    # Google reads a photo at its finest here without being told (1,120 tokens each), as small print needs.
+    pictures = [model.image(base64.b64encode(data).decode(), mime) for data, mime in zip(photos, mimes)]
+    parts: List[model.Part] = [{"text": json.dumps(context, ensure_ascii=False)}]
+    for n, picture in enumerate(pictures, start=1):
+        parts += [{"text": f"Photo {n}:"}, picture]
     if audio:
-        parts.append({"type": "text", "text": "Recorded while filming these photos:"})
-        parts.append({"type": "media", "mime_type": audio_mime, "data": base64.b64encode(audio).decode()})
+        parts += [{"text": "Recorded while filming these photos:"}, model.image(base64.b64encode(audio).decode(), audio_mime)]
 
     listening = bool(audio or note)
     system = SYSTEM_PROMPT + (SPEECH_PROMPT if listening else "")
@@ -590,19 +545,10 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     charge = max(1, len(photos))
     left = _reserve(company_id, charge)
     try:
-        raw = _parse((_reader or _ask_model)(system, parts, listening))
-    except ShopScanError:
+        raw = _read("shop_scan", system, parts, listening, MODEL, TIMEOUT_SECONDS)
+    except Exception as exc:                      # whatever it was, nothing was read
         _give_back(company_id, charge)
-        raise
-    except Exception as exc:
-        _give_back(company_id, charge)
-        known = bill_ocr._classify_provider_error(exc)
-        logger.warning("shop_scan provider failure (%s): %s", type(exc).__name__, str(exc)[:300])
-        message = {
-            429: "Many shops are using this right now. Please try again in a minute.",
-            504: "That took too long. Please try again.",
-        }.get(known.status_code, "Reading photos is not available right now. Please try again.")
-        raise ShopScanError(known.code, message, known.status_code) from exc
+        raise ShopScanError(*_FAILED.get(getattr(exc, "code", ""), _NOT_NOW)) from exc
 
     found = raw.get("items") if isinstance(raw.get("items"), list) else []
     items = [
@@ -613,7 +559,7 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     items = _once_each(items)
     problem = raw.get("problem")
     if photos and problem not in PROBLEMS:
-        items = _once_each([*items, *_look_again(parts[2 : 1 + 2 * len(photos) : 2], items, context, categories, units)])[:MAX_ITEMS]
+        items = _once_each([*items, *_look_again(pictures, items, context, categories, units)])[:MAX_ITEMS]
     result = {
         "items": items,
         "heard": _text(raw.get("heard"), 200) if audio else "",

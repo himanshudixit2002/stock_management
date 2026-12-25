@@ -1,29 +1,25 @@
-"""
-Mutation layer — every write the agent can perform.
+"""Every change the server itself makes to a shop.
 
-Two things were wrong with the old write path:
+The app makes most changes, with its own rules. These few run here, because older
+apps and supplier bills need them. They write through the Admin SDK, which no
+security rule looks at, so what the rules and the app would refuse is refused here
+again: no permission is looked past (``changes.py``), stock never goes below what
+is kept aside, and a total always equals the sum of its places.
 
-1. It looked products up in a local JSON store keyed by barcode, while the app
-   keys everything by Firestore document id. When the local copy was stale or
-   missing, writes landed on the wrong SKU or silently no-op'd.
-2. It wrote transaction documents with `timestamp` / `performedBy`, but the app
-   reads `date` / `userId` / `userName`. AI-created movements therefore showed
-   up with the wrong date and no attribution — and corrupted the very ledger the
-   fact layer now derives demand from.
-
-Writes here go straight to Firestore against the real document id carried on a
-ProductFact, inside a transaction so concurrent updates cannot lose each other
-or drive stock negative.
+Each change reads and writes inside one transaction, so two people at once cannot
+lose each other's work.
 """
 
 from __future__ import annotations
 
-import itertools
 import math
-import os
+import uuid
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import db
+import local_shop
 import plan_limits
 import units
 from facts import ProductFact, fact_store
@@ -33,12 +29,7 @@ AI_ACTOR_NAME = "Ask AI"
 
 
 def _client():
-    try:
-        from inventory_db import db_firestore
-
-        return db_firestore
-    except Exception:
-        return None
+    return db.client()
 
 
 def _company_ref(client, company_id: str):
@@ -76,28 +67,29 @@ def _require_nonneg_int(value: Any, label: str) -> Tuple[Optional[int], Optional
     return int(round(f)), None
 
 
-def _limit_error(client, company_id: str, key: str) -> Optional[Dict[str, Any]]:
-    """Refuse a create that would cross the workspace plan cap.
+# Where stock stands in a shop that has written no place down, as in the app
+# (default_location.dart). Stock in no place at all is lost at the next change.
+USUAL_PLACE = "Shop"
 
-    Admin SDK writes skip firestore.rules, so this is the check that still
-    runs for Nova. A missing ``counts`` map is measured from the collection
-    itself rather than treated as zero.
-    """
+
+def came_through(ref: Any) -> Optional[bool]:
+    """After an error: whether what was written together with [ref] is there. None when nobody can tell.
+
+    The answer of the database can get lost although it has written. "Nothing was changed"
+    would then be wrong, and the same thing done again would be done twice."""
     try:
-        plan_limits.enforce_create(client, company_id, key)
+        return bool(ref.get().exists)
+    except Exception:
         return None
-    except (plan_limits.PlanLimitError, plan_limits.PlanLimitUnavailableError) as exc:
-        return {"success": False, "error": exc.message}
 
 
-def _record_usage(client, company_id: str, key: str) -> None:
-    """Keep ``companies/{cid}.counts`` in step after a successful create."""
-    try:
-        company = plan_limits.read_company(client, company_id)
-        current = plan_limits.current_usage(client, company_id, company, key)
-        plan_limits.record_usage(client, company_id, key, current, company)
-    except Exception as exc:
-        print(f"[writes] usage counter update failed: {exc}")
+def _failed(ref: Any, exc: BaseException, what: str) -> Optional[Dict[str, Any]]:
+    """What to answer after [exc], or None when it was written all the same."""
+    there = came_through(ref)
+    print(f"[writes] {what}: {type(exc).__name__}, written: {there}")
+    if there:
+        return None
+    return {"success": False, "unsure": there is None, "error": f"could not {what}"}
 
 
 def _txn_check_and_patch_usage(client, transaction, company_ref, company_id: str, key: str):
@@ -110,30 +102,8 @@ def _txn_check_and_patch_usage(client, transaction, company_ref, company_id: str
     )
     if not _is_active_company(company_data):
         return None, "This workspace is not active."
-    limit, label = plan_limits.effective_limit(client, company_data, key)
-    try:
-        live = plan_limits.collection_count(client, company_id, key)
-    except plan_limits.PlanLimitUnavailableError as exc:
-        return None, exc.message
-    stored = plan_limits.stored_count(company_data, key)
-    current = stored if (stored is not None and stored > live) else live
-    if limit is not None and (current + 1) > limit:
-        return None, plan_limits.limit_reached_message(key, int(limit), label)
-    patch = plan_limits.usage_increment_patch(company_data, key, live, adding=1)
-    return (company_data, patch), None
-
-
-def _log_ledger(company_id: str, entry: Dict[str, Any]) -> None:
-    """Keep the local action ledger in step so the audit-log answer still works."""
-    try:
-        from inventory_db import db_instance
-
-        entry = dict(entry)
-        entry.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-        db_instance._get_company(company_id)["action_ledger"].append(entry)
-        db_instance._save()
-    except Exception as exc:
-        print(f"[writes] ledger append failed: {exc}")
+    patch, why_not = plan_limits.room_for(client, company_id, company_data, key)
+    return (None, why_not) if patch is None else ((company_data, patch), None)
 
 
 def _plan_location_changes(
@@ -220,6 +190,9 @@ def _transaction_payload(
         "vendorId": vendor_id or product.vendor_id or "",
         "vendorName": vendor_name or product.vendor_name or "",
     }
+    if tx_type == "adjustment":
+        # Three more or three less: history and the sums about selling cannot tell otherwise.
+        payload["quantityDelta"] = int(quantity)
     # Outbound rows freeze live cost at sale; omit when cost is missing so an
     # unknown historical cost is never masqueraded as 0.0.
     effective_cost = _valid_cost(cost_price if cost_price_provided else product.cost_price)
@@ -395,73 +368,44 @@ def _apply_delta(
             "locations": updated_locs,
         }
 
-    return _txn(client.transaction())
-
-
-def _offline(company_id: str, product: ProductFact, delta: int, reason: str) -> Dict[str, Any]:
-    from inventory_db import db_instance
-
-    return db_instance.update_stock(
-        product.barcode, delta, reason, company_id=company_id
-    )
-
-
-def _offline_cost(company_id: str, product: ProductFact, cost_price: float) -> None:
-    from inventory_db import db_instance
-
-    company = db_instance._get_company(company_id)
-    record = company["products"].get(product.barcode)
-    if not record:
-        record = db_instance.find_product_by_name(product.barcode, company_id=company_id)
-    if not record:
-        return
-    record["cost_price"] = float(cost_price)
-    company["products"][record.get("barcode") or product.barcode] = record
-    db_instance._save()
-
-
-def update_cost_price(
-    product: ProductFact,
-    cost_price: float,
-    company_id: str = "default",
-    unit_cost: Optional[float] = None,
-) -> Dict[str, Any]:
-    """Write the purchase rate onto the product's live `costPrice`.
-
-    Sales freeze `unitCostAtSale` from this field, so a receipt that never
-    updates it leaves every later margin looking at yesterday's cost.
-    """
-    validated = _valid_cost(cost_price)
-    if validated is None:
-        return {"success": False, "error": "cost price must be a finite non-negative number"}
-    cost_price = validated
-
-    client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        _offline_cost(company_id, product, cost_price)
-        fact_store.bump(company_id)
-        return {"success": True, "cost_price": cost_price, "offline": True}
-
     try:
-        company_ref = _company_ref(client, company_id)
-        company_snap = company_ref.get()
-        if company_snap is not None and getattr(company_snap, "exists", False):
-            if not _is_active_company(company_snap.to_dict() or {}):
-                return {"success": False, "error": "This workspace is not active."}
-        ref = company_ref.collection("products").document(product.id)
-        ref.update(
-            {
-                "costPrice": cost_price,
-                "updatedAt": datetime.now(timezone.utc),
-                "updatedBy": AI_ACTOR_ID,
-                "updatedByName": AI_ACTOR_NAME,
-            }
-        )
+        return _txn(client.transaction())
     except Exception as exc:
-        return {"success": False, "error": f"could not update cost price: {exc}"}
+        bad = _failed(tx_ref, exc, "change the stock") if tx_type else {"error": "could not change the stock", "unsure": True}
+        if bad is not None:
+            return {"ok": False, "error": bad["error"], "unsure": bad["unsure"]}
+        now, moved = ref.get().to_dict() or {}, tx_ref.get().to_dict() or {}
+        change = int(moved.get("quantityDelta") or delta)
+        after = int(now.get("quantity") or 0)
+        return {"ok": True, "old_stock": after - change, "new_stock": after, "delta": change, "location": location, "locations": now.get("locationQuantities") or {}}
 
+
+def _offline(
+    company_id: str, product: ProductFact, delta: int, reason: str, location: str = "", kind: str = "", unit_cost: Optional[float] = None,
+) -> Dict[str, Any]:
+    """The same move of stock in a made-up shop."""
+    doc = local_shop.product(company_id, product.id)
+    if doc is None:
+        return {"success": False, "error": "product no longer exists"}
+    old, held = int(doc.get("quantity") or 0), int(doc.get("heldQuantity") or 0)
+    if delta < 0 and old - held < -delta:
+        return {"success": False, "error": f"only {max(0, old - held)} are free"}
+    places, problem = _plan_location_changes(dict(doc.get("locationQuantities") or {}), dict(doc.get("heldLocationQuantities") or {}), delta, location or None)
+    if problem:
+        return {"success": False, "error": problem}
+    doc["quantity"], doc["locationQuantities"] = old + delta, places or {}
+    if unit_cost:
+        doc["costPrice"] = unit_cost
+    local_shop.rows(company_id, "transactions").append({
+        "id": uuid.uuid4().hex, "productId": product.id, "productName": product.name, "quantity": abs(delta), "reason": reason,
+        "type": kind or ("stock_in" if delta > 0 else "stock_out"), "quantityDelta": delta, "location": location,
+        "date": datetime.now(timezone.utc),
+    })
     fact_store.bump(company_id)
-    return {"success": True, "cost_price": cost_price, "unit_cost": unit_cost}
+    return {
+        "success": True, "product_name": product.name, "barcode": product.barcode, "old_stock": old, "new_stock": old + delta,
+        "qty_change": delta, "location": location or product.location,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -493,39 +437,20 @@ def update_stock(
             return {"success": False, "error": "unit cost must be a finite non-negative number"}
 
     client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        res = _offline(company_id, product, qty_change, reason)
-        if (
-            res.get("success")
-            and update_product_cost
-            and valid_unit_cost is not None
-            and valid_unit_cost > 0
-        ):
-            _offline_cost(company_id, product, valid_unit_cost)
-        fact_store.bump(company_id)
-        return res
+    if client is None:
+        return _offline(company_id, product, qty_change, reason, (location or "").strip(), "damage" if qty_change < 0 and "damage" in reason.lower() else "",
+                        valid_unit_cost if update_product_cost else None)
 
-    tx_type = "stock_in" if qty_change > 0 else "stock_out"
-    if "damage" in reason.lower():
-        tx_type = "damage"
+    # Goods that came to replace damaged ones have come in.
+    tx_type = "stock_in" if qty_change > 0 else "damage" if "damage" in reason.lower() else "stock_out"
     result = _apply_delta(
         client, company_id, product, qty_change, location,
         tx_type=tx_type, reason=reason, unit_cost=valid_unit_cost,
         update_product_cost=update_product_cost, vendor_name=vendor_name,
     )
     if not result.get("ok"):
-        return {"success": False, "error": result.get("error", "update failed")}
+        return {"success": False, "error": result.get("error", "update failed"), "unsure": bool(result.get("unsure"))}
 
-    entry = {
-        "action": "update_stock",
-        "barcode": product.barcode,
-        "product_name": product.name,
-        "old_stock": result["old_stock"],
-        "new_stock": result["new_stock"],
-        "qty_change": qty_change,
-        "reason": reason,
-    }
-    _log_ledger(company_id, entry)
     fact_store.bump(company_id)
 
     return {
@@ -539,100 +464,75 @@ def update_stock(
     }
 
 
-_po_counter = itertools.count(1)
+def create_orders(
+    lines: Sequence[Tuple[ProductFact, int]], company_id: str = "default", supplier_name: str = "", supplier_id: str = "",
+) -> List[Dict[str, Any]]:
+    """Draft orders for [lines], one for each supplier, and what became of each.
+
+    Twenty products from two suppliers are two orders, as they would be on paper.
+    With [supplier_name] all of it goes to that one.
+    """
+    by_supplier: Dict[Tuple[str, str], List[Tuple[ProductFact, int]]] = defaultdict(list)
+    for product, quantity in lines:
+        if int(quantity) > 0:
+            key = (supplier_id, supplier_name) if supplier_name else (product.vendor_id or "", product.vendor_name or "")
+            by_supplier[key].append((product, int(quantity)))
+    made: List[Dict[str, Any]] = []
+    for (vendor_id, supplier), rows in by_supplier.items():
+        made.append(_order(company_id, vendor_id, supplier, rows))
+        if made[-1].get("unsure"):
+            break                                # the database does not answer: no further tries in the dark
+    return made
 
 
-def create_purchase_order(
-    product: ProductFact,
-    reorder_qty: int,
-    supplier_name: str = "",
-    company_id: str = "default",
-) -> Dict[str, Any]:
-    reorder_qty = int(reorder_qty)
-    if reorder_qty <= 0:
-        return {"success": False, "error": "reorder quantity must be positive"}
-
+def _order(company_id: str, vendor_id: str, supplier: str, rows: List[Tuple[ProductFact, int]]) -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
-    # A second-resolution timestamp alone collided: raising POs for every
-    # low-stock product in one bulk action produced a dozen orders sharing an
-    # id, which the ledger then read as one order rewritten twelve times.
-    po_id = f"PO-{int(now.timestamp())}-{next(_po_counter):03d}"
-    total_cost = round(reorder_qty * product.cost_price, 2)
-    supplier = supplier_name or product.vendor_name or "Default Supplier"
-
+    total = round(sum(n * p.cost_price for p, n in rows), 2)
+    order_id = f"PO-{int(now.timestamp())}-{uuid.uuid4().hex[:4]}"
+    done = {
+        "success": True, "po_id": order_id, "supplier": supplier, "total_cost": total,
+        "lines": [{"product_id": p.id, "name": p.name, "quantity": n} for p, n in rows],
+    }
+    body = {
+        "vendorId": vendor_id,
+        "vendorName": supplier or "Supplier not set",
+        "status": "draft",
+        "items": [
+            {"productId": p.id, "productName": p.name, "quantity": n, "receivedQuantity": 0,
+             "unitPrice": float(p.cost_price or 0.0), "receivedLocation": ""}
+            for p, n in rows
+        ],
+        "totalAmount": total,
+        "expectedDate": now + timedelta(days=max([1, *(p.lead_time_days for p, _ in rows)])),
+        "notes": "Made with Nova",
+        "invoiceId": "", "originInvoiceId": "",
+        "createdBy": AI_ACTOR_ID, "createdByName": AI_ACTOR_NAME, "createdAt": now, "updatedAt": now,
+    }
     client = _client()
-    if client is not None and os.environ.get("OFFLINE_MODE") != "1":
-        expected = now + timedelta(days=max(1, int(product.lead_time_days or 3)))
-        company_ref = _company_ref(client, company_id)
-        po_ref = company_ref.collection("purchaseOrders").document(po_id)
-        po_payload = {
-            "vendorId": product.vendor_id or "",
-            "vendorName": supplier,
-            "status": "draft",
-            "items": [
-                {
-                    "productId": product.id,
-                    "productName": product.name,
-                    "quantity": reorder_qty,
-                    "receivedQuantity": 0,
-                    "unitPrice": float(product.cost_price or 0.0),
-                    "receivedLocation": "",
-                }
-            ],
-            "totalAmount": total_cost,
-            "expectedDate": expected,
-            "notes": "Drafted via Ask AI",
-            "invoiceId": "",
-            "originInvoiceId": "",
-            "createdBy": AI_ACTOR_ID,
-            "createdByName": AI_ACTOR_NAME,
-            "createdAt": now,
-            "updatedAt": now,
-        }
-        try:
-            from firebase_admin import firestore
+    if client is None:
+        local_shop.rows(company_id, "purchaseOrders").append({"id": order_id, **body})
+        fact_store.bump(company_id)
+        return done
+    company_ref = _company_ref(client, company_id)
+    try:
+        from firebase_admin import firestore
 
-            @firestore.transactional
-            def _txn(transaction):
-                checked, err = _txn_check_and_patch_usage(
-                    client, transaction, company_ref, company_id, plan_limits.PURCHASE_ORDERS
-                )
-                if err:
-                    return err
-                _, usage_patch = checked
-                transaction.set(po_ref, po_payload)
-                transaction.update(company_ref, usage_patch)
-                return None
-
-            err = _txn(client.transaction())
+        @firestore.transactional
+        def _txn(transaction):
+            checked, err = _txn_check_and_patch_usage(client, transaction, company_ref, company_id, plan_limits.PURCHASE_ORDERS)
             if err:
-                return {"success": False, "error": err}
-        except Exception as exc:
-            return {"success": False, "error": f"could not save purchase order: {exc}"}
+                return err
+            transaction.set(company_ref.collection("purchaseOrders").document(order_id), body)
+            transaction.update(company_ref, checked[1])
+            return None
 
-    entry = {
-        "action": "create_purchase_order",
-        "po_id": po_id,
-        "barcode": product.barcode,
-        "product_name": product.name,
-        "reorder_qty": reorder_qty,
-        "supplier": supplier,
-        "unit_cost": product.cost_price,
-        "total_cost": total_cost,
-        "status": "DRAFT",
-    }
-    _log_ledger(company_id, entry)
-
-    return {
-        "success": True,
-        "po_id": po_id,
-        "product_name": product.name,
-        "barcode": product.barcode,
-        "reorder_qty": reorder_qty,
-        "supplier": supplier,
-        "total_cost": total_cost,
-        "note": "Purchase order drafted. Stock updates when the delivery is received.",
-    }
+        err = _txn(client.transaction())
+    except Exception as exc:
+        bad = _failed(company_ref.collection("purchaseOrders").document(order_id), exc, "save the order")
+        fact_store.bump(company_id)
+        return done if bad is None else {**done, **bad}
+    fact_store.bump(company_id)
+    return {**done, "success": False, "error": err} if err else done
 
 
 def audit_inventory(
@@ -664,21 +564,17 @@ def audit_inventory(
         location = stocked[0]
 
     client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        from inventory_db import db_instance
-
-        res = db_instance.audit_inventory(
-            product.barcode, actual_stock, notes, company_id=company_id
-        )
-        fact_store.bump(company_id)
-        return res
+    if client is None:
+        delta = actual_stock - (product.location_quantities.get(location, 0) if location else product.quantity)
+        res = _offline(company_id, product, delta, f"Audit: {notes}", location or "", "adjustment") if delta else {"success": True, "old_stock": product.quantity}
+        return {**res, "product_name": product.name, "actual_stock": actual_stock, "discrepancy": delta}
 
     result = _apply_delta(
         client, company_id, product, 0, location,
         target_stock=actual_stock, tx_type="adjustment", reason=f"Audit: {notes}",
     )
     if not result.get("ok"):
-        return {"success": False, "error": result.get("error", "audit failed")}
+        return {"success": False, "error": result.get("error", "audit failed"), "unsure": bool(result.get("unsure"))}
 
     delta = int(result["delta"])
     if delta == 0:
@@ -686,22 +582,11 @@ def audit_inventory(
             "success": True,
             "product_name": product.name,
             "barcode": product.barcode,
+            "actual_stock": actual_stock,
             "discrepancy": 0,
             "note": "Counted quantity matches the system — nothing to adjust.",
         }
 
-    _log_ledger(
-        company_id,
-        {
-            "action": "audit_inventory",
-            "barcode": product.barcode,
-            "product_name": product.name,
-            "old_stock": result["old_stock"],
-            "actual_stock": actual_stock,
-            "discrepancy": delta,
-            "notes": notes,
-        },
-    )
     fact_store.bump(company_id)
     return {
         "success": True,
@@ -736,14 +621,16 @@ def transfer_stock(
         return {"success": False, "error": f"only {product.quantity} units on hand"}
 
     client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        from inventory_db import db_instance
-
-        res = db_instance.transfer_stock(
-            product.barcode, from_location, to_location, qty, company_id=company_id
-        )
+    if client is None:
+        doc = local_shop.product(company_id, product.id)
+        places = dict((doc or {}).get("locationQuantities") or {})
+        if doc is None or places.get(from_location, 0) < qty:
+            return {"success": False, "error": f"only {places.get(from_location, 0)} units at {from_location}"}
+        places[from_location] -= qty
+        places[to_location] = places.get(to_location, 0) + qty
+        doc["locationQuantities"] = places
         fact_store.bump(company_id)
-        return res
+        return {"success": True, "product_name": product.name, "from_location": from_location, "to_location": to_location, "qty": qty}
 
     from firebase_admin import firestore
 
@@ -804,20 +691,15 @@ def transfer_stock(
         )
         return {"ok": True}
 
-    result = _txn(client.transaction())
+    try:
+        result = _txn(client.transaction())
+    except Exception as exc:
+        bad = _failed(tx_ref, exc, "move the stock")
+        if bad is not None:
+            return bad
+        result = {"ok": True}
     if not result.get("ok"):
         return {"success": False, "error": result.get("error", "transfer failed")}
-    _log_ledger(
-        company_id,
-        {
-            "action": "transfer_stock",
-            "barcode": product.barcode,
-            "product_name": product.name,
-            "from_location": from_location,
-            "to_location": to_location,
-            "qty": qty,
-        },
-    )
     fact_store.bump(company_id)
     return {
         "success": True,
@@ -833,14 +715,13 @@ def set_min_threshold(
 ) -> Dict[str, Any]:
     new_threshold = max(0, int(new_threshold))
     client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        from inventory_db import db_instance
-
-        res = db_instance.set_min_threshold(
-            product.barcode, new_threshold, company_id=company_id
-        )
+    if client is None:
+        doc = local_shop.product(company_id, product.id)
+        if doc is None:
+            return {"success": False, "error": "product no longer exists"}
+        doc["lowStockThreshold"] = new_threshold
         fact_store.bump(company_id)
-        return res
+        return {"success": True, "product_name": product.name, "barcode": product.barcode, "old_threshold": product.min_threshold, "new_threshold": new_threshold}
 
     try:
         company_ref = _company_ref(client, company_id)
@@ -848,26 +729,14 @@ def set_min_threshold(
         if company_snap is not None and getattr(company_snap, "exists", False):
             if not _is_active_company(company_snap.to_dict() or {}):
                 return {"success": False, "error": "This workspace is not active."}
-        company_ref.collection("products").document(product.id).set(
-            {
-                "lowStockThreshold": new_threshold,
-                "updatedAt": datetime.now(timezone.utc),
-            },
-            merge=True,
+        # An update, so that a product deleted meanwhile does not come back as a limit alone.
+        company_ref.collection("products").document(product.id).update(
+            {"lowStockThreshold": new_threshold, "updatedAt": datetime.now(timezone.utc)}
         )
     except Exception as exc:
-        return {"success": False, "error": str(exc)}
+        print(f"[writes] limit: {type(exc).__name__}")
+        return {"success": False, "error": "could not save the limit"}
 
-    _log_ledger(
-        company_id,
-        {
-            "action": "set_min_threshold",
-            "barcode": product.barcode,
-            "product_name": product.name,
-            "old_threshold": product.min_threshold,
-            "new_threshold": new_threshold,
-        },
-    )
     fact_store.bump(company_id)
     return {
         "success": True,
@@ -882,10 +751,28 @@ def set_min_threshold(
 # Product creation
 # ---------------------------------------------------------------------------
 
-# What the app needs before a product is usable on its screens. Anything absent
-# here is asked for rather than invented: a guessed price or shelf is worse than
-# a question, because it looks authoritative and quietly corrupts reporting.
-REQUIRED_PRODUCT_FIELDS = ("name", "quantity", "location")
+def new_product_document(
+    company: Dict[str, Any], now: datetime, *, name: str, quantity: int, location: str, barcode: str = "", low_stock_threshold: int = 10, category_id: str = "",
+    category_name: str = "", cost_price: float = 0.0, selling_price: float = 0.0, unit: str = "", brand: str = "", size: str = "", description: str = "", vendor_name: str = "",
+) -> Dict[str, Any]:
+    """A product in the exact shape ProductModel expects, with every field the app reads."""
+    rules = units.rules_from_settings((company.get("settings") or {}).get("unitConversions"))
+    return {
+        "name": name, "barcode": barcode or "", "quantity": quantity, "heldQuantity": 0,
+        "locationQuantities": {location: quantity} if location else {}, "heldLocationQuantities": {}, "lowStockThreshold": low_stock_threshold,
+        "categoryId": category_id or "", "categoryName": category_name or "", "costPrice": cost_price, "sellingPrice": selling_price,
+        "company": brand or "", "size": size or "", "description": description or "",
+        **units.units_for_new_product(rules, unit, category_id=category_id, company=brand, size=size),
+        "preferredVendorId": "", "preferredVendorName": vendor_name or "", "lastVendorId": "", "lastVendorName": "", "vendorPrices": {},
+        "createdAt": now, "updatedAt": now, "createdBy": AI_ACTOR_ID, "createdByName": AI_ACTOR_NAME, "updatedBy": AI_ACTOR_ID, "updatedByName": AI_ACTOR_NAME,
+    }
+
+
+def opening_stock(product_id: str, document: Dict[str, Any], now: datetime, location: str, vendor_name: str, reason: str) -> Dict[str, Any]:
+    """The first entry in the history of a new product, so that its stock did not come from nowhere."""
+    made = ProductFact(id=product_id, barcode=document["barcode"] or product_id, name=document["name"], quantity=document["quantity"], location=location)
+    cost = document["costPrice"]
+    return _transaction_payload(made, "stock_in", document["quantity"], reason, now, location=location, vendor_name=vendor_name, unit_cost=cost if cost > 0 else None)
 
 
 def create_product(
@@ -933,24 +820,16 @@ def create_product(
     location = (location or "").strip()
 
     client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        from inventory_db import db_instance
-
-        record = {
-            "barcode": barcode or name,
-            "name": name,
-            "stock": quantity,
-            "min_threshold": low_stock_threshold,
-            "category": category_name or "General",
-            "cost_price": cost_price,
-            "selling_price": selling_price,
-            "location": location,
-        }
-        db_instance.upsert_product(record, company_id=company_id)
+    if client is None:
+        new_id = f"p_{uuid.uuid4().hex[:10]}"
+        local_shop.rows(company_id, "products").append({
+            "id": new_id, "barcode": barcode, "name": name, "quantity": quantity, "lowStockThreshold": low_stock_threshold,
+            "categoryId": category_id, "categoryName": category_name, "costPrice": cost_price, "sellingPrice": selling_price,
+            "locationQuantities": {location: quantity} if location else {}, "baseUnit": unit or "pcs", "company": brand, "size": size,
+            "preferredVendorName": vendor_name, "createdAt": datetime.now(timezone.utc),
+        })
         fact_store.bump(company_id)
-        return {"success": True, "product_name": name, "barcode": record["barcode"],
-                "product_id": record["barcode"],
-                "quantity": quantity, "location": location, "offline": True}
+        return {"success": True, "product_name": name, "barcode": barcode or new_id, "product_id": new_id, "quantity": quantity, "location": location, "category": category_name}
 
     now = datetime.now(timezone.utc)
     company_ref = _company_ref(client, company_id)
@@ -967,55 +846,13 @@ def create_product(
             if err:
                 return None, err
             company_data, usage_patch = checked
-            rules = units.rules_from_settings(
-                (company_data.get("settings") or {}).get("unitConversions")
+            payload = new_product_document(
+                company_data, now, name=name, barcode=barcode, quantity=quantity, location=location, low_stock_threshold=low_stock_threshold, category_id=category_id,
+                category_name=category_name, cost_price=cost_price, selling_price=selling_price, unit=unit, brand=brand, size=size, description=description, vendor_name=vendor_name,
             )
-            unit_fields = units.units_for_new_product(
-                rules, unit, category_id=category_id, company=brand, size=size
-            )
-            payload = {
-                "name": name,
-                "barcode": barcode or "",
-                "quantity": quantity,
-                "heldQuantity": 0,
-                "locationQuantities": {location: quantity} if location else {},
-                "heldLocationQuantities": {},
-                "lowStockThreshold": low_stock_threshold,
-                "categoryId": category_id or "",
-                "categoryName": category_name or "",
-                "costPrice": cost_price,
-                "sellingPrice": selling_price,
-                "company": brand or "",
-                "size": size or "",
-                "description": description or "",
-                **unit_fields,
-                "preferredVendorId": "",
-                "preferredVendorName": vendor_name or "",
-                "lastVendorId": "",
-                "lastVendorName": "",
-                "vendorPrices": {},
-                "createdAt": now,
-                "updatedAt": now,
-                "createdBy": AI_ACTOR_ID,
-                "createdByName": AI_ACTOR_NAME,
-                "updatedBy": AI_ACTOR_ID,
-                "updatedByName": AI_ACTOR_NAME,
-            }
             transaction.set(doc, payload)
             if quantity > 0:
-                created = ProductFact(
-                    id=doc.id, barcode=payload["barcode"] or doc.id, name=name,
-                    quantity=quantity, location=location,
-                )
-                transaction.set(
-                    tx_ref,
-                    _transaction_payload(
-                        created, "stock_in", quantity,
-                        "Opening stock (created via Ask AI)", now, location=location,
-                        vendor_name=vendor_name,
-                        unit_cost=cost_price if cost_price > 0 else None,
-                    ),
-                )
+                transaction.set(tx_ref, opening_stock(doc.id, payload, now, location, vendor_name, "Opening stock (created via Ask AI)"))
             transaction.update(company_ref, usage_patch)
             return payload, None
 
@@ -1023,97 +860,17 @@ def create_product(
         if err or payload is None:
             return {"success": False, "error": err or "could not create the product"}
     except Exception as exc:
-        return {"success": False, "error": f"could not create the product: {exc}"}
+        bad = _failed(doc, exc, "create the product")
+        if bad is not None:
+            return bad
 
-    _log_ledger(
-        company_id,
-        {
-            "action": "create_product",
-            "product_id": doc.id,
-            "barcode": payload["barcode"],
-            "product_name": name,
-            "quantity": quantity,
-            "location": location,
-            "category": category_name,
-        },
-    )
     fact_store.bump(company_id)
     return {
         "success": True,
         "product_id": doc.id,
         "product_name": name,
-        "barcode": payload["barcode"],
+        "barcode": barcode or "",
         "quantity": quantity,
         "location": location,
         "category": category_name,
     }
-
-
-def _create_counted_document(
-    company_id: str,
-    key: str,
-    payload: Dict[str, Any],
-    doc_id: str = "",
-) -> Dict[str, Any]:
-    """Create one document in a plan-capped collection.
-
-    Used for invoices and sales orders so those creates cannot skip the same
-    cap that products and purchase orders already go through. Admin SDK writes
-    never see firestore.rules, so the check has to live here.
-    """
-    collection = plan_limits.COUNTED_COLLECTIONS[key]
-    client = _client()
-    if client is None or os.environ.get("OFFLINE_MODE") == "1":
-        return {
-            "success": False,
-            "error": f"cannot create {collection} without Firestore",
-        }
-
-    company_ref = _company_ref(client, company_id)
-    col = company_ref.collection(collection)
-    ref = col.document(doc_id) if doc_id else col.document()
-    body = dict(payload or {})
-    body.setdefault("createdBy", AI_ACTOR_ID)
-    body.setdefault("createdByName", AI_ACTOR_NAME)
-    body.setdefault("createdAt", datetime.now(timezone.utc))
-    try:
-        from firebase_admin import firestore
-
-        @firestore.transactional
-        def _txn(transaction):
-            checked, err = _txn_check_and_patch_usage(
-                client, transaction, company_ref, company_id, key
-            )
-            if err:
-                return err
-            _, usage_patch = checked
-            transaction.set(ref, body)
-            transaction.update(company_ref, usage_patch)
-            return None
-
-        err = _txn(client.transaction())
-        if err:
-            return {"success": False, "error": err}
-    except Exception as exc:
-        return {"success": False, "error": f"could not save {collection}: {exc}"}
-
-    fact_store.bump(company_id)
-    return {"success": True, "id": ref.id, "collection": collection}
-
-
-def create_invoice(
-    company_id: str, payload: Optional[Dict[str, Any]] = None, invoice_id: str = ""
-) -> Dict[str, Any]:
-    """Create an invoice after enforcing the workspace invoice cap."""
-    return _create_counted_document(
-        company_id, plan_limits.INVOICES, payload or {}, invoice_id
-    )
-
-
-def create_sales_order(
-    company_id: str, payload: Optional[Dict[str, Any]] = None, order_id: str = ""
-) -> Dict[str, Any]:
-    """Create a sales order after enforcing the workspace sales-order cap."""
-    return _create_counted_document(
-        company_id, plan_limits.SALES_ORDERS, payload or {}, order_id
-    )

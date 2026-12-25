@@ -21,15 +21,17 @@ the assistant to add 500 units and have it succeed. `require_permission` mirrors
 the rules' own `hasPermission()` so the two agree on who may change what.
 """
 
+import asyncio
 import os
 import re
-import secrets
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Deque, Dict, Optional, Tuple
 
 from fastapi import Header, HTTPException, Request
+
+import db
 
 # Set OFFLINE_MODE=1 (local development only) to bypass verification. Never set
 # this on Cloud Run — it disables the check this module exists to perform.
@@ -56,13 +58,13 @@ def _prune_cache(cache: Dict[str, Any], ttl: float, now: float, ts_of) -> None:
     """Drop expired entries, then oldest if still above _MAX_CACHE_ENTRIES."""
     if len(cache) <= _MAX_CACHE_ENTRIES:
         return
-    expired = [k for k, v in cache.items() if now - ts_of(v) >= ttl]
-    for k in expired:
-        del cache[k]
+    # Copies, because several threads are in here at once.
+    for k in [k for k, v in list(cache.items()) if now - ts_of(v) >= ttl]:
+        cache.pop(k, None)
     if len(cache) > _MAX_CACHE_ENTRIES:
-        oldest = sorted(cache.items(), key=lambda kv: ts_of(kv[1]))
-        for k, _ in oldest[: len(cache) - _MAX_CACHE_ENTRIES]:
-            del cache[k]
+        oldest = sorted(list(cache.items()), key=lambda kv: ts_of(kv[1]))
+        for k, _ in oldest[: len(oldest) - _MAX_CACHE_ENTRIES]:
+            cache.pop(k, None)
 
 
 def _bearer(authorization: Optional[str]) -> str:
@@ -83,12 +85,24 @@ def _bearer(authorization: Optional[str]) -> str:
     return parts[1].strip()
 
 
+def _unavailable() -> HTTPException:
+    """Nobody can tell right now. The app tries a 503 again; a 401 or a 403 it believes."""
+    return HTTPException(
+        status_code=503,
+        detail={"error": "unavailable", "message": "That is not possible right now. Please try again in a moment."},
+    )
+
+
 def _verify(token: str) -> str:
     """Returns the uid, or raises 401. Never leaks the verifier's message."""
+    from firebase_admin import auth as fb_auth
+
     try:
-        from firebase_admin import auth as fb_auth
-        import inventory_db  # noqa: F401  — ensures initialize_app has run
+        db.client()                              # signs the server in, once
         decoded = fb_auth.verify_id_token(token)
+    except fb_auth.CertificateFetchError as exc:
+        # Google's keys could not be fetched. That says nothing about this person.
+        raise _unavailable() from exc
     except Exception:
         raise HTTPException(
             status_code=401,
@@ -103,40 +117,6 @@ def _verify(token: str) -> str:
     return uid
 
 
-def _is_super_admin(uid: str) -> bool:
-    """Whether ``superAdmins/{uid}`` exists.
-
-    The document's contents are irrelevant — matching firestore.rules'
-    ``isSuperAdmin()``, existence is the grant. Fails closed when Firestore
-    cannot be reached.
-    """
-    if not uid:
-        return False
-    try:
-        from inventory_db import db_firestore
-    except Exception:
-        db_firestore = None
-    if db_firestore is None:
-        return False
-    try:
-        snap = db_firestore.collection("superAdmins").document(uid).get()
-    except Exception:
-        return False
-    return bool(getattr(snap, "exists", False))
-
-
-def _is_workspace_admin(uid: str, company_id: str) -> bool:
-    """Whether this member is an admin/owner of ``company_id``.
-
-    Role is read from ``companies/{cid}/members/{uid}``, never from the user's
-    active-workspace fields, so admin in A does not become admin in B.
-    """
-    member = _doc("companies", company_id, "members", uid)
-    if not member:
-        return False
-    return str(member.get("role") or "") in ("admin", "owner")
-
-
 def _is_member(uid: str, company_id: str) -> bool:
     """Whether `companies/{company_id}/members/{uid}` exists.
 
@@ -149,27 +129,7 @@ def _is_member(uid: str, company_id: str) -> bool:
     if hit is not None and now - hit < _MEMBER_CACHE_TTL_SECONDS:
         return True
 
-    try:
-        from inventory_db import db_firestore
-    except Exception:
-        db_firestore = None
-    if db_firestore is None:
-        # No Firestore means membership cannot be established. Failing closed is
-        # the only safe answer — failing open is the bug this file fixes.
-        return False
-
-    try:
-        snap = (
-            db_firestore.collection("companies")
-            .document(company_id)
-            .collection("members")
-            .document(uid)
-            .get()
-        )
-    except Exception:
-        return False
-
-    if snap.exists:
+    if _doc("companies", company_id, "members", uid) is not None:
         _prune_cache(_member_cache, _MEMBER_CACHE_TTL_SECONDS, now, lambda v: v)
         _member_cache[key] = now
         return True
@@ -177,21 +137,24 @@ def _is_member(uid: str, company_id: str) -> bool:
 
 
 def _doc(*path: str) -> Optional[Dict[str, Any]]:
-    """Reads one Firestore document, or None if it is missing/unreachable."""
+    """Reads one Firestore document, or None if there is none.
+
+    When it cannot be read nobody can say who may do what: that is a 503, which the app
+    tries again, and neither a no nor a yes. A member would hear that they are none, and
+    somebody whose permission was taken away would still have it.
+    """
+    here = db.client()
     try:
-        from inventory_db import db_firestore
-    except Exception:
-        return None
-    if db_firestore is None:
-        return None
-    try:
-        ref = db_firestore.collection(path[0]).document(path[1])
+        if here is None:
+            raise RuntimeError("no database")
+        ref = here.collection(path[0]).document(path[1])
         for i in range(2, len(path), 2):
             ref = ref.collection(path[i]).document(path[i + 1])
         snap = ref.get()
-    except Exception:
-        return None
-    return snap.to_dict() if snap.exists else None
+    except Exception as exc:
+        print(f"[auth] {path[-2]} cannot be read: {type(exc).__name__}")
+        raise _unavailable() from exc
+    return (snap.to_dict() or {}) if snap.exists else None
 
 
 def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
@@ -208,8 +171,7 @@ def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
          `company_id` (or legacy single-workspace accounts) and override in
          both directions (`False` revokes a role grant).
 
-    An unreadable document yields no permissions so a Firestore hiccup denies
-    writes instead of allowing them.
+    An unreadable document is a 503 (see [_doc]), and nothing is remembered.
     """
     key = f"{company_id}/{uid}"
     now = time.time()
@@ -338,7 +300,12 @@ async def verified_principal(
     if _OFFLINE:
         return Principal(uid="offline", company_id=company_id)
 
-    uid = _verify(_bearer(authorization))
+    # In a thread: one slow look at the database must not hold up everybody else.
+    return await asyncio.to_thread(_proven, _bearer(authorization), company_id)
+
+
+def _proven(token: str, company_id: str) -> "Principal":
+    uid = _verify(token)
     if not _is_member(uid, company_id):
         # 403, not 404: the caller is authenticated, just not a member. The
         # message deliberately does not confirm whether the workspace exists.
@@ -349,6 +316,7 @@ async def verified_principal(
                 "message": "You do not have access to this workspace.",
             },
         )
+    _permissions_for(uid, company_id)            # read now, so that nobody waits for it later
     return Principal(uid=uid, company_id=company_id)
 
 
@@ -384,7 +352,7 @@ def require_permission(permission: str):
         x_company_id: Optional[str] = Header(None, alias="x-company-id"),
     ) -> str:
         principal = await verified_principal(authorization, x_company_id)
-        ensure_company_active(principal.company_id)
+        await asyncio.to_thread(ensure_company_active, principal.company_id)
         if not principal.has(permission):
             raise HTTPException(
                 status_code=403,
@@ -437,78 +405,6 @@ def rate_limit(company_id: str) -> None:
             },
         )
     window.append(now)
-
-
-async def require_super_admin(
-    authorization: Optional[str] = Header(None),
-    x_company_id: Optional[str] = Header(None, alias="x-company-id"),
-) -> Principal:
-    """Gate for process-wide telemetry that spans every tenant.
-
-    Workspace admins can self-register freely, so global cache counters, token
-    usage, and USD cost are restricted to platform super-admins
-    (``superAdmins/{uid}``) or a valid ``METRICS_TOKEN`` bearer token.
-    """
-    if _OFFLINE:
-        company_id = (x_company_id or "").strip() or "offline"
-        return Principal(uid="offline", company_id=company_id)
-
-    token = _bearer(authorization)
-    expected = os.environ.get("METRICS_TOKEN", "").strip()
-    if expected and secrets.compare_digest(token, expected):
-        return Principal(uid="metrics_scraper", company_id="*")
-
-    uid = _verify(token)
-    if not _is_super_admin(uid):
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "super_admin_required",
-                "message": "Global telemetry is limited to platform super-admins.",
-            },
-        )
-    company_id = (x_company_id or "").strip() or "*"
-    return Principal(uid=uid, company_id=company_id)
-
-
-async def verified_metrics_scrape(
-    authorization: Optional[str] = Header(None),
-) -> None:
-    """Gate for the Prometheus scrape endpoint.
-
-    Not a Firebase token: a scraper is a machine with no user behind it, so this
-    is a shared secret in ``METRICS_TOKEN``.
-
-    It fails closed in both directions. With no token configured the endpoint is
-    refused outright rather than served openly — on Cloud Run the service URL is
-    public, and "metrics are only internal" is an assumption about a network
-    boundary that is not there. And the comparison is constant-time, because a
-    fixed secret compared with ``==`` leaks its prefix to anyone patient.
-    """
-    expected = os.environ.get("METRICS_TOKEN", "").strip()
-    if not expected:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": "metrics_disabled",
-                "message": "Metrics are not exposed on this deployment.",
-            },
-        )
-    if not secrets.compare_digest(_bearer(authorization), expected):
-        raise HTTPException(
-            status_code=401,
-            detail={"error": "unauthorized", "message": "Invalid metrics token."},
-        )
-
-
-async def verified_company_id_rate_limited(
-    authorization: Optional[str] = Header(None),
-    x_company_id: Optional[str] = Header(None, alias="x-company-id"),
-) -> str:
-    """[verified_company_id] plus the per-company budget, for model-calling routes."""
-    company_id = await verified_company_id(authorization, x_company_id)
-    rate_limit(company_id)
-    return company_id
 
 
 async def verified_principal_rate_limited(

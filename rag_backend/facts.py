@@ -1,212 +1,131 @@
-"""
-Fact layer — the single source of truth the AI reasons over.
+"""What is true in a shop right now, read once and shared by everything that answers.
 
-Pulls products, a rolling window of stock transactions, and vendors straight
-from Firestore, then derives *real* demand statistics from the transaction
-ledger (burn rate, demand sigma, days of cover, dead stock, available-to-promise).
+Products, what moved in the last months, sales and purchase bills, customers,
+suppliers, batches and goods on order, straight from the database. From those
+come the figures nobody types in: how fast something sells, when to buy it
+again, what each sale brought in.
 
-The derived math intentionally mirrors
-`lib/services/report_analytics_service.dart::computeInventoryHealthForecasts`
-so the assistant and the app's Reports screen can never disagree.
+Sales follow the rules of the app's Reports page (``lib/services/shop_report.dart``
+and ``profit_loss_summary.dart``): drafts and cancelled bills are not sales, what
+came back is taken off, tax is not income, and goods that left without a bill are
+kept apart from those on one. ``test_sums.py`` holds examples both must agree on.
 
-Every snapshot carries a `version` stamp. Any write bumps it, which invalidates
-every cached answer for that company without relying on TTL guesswork.
+A snapshot is kept for a short while and dropped at once when something is
+changed here.
 """
 
 from __future__ import annotations
 
-import hashlib
 import math
 import os
+import re
 import threading
 import time
+from collections import Counter, OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
+import db
+import demand
+import expenses
+import local_shop
 import money
 import units
+import who
 
 DEFAULT_TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "Asia/Kolkata"))
 
-
-def _local_date(dt: datetime, tz: ZoneInfo = DEFAULT_TZ) -> date:
-    aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
-    return aware.astimezone(tz).date()
-
-WINDOW_DAYS = int(os.environ.get("FACTS_WINDOW_DAYS", "90"))
-RECENT_DAYS = int(os.environ.get("FACTS_RECENT_DAYS", "30"))
+# "Sold lately" on a product, unless other days are asked for.
+WINDOW_DAYS = 90
+# How far back stock moves and bills are read. Older bills are only read when
+# somebody still has to pay them.
+MOVES_DAYS = demand.LOOK_BACK_DAYS
+BILL_DAYS = int(os.environ.get("FACTS_BILL_DAYS", "400"))
 TTL_SECONDS = float(os.environ.get("FACTS_TTL_SECONDS", "45"))
-MAX_PRODUCTS = int(os.environ.get("FACTS_MAX_PRODUCTS", "2000"))
-MAX_TRANSACTIONS = int(os.environ.get("FACTS_MAX_TRANSACTIONS", "20000"))
-MAX_BATCHES = int(os.environ.get("FACTS_MAX_BATCHES", "4000"))
-DEFAULT_LEAD_TIME_DAYS = int(os.environ.get("DEFAULT_LEAD_TIME_DAYS", "3"))
-EXPIRY_SOON_DAYS = int(os.environ.get("FACTS_EXPIRY_SOON_DAYS", "30"))
+MAX_PRODUCTS = int(os.environ.get("FACTS_MAX_PRODUCTS", "20000"))
+MAX_MOVES = int(os.environ.get("FACTS_MAX_TRANSACTIONS", "20000"))
+MAX_BILLS = int(os.environ.get("FACTS_MAX_INVOICES", "10000"))
+# The phone holds this many changes of stock (``transactionFetchLimit`` in
+# stock_provider.dart). What to buy goes by the same ones here, or a busy shop would
+# hear one number from Nova and read another on the page. A month of history is nearly
+# as good as four: 1.7 of 100 sales lost instead of 1.5.
+PLAN_MOVES = 2000
+# Moves and bills from before the last days are read once and used again for a while.
+RECENT_DAYS = 3
+PAST_SECONDS = float(os.environ.get("FACTS_PAST_SECONDS", "1800"))
+TROUBLE_SECONDS = 5.0
+MOST_PASTS = 6
 
-# Service-level factor for statistical safety stock (1.65 ~ 95% fill rate).
-SERVICE_Z = float(os.environ.get("SERVICE_LEVEL_Z", "1.65"))
+EXPIRY_SOON_DAYS = 30
+NOT_SELLING_DAYS = 60
+# Too new to be called unsold.
+NEW_DAYS = 30
+TOO_MUCH_DAYS = 90.0
+TOO_MUCH_UNITS = 15
+# Below this share of products with any sale, "it does not sell" cannot be told
+# apart from "nobody writes the sales down".
+MIN_HISTORY_COVERAGE = 0.05
 
-# Health quadrant thresholds — kept in lockstep with the Dart implementation.
-AT_RISK_DAYS = 14.0
-OVERSTOCKED_DAYS = 90.0
-OVERSTOCKED_MIN_QTY = 15
-
-# Below this share of the catalog showing any movement, the ledger cannot tell
-# "genuinely not selling" apart from "not being recorded". Calling a product
-# dead stock on that basis is an inference the data does not support, so those
-# products are marked `no_history` instead.
-MIN_HISTORY_COVERAGE = float(os.environ.get("MIN_HISTORY_COVERAGE", "0.05"))
-
-_OUT_TYPES = {"stock_out", "damage"}
-_IN_TYPES = {"stock_in"}
-MAX_INVOICES = int(os.environ.get("FACTS_MAX_INVOICES", "5000"))
-MAX_CUSTOMERS = int(os.environ.get("FACTS_MAX_CUSTOMERS", "5000"))
-LOW_MARGIN_PCT = float(os.environ.get("FACTS_LOW_MARGIN_PCT", "20"))
-DEAD_STOCK_DEFAULT_DAYS = int(os.environ.get("FACTS_DEAD_STOCK_DAYS", "90"))
+UNPAID = ("sent", "partiallyPaid", "overdue")
+NOT_A_SALE = {"draft", "cancelled"}
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def local_day(when: datetime, tz: ZoneInfo = DEFAULT_TZ) -> date:
+    aware = when if when.tzinfo is not None else when.replace(tzinfo=timezone.utc)
+    return aware.astimezone(tz).date()
+
+
+def today() -> date:
+    return local_day(_now())
+
+
+# ---------------------------------------------------------------------------
+# Reading fields that may hold anything
+# ---------------------------------------------------------------------------
+
+
 def _to_dt(value: Any) -> Optional[datetime]:
-    """Coerce a Firestore timestamp / datetime / epoch into an aware datetime."""
-    if value is None:
+    """A stored time, whatever shape it was saved in, or None."""
+    if value is None or isinstance(value, bool):
         return None
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
     if isinstance(value, (int, float)):
-        # Firestore never stores epoch ints for dates, but imports sometimes do.
         seconds = value / 1000.0 if value > 1e11 else float(value)
         try:
             return datetime.fromtimestamp(seconds, tz=timezone.utc)
         except (OverflowError, OSError, ValueError):
             return None
-    to_datetime = getattr(value, "to_datetime", None)
-    if callable(to_datetime):
-        try:
-            dt = to_datetime()
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-        except Exception:
-            return None
     if isinstance(value, str) and value.strip():
         raw = value.strip().replace("Z", "+00:00")
-        try:
-            dt = datetime.fromisoformat(raw)
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-        except ValueError:
+        for text in (raw, raw[:10]):
             try:
-                dt = datetime.strptime(raw[:10], "%Y-%m-%d")
-                return dt.replace(tzinfo=timezone.utc)
+                found = datetime.fromisoformat(text)
+                return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
             except ValueError:
-                return None
-    return None
-
-
-def _optional_cost(value: Any) -> Optional[float]:
-    """Historical unit cost. Missing or non-finite stays None — never coerced to 0."""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        cost = float(value)
-        if not math.isfinite(cost):
-            return None
-        return 0.0 if cost < 0 else cost
-    if isinstance(value, str) and value.strip():
-        try:
-            cost = float(value.strip())
-        except (ValueError, OverflowError):
-            return None
-        if not math.isfinite(cost):
-            return None
-        return 0.0 if cost < 0 else cost
-    return None
-
-
-def realized_margin_from_invoices(invoices: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Gross margin from sales invoice lines that froze cost at sale.
-
-    Lines with no ``unitCostAtSale`` are excluded. A recorded 0 is kept, because
-    a genuine zero-cost line is not the same fact as an unknown historical cost.
-
-    Revenue is before tax. A bill marked ``taxInclusive`` has tax inside its
-    prices, so that is taken out, as lib/utils/invoice_tax_split.dart does.
-    """
-    revenue = 0.0
-    cost = 0.0
-    included = 0
-    excluded = 0
-    for doc in invoices:
-        kind = _text(doc.get("invoiceType"), "sales")
-        status = _text(doc.get("status"), "sent").lower()
-        if kind not in ("", "sales") or status in ("draft", "cancelled", "refunded"):
-            continue
-        raw_lines = [
-            item
-            for item in (doc.get("items") or [])
-            if isinstance(item, dict) and _int(item.get("quantity")) > 0
-        ]
-        if not raw_lines:
-            continue
-        line_nets = [
-            max(0.0, _num(item.get("unitPrice")))
-            * (1.0 - min(100.0, max(0.0, _num(item.get("discountPercent")))) / 100.0)
-            * _int(item.get("quantity"))
-            for item in raw_lines
-        ]
-        inv_net_total = sum(line_nets)
-        inv_discount = max(0.0, _num(doc.get("invoiceDiscount")))
-        # Allocate invoice-level discount proportionally across all lines so
-        # excluding legacy lines never dumps the whole discount onto known-cost lines.
-        scale = (
-            max(0.0, inv_net_total - inv_discount) / inv_net_total
-            if inv_discount > 0 and inv_net_total > 0
-            else 1.0
-        )
-        tax_inside = _flag(doc.get("taxInclusive"), False) and _flag(doc.get("taxEnabled"), True)
-        for item, line_net in zip(raw_lines, line_nets):
-            qty = _int(item.get("quantity"))
-            frozen = _optional_cost(item.get("unitCostAtSale"))
-            if frozen is None:
-                excluded += 1
                 continue
-            tax_rate = max(0.0, _num(item.get("taxRate"))) if tax_inside else 0.0
-            revenue += line_net / (1.0 + tax_rate / 100.0) * scale
-            cost += frozen * qty
-            included += 1
-    profit = revenue - cost
-    return {
-        "realized_revenue": round(revenue, 2),
-        "realized_cogs": round(cost, 2),
-        "realized_margin": round(profit, 2),
-        "realized_margin_pct": round((profit / revenue) * 100, 1) if revenue else 0.0,
-        "realized_margin_lines": included,
-        "realized_margin_excluded_legacy_lines": excluded,
-        "realized_margin_note": (
-            f"{excluded} older sale line(s) have no cost recorded at the time of "
-            "sale and are left out of realized margin. A missing cost is unknown, "
-            "not zero."
-            if excluded
-            else ""
-        ),
-    }
+    return None
 
 
 def _num(value: Any, default: float = 0.0) -> float:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or value is None:
         return default
-    if isinstance(value, (int, float)):
-        n = float(value)
-        return n if math.isfinite(n) else default
-    if isinstance(value, str):
-        try:
-            n = float(value.strip())
-        except (ValueError, OverflowError):
-            return default
-        return n if math.isfinite(n) else default
-    return default
+    try:
+        n = float(value.strip() if isinstance(value, str) else value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return n if math.isfinite(n) else default
+
+
+def _int(value: Any, default: int = 0) -> int:
+    return int(_num(value, float(default)))
 
 
 def _flag(value: Any, default: bool) -> bool:
@@ -218,62 +137,67 @@ def _flag(value: Any, default: bool) -> bool:
     return default
 
 
-def _int(value: Any, default: int = 0) -> int:
-    return int(_num(value, float(default)))
-
-
 def _text(value: Any, default: str = "") -> str:
-    if value is None:
-        return default
-    s = str(value).strip()
-    return s or default
+    return default if value is None else (str(value).strip() or default)
+
+
+def _cost(value: Any) -> Optional[float]:
+    """What one piece cost. Missing stays None: unknown is not nothing."""
+    if value is None or isinstance(value, bool):
+        return None
+    n = _num(value, math.nan)
+    return None if math.isnan(n) else max(0.0, n)
+
+
+# ---------------------------------------------------------------------------
+# What a shop has
+# ---------------------------------------------------------------------------
 
 
 @dataclass
 class ProductFact:
-    """One product, plus everything the agent needs to reason about it."""
-
     id: str
     barcode: str
     name: str
     category: str = "General"
-    # The base unit every quantity here is counted in.
+    brand: str = ""
+    size: str = ""
+    # Every quantity is counted in this.
     unit: str = "pcs"
-    # The pack, when it has one: "1 box = 10 pcs" is ("box", 10). One means no
-    # pack, and pack_unit is then empty.
+    # "1 box = 10 pcs" is ("box", 10). One means there is no pack.
     pack_unit: str = ""
     units_per_pack: int = 1
 
     quantity: int = 0
     held_quantity: int = 0
     available_qty: int = 0
+    on_the_way: int = 0
+    # In an order that is written and not sent to the supplier yet.
+    drafted: int = 0
     min_threshold: int = 10
 
     cost_price: float = 0.0
     selling_price: float = 0.0
+    mrp: float = 0.0
+    # GST in percent, when the shop has written it down for this product.
+    tax_rate: Optional[float] = None
 
     location: str = ""
     location_quantities: Dict[str, int] = field(default_factory=dict)
 
     vendor_id: str = ""
     vendor_name: str = ""
-    lead_time_days: int = DEFAULT_LEAD_TIME_DAYS
+    lead_time_days: int = 0
 
-    # --- derived from the transaction ledger ---
+    # Days since it was added, when that is known.
+    age_days: Optional[int] = None
     units_out_window: int = 0
-    units_in_window: int = 0
-    units_out_recent: int = 0
     daily_burn_rate: float = 0.0
-    daily_burn_rate_recent: float = 0.0
-    demand_std_dev: float = 0.0
-    days_of_supply: float = 0.0
-    days_of_supply_available: float = 0.0
-    last_sold_at: Optional[str] = None
+    # 999 when it does not sell, so it cannot run out.
+    days_of_supply: float = 999.0
     days_since_last_sale: Optional[int] = None
-    health: str = "optimal"
+    health: str = "optimal"      # at_risk | dead_stock | no_history | overstocked | optimal
 
-    # --- replenishment math ---
-    safety_stock: int = 0
     reorder_point: int = 0
     suggested_reorder_qty: int = 0
     needs_reorder: bool = False
@@ -303,82 +227,23 @@ class ProductFact:
         return self.selling_price - self.cost_price
 
     @property
-    def margin_anomaly(self) -> bool:
-        """True when a margin figure would be invented rather than computed."""
-        return self.cost_price == 0 or self.selling_price <= self.cost_price
+    def margin_pct(self) -> Optional[float]:
+        """None when a price is missing: unknown is not zero."""
+        if self.cost_price <= 0 or self.selling_price <= 0:
+            return None
+        return round(self.unit_margin / self.selling_price * 100, 1)
+
+    @property
+    def sells(self) -> bool:
+        return self.daily_burn_rate > 0
 
     def in_packs(self, quantity: int) -> str:
-        """'5 box 3 pcs' — how the app shows `quantity` of this product."""
-        return units.breakdown(
-            quantity, self.unit, self.pack_unit, self.units_per_pack
-        )
-
-    def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
-
-    def brief(self) -> Dict[str, Any]:
-        """Compact form for LLM tool results — every field earns its tokens."""
-        out: Dict[str, Any] = {
-            "name": self.name,
-            "barcode": self.barcode,
-            "stock": self.quantity,
-            "available": self.available_qty,
-            "min": self.min_threshold,
-            "burn_per_day": round(self.daily_burn_rate, 2),
-            "days_of_cover": (
-                None if self.days_of_supply >= 999 else round(self.days_of_supply, 1)
-            ),
-            "health": self.health,
-        }
-        if self.held_quantity:
-            out["held"] = self.held_quantity
-        if self.needs_reorder:
-            out["reorder_point"] = self.reorder_point
-            out["suggested_reorder_qty"] = self.suggested_reorder_qty
-        if self.selling_price:
-            out["price"] = round(self.selling_price, 2)
-        if self.cost_price:
-            out["cost"] = round(self.cost_price, 2)
-        if self.margin_anomaly:
-            out["margin_anomaly"] = True
-        else:
-            out["margin"] = round(self.unit_margin, 2)
-        if self.has_pack:
-            # Quantities above are in `unit`; people may ask in packs.
-            out["unit"] = self.unit
-            out["pack"] = f"1 {self.pack_unit} = {self.units_per_pack} {self.unit}"
-            out["stock_in_packs"] = self.in_packs(self.quantity)
-        return out
-
-    def context_line(self) -> str:
-        """One dense line for prompt context."""
-        bits = [
-            f"{self.name} (BC {self.barcode})",
-            f"stock {self.quantity}",
-        ]
-        if self.held_quantity:
-            bits.append(f"available {self.available_qty} ({self.held_quantity} held)")
-        bits.append(f"min {self.min_threshold}")
-        if self.daily_burn_rate > 0:
-            bits.append(f"burn {self.daily_burn_rate:.2f}/day")
-            if self.days_of_supply < 999:
-                bits.append(f"{self.days_of_supply:.0f}d cover")
-        else:
-            bits.append("no sales in window")
-        if self.selling_price:
-            bits.append(f"price {self.selling_price:.2f}")
-        if self.margin_anomaly:
-            bits.append("margin unavailable")
-        elif self.selling_price or self.cost_price:
-            bits.append(f"margin {self.unit_margin:.2f}")
-        bits.append(self.health)
-        return "- " + " | ".join(bits)
+        """'5 box 3 pcs': how the app shows `quantity` of this product."""
+        return units.breakdown(quantity, self.unit, self.pack_unit, self.units_per_pack)
 
 
 @dataclass
 class BatchFact:
-    """One batch row from ``companies/{cid}/batches``."""
-
     id: str
     product_id: str
     product_name: str
@@ -386,191 +251,84 @@ class BatchFact:
     expiry_date: Optional[datetime]
     quantity: int = 0
     status: str = "active"
-    location: str = ""
 
-    @property
-    def is_active(self) -> bool:
-        return (self.status or "active").lower() == "active"
-
-    def days_until_expiry(
-        self, now: Optional[datetime] = None, tz: ZoneInfo = DEFAULT_TZ
-    ) -> Optional[int]:
+    def days_until_expiry(self, now: Optional[datetime] = None) -> Optional[int]:
         if self.expiry_date is None:
             return None
-        now = now or _now()
-        return (_local_date(self.expiry_date, tz) - _local_date(now, tz)).days
-
-    def expires_within(self, days: int, now: Optional[datetime] = None) -> bool:
-        remaining = self.days_until_expiry(now)
-        if remaining is None:
-            return False
-        return 0 <= remaining <= days
-
-    def already_expired(self, now: Optional[datetime] = None) -> bool:
-        remaining = self.days_until_expiry(now)
-        return remaining is not None and remaining < 0
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "id": self.id,
-            "product_id": self.product_id,
-            "product_name": self.product_name,
-            "batch_number": self.batch_number,
-            "expiry_date": self.expiry_date.isoformat() if self.expiry_date else None,
-            "quantity": self.quantity,
-            "status": self.status,
-            "location": self.location,
-        }
-
-
-def invoice_outstanding(raw: Dict[str, Any]) -> float:
-    """Match ``InvoiceModel.outstanding``: drafts, cancelled and refunded owe nothing."""
-    status = _text(raw.get("status"), "sent").lower()
-    if status in {"cancelled", "draft", "refunded"}:
-        return 0.0
-    due = (
-        _num(raw.get("grandTotal"))
-        - _num(raw.get("amountPaid"))
-        - _num(raw.get("creditedAmount"))
-    )
-    return 0.0 if due <= 0.01 else round(due, 2)
+        return (local_day(self.expiry_date) - local_day(now or _now())).days
 
 
 @dataclass
-class InvoiceLine:
-    """What one invoice sold — the edge between a customer and a product."""
+class SaleLine:
+    """One thing sold, or taken back: then the numbers are below zero."""
 
+    at: datetime
+    day: date
     product_id: str
-    product_name: str
-    quantity: int
+    name: str
+    units: int
+    paid: float                          # with tax, what the customer paid
+    profit: Optional[float] = None       # None when nobody wrote down the cost
+    # The cost was written down as nothing, because the product had no buying price. As on
+    # the Reports page it counts, and the real profit is lower.
+    free: bool = False
+    customer_id: str = ""
+    customer: str = ""
+    # The bill it was on. Empty for goods taken out of stock without one.
+    bill: str = ""
+    # The place it was taken from, when that was written down.
+    place: str = ""
+
+
+@dataclass
+class Arrival:
+    """Goods that came in."""
+
+    day: date
+    product_id: str
+    name: str
+    units: int
+
+
+@dataclass
+class ExpenseFact:
+    """Money spent on running the shop."""
+
+    day: date
+    head: str
+    amount: float
+    paid: bool
 
 
 @dataclass
 class InvoiceFact:
-    """One invoice row from ``companies/{cid}/invoices``."""
-
     id: str
-    invoice_number: str
-    invoice_type: str
+    number: str
+    kind: str                            # sales | purchase | creditNote | ...
     status: str
-    customer_id: str
-    customer_name: str
-    grand_total: float = 0.0
-    amount_paid: float = 0.0
-    credited_amount: float = 0.0
-    outstanding: float = 0.0
-    due_date: Optional[datetime] = None
-    invoice_date: Optional[datetime] = None
-    # Who it was bought from, on a purchase invoice.
-    vendor_name: str = ""
-    lines: List[InvoiceLine] = field(default_factory=list)
-    # What was made on it, from the cost kept with each line. None when no line has one.
-    profit: Optional[float] = None
-    cost_unknown: bool = False
+    party_id: str
+    party: str
+    total: float = 0.0
+    owing: float = 0.0
+    credited_invoice: str = ""
+    due: Optional[datetime] = None
+    at: Optional[datetime] = None
+    lines: List[SaleLine] = field(default_factory=list)
+    # (day, amount, how)
+    payments: List[Tuple[date, float, str]] = field(default_factory=list)
 
     @property
-    def is_sales(self) -> bool:
-        kind = (self.invoice_type or "sales").strip()
-        return kind in {"", "sales"}
+    def is_sale(self) -> bool:
+        return self.kind == "sales"
 
     @property
-    def is_open_receivable(self) -> bool:
-        return (
-            self.is_sales
-            and self.status not in {"cancelled", "draft", "refunded"}
-            and self.outstanding > 0.01
-        )
+    def counts(self) -> bool:
+        return self.status not in NOT_A_SALE
 
-    def days_overdue(
-        self, now: Optional[datetime] = None, tz: ZoneInfo = DEFAULT_TZ
-    ) -> int:
-        if not self.is_open_receivable or self.due_date is None:
+    def days_late(self, now: Optional[datetime] = None) -> int:
+        if self.owing <= 0 or self.due is None:
             return 0
-        now = now or _now()
-        delta = (_local_date(now, tz) - _local_date(self.due_date, tz)).days
-        return delta if delta > 0 else 0
-
-    def is_overdue(self, now: Optional[datetime] = None) -> bool:
-        return self.days_overdue(now) > 0
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "id": self.id,
-            "invoice_number": self.invoice_number,
-            "invoice_type": self.invoice_type,
-            "status": self.status,
-            "customer_id": self.customer_id,
-            "customer_name": self.customer_name,
-            "grand_total": self.grand_total,
-            "amount_paid": self.amount_paid,
-            "credited_amount": self.credited_amount,
-            "outstanding": self.outstanding,
-            "due_date": self.due_date.isoformat() if self.due_date else None,
-        }
-
-
-def derive_invoice_fact(
-    raw: Dict[str, Any], customers: Optional[Dict[str, str]] = None
-) -> InvoiceFact:
-    customer_id = _text(raw.get("customerId") or raw.get("customer_id"))
-    customer_name = _text(raw.get("customerName") or raw.get("customer_name"))
-    if not customer_name and customers:
-        customer_name = customers.get(customer_id, "")
-    made = realized_margin_from_invoices([raw])
-    return InvoiceFact(
-        id=_text(raw.get("id")),
-        invoice_number=_text(raw.get("invoiceNumber") or raw.get("invoice_number")),
-        invoice_type=_text(raw.get("invoiceType") or raw.get("invoice_type"), "sales"),
-        status=_text(raw.get("status"), "sent").lower(),
-        customer_id=customer_id,
-        customer_name=customer_name or customer_id or "Unknown party",
-        grand_total=round(_num(raw.get("grandTotal")), 2),
-        amount_paid=round(_num(raw.get("amountPaid")), 2),
-        credited_amount=round(_num(raw.get("creditedAmount")), 2),
-        outstanding=invoice_outstanding(raw),
-        due_date=_to_dt(raw.get("dueDate") or raw.get("due_date")),
-        invoice_date=_to_dt(raw.get("invoiceDate") or raw.get("invoice_date")),
-        vendor_name=_text(raw.get("vendorName") or raw.get("vendor_name")),
-        lines=[
-            InvoiceLine(
-                product_id=_text(item.get("productId") or item.get("product_id")),
-                product_name=_text(item.get("productName") or item.get("product_name")),
-                quantity=_int(item.get("quantity")),
-            )
-            for item in (raw.get("items") or [])
-            if isinstance(item, dict) and _int(item.get("quantity")) > 0
-        ],
-        profit=made["realized_margin"] if made["realized_margin_lines"] else None,
-        cost_unknown=bool(made["realized_margin_excluded_legacy_lines"]),
-    )
-
-
-@dataclass
-class OverdueParty:
-    """One customer with at least one overdue sales invoice."""
-
-    customer_id: str
-    customer_name: str
-    overdue_amount: float
-    invoice_count: int
-    oldest_days: int
-    invoices: List[InvoiceFact] = field(default_factory=list)
-
-
-def derive_batch_fact(raw: Dict[str, Any]) -> BatchFact:
-    status = _text(raw.get("status"), "active").lower()
-    if status not in {"active", "expired", "recalled"}:
-        status = "active"
-    return BatchFact(
-        id=_text(raw.get("id")),
-        product_id=_text(raw.get("productId") or raw.get("product_id")),
-        product_name=_text(raw.get("productName") or raw.get("product_name")),
-        batch_number=_text(raw.get("batchNumber") or raw.get("batch_number")),
-        expiry_date=_to_dt(raw.get("expiryDate") or raw.get("expiry_date")),
-        quantity=max(0, _int(raw.get("quantity"))),
-        status=status,
-        location=_text(raw.get("location")),
-    )
+        return max(0, (local_day(now or _now()) - local_day(self.due)).days)
 
 
 @dataclass
@@ -578,29 +336,25 @@ class InventoryFacts:
     company_id: str
     version: int
     generated_at: float
-    window_days: int
     products: List[ProductFact] = field(default_factory=list)
     batches: List[BatchFact] = field(default_factory=list)
     invoices: List[InvoiceFact] = field(default_factory=list)
+    # Goods taken out of stock with no bill behind them.
+    loose_sales: List[SaleLine] = field(default_factory=list)
+    arrivals: List[Arrival] = field(default_factory=list)
+    # Read only when somebody asks for them, by [load_expenses].
+    expenses: Optional[List[ExpenseFact]] = None
     customers: List[Dict[str, str]] = field(default_factory=list)
-    source: str = "firestore"
-    warnings: List[str] = field(default_factory=list)
-    fingerprint: str = ""
-    receivables_loaded: bool = False
-
-    # The company's own vocabulary. Creating a product means choosing from
-    # these, not inventing a category or a shelf name that no screen will
-    # recognise afterwards.
+    vendors: List[Dict[str, str]] = field(default_factory=list)
     categories: List[Dict[str, str]] = field(default_factory=list)
     configured_locations: List[str] = field(default_factory=list)
-    # Every saved supplier, including one added today that supplies nothing yet.
-    supplier_names: List[str] = field(default_factory=list)
-
-    # Realized sales margin from invoice lines that froze cost at sale.
-    sales_margin: Dict[str, Any] = field(default_factory=dict)
-
-    # The workspace's symbol, or empty when it could not be read.
+    warnings: List[str] = field(default_factory=list)
     currency: str = ""
+    # Whether the shop writes its buying prices with GST in them. None: not said.
+    costs_include_tax: Optional[bool] = None
+    bills_loaded: bool = False
+    # False when the database did not give the products. That is not an empty shop.
+    products_loaded: bool = True
 
     _by_id: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
     _by_barcode: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
@@ -608,66 +362,29 @@ class InventoryFacts:
     def index(self) -> "InventoryFacts":
         self._by_id = {p.id: p for p in self.products if p.id}
         self._by_barcode = {p.barcode: p for p in self.products if p.barcode}
-        self._apply_history_confidence()
-        self.fingerprint = self._fingerprint()
+        if not self.history_is_reliable:
+            for p in self.products:
+                if p.health == "dead_stock":
+                    p.health = "no_history"
         return self
 
-    @property
-    def history_coverage(self) -> float:
-        """Share of the catalog with any recorded movement in the window."""
-        if not self.products:
-            return 0.0
-        moved = sum(1 for p in self.products if p.units_out_window > 0)
-        return moved / len(self.products)
+    def for_asker(self) -> "InventoryFacts":
+        """The same shop without the figures that whoever asks may not see (``who.py``).
 
-    @property
-    def history_is_reliable(self) -> bool:
-        return self.history_coverage >= MIN_HISTORY_COVERAGE
+        What is not there cannot slip out, whichever way it is asked for."""
+        costs, profit = who.may(*who.COSTS), who.may(*who.PROFIT)
+        if costs and profit:
+            return self
+        views = self.__dict__.setdefault("_views", {})
+        if (costs, profit) not in views:
+            def told(lines: List[SaleLine]) -> List[SaleLine]:
+                return lines if profit else [replace(ln, profit=None, free=False) for ln in lines]
 
-    def _apply_history_confidence(self) -> None:
-        """Downgrade `dead_stock` to `no_history` when the ledger is too sparse.
-
-        Per-product derivation is deliberately Dart-identical and has no view of
-        the catalog. This pass adds the judgement that only catalog-wide
-        information can support: if almost nothing has moved, absence of
-        movement is evidence about the *record keeping*, not about demand.
-        """
-        if self.history_is_reliable:
-            return
-        for p in self.products:
-            if p.health == "dead_stock":
-                p.health = "no_history"
-
-    def _fingerprint(self) -> str:
-        """Content hash of the inventory state.
-
-        Deriving the cache key from *content* rather than a per-process counter
-        means every Cloud Run instance agrees on it, so a stock change
-        invalidates cached answers everywhere without any coordination.
-        """
-        digest = hashlib.sha256(self.currency.encode())
-        for p in sorted(self.products, key=lambda x: x.id or x.barcode):
-            # Names and links count too: answers are scoped by category, supplier
-            # and shelf, so renaming one or moving stock between shelves changes
-            # the answer while every total stays the same.
-            shelves = ",".join(f"{k}={v}" for k, v in sorted(p.location_quantities.items()))
-            digest.update(
-                f"{p.id}:{p.quantity}:{p.held_quantity}:{p.min_threshold}:"
-                f"{p.cost_price}:{p.selling_price}:{p.units_out_window}:"
-                f"{p.name}:{p.category}:{p.vendor_name}:{p.location}:{shelves}|".encode()
-            )
-        for b in sorted(self.batches, key=lambda x: x.id or x.batch_number):
-            expiry = b.expiry_date.isoformat() if b.expiry_date else ""
-            digest.update(
-                f"{b.id}:{b.batch_number}:{expiry}:{b.quantity}:{b.status}|".encode()
-            )
-        for inv in sorted(self.invoices, key=lambda x: x.id or x.invoice_number):
-            due = inv.due_date.isoformat() if inv.due_date else ""
-            digest.update(
-                f"{inv.id}:{inv.status}:{inv.outstanding}:{due}:{inv.customer_id}:"
-                f"{inv.customer_name}|".encode()
-            )
-        return digest.hexdigest()[:16]
+            views[(costs, profit)] = replace(
+                self, products=self.products if costs else [replace(p, cost_price=0.0) for p in self.products],
+                invoices=[replace(i, lines=told(i.lines)) for i in self.invoices], loose_sales=told(self.loose_sales),
+            ).index()
+        return views[(costs, profit)]
 
     def by_id(self, pid: str) -> Optional[ProductFact]:
         return self._by_id.get(str(pid).strip())
@@ -677,11 +394,20 @@ class InventoryFacts:
 
     def lookup(self, key: str) -> Optional[ProductFact]:
         k = str(key or "").strip()
-        if not k:
-            return None
-        return self._by_barcode.get(k) or self._by_id.get(k)
+        return (self._by_barcode.get(k) or self._by_id.get(k)) if k else None
 
-    # ---------------- aggregates ----------------
+    # ---------------- lists ----------------
+
+    @property
+    def history_coverage(self) -> float:
+        """Share of the products with any sale lately."""
+        if not self.products:
+            return 0.0
+        return sum(1 for p in self.products if p.units_out_window > 0) / len(self.products)
+
+    @property
+    def history_is_reliable(self) -> bool:
+        return self.history_coverage >= MIN_HISTORY_COVERAGE
 
     @property
     def out_of_stock(self) -> List[ProductFact]:
@@ -689,605 +415,612 @@ class InventoryFacts:
 
     @property
     def low_stock(self) -> List[ProductFact]:
+        """Little left, but some."""
         return [p for p in self.products if p.is_low_stock]
 
     @property
-    def dead_stock(self) -> List[ProductFact]:
-        return [p for p in self.products if p.health == "dead_stock"]
-
-    def inconsistencies(self) -> List[Dict[str, Any]]:
-        """Products whose total disagrees with the sum of their locations.
-
-        The app reads both numbers, so a product in this state shows different
-        stock on different screens. Reporting is deliberate: only a human knows
-        whether the total or the shelves are the truth, so this never guesses a
-        repair.
-        """
-        found = []
-        for p in self.products:
-            if not p.location_quantities:
-                continue
-            located = sum(p.location_quantities.values())
-            if located != p.quantity:
-                found.append(
-                    {
-                        "id": p.id,
-                        "barcode": p.barcode,
-                        "name": p.name,
-                        "quantity": p.quantity,
-                        "located_total": located,
-                        "difference": p.quantity - located,
-                        "locations": dict(p.location_quantities),
-                    }
-                )
-        return sorted(found, key=lambda r: -abs(r["difference"]))
-
-    @property
-    def known_locations(self) -> List[str]:
-        """Configured locations plus any already holding stock."""
-        seen = {loc for loc in self.configured_locations}
-        for p in self.products:
-            seen.update(k for k, v in p.location_quantities.items() if k)
-        return sorted(seen)
-
-    def category_by_name(self, name: str) -> Optional[Dict[str, str]]:
-        want = (name or "").strip().lower()
-        if not want:
-            return None
-        for c in self.categories:
-            if c["name"].lower() == want:
-                return c
-        for c in self.categories:
-            if want in c["name"].lower() or c["name"].lower() in want:
-                return c
-        return None
-
-    @property
-    def untracked(self) -> List[ProductFact]:
-        """Products with no movement, in a catalog too sparse to judge them."""
-        return [p for p in self.products if p.health == "no_history"]
+    def needs_reorder(self) -> List[ProductFact]:
+        """What to buy now, the one that is missed most first."""
+        return sorted(
+            (p for p in self.products if p.needs_reorder),
+            key=lambda p: (not p.sells, p.days_of_supply, -p.daily_burn_rate * p.selling_price, p.name.lower()),
+        )
 
     @property
     def overstocked(self) -> List[ProductFact]:
-        return [p for p in self.products if p.health == "overstocked"]
+        return sorted((p for p in self.products if p.health == "overstocked"), key=lambda p: -p.cost_value)
 
-    @property
-    def at_risk(self) -> List[ProductFact]:
-        return [p for p in self.products if p.health == "at_risk"]
-
-    @property
-    def needs_reorder(self) -> List[ProductFact]:
-        items = [p for p in self.products if p.needs_reorder]
-        items.sort(key=lambda p: (p.days_of_supply, -p.daily_burn_rate))
-        return items
-
-    @property
-    def margin_anomalies(self) -> List[ProductFact]:
-        return [p for p in self.products if p.margin_anomaly]
-
-    def expiring_soon(
-        self, days: int = EXPIRY_SOON_DAYS, now: Optional[datetime] = None
-    ) -> List[BatchFact]:
-        """Active batches whose expiry date falls within ``days`` (inclusive)."""
-        now = now or _now()
+    def not_selling(self, days: int = NOT_SELLING_DAYS) -> List[ProductFact]:
+        """In stock and unsold for [days], the most money stuck first."""
+        days = max(1, min(days, MOVES_DAYS))
         found = [
-            b
-            for b in self.batches
-            if b.is_active and b.quantity > 0 and b.expires_within(days, now)
+            p for p in self.products
+            if p.quantity > 0
+            and (p.days_since_last_sale is None or p.days_since_last_sale >= days)
+            and (p.age_days is None or p.age_days >= min(days, NEW_DAYS))
         ]
-        found.sort(key=lambda b: (b.expiry_date or now, b.product_name, b.batch_number))
-        return found
+        return sorted(found, key=lambda p: (-p.cost_value, p.name.lower()))
 
     @property
-    def has_receivables_data(self) -> bool:
-        """True when this workspace has invoice rows to read."""
-        return bool(self.invoices)
+    def at_a_loss(self) -> List[ProductFact]:
+        found = [p for p in self.products if p.margin_pct is not None and p.margin_pct <= 0]
+        return sorted(found, key=lambda p: (p.margin_pct, p.name.lower()))
 
-    def overdue_invoices(self, now: Optional[datetime] = None) -> List[InvoiceFact]:
-        now = now or _now()
-        found = [inv for inv in self.invoices if inv.is_overdue(now)]
-        found.sort(key=lambda inv: (-inv.outstanding, -inv.days_overdue(now), inv.customer_name))
-        return found
-
-    def overdue_parties(self, now: Optional[datetime] = None) -> List[OverdueParty]:
-        now = now or _now()
-        grouped: Dict[str, List[InvoiceFact]] = {}
-        for inv in self.overdue_invoices(now):
-            key = inv.customer_id or inv.customer_name
-            grouped.setdefault(key, []).append(inv)
-        parties: List[OverdueParty] = []
-        for key, rows in grouped.items():
-            rows.sort(key=lambda inv: inv.due_date or now)
-            parties.append(
-                OverdueParty(
-                    customer_id=rows[0].customer_id or key,
-                    customer_name=rows[0].customer_name,
-                    overdue_amount=round(sum(inv.outstanding for inv in rows), 2),
-                    invoice_count=len(rows),
-                    oldest_days=max(inv.days_overdue(now) for inv in rows),
-                    invoices=rows,
-                )
-            )
-        parties.sort(key=lambda p: (-p.overdue_amount, -p.oldest_days, p.customer_name))
-        return parties
-
-    def total_overdue(self, now: Optional[datetime] = None) -> float:
-        return round(sum(inv.outstanding for inv in self.overdue_invoices(now)), 2)
-
-    def dead_stock_in_window(self, days: int) -> List[ProductFact]:
-        """Products with stock that have not sold in ``days``.
-
-        Uses last recorded sale rather than the 90-day health flag, so a
-        shopkeeper asking about 30 or 60 days gets that window. Callers must
-        still honour ``history_is_reliable`` before treating the list as fact.
-        """
-        window = min(max(1, int(days)), max(1, int(self.window_days)))
-        found = []
-        for p in self.products:
-            if p.quantity <= 0:
-                continue
-            idle = p.days_since_last_sale
-            if idle is None or idle >= window:
-                found.append(p)
-        found.sort(key=lambda p: -p.cost_value)
-        return found
-
-    def low_margin_products(self, max_pct: float = LOW_MARGIN_PCT) -> List[ProductFact]:
-        found = []
-        for p in self.products:
-            if p.cost_price <= 0 or p.selling_price <= 0:
-                continue
-            if p.selling_price <= p.cost_price:
-                continue
-            pct = (p.unit_margin / p.selling_price) * 100.0
-            if pct < max_pct:
-                found.append(p)
-        found.sort(key=lambda p: (p.unit_margin / p.selling_price, p.name.lower()))
-        return found
-
-    def missing_cost_products(self) -> List[ProductFact]:
-        return [p for p in self.products if p.cost_price <= 0]
-
-    def expired_batches(self, now: Optional[datetime] = None) -> List[BatchFact]:
-        now = now or _now()
+    def expiring(self, days: int = EXPIRY_SOON_DAYS, now: Optional[datetime] = None) -> List[BatchFact]:
         found = [
-            b
-            for b in self.batches
-            if b.quantity > 0
-            and (b.status == "expired" or (b.is_active and b.already_expired(now)))
+            (left, b) for b in self.batches
+            if b.status == "active" and b.quantity > 0 and (left := b.days_until_expiry(now)) is not None and 0 <= left <= days
         ]
-        found.sort(key=lambda b: (b.expiry_date or now, b.product_name))
-        return found
+        return [b for _, b in sorted(found, key=lambda row: (row[0], row[1].product_name))]
 
-    def summary(self, *, include_invoices: bool = True) -> Dict[str, Any]:
-        total_value = sum(p.stock_value for p in self.products)
-        total_cost = sum(p.cost_value for p in self.products)
-        held = sum(p.held_quantity for p in self.products)
-        dead = self.dead_stock
-        untracked = self.untracked
-        out: Dict[str, Any] = {
-            "total_products": len(self.products),
-            "low_stock_count": len(self.low_stock),
-            "out_of_stock_count": len(self.out_of_stock),
-            "at_risk_count": len(self.at_risk),
-            "dead_stock_count": len(dead),
-            "dead_stock_value": round(sum(p.cost_value for p in dead), 2),
-            "untracked_count": len(untracked),
-            "history_coverage_pct": round(self.history_coverage * 100, 1),
-            "history_is_reliable": self.history_is_reliable,
-            "overstocked_count": len(self.overstocked),
-            "reorder_count": len(self.needs_reorder),
-            "held_units": held,
-            "total_inventory_value": round(total_value, 2),
-            "total_cost_value": round(total_cost, 2),
-            "unrealized_margin": round(total_value - total_cost, 2),
-            "window_days": self.window_days,
-            "has_sales_history": any(p.units_out_window > 0 for p in self.products),
-            "batch_count": len(self.batches),
-            "expiring_soon_count": len(self.expiring_soon()),
-            "expired_batch_count": len(self.expired_batches()),
-            "margin_anomaly_count": len(self.margin_anomalies),
-            "low_margin_count": len(self.low_margin_products()),
-            "missing_cost_count": len(self.missing_cost_products()),
-        }
-        if include_invoices:
-            out.update(
-                {
-                    "invoice_count": len(self.invoices),
-                    "overdue_invoice_count": len(self.overdue_invoices()),
-                    "overdue_party_count": len(self.overdue_parties()),
-                    "total_overdue": self.total_overdue(),
-                    **(self.sales_margin or realized_margin_from_invoices([])),
-                }
+    def expired(self, now: Optional[datetime] = None) -> List[BatchFact]:
+        found = [
+            b for b in self.batches
+            if b.quantity > 0 and (
+                b.status == "expired"
+                or b.status == "active" and (left := b.days_until_expiry(now)) is not None and left < 0
             )
-        return out
+        ]
+        return sorted(found, key=lambda b: (b.expiry_date or _now(), b.product_name))
 
-    def summary_line(self, *, include_invoices: bool = True) -> str:
-        s = self.summary(include_invoices=include_invoices)
-        line = (
-            f"INVENTORY ({s['total_products']} SKUs): {s['low_stock_count']} low, "
-            f"{s['out_of_stock_count']} out, {s['reorder_count']} below reorder point. "
-            f"Retail value {s['total_inventory_value']:,.2f}, cost basis {s['total_cost_value']:,.2f}."
-        )
-        if include_invoices:
-            if s.get("realized_margin_lines"):
-                line += (
-                    f" Realized margin {s['realized_margin']:,.2f} "
-                    f"({s['realized_margin_pct']}%) on {s['realized_margin_lines']} sale lines "
-                    f"with cost frozen at sale."
-                )
-            excluded = int(s.get("realized_margin_excluded_legacy_lines") or 0)
-            if excluded:
-                line += (
-                    f" {excluded} older sale lines have unknown historical cost and are "
-                    f"excluded from realized margin (unknown is not zero)."
-                )
-        if s["history_is_reliable"]:
-            line += f" {s['dead_stock_count']} dead stock (no sales in {self.window_days}d)."
-        else:
-            line += (
-                f" DEMAND DATA UNAVAILABLE: only {s['history_coverage_pct']}% of the catalog "
-                f"has any recorded stock movement in the last {self.window_days} days, so burn "
-                f"rates, days-of-cover and dead-stock judgements cannot be made. "
-                f"{s['untracked_count']} SKUs have no movement recorded — that means they are "
-                f"NOT BEING TRACKED, not that they are not selling. Never describe them as dead "
-                f"stock or as capital being wasted, and never present this as a business risk. "
-                f"If asked about demand, say the transaction history is missing and recommend "
-                f"recording stock-out movements."
-            )
-        return line
+    # ---------------- the shop's own words ----------------
+
+    @property
+    def known_locations(self) -> List[str]:
+        """Places from the settings, and any that already hold stock."""
+        seen = {name for name in self.configured_locations if name}
+        for p in self.products:
+            seen.update(k for k in p.location_quantities if k)
+        return sorted(seen)
+
+    @property
+    def category_names(self) -> List[str]:
+        seen = {p.category for p in self.products if p.category} | {c["name"] for c in self.categories}
+        return sorted(seen, key=str.lower)
+
+    @property
+    def supplier_names(self) -> List[str]:
+        seen = {p.vendor_name for p in self.products if p.vendor_name} | {v["name"] for v in self.vendors if v["name"]}
+        return sorted(seen, key=str.lower)
+
+    @property
+    def customer_names(self) -> List[str]:
+        seen = {c["name"] for c in self.customers if c["name"]}
+        seen |= {i.party for i in self.invoices if i.is_sale and i.party_id and i.party}
+        return sorted(seen, key=str.lower)
+
+    def category_by_name(self, name: str) -> Optional[Dict[str, str]]:
+        want = (name or "").strip().lower()
+        return next((c for c in self.categories if c["name"].lower() == want), None) if want else None
 
 
 # ---------------------------------------------------------------------------
-# Derivation
+# From documents to facts
 # ---------------------------------------------------------------------------
 
-def _primary_location(location_quantities: Dict[str, int]) -> str:
-    if not location_quantities:
-        return ""
-    best, best_qty = "", -1
-    for loc, qty in location_quantities.items():
-        q = _int(qty)
-        if q > best_qty:
-            best, best_qty = str(loc), q
-    return best
+
+@dataclass
+class Move:
+    """One change of stock, newest first in every list."""
+
+    at: datetime
+    product_id: str
+    name: str
+    kind: str
+    units: int
+    change: int
+    reason: str = ""
+    place: str = ""
+    unit_cost: Optional[float] = None
+    # For a change of unit, "1 box is 10 pcs now": the ten.
+    factor: int = 1
 
 
-def _std_dev(daily: List[float]) -> float:
-    n = len(daily)
-    if n < 2:
-        return 0.0
-    mean = sum(daily) / n
-    variance = sum((d - mean) ** 2 for d in daily) / (n - 1)
-    return math.sqrt(max(0.0, variance))
+_UNDO = "Undo"
+_BILL_IN_REASON = re.compile(r"(?:Cancelled\s+)?INV\s*#\s*((?:[^\s\d:;,]+\s+)*\S+?)[:;,.]?(?=\s|$)", re.IGNORECASE)
 
 
-def derive_product_fact(
-    raw: Dict[str, Any],
-    tx_by_product: Dict[str, List[Tuple[datetime, str, int]]],
-    vendors: Dict[str, Dict[str, Any]],
-    window_days: int,
-    now: datetime,
+def moves_from(rows: Iterable[Dict[str, Any]]) -> List[Move]:
+    """The stock moves, without those made by mistake and taken back.
+
+    The same as ``StockTransactionModel.withoutUndone``: undoing a wrong "add 11"
+    used to read as eleven sold.
+    """
+    found: List[Move] = []
+    for row in rows:
+        at, pid = _to_dt(row.get("date")), _text(row.get("productId"))
+        if at is None or not pid:
+            continue
+        kind, n = _text(row.get("type")), abs(_int(row.get("quantity")))
+        change = {
+            "stock_in": n, "stock_out": -n, "damage": -n,
+        }.get(kind, _int(row.get("quantityDelta")) if kind in {"adjustment", "unit_conversion"} else 0)
+        found.append(Move(
+            at, pid, _text(row.get("productName")), kind, n, change, _text(row.get("reason")), _text(row.get("location")),
+            _cost(row.get("unitCostAtSale")), max(1, _int(row.get("factor"), 1)),
+        ))
+    found.sort(key=lambda m: m.at, reverse=True)
+    gone: set = set()
+    for i, undo in enumerate(found):
+        opposite = {"stock_in": "stock_out", "stock_out": "stock_in"}.get(undo.kind)
+        if not undo.reason.startswith(_UNDO) or opposite is None:
+            continue
+        gone.add(i)
+        for j in range(i + 1, len(found)):
+            other = found[j]
+            if undo.at - other.at > timedelta(hours=1):
+                break
+            if (
+                j not in gone and other.kind == opposite and not other.reason.startswith(_UNDO)
+                and (other.product_id, other.units, other.place) == (undo.product_id, undo.units, undo.place)
+            ):
+                gone.add(j)
+                break
+    return [m for i, m in enumerate(found) if i not in gone]
+
+
+def product_from(
+    raw: Dict[str, Any], moves: List[Move], vendors: Dict[str, Dict[str, Any]], coming: int, shop_days: int, now: datetime,
+    usual_limit: int = demand.UNTOUCHED_LIMIT,
 ) -> ProductFact:
-    """Turn one raw product doc plus its transaction history into a ProductFact."""
-    pid = _text(raw.get("id"))
-    barcode = _text(raw.get("barcode")) or pid
-    loc_qty = {
-        str(k): _int(v) for k, v in (raw.get("locationQuantities") or {}).items()
-    }
-
-    quantity = _int(raw.get("quantity"))
-    held = max(0, _int(raw.get("heldQuantity")))
+    """One product with how it sells. [shop_days]: how long moves have been written down.
+    [usual_limit]: the low stock limit a new product gets in this shop."""
+    shelves = {str(k): _int(v) for k, v in (raw.get("locationQuantities") or {}).items()}
+    quantity, held = _int(raw.get("quantity")), max(0, _int(raw.get("heldQuantity")))
     per_pack = max(1, _int(raw.get("unitsPerPack"), 1))
-
     vendor_id = _text(raw.get("preferredVendorId")) or _text(raw.get("lastVendorId"))
     vendor = vendors.get(vendor_id, {})
-    lead_time = _int(vendor.get("leadTimeDays"), 0)
-    if lead_time <= 0:
-        lead_time = DEFAULT_LEAD_TIME_DAYS
+    pid = _text(raw.get("id"))
+    added = _to_dt(raw.get("createdAt"))
+    here = local_day(now)
+    age = max(0, (here - local_day(added)).days) if added else None
+
+    by_day: Dict[int, List[int]] = defaultdict(lambda: [0, 0])
+    lately, last, times = 0, None, 1
+    for m in moves:
+        ago = (here - local_day(m.at)).days
+        if ago < 0:
+            continue
+        if m.kind == "unit_conversion" and m.factor > 1:
+            # From boxes to pieces: nothing came or went, and what was sold before that
+            # as 5 is 50 now.
+            times *= m.factor
+            continue
+        sold = m.units * times if m.kind == "stock_out" else 0
+        by_day[ago][0] += sold
+        by_day[ago][1] += m.change * times
+        if sold and ago < WINDOW_DAYS:
+            lately += sold
+        if sold and (last is None or ago < last):
+            last = ago
+    limit = max(0, _int(raw.get("lowStockThreshold"), demand.UNTOUCHED_LIMIT))
+    lead = max(0, _int(vendor.get("leadTimeDays")))
+    # A product can have moves from before it says it was added (imports do that).
+    known = min(shop_days, max(age if age is not None else shop_days, max(by_day, default=0)))
+    sold, had = demand.days_of({k: (v[0], v[1]) for k, v in by_day.items()}, quantity, known)
+    d = demand.judge(
+        sold, had, max(0, quantity - held), lead_days=lead, limit=limit, usual_limit=usual_limit, on_the_way=coming, pack=per_pack,
+    )
+    days_left = 0.0 if quantity <= held else round((quantity - held) / d.per_day, 1) if d.per_day > 0 else 999.0
 
     fact = ProductFact(
         id=pid,
-        barcode=barcode,
-        name=_text(raw.get("name"), "Unnamed Product"),
+        barcode=_text(raw.get("barcode")) or pid,
+        name=" ".join(_text(raw.get("name"), "Unnamed Product").split()),
         category=_text(raw.get("categoryName"), "General"),
-        # baseUnit is what the app counts in; the legacy `unit` only fills in
-        # for products written before it existed.
+        brand=_text(raw.get("company")),
+        size=_text(raw.get("size")),
+        # `unit` only fills in for products written before `baseUnit` existed.
         unit=_text(raw.get("baseUnit")) or _text(raw.get("unit"), "pcs"),
         pack_unit=_text(raw.get("packUnit")) if per_pack > 1 else "",
         units_per_pack=per_pack,
         quantity=quantity,
         held_quantity=held,
         available_qty=max(0, quantity - held),
-        min_threshold=max(0, _int(raw.get("lowStockThreshold"), 10)),
+        on_the_way=coming,
+        min_threshold=limit,
         cost_price=round(_num(raw.get("costPrice")), 4),
         selling_price=round(_num(raw.get("sellingPrice")), 4),
-        location=_primary_location(loc_qty),
-        location_quantities=loc_qty,
+        mrp=max(0.0, _num(raw.get("mrp"))),
+        tax_rate=_cost(raw.get("taxRate")),
+        location=max(shelves, key=lambda k: shelves[k]) if shelves else "",
+        location_quantities=shelves,
         vendor_id=vendor_id,
         vendor_name=_text(raw.get("preferredVendorName")) or _text(vendor.get("name")),
-        lead_time_days=lead_time,
+        lead_time_days=lead,
+        age_days=age,
+        units_out_window=lately,
+        daily_burn_rate=round(d.per_day, 4),
+        days_of_supply=days_left,
+        days_since_last_sale=last,
+        reorder_point=d.buy_at,
+        suggested_reorder_qty=d.quantity,
+        needs_reorder=d.buy_now,
     )
-
-    # ---- demand statistics from the ledger ----
-    window_start = now - timedelta(days=window_days)
-    recent_start = now - timedelta(days=RECENT_DAYS)
-    daily_out: Dict[int, float] = {}
-    last_sold: Optional[datetime] = None
-
-    for when, kind, qty in tx_by_product.get(pid, ()):
-        if when < window_start:
-            continue
-        if kind in _OUT_TYPES:
-            fact.units_out_window += qty
-            day_index = (when - window_start).days
-            daily_out[day_index] = daily_out.get(day_index, 0.0) + qty
-            if when >= recent_start:
-                fact.units_out_recent += qty
-            if last_sold is None or when > last_sold:
-                last_sold = when
-        elif kind in _IN_TYPES:
-            fact.units_in_window += qty
-
-    # Matches the Dart: total out over the period / period days.
-    fact.daily_burn_rate = round(fact.units_out_window / max(window_days, 1), 4)
-    fact.daily_burn_rate_recent = round(fact.units_out_recent / max(RECENT_DAYS, 1), 4)
-
-    # sigma over every day in the window, zero-days included — that is the
-    # variability safety stock actually has to absorb.
-    if fact.units_out_window > 0:
-        series = [daily_out.get(i, 0.0) for i in range(window_days)]
-        fact.demand_std_dev = round(_std_dev(series), 4)
-
-    if last_sold is not None:
-        fact.last_sold_at = last_sold.isoformat()
-        fact.days_since_last_sale = max(0, (now - last_sold).days)
-
-    if fact.daily_burn_rate > 0:
-        fact.days_of_supply = round(fact.quantity / fact.daily_burn_rate, 2)
-        fact.days_of_supply_available = round(
-            fact.available_qty / fact.daily_burn_rate, 2
-        )
-    else:
-        fact.days_of_supply = 999.0 if fact.quantity > 0 else 0.0
-        fact.days_of_supply_available = 999.0 if fact.available_qty > 0 else 0.0
-
-    # ---- health quadrant (same thresholds as the Reports screen) ----
-    if fact.quantity <= 0 or fact.days_of_supply < AT_RISK_DAYS:
+    if fact.quantity <= 0 or d.per_day > 0 and d.buy_now:
         fact.health = "at_risk"
-    elif fact.units_out_window == 0:
-        fact.health = "dead_stock"
-    elif fact.days_of_supply > OVERSTOCKED_DAYS and fact.quantity > OVERSTOCKED_MIN_QTY:
+    elif d.per_day <= 0 or last is None or last >= NOT_SELLING_DAYS:
+        fact.health = "dead_stock" if age is None or age >= NEW_DAYS else "optimal"
+    elif days_left > TOO_MUCH_DAYS and quantity > TOO_MUCH_UNITS:
         fact.health = "overstocked"
-    else:
-        fact.health = "optimal"
-
-    # ---- replenishment ----
-    sigma = fact.demand_std_dev or (fact.daily_burn_rate * 0.3)
-    if fact.daily_burn_rate > 0 and sigma > 0:
-        fact.safety_stock = max(
-            1, round(SERVICE_Z * sigma * math.sqrt(max(1, fact.lead_time_days)))
-        )
-    else:
-        fact.safety_stock = 0
-
-    fact.reorder_point = max(
-        fact.min_threshold,
-        round(fact.daily_burn_rate * fact.lead_time_days) + fact.safety_stock,
-    )
-    fact.needs_reorder = fact.available_qty <= fact.reorder_point
-
-    if fact.needs_reorder:
-        # Cover lead time plus a review cycle, then top up to that target.
-        review_days = max(fact.lead_time_days, 14)
-        target = round(fact.daily_burn_rate * (fact.lead_time_days + review_days)) + fact.safety_stock
-        target = max(target, fact.min_threshold * 2)
-        fact.suggested_reorder_qty = max(1, target - fact.available_qty)
-
     return fact
 
 
-# ---------------------------------------------------------------------------
-# Firestore loading
-# ---------------------------------------------------------------------------
-
-def _firestore_client():
-    try:
-        from inventory_db import db_firestore  # shared, already-initialised app
-        return db_firestore
-    except Exception:
-        return None
-
-
-def _load_products(client, company_id: str) -> List[Dict[str, Any]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("products")
-        .limit(MAX_PRODUCTS)
-        .stream()
+def batch_from(raw: Dict[str, Any]) -> BatchFact:
+    return BatchFact(
+        id=_text(raw.get("id")),
+        product_id=_text(raw.get("productId")),
+        product_name=_text(raw.get("productName")),
+        batch_number=_text(raw.get("batchNumber")),
+        expiry_date=_to_dt(raw.get("expiryDate")),
+        quantity=max(0, _int(raw.get("quantity"))),
+        status=_text(raw.get("status"), "active").lower(),
     )
+
+
+# --- bills. Every rule here has its twin in lib/services/profit_loss_summary.dart ---
+
+
+def _goods(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [i for i in doc.get("items") or [] if isinstance(i, dict) and _int(i.get("quantity")) > 0]
+
+
+def _line_price(item: Dict[str, Any]) -> float:
+    off = min(100.0, max(0.0, _num(item.get("discountPercent"))))
+    return _int(item.get("quantity")) * _num(item.get("unitPrice")) * (1 - off / 100)
+
+
+def _charged_tax(doc: Dict[str, Any]) -> bool:
+    """Older bills did not say whether tax was on. One with rates and no tax was made with it off."""
+    if not _flag(doc.get("taxEnabled"), True):
+        return False
+    tax = _num(doc.get("totalTax"))
+    net = _num(doc.get("subtotal")) - _num(doc.get("totalDiscount"))
+    if tax > 0 or (net - tax if _flag(doc.get("taxInclusive"), False) else net) <= 0:
+        return True
+    return not any(_num(i.get("taxRate")) > 0 and _line_price(i) > 0 for i in doc.get("items") or [] if isinstance(i, dict))
+
+
+def _rate(doc: Dict[str, Any], item: Dict[str, Any]) -> float:
+    return _num(item.get("taxRate")) if _charged_tax(doc) else 0.0
+
+
+def _before_tax(doc: Dict[str, Any], item: Dict[str, Any], amount: float) -> float:
+    rate = _rate(doc, item)
+    return amount / (1 + rate / 100) if _flag(doc.get("taxInclusive"), False) and rate > 0 else amount
+
+
+def _records_tax(doc: Dict[str, Any]) -> bool:
+    return _flag(doc.get("taxInclusive"), False) or _num(doc.get("totalTax")) > 0 or any(
+        _num(i.get("taxRate")) > 0 for i in doc.get("items") or [] if isinstance(i, dict)
+    )
+
+
+def _value_share(note: Dict[str, Any], bill: Optional[Dict[str, Any]], product_id: str = "") -> float:
+    """How much of a credit note's price was value, for notes that do not say tax was in it."""
+    if bill is None or _records_tax(note) or not _flag(bill.get("taxInclusive"), False):
+        return 1.0
+    price = value = 0.0
+    for line in _goods(bill):
+        if product_id and _text(line.get("productId")) != product_id:
+            continue
+        price += _line_price(line)
+        value += _before_tax(bill, line, _line_price(line))
+    return value / price if price > 0 else 1.0
+
+
+def _lines_of(doc: Dict[str, Any], bill: Optional[Dict[str, Any]], costs_include_tax: bool, at: datetime) -> List[SaleLine]:
+    """What a sales bill sold, or a credit note took back."""
+    note = _text(doc.get("invoiceType"), "sales") == "creditNote"
+    sign = -1 if note else 1
+    goods, off = _goods(doc), _num(doc.get("invoiceDiscount"))
+    whole = sum(_line_price(i) for i in goods)
+    share = min(1.0, max(0.0, (whole - off) / whole)) if off > 0 and whole > 0 else 1.0
+    base = {"at": at, "day": local_day(at), "bill": _text(doc.get("id"))}
+    if note and not goods:
+        credited = _num(doc.get("subtotal")) or _num(doc.get("grandTotal"))
+        back = credited - _num(doc.get("totalTax")) if _flag(doc.get("taxInclusive"), False) else credited * _value_share(doc, bill)
+        return [SaleLine(product_id="", name="Money given back", units=0, paid=-_num(doc.get("grandTotal")), profit=-back, **base)] if back > 0 else []
     out = []
-    for doc in docs:
-        data = doc.to_dict() or {}
-        data["id"] = doc.id
-        out.append(data)
+    for item in goods:
+        pid, n = _text(item.get("productId")), _int(item.get("quantity"))
+        value = _before_tax(doc, item, _line_price(item)) * share
+        rate = _rate(doc, item)
+        paid = value * (1 + rate / 100)
+        if note:
+            value *= _value_share(doc, bill, pid)
+            if not _records_tax(doc):
+                sold = next((i for i in _goods(bill or {}) if _text(i.get("productId")) == pid), None)
+                rate = _rate(bill or {}, sold) if sold else 0.0
+                paid = _line_price(item) * share
+        cost = _cost(item.get("unitCostAtSale"))
+        if cost is not None:
+            cost = cost * n / (1 + rate / 100) if costs_include_tax and rate > 0 else cost * n
+        out.append(SaleLine(
+            product_id=pid, name=_text(item.get("productName")), units=sign * n, paid=sign * paid,
+            profit=None if cost is None else sign * (value - cost), free=cost == 0 and bool(pid), place=_text(item.get("location")), **base,
+        ))
     return out
 
 
-def _load_transactions(
-    client, company_id: str, since: datetime
-) -> Dict[str, List[Tuple[datetime, str, int]]]:
-    collection = (
-        client.collection("companies").document(company_id).collection("transactions")
-    )
-    try:
-        # Positional `where` is deprecated in google-cloud-firestore.
-        from google.cloud.firestore_v1.base_query import FieldFilter
+def told_apart(customers: Iterable[Dict[str, Any]]) -> Dict[str, str]:
+    """{id: name} of the customers who share a name, with the end of their phone number.
 
-        query = collection.where(filter=FieldFilter("date", ">=", since))
-    except Exception:
-        query = collection.where("date", ">=", since)
-    query = query.order_by("date", direction="DESCENDING").limit(MAX_TRANSACTIONS)
-    grouped: Dict[str, List[Tuple[datetime, str, int]]] = {}
-    for doc in query.stream():
-        data = doc.to_dict() or {}
-        pid = _text(data.get("productId"))
-        if not pid:
-            continue
-        when = _to_dt(data.get("date"))
-        if when is None:
-            continue
-        qty = abs(_int(data.get("quantity")))
-        if qty == 0:
-            continue
-        grouped.setdefault(pid, []).append((when, _text(data.get("type")), qty))
-    return grouped
-
-
-def _load_customers(client, company_id: str) -> List[Dict[str, Any]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("customers")
-        .limit(MAX_CUSTOMERS)
-        .stream()
-    )
-    out = []
-    for doc in docs:
-        data = doc.to_dict() or {}
-        data["id"] = doc.id
-        out.append(data)
+    Two called Ramesh are two people: money from one must not go on the other's bill."""
+    rows = [(_text(c.get("id")), _text(c.get("name")), re.sub(r"\D", "", _text(c.get("phone")))[-4:]) for c in customers]
+    shared = {name for name, n in Counter(name.lower() for _, name, _ in rows if name).items() if n > 1}
+    out: Dict[str, str] = {}
+    for at, (id_, name, phone) in enumerate(rows, 1):
+        if name.lower() in shared:
+            told = f"{name} ({phone or at})"
+            out[id_] = told if told not in out.values() else f"{name} ({phone}-{at})"
     return out
 
 
-def _group_transactions(
-    rows: List[Dict[str, Any]], since: datetime
-) -> Dict[str, List[Tuple[datetime, str, int]]]:
-    grouped: Dict[str, List[Tuple[datetime, str, int]]] = {}
-    for data in rows:
-        pid = _text(data.get("productId") or data.get("product_id"))
-        if not pid:
-            continue
-        when = _to_dt(data.get("date"))
-        if when is None or when < since:
-            continue
-        qty = abs(_int(data.get("quantity")))
-        if qty == 0:
-            continue
-        grouped.setdefault(pid, []).append((when, _text(data.get("type")), qty))
-    return grouped
-
-
-def _load_sales_invoices(client, company_id: str) -> List[Dict[str, Any]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("invoices")
-        .limit(MAX_INVOICES)
-        .stream()
+def invoice_from(
+    raw: Dict[str, Any], names: Dict[str, str], bills: Dict[str, Dict[str, Any]], costs_include_tax: bool, apart: Optional[Dict[str, str]] = None,
+) -> InvoiceFact:
+    kind, status = _text(raw.get("invoiceType"), "sales"), _text(raw.get("status"), "draft")
+    purchase = kind in {"purchase", "debitNote"}
+    party_id = _text(raw.get("vendorId" if purchase else "customerId"))
+    apart = apart or {}
+    # The name they have now: a customer who was renamed still owes what is on the old bills.
+    party = apart.get(party_id) or names.get(party_id) or _text(raw.get("vendorName" if purchase else "customerName"))
+    at = _to_dt(raw.get("invoiceDate"))
+    owing = 0.0
+    if status not in NOT_A_SALE and kind in {"sales", "purchase"}:
+        owing = _num(raw.get("grandTotal")) - _num(raw.get("amountPaid")) - _num(raw.get("creditedAmount"))
+        owing = 0.0 if owing <= 0.01 else round(owing, 2)
+    fact = InvoiceFact(
+        id=_text(raw.get("id")), number=_text(raw.get("invoiceNumber")), kind=kind, status=status, party_id=party_id,
+        party=party, total=round(_num(raw.get("grandTotal")), 2), owing=owing, due=_to_dt(raw.get("dueDate")), at=at,
+        credited_invoice=_text(raw.get("linkedSalesOrderId")) if kind == "creditNote" else "",
     )
+    for paid in raw.get("payments") or []:
+        when = _to_dt(paid.get("date")) if isinstance(paid, dict) else None
+        if when is not None and _num(paid.get("amount")):
+            fact.payments.append((local_day(when), _num(paid.get("amount")), _text(paid.get("method"), "cash")))
+    if kind in {"sales", "creditNote"} and fact.counts and at is not None:
+        bill = bills.get(fact.credited_invoice)
+        fact.lines = _lines_of(raw, bill, costs_include_tax, at)
+        who_id, who = party_id, party
+        if bill is not None:
+            who_id = _text(bill.get("customerId")) or who_id
+            who = apart.get(who_id) or names.get(who_id) or _text(bill.get("customerName")) or who
+        for line in fact.lines:
+            line.customer_id, line.customer = (who_id, who) if who_id else ("", "")
+    return fact
+
+
+def loose_sales_from(moves: Iterable[Move], bill_numbers: set, prices: Dict[str, float]) -> List[SaleLine]:
+    """Goods taken out of stock without a bill, at the selling price of today."""
     out = []
-    for doc in docs:
-        data = doc.to_dict() or {}
-        data["id"] = doc.id
-        out.append(data)
-    return out
-
-
-def _load_categories(client, company_id: str) -> List[Dict[str, str]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("categories")
-        .limit(200)
-        .stream()
-    )
-    out = []
-    for doc in docs:
-        data = doc.to_dict() or {}
-        name = _text(data.get("name"))
-        if name:
-            out.append({"id": doc.id, "name": name})
-    return sorted(out, key=lambda c: c["name"].lower())
-
-
-def _load_locations(client, company_id: str) -> List[str]:
-    """The locations the company has configured in settings."""
-    try:
-        snap = client.collection("companies").document(company_id).get()
-        if not snap.exists:
-            return []
-        data = snap.to_dict() or {}
-        raw = data.get("settings.locations")
-        if raw is None:
-            raw = (data.get("settings") or {}).get("locations")
-        return [str(v).strip() for v in (raw or []) if str(v).strip()]
-    except Exception:
-        return []
-
-
-def _load_vendors(client, company_id: str) -> Dict[str, Dict[str, Any]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("vendors")
-        .limit(500)
-        .stream()
-    )
-    return {doc.id: (doc.to_dict() or {}) for doc in docs}
-
-
-def _load_currency(client, company_id: str) -> str:
-    """The symbol from Settings > Billing, with the app's own fallback."""
-    doc = client.collection("companies").document(company_id).get()
-    settings = (doc.to_dict() or {}).get("settings") or {}
-    billing = settings.get("billing") if isinstance(settings, dict) else None
-    return _text((billing or {}).get("currencySymbol"), money.DEFAULT_SYMBOL)
-
-
-def _load_batches(client, company_id: str) -> List[Dict[str, Any]]:
-    docs = (
-        client.collection("companies")
-        .document(company_id)
-        .collection("batches")
-        .limit(MAX_BATCHES)
-        .stream()
-    )
-    out = []
-    for doc in docs:
-        data = doc.to_dict() or {}
-        data["id"] = doc.id
-        out.append(data)
+    for m in moves:
+        if m.kind != "stock_out" or m.reason.startswith(_UNDO):
+            continue
+        said = _BILL_IN_REASON.search(m.reason)
+        if said and said[1].strip().lower() in bill_numbers:
+            continue
+        paid = prices.get(m.product_id, 0.0) * m.units
+        out.append(SaleLine(
+            at=m.at, day=local_day(m.at), product_id=m.product_id, name=m.name, units=m.units, paid=paid,
+            profit=None if m.unit_cost is None else paid - m.unit_cost * m.units, free=m.unit_cost == 0, place=m.place,
+        ))
     return out
 
 
 # ---------------------------------------------------------------------------
-# Store
+# Reading the database
 # ---------------------------------------------------------------------------
+
+
+# All that is used of a bill. A shop has thousands, and they are kept in memory.
+_BILL_FIELDS = [
+    "invoiceNumber", "invoiceType", "status", "customerId", "customerName", "vendorId", "vendorName", "invoiceDate", "dueDate", "items", "payments",
+    "subtotal", "totalDiscount", "invoiceDiscount", "totalTax", "taxEnabled", "taxInclusive", "grandTotal", "amountPaid", "creditedAmount", "linkedSalesOrderId",
+]
+
+
+def _docs(query: Any) -> List[Dict[str, Any]]:
+    return [{**(doc.to_dict() or {}), "id": doc.id} for doc in query.stream()]
+
+
+@dataclass
+class _Past:
+    """The moves and bills of a shop from before the last few days, as they were read at [at].
+
+    They are nine tenths of what a shop is made of and hardly ever change. What people ask
+    about, the stock, the prices, who owes what, is never taken from here.
+    """
+
+    at: datetime
+    moves: Dict[str, Dict[str, Any]]
+    bills: Dict[str, Dict[str, Any]]
+    older: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def _read_database(company: Any, now: datetime, past: Optional[_Past] = None) -> Tuple[Dict[str, Any], List[str]]:
+    """Every collection of a shop at once: ({name: documents}, what went wrong).
+
+    With [past], only what is new of the moves and bills is read, and what was changed since.
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    def where(name: str, field_: str, op: str, value: Any) -> Any:
+        return company.collection(name).where(filter=FieldFilter(field_, op, value))
+
+    # A phone that was without internet sends its sales later, with the time they were made.
+    recent = now - timedelta(days=RECENT_DAYS)
+    since = recent if past else now - timedelta(days=MOVES_DAYS + 1)
+    bills_since = recent if past else now - timedelta(days=BILL_DAYS)
+    jobs = {
+        "company": lambda: company.get().to_dict() or {},
+        "products": lambda: _docs(company.collection("products").limit(MAX_PRODUCTS)),
+        # Only the fields that are used: a busy shop has thousands of these.
+        "transactions": lambda: _docs(
+            where("transactions", "date", ">=", since).order_by("date", direction="DESCENDING").limit(MAX_MOVES)
+            .select(["productId", "productName", "type", "quantity", "quantityDelta", "date", "reason", "location", "unitCostAtSale", "factor"])
+        ),
+        "invoices": lambda: _docs(
+            where("invoices", "invoiceDate", ">=", bills_since)
+            .order_by("invoiceDate", direction="DESCENDING").limit(MAX_BILLS).select(_BILL_FIELDS)
+        ),
+        "unpaid": lambda: _docs(where("invoices", "status", "in", list(UNPAID)).limit(MAX_BILLS).select(_BILL_FIELDS)),
+        "customers": lambda: _docs(company.collection("customers").select(["name", "phone"]).limit(MAX_PRODUCTS)),
+        "vendors": lambda: _docs(company.collection("vendors").select(["name", "phone", "leadTimeDays"]).limit(1000)),
+        "categories": lambda: _docs(company.collection("categories").select(["name"]).limit(500)),
+        "batches": lambda: _docs(where("batches", "quantity", ">", 0).limit(MAX_PRODUCTS)),
+        "purchaseOrders": lambda: _docs(where("purchaseOrders", "status", "in", ["sent", "partial", "draft"]).limit(500)),
+    }
+    if not past:
+        # Whether anything was written down before that at all.
+        jobs["older"] = lambda: _docs(where("transactions", "date", "<", since).limit(1).select(["date"]))
+    if past:
+        jobs["changed"] = lambda: _docs(where("invoices", "updatedAt", ">=", past.at - timedelta(minutes=10)).limit(MAX_BILLS).select(_BILL_FIELDS))
+    found: Dict[str, Any] = {}
+    trouble: List[str] = []
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        waiting = {name: pool.submit(job) for name, job in jobs.items()}
+        for name, job in waiting.items():
+            try:
+                found[name] = job.result()
+            except Exception as exc:
+                trouble.append(f"{name}: {type(exc).__name__}: {str(exc)[:120]}")
+                found[name] = {} if name == "company" else []
+    if past:
+        _add_past(company, found, past, trouble)
+    return found, trouble
+
+
+def _add_past(company: Any, found: Dict[str, Any], past: _Past, trouble: List[str]) -> None:
+    """Puts the older moves and bills back in, under what was read now."""
+    moves = {**past.moves, **{d["id"]: d for d in found["transactions"]}}
+    newer = {d["id"]: d for name in ("changed", "invoices", "unpaid") for d in found.pop(name, []) or []}
+    unpaid = {id_ for id_, d in newer.items() if _text(d.get("status")) in UNPAID}
+    # Was unpaid then and is not among the unpaid now: paid, cancelled or gone. One look at each.
+    settled = [id_ for id_, d in past.bills.items() if _text(d.get("status")) in UNPAID and id_ not in unpaid and id_ not in newer]
+    if settled:
+        try:
+            for snap in db.client().get_all([company.collection("invoices").document(id_) for id_ in settled], field_paths=_BILL_FIELDS):
+                newer[snap.id] = {**(snap.to_dict() or {}), "id": snap.id} if snap.exists else {}
+        except Exception as exc:
+            trouble.append(f"invoices: {type(exc).__name__}: {str(exc)[:120]}")
+    bills = {id_: d for id_, d in {**past.bills, **newer}.items() if d}
+    found["transactions"], found["invoices"], found["unpaid"], found["older"] = list(moves.values()), list(bills.values()), [], past.older
+
+
+def load_expenses(facts: "InventoryFacts") -> None:
+    """Puts what the shop spent into [facts]. Few ask, so it is not read every time."""
+    if facts.expenses is not None:
+        return
+    company = db.company(facts.company_id)
+    if company is None:
+        rows = local_shop.shop(facts.company_id).get("expenses") or []
+    else:
+        try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+
+            rows = _docs(company.collection("expenses").where(filter=FieldFilter("expenseDate", ">=", _now() - timedelta(days=BILL_DAYS))).limit(MAX_BILLS))
+        except Exception as exc:
+            print(f"[facts] {facts.company_id}: expenses: {type(exc).__name__}")
+            return
+    found = []
+    for row in rows:
+        when = _to_dt(row.get("expenseDate"))
+        if when is not None:
+            head = expenses.TITLE.get(_text(row.get("category"))) or _text(row.get("customCategory"), "Other")
+            found.append(ExpenseFact(local_day(when), head, _num(row.get("amount")) + _num(row.get("taxAmount")), _text(row.get("status")) == "paid"))
+    facts.expenses = found
+
+
+def facts_from(company_id: str, raw: Dict[str, Any], now: datetime, version: int = 0) -> InventoryFacts:
+    """Everything known about a shop, from its documents."""
+    company = raw.get("company") or {}
+    settings = company.get("settings") if isinstance(company.get("settings"), dict) else {}
+    billing = settings.get("billing") if isinstance(settings.get("billing"), dict) else {}
+    includes = billing.get("costIncludesTax")
+    vendors = {_text(v.get("id")): v for v in raw.get("vendors") or []}
+
+    moves = moves_from(raw.get("transactions") or [])
+    here = local_day(now)
+    newest = sorted(((_to_dt(t.get("date")) or now, at) for at, t in enumerate(raw.get("transactions") or [])), reverse=True)[:PLAN_MOVES]
+    cut = len(newest) == PLAN_MOVES
+    planned = moves_from([raw["transactions"][at] for _, at in newest]) if cut else moves
+    by_product: Dict[str, List[Move]] = defaultdict(list)
+    for m in planned:
+        by_product[m.product_id].append(m)
+    usual = max(0, _int(settings.get("lowStockDefault"), demand.UNTOUCHED_LIMIT))
+    # Before the first change nobody wrote anything down, so a day without a sale says
+    # nothing. Of the oldest day in a cut history the morning is missing.
+    oldest = max(((here - local_day(when)).days for when, _ in newest), default=0) - (1 if cut else 0)
+    shop_days = max(0, min(MOVES_DAYS, MOVES_DAYS if raw.get("older") and not cut else oldest))
+    coming: Dict[str, int] = defaultdict(int)
+    drafted: Dict[str, int] = defaultdict(int)
+    for order in raw.get("purchaseOrders") or []:
+        due = _to_dt(order.get("expectedDate"))
+        forgotten = due is not None and (here - local_day(due)).days > demand.FORGOTTEN_ORDER_DAYS
+        if _text(order.get("status")) in {"sent", "partial"} and not forgotten:
+            for item in order.get("items") or []:
+                left = _int(item.get("quantity")) - _int(item.get("receivedQuantity"))
+                coming[_text(item.get("productId"))] += max(0, left)
+        elif _text(order.get("status")) == "draft" and not forgotten:
+            for item in order.get("items") or []:
+                drafted[_text(item.get("productId"))] += max(0, _int(item.get("quantity")))
+    products = [
+        product_from(p, by_product.get(_text(p.get("id")), []), vendors, coming.get(_text(p.get("id")), 0), shop_days, now, usual)
+        for p in raw.get("products") or []
+    ]
+    for product in products:
+        product.drafted = drafted.get(product.id, 0)
+
+    documents = {_text(i.get("id")): i for i in [*(raw.get("unpaid") or []), *(raw.get("invoices") or [])]}
+    names = {_text(c.get("id")): _text(c.get("name")) for c in [*(raw.get("customers") or []), *vendors.values()]}
+    apart = told_apart(raw.get("customers") or [])
+    invoices = [invoice_from(d, names, documents, bool(includes), apart) for d in documents.values()]
+    numbers = {i.number.lower() for i in invoices if i.is_sale and i.number}
+    return InventoryFacts(
+        company_id=company_id,
+        version=version,
+        generated_at=time.time(),
+        products=products,
+        batches=[batch_from(b) for b in raw.get("batches") or []],
+        invoices=invoices,
+        loose_sales=loose_sales_from(moves, numbers, {p.id: p.selling_price for p in products}),
+        arrivals=[Arrival(local_day(m.at), m.product_id, m.name, m.units) for m in moves if m.kind == "stock_in" and not m.reason.startswith(_UNDO)],
+        customers=[
+            {"id": _text(c.get("id")), "name": apart.get(_text(c.get("id"))) or _text(c.get("name")), "called": _text(c.get("name")), "phone": _text(c.get("phone"))}
+            for c in raw.get("customers") or []
+        ],
+        vendors=[{"id": k, "name": _text(v.get("name")), "phone": _text(v.get("phone"))} for k, v in vendors.items()],
+        categories=[
+            {"id": _text(c.get("id")), "name": _text(c.get("name"))} for c in raw.get("categories") or [] if _text(c.get("name"))
+        ],
+        configured_locations=[str(v).strip() for v in settings.get("locations") or [] if str(v).strip()],
+        currency=_text(billing.get("currencySymbol"), money.DEFAULT_SYMBOL),
+        costs_include_tax=includes if isinstance(includes, bool) else None,
+    ).index()
+
+
+# ---------------------------------------------------------------------------
+# Keeping it for a moment
+# ---------------------------------------------------------------------------
+
 
 class FactStore:
-    """TTL-cached, version-stamped inventory snapshots, one per company."""
+    """One snapshot per shop, kept for a short while."""
 
-    def __init__(self, ttl_seconds: float = TTL_SECONDS, window_days: int = WINDOW_DAYS):
+    def __init__(self, ttl_seconds: float = TTL_SECONDS):
         self.ttl = ttl_seconds
-        self.window_days = window_days
         self._lock = threading.RLock()
         self._cache: Dict[str, InventoryFacts] = {}
         self._versions: Dict[str, int] = {}
-        # One load per company at a time, and when the last one began.
+        self._past: "OrderedDict[str, _Past]" = OrderedDict()
+        # One load per shop at a time, and when the last one began.
         self._gates: Dict[str, threading.Lock] = {}
         self._began: Dict[str, float] = {}
-        self._loads = 0
-        self._serves = 0
-
-    # -- versioning --------------------------------------------------------
-
-    def version(self, company_id: str) -> int:
-        return self._versions.get(self._cid(company_id), 0)
 
     def bump(self, company_id: str) -> int:
-        """Invalidate a company's snapshot after a write."""
+        """Forget a shop's snapshot after something was changed."""
         cid = self._cid(company_id)
         with self._lock:
             self._versions[cid] = self._versions.get(cid, 0) + 1
@@ -1298,274 +1031,78 @@ class FactStore:
     def _cid(company_id: Optional[str]) -> str:
         return (company_id or "default").strip() or "default"
 
-    # -- access ------------------------------------------------------------
-
     def get(self, company_id: Optional[str] = "default", force: bool = False) -> InventoryFacts:
-        """The company's snapshot, loading it when there is no fresh one.
+        """The shop's snapshot, read when there is no fresh one.
 
-        A load holds a whole shop in memory, so people who arrive together
-        share one instead of each starting their own. With `force`, only a load
-        that began after this call will do: an earlier one may predate the
-        write the caller wants to see.
+        A shop is large, so people who arrive together share one reading. With
+        `force`, only one that began after this call will do: an earlier one may
+        be from before the change the caller wants to see.
         """
         cid = self._cid(company_id)
         asked = time.monotonic()
         with self._lock:
             cached = None if force else self._fresh(cid)
             if cached:
-                self._serves += 1
                 return cached
             gate = self._gates.setdefault(cid, threading.Lock())
-
         with gate:
             with self._lock:
                 cached = self._fresh(cid)
                 if cached and (not force or self._began.get(cid, 0.0) >= asked):
-                    self._serves += 1
                     return cached
-                began = time.monotonic()
-            facts = self._build(cid)
+                began, version = time.monotonic(), self._versions.get(cid, 0)
+            facts = self._build(cid, version)
             with self._lock:
-                self._loads += 1
-                self._drop_expired()
-                # A write during the load makes this snapshot out of date. The
-                # caller still gets an answer, but nobody after them reuses it.
-                if self._versions.get(cid, 0) == facts.version:
+                for old in [c for c in self._cache if self._fresh(c) is None]:
+                    del self._cache[old]
+                # Changed while it was being read: this caller gets it, nobody after.
+                if self._versions.get(cid, 0) == version:
                     self._cache[cid] = facts
                     self._began[cid] = began
             return facts
 
     def _fresh(self, cid: str) -> Optional[InventoryFacts]:
         cached = self._cache.get(cid)
-        if cached and (time.time() - cached.generated_at) < self.ttl:
-            return cached
-        return None
+        # What could not be read may be there again in a moment.
+        ttl = min(self.ttl, TROUBLE_SECONDS) if cached and cached.warnings else self.ttl
+        return cached if cached and time.time() - cached.generated_at < ttl else None
 
-    def _drop_expired(self) -> None:
-        """Let go of snapshots too old to serve, so memory follows the shops in
-        use now rather than every shop seen since the server started."""
-        for cid in [c for c in self._cache if self._fresh(c) is None]:
-            del self._cache[cid]
-
-    def stats(self) -> Dict[str, Any]:
-        return {
-            "companies_cached": len(self._cache),
-            "loads": self._loads,
-            "cache_serves": self._serves,
-            "ttl_seconds": self.ttl,
-            "window_days": self.window_days,
-        }
-
-    # -- building ----------------------------------------------------------
-
-    def _build(self, company_id: str) -> InventoryFacts:
+    def _build(self, company_id: str, version: int) -> InventoryFacts:
         now = _now()
-        version = self._versions.get(company_id, 0)
-        client = _firestore_client()
-        warnings: List[str] = []
-        source = "firestore"
+        company = db.company(company_id)
+        if company is None:
+            return _with(facts_from(company_id, local_shop.shop(company_id), now, version), True, [])
+        with self._lock:
+            past = self._past.get(company_id)
+        if past is not None and now - past.at > timedelta(seconds=PAST_SECONDS):
+            past = None
+        raw, trouble = _read_database(company, now, past)
+        for line in trouble:
+            print(f"[facts] {company_id}: {line}")
+        if past is None and not trouble:
+            self._keep_past(company_id, raw, now)
+        bills = not any(line.startswith(("invoices:", "unpaid:", "changed:")) for line in trouble)
+        facts = _with(facts_from(company_id, raw, now, version), bills, trouble)
+        facts.products_loaded = not any(line.startswith("products:") for line in trouble)
+        return facts
 
-        raw_products: List[Dict[str, Any]] = []
-        tx: Dict[str, List[Tuple[datetime, str, int]]] = {}
-        vendors: Dict[str, Dict[str, Any]] = {}
-        categories: List[Dict[str, str]] = []
-        configured_locations: List[str] = []
-        raw_batches: List[Dict[str, Any]] = []
-        invoices: List[Dict[str, Any]] = []
-        customers_raw: List[Dict[str, Any]] = []
-        receivables_loaded = False
-        currency = ""
-
-        offline = os.environ.get("OFFLINE_MODE") == "1"
-
-        if client is not None and not offline:
-            since = now - timedelta(days=self.window_days)
-            with ThreadPoolExecutor(max_workers=9) as pool:
-                f_currency = pool.submit(_load_currency, client, company_id)
-                f_products = pool.submit(_load_products, client, company_id)
-                f_tx = pool.submit(_load_transactions, client, company_id, since)
-                f_vendors = pool.submit(_load_vendors, client, company_id)
-                f_cats = pool.submit(_load_categories, client, company_id)
-                f_locs = pool.submit(_load_locations, client, company_id)
-                f_batches = pool.submit(_load_batches, client, company_id)
-                f_invoices = pool.submit(_load_sales_invoices, client, company_id)
-                f_customers = pool.submit(_load_customers, client, company_id)
-                try:
-                    raw_products = f_products.result()
-                except Exception as exc:
-                    warnings.append(f"product load failed: {exc}")
-                try:
-                    tx = f_tx.result()
-                except Exception as exc:
-                    warnings.append(f"transaction load failed: {exc}")
-                try:
-                    vendors = f_vendors.result()
-                except Exception as exc:
-                    warnings.append(f"vendor load failed: {exc}")
-                try:
-                    categories = f_cats.result()
-                except Exception as exc:
-                    warnings.append(f"category load failed: {exc}")
-                try:
-                    configured_locations = f_locs.result()
-                except Exception as exc:
-                    warnings.append(f"location load failed: {exc}")
-                try:
-                    currency = f_currency.result()
-                except Exception as exc:
-                    warnings.append(f"currency load failed: {exc}")
-                try:
-                    raw_batches = f_batches.result()
-                except Exception as exc:
-                    warnings.append(f"batch load failed: {exc}")
-                try:
-                    invoices = f_invoices.result()
-                    receivables_loaded = True
-                except Exception as exc:
-                    warnings.append(f"invoice load failed: {exc}")
-                try:
-                    customers_raw = f_customers.result()
-                except Exception as exc:
-                    warnings.append(f"customer load failed: {exc}")
-
-        # The local JSON store is a development convenience only. Silently
-        # falling back to it in production is what let one tenant be shown
-        # another's data, so it is now reachable exclusively via OFFLINE_MODE.
-        # A company with no products in Firestore legitimately has an empty
-        # catalog, and the assistant should say so rather than invent one.
-        if offline or client is None:
-            raw_products = self._local_products(company_id)
-            raw_batches = self._local_batches(company_id)
-            invoices = self._local_invoices(company_id)
-            customers_raw = self._local_customers(company_id)
-            tx = _group_transactions(
-                self._local_transactions(company_id),
-                now - timedelta(days=self.window_days),
+    def _keep_past(self, company_id: str, raw: Dict[str, Any], now: datetime) -> None:
+        old = now - timedelta(days=RECENT_DAYS)
+        with self._lock:
+            self._past[company_id] = _Past(
+                now,
+                {d["id"]: d for d in raw["transactions"] if (_to_dt(d.get("date")) or now) < old},
+                {d["id"]: d for d in [*raw["unpaid"], *raw["invoices"]] if (_to_dt(d.get("invoiceDate")) or now) < old},
+                raw.get("older") or [],
             )
-            receivables_loaded = True
-            source = "local" if raw_products else "empty"
-            if client is None and not offline:
-                warnings.append(
-                    "No Firestore client available; serving the local snapshot. "
-                    "Set OFFLINE_MODE=1 to make this explicit."
-                )
-        elif not raw_products:
-            source = "empty"
+            self._past.move_to_end(company_id)
+            while len(self._past) > MOST_PASTS:
+                self._past.popitem(last=False)
 
-        products = [
-            derive_product_fact(raw, tx, vendors, self.window_days, now)
-            for raw in raw_products
-        ]
-        batches = [derive_batch_fact(raw) for raw in raw_batches]
-        customer_names = {
-            _text(c.get("id")): _text(c.get("name"))
-            for c in customers_raw
-            if _text(c.get("id"))
-        }
-        invoice_facts = [derive_invoice_fact(raw, customer_names) for raw in invoices]
-        customers = [
-            {"id": _text(c.get("id")), "name": _text(c.get("name"))}
-            for c in customers_raw
-            if _text(c.get("id")) or _text(c.get("name"))
-        ]
 
-        facts = InventoryFacts(
-            company_id=company_id,
-            version=version,
-            generated_at=time.time(),
-            window_days=self.window_days,
-            products=products,
-            batches=batches,
-            invoices=invoice_facts,
-            customers=customers,
-            source=source,
-            warnings=warnings,
-            categories=categories,
-            configured_locations=configured_locations,
-            supplier_names=[str(v.get("name") or "").strip() for v in vendors.values()],
-            sales_margin=realized_margin_from_invoices(invoices),
-            currency=currency,
-            receivables_loaded=receivables_loaded,
-        )
-        for warning in warnings:
-            print(f"[FactStore:{company_id}] {warning}")
-        return facts.index()
-
-    @staticmethod
-    def _local_products(company_id: str) -> List[Dict[str, Any]]:
-        """Offline/dev fallback: adapt the local JSON store to the Firestore shape."""
-        try:
-            from inventory_db import db_instance
-        except Exception:
-            return []
-        adapted = []
-        for p in db_instance.get_all_products(company_id=company_id):
-            adapted.append(
-                {
-                    "id": _text(p.get("id")) or _text(p.get("barcode")),
-                    "barcode": _text(p.get("barcode")),
-                    "name": p.get("name"),
-                    "quantity": p.get("stock", 0),
-                    "heldQuantity": p.get("held_quantity", 0),
-                    "lowStockThreshold": p.get("min_threshold", 10),
-                    "categoryName": p.get("category", "General"),
-                    "costPrice": p.get("cost_price", 0.0),
-                    "sellingPrice": p.get("selling_price", 0.0),
-                    "locationQuantities": p.get("location_quantities") or (
-                        {p["location"]: p.get("stock", 0)} if p.get("location") else {}
-                    ),
-                    "preferredVendorId": p.get("vendor_id", ""),
-                    "preferredVendorName": p.get("vendor_name", ""),
-                    "unit": p.get("unit", "pcs"),
-                    "packUnit": p.get("pack_unit", ""),
-                    "unitsPerPack": p.get("units_per_pack", 1),
-                }
-            )
-        return adapted
-
-    @staticmethod
-    def _local_batches(company_id: str) -> List[Dict[str, Any]]:
-        try:
-            from inventory_db import db_instance
-        except Exception:
-            return []
-        getter = getattr(db_instance, "get_batches", None)
-        if not callable(getter):
-            return []
-        return list(getter(company_id=company_id) or [])
-
-    @staticmethod
-    def _local_invoices(company_id: str) -> List[Dict[str, Any]]:
-        try:
-            from inventory_db import db_instance
-        except Exception:
-            return []
-        getter = getattr(db_instance, "get_invoices", None)
-        if not callable(getter):
-            return []
-        return list(getter(company_id=company_id) or [])
-
-    @staticmethod
-    def _local_customers(company_id: str) -> List[Dict[str, Any]]:
-        try:
-            from inventory_db import db_instance
-        except Exception:
-            return []
-        getter = getattr(db_instance, "get_customers", None)
-        if not callable(getter):
-            return []
-        return list(getter(company_id=company_id) or [])
-
-    @staticmethod
-    def _local_transactions(company_id: str) -> List[Dict[str, Any]]:
-        try:
-            from inventory_db import db_instance
-        except Exception:
-            return []
-        getter = getattr(db_instance, "get_transactions", None)
-        if not callable(getter):
-            return []
-        return list(getter(company_id=company_id) or [])
+def _with(facts: InventoryFacts, bills_loaded: bool, warnings: List[str]) -> InventoryFacts:
+    facts.bills_loaded, facts.warnings = bills_loaded, warnings
+    return facts
 
 
 fact_store = FactStore()

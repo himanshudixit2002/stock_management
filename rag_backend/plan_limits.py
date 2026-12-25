@@ -73,17 +73,6 @@ SEED_PLANS: Dict[str, Dict[str, Any]] = {
 DEFAULT_PLAN_ID = "max"
 
 
-class PlanLimitError(Exception):
-    """Raised when a create would take the workspace past its cap."""
-
-    def __init__(self, key: str, limit: int, plan_label: str):
-        self.key = key
-        self.limit = limit
-        self.plan_label = plan_label
-        self.message = limit_reached_message(key, limit, plan_label)
-        super().__init__(self.message)
-
-
 class PlanLimitUnavailableError(Exception):
     """Raised when plan usage cannot be read safely (fail closed)."""
 
@@ -126,12 +115,6 @@ def _limits_from(raw: Any) -> Dict[str, int]:
 
 def _company_ref(client, company_id: str):
     return client.collection("companies").document(company_id)
-
-
-def read_company(client, company_id: str) -> Dict[str, Any]:
-    snap = _company_ref(client, company_id).get()
-    data = snap.to_dict() if snap is not None else None
-    return dict(data or {})
 
 
 def _plan_id(company: Dict[str, Any]) -> str:
@@ -208,62 +191,6 @@ def collection_count(client, company_id: str, key: str) -> int:
         raise PlanLimitUnavailableError(key) from exc
 
 
-def current_usage(client, company_id: str, company: Dict[str, Any], key: str) -> int:
-    """Usage for [key]. Missing ``counts`` falls back to a live collection count.
-
-    When a stored counter exists, the live count still wins if it is higher, so
-    a tampered or stale counter cannot open a hole the documents themselves
-    would close.
-    """
-    live = collection_count(client, company_id, key)
-    stored = stored_count(company, key)
-    if stored is None:
-        return live
-    return stored if stored > live else live
-
-
-def evaluate_create(
-    client, company_id: str, key: str, adding: int = 1
-) -> Dict[str, Any]:
-    """Decide whether [adding] creates of [key] are allowed.
-
-    Never raises for a missing company or a missing ``counts`` map: those are
-    treated as the uncapped default tier and a live collection count.
-    """
-    adding = max(1, int(adding))
-    company = read_company(client, company_id)
-    limit, label = effective_limit(client, company, key)
-    current = current_usage(client, company_id, company, key)
-    allowed = limit is None or (current + adding) <= limit
-    message = None
-    if not allowed:
-        message = limit_reached_message(key, int(limit), label)
-    return {
-        "allowed": allowed,
-        "current": current,
-        "adding": adding,
-        "next": current + adding,
-        "limit": limit,
-        "plan_label": label,
-        "message": message,
-        "company": company,
-        "had_counts": stored_count(company, key) is not None,
-    }
-
-
-def enforce_create(client, company_id: str, key: str, adding: int = 1) -> Dict[str, Any]:
-    """Raise PlanLimitError when the create would breach the cap."""
-    decision = evaluate_create(client, company_id, key, adding=adding)
-    if not decision["allowed"]:
-        raise PlanLimitError(key, int(decision["limit"]), decision["plan_label"])
-    return decision
-
-
-def usage_write(company: Dict[str, Any], key: str, next_count: int) -> Dict[str, Any]:
-    """Dotted-path company-doc patch so sibling keys in ``counts`` are never clobbered."""
-    return {f"counts.{key}": max(0, int(next_count))}
-
-
 def usage_increment_patch(
     company: Dict[str, Any], key: str, live_count: int, adding: int = 1
 ) -> Dict[str, Any]:
@@ -279,19 +206,16 @@ def usage_increment_patch(
     return {f"counts.{key}": max(live_count, stored or 0) + adding}
 
 
-def record_usage(client, company_id: str, key: str, next_count: int, company=None) -> None:
-    ref = _company_ref(client, company_id)
-    patch = usage_write(company or {}, key, next_count)
-    try:
-        ref.update(patch)
-    except Exception:
-        ref.set({"counts": {key: max(0, int(next_count))}}, merge=True)
+def room_for(client, company_id: str, company: Dict[str, Any], key: str, adding: int = 1) -> Tuple[Optional[Dict[str, Any]], str]:
+    """(the counter to write along with it, "") when the plan allows [adding] more of [key], or (None, why not).
 
-
-def guard_create(client, company_id: str, key: str, adding: int = 1) -> Optional[str]:
-    """Return a user-facing error, or None when the create may proceed."""
+    A counter that says too little does not open the door: the documents themselves count.
+    """
+    limit, label = effective_limit(client, company, key)
     try:
-        enforce_create(client, company_id, key, adding=adding)
-        return None
-    except (PlanLimitError, PlanLimitUnavailableError) as exc:
-        return exc.message
+        live = collection_count(client, company_id, key)
+    except PlanLimitUnavailableError as exc:
+        return None, exc.message
+    if limit is not None and max(stored_count(company, key) or 0, live) + adding > limit:
+        return None, limit_reached_message(key, limit, label)
+    return usage_increment_patch(company, key, live, adding), ""

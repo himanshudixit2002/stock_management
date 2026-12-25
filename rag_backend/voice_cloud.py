@@ -24,6 +24,8 @@ from concurrent.futures import Future
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
+import db
+
 ENDPOINT = "https://texttospeech.googleapis.com/v1/text:synthesize"
 LANGUAGES = {"hi-IN", "en-IN"}
 MAX_TEXT = 400
@@ -58,14 +60,8 @@ def _month() -> str:
 
 def _counter():
     """This month's count, shared by every instance. None when running offline."""
-    if os.environ.get("OFFLINE_MODE") == "1":
-        return None
-    try:
-        from inventory_db import db_firestore
-
-        return db_firestore.collection("system").document(f"nova_voice_{_month()}") if db_firestore else None
-    except Exception:
-        return None
+    here = db.client()
+    return None if here is None else here.collection("system").document(f"nova_voice_{_month()}")
 
 
 def used_this_month() -> int:
