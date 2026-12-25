@@ -18,7 +18,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             subtitle: 'SmartShelfKart App',
             meta: const [
               'Effective Date: February 19, 2026',
-              'Last Updated: December 24, 2026',
+              'Last Updated: December 25, 2026',
             ],
           ),
         ),
@@ -58,6 +58,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 legalBulletList(context, const [
                   'Device type, browser, and operating system',
                   'Basic server request logs and operational error/performance telemetry when enabled',
+                  'An ID of your device for this app, sent when you use AI features. It is used only to count how much AI one device uses in a month',
                 ]),
                 legalSubSection(context, 'Optional AI Feature Inputs'),
                 legalBulletList(context, const [

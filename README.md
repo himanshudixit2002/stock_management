@@ -132,7 +132,8 @@ cd rag_backend && venv/bin/python -m evals.exam
 
 What the model said to each line is recorded in `evals/replies.json`, so the exam
 is free and needs no network. CI fails below 99 in 100, or when a line was never
-recorded. After a change to the prompt, record again with `--live`.
+recorded. After a change to the prompt, record again with `--live`. That is the one check
+that costs money, so it does not start without `AI_REAL=1`.
 
 ---
 
@@ -310,9 +311,11 @@ cp .env.example .env        # offline: made-up shops, no database, no Google
 uvicorn main:app --reload --port 8787
 ```
 
-To use the real models and database, remove `OFFLINE_MODE` from `.env`, then add
-`GEMINI_API_KEY` or sign in with `gcloud auth application-default login`. Point
-the app at your server with `--dart-define=AI_BACKEND_URL=http://127.0.0.1:8787`.
+The AI answers are practice ones, so trying things out costs nothing. That is so for
+`flutter run` too, also against the live server. For the real database, remove
+`OFFLINE_MODE` from `.env`. For the real models, which cost money, add `AI_REAL=1` and
+`GEMINI_API_KEY`, or sign in with `gcloud auth application-default login`. Point the app
+at your server with `--dart-define=AI_BACKEND_URL=http://127.0.0.1:8787`.
 </details>
 
 <details>

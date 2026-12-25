@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'database_service.dart';
+import 'device_id.dart';
 
 class AiBackend {
   static const String baseUrl = String.fromEnvironment(
@@ -16,14 +17,19 @@ class AiBackend {
     final user = FirebaseAuth.instance.currentUser;
     final idToken = user != null ? await user.getIdToken() : null;
 
-    return headersFor(companyId, idToken);
+    return headersFor(companyId, idToken, deviceId: await DeviceId.get());
   }
 
   /// The names here are the server's, not wording: `rag_backend/main.py` turns
   /// away any request with a header it does not list.
-  static Map<String, String> headersFor(String companyId, String? idToken) => {
+  static Map<String, String> headersFor(
+    String companyId,
+    String? idToken, {
+    String deviceId = '',
+  }) => {
     'Content-Type': 'application/json',
     'x-company-id': companyId,
+    if (deviceId.isNotEmpty) 'x-device-id': deviceId,
     if (idToken != null) 'Authorization': 'Bearer $idToken',
   };
 }

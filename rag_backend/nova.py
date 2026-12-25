@@ -276,7 +276,7 @@ class _Turn:
             found = await reader.read(self.text, self.facts, last=self.session.last, said=said, screen=screen, offered=offered, other_ways=self.line.other_ways)
         except model.ModelError as trouble:
             print(f"[nova] nobody to read it: {trouble.code}")
-            return [Part(self.without_model(), by="fallback")]
+            return [Part(self.without_model(trouble.code), by="fallback")]
         self.calls += found.how == "model"
         if found.lang and self.spoken == "english":
             # The words a phone types in are not always telling. Whoever read the line knows.
@@ -367,10 +367,10 @@ class _Turn:
             return Part(fallback, ask, by="fallback")
         return Part(answer, ask, by="llm", streamed=streamed)
 
-    def without_model(self) -> Answer:
+    def without_model(self, why: str) -> Answer:
         """Still worth something: a product that is named, or what can always be asked."""
         thing = reader.only_a_name(self.text, self.facts)
-        return answers.answer(thing, self.shown) if thing else talk.no_model()
+        return answers.answer(thing, self.shown) if thing else talk.no_model(why)
 
 
 # A card of these is about one product.

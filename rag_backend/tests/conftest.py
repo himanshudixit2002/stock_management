@@ -12,8 +12,10 @@ import sys
 
 # Before the first import of the server. Set and empty, so that a .env file cannot fill them in.
 os.environ["OFFLINE_MODE"] = "1"
-for _name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "NOVA_CLOUD_VOICE", "K_SERVICE", "FLY_APP_NAME", "METRICS_TOKEN"):
+for _name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "NOVA_CLOUD_VOICE", "K_SERVICE", "FLY_APP_NAME", "METRICS_TOKEN", "AI_RUPEES_PER_DEVICE", "AI_RUPEES_PER_PERSON"):
     os.environ[_name] = ""
+# Here the way to Google is what is tested, and the network is shut (see [_no_network]).
+os.environ["AI_REAL"] = "1"
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import asyncio
@@ -37,6 +39,8 @@ import money
 import nova
 import persona
 import phrases
+import practice
+import spending
 import testkit
 import voice_cloud
 import workspace_setup
@@ -75,6 +79,8 @@ def clean_slate(monkeypatch):
         kept.clear()
     memory.forget()
     phrases.forget()
+    spending.forget()
+    practice.use("")
     model.stand_in(away)
     model.GIVE_UP_AFTER, model._client, pending_actions.ttl = _GIVE_UP_AFTER, None, _TTL
     workspace_setup.set_planner(None)
@@ -274,8 +280,8 @@ class Api:
         self.cloud, self.app = cloud, main.app
         self.client = TestClient(main.app, raise_server_exceptions=False)
 
-    def headers(self, who: str, shop: str) -> Dict[str, str]:
-        return {"Authorization": f"Bearer {who}", "x-company-id": shop}
+    def headers(self, who: str, shop: str, device: str = "") -> Dict[str, str]:
+        return {"Authorization": f"Bearer {who}", "x-company-id": shop, **({"x-device-id": device} if device else {})}
 
     def post(self, path: str, who: str, shop: str, **body: Any) -> Any:
         return self.client.post(path, json=body, headers=self.headers(who, shop))

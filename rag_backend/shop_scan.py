@@ -34,6 +34,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import hearing
 import model
+import practice
+import spending
 from bill_reader import kind_of
 from spoken_numbers import said_as
 
@@ -520,7 +522,7 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     }
 
     # Sent again after a dropped connection: already read and already paid for.
-    digest = hashlib.sha256(json.dumps([company_id, context], ensure_ascii=False).encode())
+    digest = hashlib.sha256(json.dumps([company_id, context, practice.on()], ensure_ascii=False).encode())
     for blob in (*photos, audio):
         digest.update(len(blob).to_bytes(8, "big") + blob)
     key = digest.hexdigest()
@@ -542,12 +544,16 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     listening = bool(audio or note)
     system = SYSTEM_PROMPT + (SPEECH_PROMPT if listening else "")
     # Sound without a photo costs about as much as one.
-    charge = max(1, len(photos))
+    charge = 0 if practice.on() else max(1, len(photos))
     left = _reserve(company_id, charge)
     try:
         raw = _read("shop_scan", system, parts, listening, MODEL, TIMEOUT_SECONDS)
     except Exception as exc:                      # whatever it was, nothing was read
         _give_back(company_id, charge)
+        if getattr(exc, "code", "") == "used_up":
+            # The code apps know already: they stop, and do not offer to try again.
+            raise ShopScanError("monthly_limit", f"This month's AI is used up. It starts again on {spending.starts_again()}. "
+                                "You can still add products by barcode or by typing.", 429) from exc
         raise ShopScanError(*_FAILED.get(getattr(exc, "code", ""), _NOT_NOW)) from exc
 
     found = raw.get("items") if isinstance(raw.get("items"), list) else []

@@ -20,6 +20,7 @@ import honest
 import language
 import model
 import persona
+import spending
 import sums
 import who
 from answers import Answer, rupees, say, some
@@ -212,7 +213,14 @@ def lost() -> Answer:
                   else persona.pick(("I didn't quite get that. Say it once more?", "I'm not sure what you mean. Try other words?")), "clarification", chips=chips.chips(chips.FIRST))
 
 
-def no_model() -> Answer:
-    """The part that understands sentences cannot be reached right now."""
-    return Answer(say("Abhi main sirf in sawaalon ka jawab de paungi. Thodi der mein phir se poochiye.", "Right now I can only answer these. Please ask the rest again in a minute."), "prose",
+def no_model(why: str = "") -> Answer:
+    """The part that understands sentences cannot be reached right now, or not before next month."""
+    text = say("Abhi main sirf in sawaalon ka jawab de paungi. Thodi der mein phir se poochiye.", "Right now I can only answer these. Please ask the rest again in a minute.")
+    if why == "practice":
+        text = say("Yeh practice hai, asli AI ke bina. Abhi yeh poochiye.", "This is practice, without the real AI, and I don't know this line. Try one of these.")
+    if why == "used_up":
+        day = spending.starts_again()
+        text = say(f"Is mahine ka AI poora ho gaya. **{day}** se phir chalega. Tab tak main yeh bata sakti hoon.",
+                   f"This month's AI is used up. It starts again on **{day}**. Until then I can answer these.")
+    return Answer(text, "prose",
                   chips=chips.chips(("low", "to_buy", "sales", "owed")))

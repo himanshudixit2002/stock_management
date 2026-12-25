@@ -176,6 +176,7 @@ class BillScanFlow {
     final cancelled = ValueNotifier(false);
     final phase = ValueNotifier('Reading bill…');
     String? error;
+    var usedUp = false;
 
     Future<BillScanResult?> run() async {
       phase.value = 'Reading bill…';
@@ -189,6 +190,7 @@ class BillScanFlow {
         return result;
       } catch (e) {
         error = e.toString();
+        usedUp = e is BillScanException && e.isUsedUp;
         return null;
       }
     }
@@ -224,12 +226,14 @@ class BillScanFlow {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(usedUp ? 'OK' : 'Cancel'),
               ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Try again'),
-              ),
+              // Not before next month.
+              if (!usedUp)
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Try again'),
+                ),
             ],
           ),
         );

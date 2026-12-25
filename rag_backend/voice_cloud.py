@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
 import db
+import practice
 
 ENDPOINT = "https://texttospeech.googleapis.com/v1/text:synthesize"
 LANGUAGES = {"hi-IN", "en-IN"}
@@ -46,6 +47,8 @@ _making: Dict[str, "Future[Tuple[Optional[bytes], str]]"] = {}
 
 def voice() -> str:
     """The voice's name, or "" while the feature is off."""
+    if practice.on():
+        return ""                                # the phone's own voice costs nothing
     name = (os.environ.get("NOVA_CLOUD_VOICE") or "").strip()
     return name if _VOICE_NAME.match(name) else ""
 

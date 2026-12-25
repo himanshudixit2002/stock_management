@@ -41,7 +41,9 @@ class Document:
     def set(self, data: Dict[str, Any], merge: bool = False, timeout: Any = None) -> None:
         doc = copy.deepcopy(self.cloud.docs.get(self.path) or {}) if merge else {}
         for key, value in copy.deepcopy(data).items():
-            if merge and isinstance(value, dict) and isinstance(doc.get(key), dict):
+            if isinstance(value, firestore.Increment):
+                doc[key] = (doc.get(key) or 0) + value.value
+            elif merge and isinstance(value, dict) and isinstance(doc.get(key), dict):
                 doc[key].update(value)
             else:
                 doc[key] = value
@@ -147,6 +149,13 @@ class Transaction:
         self.waiting.append(ref.delete)
 
 
+class Batch(Transaction):
+    """The same, begun by its first write."""
+
+    def commit(self, retry: Any = None, timeout: Any = None) -> None:
+        self._commit()
+
+
 class Cloud:
     def __init__(self) -> None:
         self.docs: Dict[str, Dict[str, Any]] = {}
@@ -170,7 +179,10 @@ class Cloud:
     def transaction(self, **_: Any) -> Transaction:
         return Transaction(self)
 
-    def get_all(self, refs: Any, field_paths: Any = None, transaction: Any = None) -> Any:
+    def batch(self) -> "Batch":
+        return Batch(self)
+
+    def get_all(self, refs: Any, field_paths: Any = None, transaction: Any = None, retry: Any = None, timeout: Any = None) -> Any:
         return iter([ref.get() for ref in refs])
 
     # ---------------- what a test calls ----------------

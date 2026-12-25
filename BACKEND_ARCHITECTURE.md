@@ -89,6 +89,56 @@ tried. After three failures in a row nobody is asked for a minute, so that nobod
 for nothing. All models have to be served in `GCP_LOCATION`; `/health` says whether one
 answers.
 
+## Testing for nothing (`practice.py`)
+
+**No test asks Google's paid models by itself.** Practice answers stand in for every feature:
+lines to Nova that the real model once read (`evals/replies.json`), a made-up bill that is
+read twice and matched, a shelf with prices that were "said", the setup talk. They go through
+the same checks as real ones, and say "Practice" where a person reads them.
+
+| Who asks | Answered by |
+| :--- | :--- |
+| the tests, the exam | made-up or recorded answers |
+| a server started on your own machine, key or no key | practice |
+| an app in debug (`flutter run`) or built for the emulators, asking the live server | practice; it sends `x-device-id: practice` |
+| a release of the app | Google |
+
+- To ask Google on purpose: `AI_REAL=1` for a server or a check run by hand, and
+  `--dart-define=REAL_AI=true` for an app in debug. **It costs money: ask the owner first.**
+- `/health` of a server run by hand says `"provider": "practice"`.
+- Practice answers are never learnt, never counted against a shop's photos, and never
+  kept for a customer's app. Anybody may call their device `practice`; made-up answers
+  are all they get.
+- A server hosted somewhere else than Cloud Run or Fly needs `AI_REAL=1`.
+
+## What a device may cost (`spending.py`)
+
+**One device may use 100 rupees of Google in a calendar month**, by the Indian clock. The
+price of every call is worked out from the tokens Google says it used, and added up in
+`ai_spending/{month}_device_{…}`. When the 100 are gone, Nova still answers what needs no
+model, and bills and shelves say when it starts again.
+
+- **Which device it is**, the app says (`x-device-id`, `lib/services/device_id.dart`). On
+  Android that is the phone's own name for this app, and it survives removing the app.
+  A browser's is made up, and is new after its data was cleared.
+- **So one person may use 300 over all their devices.** Otherwise a new name for every
+  question would be a new 100 rupees. Apps from before send no name: they get 100 for
+  each person.
+- **No limit on a developer's machine.** It is on where Cloud Run or Fly hosts the server.
+  With `AI_RUPEES_PER_DEVICE=1` it can be tried out there, on practice answers.
+- Platform admins (`superAdmins/{uid}`) have no limit, to try the live server with the real
+  model.
+- The call that crosses the line is still finished, so it can end a few rupees above.
+- A call that was given up on is counted by estimate, because Google is paid for it too.
+- A PDF of more than about 35 pages is refused. One of a thousand would cost over 100
+  rupees in one go. Google counts the pages for nothing.
+- The natural voice is not in it: it stops by itself inside what Google gives away.
+- When Google changes its prices, change `_PRICES`. A model that is not in the list is
+  counted as the dearest.
+- **The server goes live before the web app.** A browser may not send `x-device-id` to a
+  server that does not list it, and then nothing of Nova works. For the same reason the
+  server cannot go back alone to a version from before this.
+
 ## Photos
 
 - **A supplier's bill** (`bill_reader`, `bill_sums`, `bill_units`, `bill_match`, `bills`): the
@@ -110,7 +160,11 @@ Photos are held in memory for the length of the request. They are not stored or 
 | `NOVA_CLOUD_VOICE` | off | the natural voice, for example `Sulafat` |
 | `FACTS_TTL_SECONDS`, `FACTS_PAST_SECONDS` | 45, 1800 | how long a snapshot, and its older part, is kept |
 | `READER_TIMEOUT_SECONDS` | 6 | how long a sentence may take to read |
+| `AI_RUPEES_PER_DEVICE` | 100 when hosted, else 0 | what one device may cost in a month; 0 is no limit |
+| `AI_RUPEES_PER_PERSON` | three times that | the same for one person over all their devices; 0 is no limit |
+| `RUPEES_PER_DOLLAR` | 110 | about 93, and 18% GST |
 | `SHOP_SCAN_MONTHLY_PHOTOS` | 300 | photos of shelves for each shop and month |
+| `AI_REAL` | off | `1` lets a server run by hand ask Google, which costs money |
 | `OFFLINE_MODE` | off | made-up shops, no database, no Google. **Every permission is granted then: never set it for a whole test run** |
 
 ## The log

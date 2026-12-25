@@ -141,8 +141,9 @@ added is in [NOVA_ACTIONS_PLAN.md](NOVA_ACTIONS_PLAN.md).
    function in `answers.py`, a name in `chips.SHORT`.
 5. Add the sentence, and two like it that you did not try, to a set in `evals/`.
 
-After a change to the prompt every recording is out of date. Record them again with
-`python -m evals.exam --live`: about 900 calls, under a dollar, five minutes. After a
+After a change to the prompt every recording is out of date. Recording them again asks the
+real model, about 900 calls for 100 rupees: with the owner's yes,
+`AI_REAL=1 python -m evals.exam --live`. Nothing else here costs anything. After a
 change to a page, a guide or a setting of the app, write her handbook again:
 
 ```bash

@@ -11,5 +11,8 @@ __pycache__/
 *service-account*.json
 *-credentials*.json
 tests/
-evals/
+# But not what practice.py answers from.
+evals/*
+!evals/replies.json
+!evals/setup_talk_lines.json
 tools/

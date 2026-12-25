@@ -1,11 +1,11 @@
 """Asks the real model what shop owners mean in the setup talk, and grades it.
 
-    venv/bin/python -m evals.setup_talk              # every line once, about 0.4 dollars
-    venv/bin/python -m evals.setup_talk --only gst   # lines that ask or want "gst..."
-    venv/bin/python -m evals.setup_talk --times 3    # is it the same every time?
+    AI_REAL=1 venv/bin/python -m evals.setup_talk              # every line once, about 40 rupees
+    AI_REAL=1 venv/bin/python -m evals.setup_talk --only gst   # lines that ask or want "gst..."
+    AI_REAL=1 venv/bin/python -m evals.setup_talk --times 3    # is it the same every time?
 
 Not a unit test: it needs a Google login (or GEMINI_API_KEY) and costs money, so
-nothing runs it by itself. Run it after the prompt in ``workspace_setup.py``, the
+nothing runs it by itself, and without ``AI_REAL=1`` it does not start. Run it after the prompt in ``workspace_setup.py``, the
 list of settings or the model has changed. Nothing is written and no shop is read.
 
 ``setup_talk_lines.json`` holds lines the way owners type them. ``want`` is what a
@@ -29,6 +29,7 @@ from typing import Any, Dict, List, Tuple
 os.environ.pop("OFFLINE_MODE", None)
 
 import model  # noqa: E402
+import practice  # noqa: E402
 import workspace_setup  # noqa: E402
 
 LINES = os.path.join(os.path.dirname(__file__), "setup_talk_lines.json")
@@ -101,6 +102,9 @@ def main() -> int:
     parser.add_argument("--only", default="", help="settings whose id begins with this")
     parser.add_argument("--times", type=int, default=1)
     args = parser.parse_args()
+    if not practice.real_is_allowed():
+        print("This asks Google's paid model, about 40 rupees for every line once. If the owner agreed to that, put AI_REAL=1 in front.")
+        return 2
     with open(LINES, encoding="utf-8") as handle:
         lines = json.load(handle)
     about = lambda line: [line.get("asking", ""), *line.get("want", {})]  # noqa: E731
