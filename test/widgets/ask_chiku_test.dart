@@ -9,6 +9,10 @@ import 'package:stock_management/guide/guide.dart';
 import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/guide/guide_runner.dart';
 import 'package:stock_management/guide/ways.dart';
+import 'package:provider/provider.dart';
+import 'package:stock_management/providers/category_provider.dart';
+import 'package:stock_management/providers/home_customization_provider.dart';
+import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/screens/help/help_screen.dart';
 import 'package:stock_management/widgets/chiku/chiku.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
@@ -35,7 +39,17 @@ class _App extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => MultiProvider(
+    // What the moving pictures ask about the shop.
+    providers: [
+      ChangeNotifierProvider(create: (_) => CategoryProvider()),
+      ChangeNotifierProvider(create: (_) => ThemeProvider()),
+      ChangeNotifierProvider(create: (_) => HomeCustomizationProvider()),
+    ],
+    child: _app(),
+  );
+
+  Widget _app() => MaterialApp(
     navigatorKey: _pages,
     theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
     navigatorObservers: [DeskNav.instance.observer],

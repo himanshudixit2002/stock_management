@@ -106,11 +106,19 @@ void main() {
   test('a moving picture is only shown for the page it is about', () {
     for (final topic in GuideBook.all) {
       final id = topic.needId;
-      if (id != null) expect(NeedGuide.of(id).opens, topic.id);
+      // "Billing" and "New Bill" are both about making one.
+      if (id == null || topic.id == 'createInvoice') continue;
+      expect(NeedGuide.of(id).opens, topic.id);
     }
     // They go with billing in the shop's settings. The picture is about a bill.
-    for (final id in ['returns', 'customers', 'closeDay']) {
+    for (final id in ['customers', 'closeDay']) {
       expect(GuideBook.byId(id)!.hasPicture, isFalse, reason: id);
+    }
+  });
+
+  test('every job he leads through has a picture first', () {
+    for (final id in guides.keys) {
+      expect(GuideBook.byId(id)!.hasPicture, isTrue, reason: id);
     }
   });
 

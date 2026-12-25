@@ -356,6 +356,36 @@ void main() {
     });
   });
 
+  test('the cursor comes into the box he shows: that is not the next step', () {
+    run((time) {
+      const job = Guide(
+        steps: [
+          GuideStep([
+            Way(Target.words('Who'), _say, by: Doing.typing, takes: true),
+          ]),
+          // Any box with the cursor in it.
+          GuideStep([Way(Target.words('cursor'), _say, by: Doing.typing)]),
+        ],
+        done: Target.words('Done.'),
+      );
+      screen
+        ..page = 'job'
+        ..put('Who', top: 100);
+      unawaited(runner.start(topic(guide: job)));
+      wait(time, 4);
+      screen
+        ..put('Who', top: 100, cursor: true)
+        ..put('cursor', top: 100, cursor: true);
+      wait(time, 3);
+      expect(runner.number, 1);
+      screen
+        ..put('Who', top: 100)
+        ..put('cursor', top: 300, cursor: true);
+      wait(time, 1);
+      expect(runner.number, 2);
+    });
+  });
+
   test('what only some shops need is not counted', () {
     run((time) {
       const job = Guide(

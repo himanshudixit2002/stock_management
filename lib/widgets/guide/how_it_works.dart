@@ -13,8 +13,9 @@ import '../../screens/setup/widgets/previews.dart' show sceneShopOf;
 import '../../services/shop_settings.dart';
 import '../chiku/chiku.dart';
 import '../show_sheet.dart';
-import 'goods_scene.dart';
 import 'guide_layer.dart';
+import 'job_plays.dart';
+import 'job_scene.dart';
 
 /// Shows how [topic] works: a few seconds of it, and three short sentences.
 ///
@@ -48,16 +49,6 @@ class _HowItWorksState extends State<HowItWorks> {
   static const _open = Say('Open it', 'Kholiye');
   static const _inStock = Say('in stock', 'stock mein');
 
-  /// Goods that come in have a picture of their own, with him in it.
-  static const _goods = [
-    Say('Goods come to the shop.', 'Dukaan mein maal aata hai.'),
-    Say(
-      'You tell the app what came, and how many.',
-      'Aap app ko batate hain: kya aaya, kitna aaya.',
-    ),
-    Say('The number goes up by itself.', 'Ginti apne aap badh jaati hai.'),
-  ];
-
   final _edge = GlobalKey();
 
   /// Rises with "Show again", so that the picture begins anew.
@@ -66,15 +57,17 @@ class _HowItWorksState extends State<HowItWorks> {
   bool _over = false;
   final List<Timer> _beats = [];
 
-  bool get _isGoods => widget.topic.needId == null;
+  /// A picture with him in it. The others are those of the setup talk, and he sits
+  /// over them.
+  late final JobPicture? _own = jobPictures[widget.topic.id];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      widget.layer.showsHimself = !_isGoods;
-      if (!_isGoods) unawaited(widget.layer.sitOn(_edge));
+      widget.layer.showsHimself = _own == null;
+      if (_own == null) unawaited(widget.layer.sitOn(_edge));
       _begin();
     });
   }
@@ -85,7 +78,7 @@ class _HowItWorksState extends State<HowItWorks> {
       beat.cancel();
     }
     _beats.clear();
-    if (_isGoods) return;
+    if (_own != null) return;
     if (reduceMotion(context)) {
       setState(() {
         _line = 2;
@@ -107,7 +100,7 @@ class _HowItWorksState extends State<HowItWorks> {
   void _end() {
     if (!mounted) return;
     setState(() => _over = true);
-    if (!_isGoods) widget.layer.him.play(Move.clap);
+    if (_own == null) widget.layer.him.play(Move.clap);
   }
 
   void _showAgain() {
@@ -133,7 +126,7 @@ class _HowItWorksState extends State<HowItWorks> {
   @override
   Widget build(BuildContext context) {
     final topic = widget.topic, language = widget.layer.tongue.value;
-    final lines = _isGoods ? _goods : topic.steps;
+    final lines = _own?.lines ?? topic.steps;
     // He opens the page, and does not go there himself.
     final opens = widget.layer.staysAway(topic);
     final leads = topic.guide != null || opens;
@@ -230,18 +223,24 @@ class _HowItWorksState extends State<HowItWorks> {
   }
 
   Widget _picture(GuideTongue language) {
-    final need = widget.topic.needId;
-    if (need == null) {
-      return GoodsScene(
+    final shop = sceneShopOf(ShopSettings.read(context));
+    if (_own case final own?) {
+      return JobScene(
+        picture: own,
+        words: JobWords(
+          inStock: _inStock.of(language),
+          shop: shop.name,
+          symbol: shop.symbol,
+        ),
         dress: widget.layer.him.dress,
-        inStock: _inStock.of(language),
         onLine: _at,
         onEnd: _end,
       );
     }
+    final need = widget.topic.needId!;
     return SceneStage(
       scene: needScenes[need]!,
-      shop: sceneShopOf(ShopSettings.read(context)),
+      shop: shop,
       label: NeedGuide.of(need).what,
       play: ScenePlay.once,
     );

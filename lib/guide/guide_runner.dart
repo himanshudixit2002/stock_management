@@ -312,7 +312,7 @@ class GuideRunner extends ChangeNotifier {
       } else if (_hadCursor) {
         if (_cursorFrom(_i + 1) case final there?) return _comes(there);
       }
-      final next = _nextFrom(_i + 1);
+      final next = _nextFrom(_i + 1, but: spot.rect);
       final finished = switch (way.by) {
         Doing.tap || Doing.look => _pressed,
         // Left alone, or taken over and empty again. A scanner is faster than his
@@ -382,9 +382,12 @@ class GuideRunner extends ChangeNotifier {
     return null;
   }
 
-  int? _nextFrom(int step) {
+  /// The first step from [step] on that can be done. What lies at [but] is the thing
+  /// he shows already: "the box with the cursor" may be the same one.
+  int? _nextFrom(int step, {Rect? but}) {
     for (var i = step; i < _steps.length; i++) {
-      if (_onScreen(i) != null) return i;
+      final there = _onScreen(i);
+      if (there != null && there.$2.rect != but) return i;
     }
     return null;
   }

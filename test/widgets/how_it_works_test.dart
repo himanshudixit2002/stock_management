@@ -10,11 +10,13 @@ import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/home_customization_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
+import 'package:stock_management/widgets/chiku/chiku.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
-import 'package:stock_management/widgets/guide/goods_scene.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
 import 'package:stock_management/widgets/guide/how_it_works.dart';
+import 'package:stock_management/widgets/guide/job_plays.dart';
+import 'package:stock_management/widgets/guide/job_scene.dart';
 
 import '../helpers/firebase_test_setup.dart';
 import '../helpers/screen_shots.dart';
@@ -94,6 +96,73 @@ void main() {
   Future<bool?> show(GuideLayerState layer, Topic topic) =>
       showHowItWorks(_pages.currentContext!, topic, layer);
 
+  test('the pictures with him: three easy sentences, in both languages', () {
+    expect(jobPictures.keys.toSet(), Topic.drawn);
+    for (final MapEntry(key: id, value: picture) in jobPictures.entries) {
+      expect(GuideBook.byId(id)!.needId, isNull, reason: id);
+      expect(picture.lines, hasLength(3), reason: id);
+      for (final line in picture.lines) {
+        expect(line.en, isNot(line.hi), reason: id);
+        for (final words in [line.en, line.hi]) {
+          expect(words, matches(RegExp(r'[.?!]$')), reason: words);
+          expect(words, isNot(contains('—')), reason: words);
+          expect(words.split(' ').length, lessThanOrEqualTo(12), reason: words);
+        }
+      }
+    }
+  });
+
+  for (final id in Topic.drawn) {
+    testWidgets('$id: it plays to its end, one sentence after the other', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 190) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      for (final still in const [false, true]) {
+        final lines = <int>[];
+        var isOver = false;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: JobScene(
+                key: ValueKey(still),
+                picture: jobPictures[id]!,
+                words: const JobWords(
+                  inStock: 'in stock',
+                  shop: 'Sharma Kirana and General Store',
+                  symbol: '₹',
+                ),
+                dress: const Dress(scarf: Dress.rani),
+                onLine: lines.add,
+                onEnd: () => isOver = true,
+              ),
+            ),
+          ),
+        );
+        var seconds = 0.0;
+        while (!isOver && seconds < 15) {
+          for (var i = 0; i < 9; i++) {
+            await tester.pump(const Duration(microseconds: 33333));
+          }
+          seconds += .3;
+          if ((seconds * 10).round() % 9 == 0) {
+            await shoot(tester, 'scene_${id}_${(seconds * 10).round()}');
+          }
+        }
+        expect(isOver, isTrue, reason: '$still');
+        // Nobody waits longer than that for a picture.
+        expect(seconds, still ? lessThan(1) : inInclusiveRange(4, 11));
+        expect(lines, still ? [2] : [1, 2]);
+        expect(tester.takeException(), isNull);
+        await shoot(tester, 'scene_${id}_${still ? 'still' : 'end'}');
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('goods come in: the sentences go along with the boxes', (
     tester,
   ) async {
@@ -103,7 +172,7 @@ void main() {
     await pass(tester, .6);
     expect(find.text('Goods come to the shop.'), findsOneWidget);
     expect(find.text('The number goes up by itself.'), findsOneWidget);
-    expect(find.byType(GoodsScene), findsOneWidget);
+    expect(find.byType(JobScene), findsOneWidget);
     await pass(tester, 9);
     // It stands still after a while, and does not end by itself.
     expect(answer, isNull);

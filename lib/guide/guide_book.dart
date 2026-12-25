@@ -86,7 +86,21 @@ class Topic {
   Guide? get guide => ownGuide ?? guides[id];
 
   /// He shows how it works before he leads.
-  bool get hasPicture => needId != null || id == 'stockIn';
+  bool get hasPicture => needId != null || drawn.contains(id);
+
+  /// The jobs with a moving picture of their own, in `job_plays.dart`.
+  static const Set<String> drawn = {
+    'stockIn',
+    'stockOut',
+    'adjust',
+    'returns',
+    'addProduct',
+    'firstProducts',
+    'userManagement',
+    'billing.businessProfile',
+    'billing.taxId',
+    'billing.upi',
+  };
 
   /// The names on the way there, for somebody who goes alone.
   List<String> wayByHand({
@@ -297,6 +311,8 @@ abstract final class GuideBook {
         route: route,
         permission: permission,
         partOf: partOf,
+        // Items, money, paper: that is a new bill, step by step.
+        needId: id == 'createInvoice' ? 'billing' : null,
       ),
   ];
 
