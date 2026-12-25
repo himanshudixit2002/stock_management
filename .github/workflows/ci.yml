@@ -211,9 +211,32 @@ jobs:
       - name: Validate built pages, calculators, SEO and links
         run: node scripts/check_web_assets.mjs --built
 
+  # Three checks on the assistant's server. Their names are the ones that main
+  # waits for before anything may be merged, so they stay as they are.
   backend:
-    name: Assistant server — tests & exam
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Agent backend — tests
+            run: ruff check . && python -m pytest -q tests
+
+          # Over a thousand things shopkeepers say, in Hindi, Hinglish and
+          # English, graded on what Nova would do. What the model said to each is
+          # recorded, so this costs nothing and needs no network. A few are known
+          # to be wrong; the gate is that it does not get worse.
+          - check: Agent evals — quality gate
+            run: python -m evals.exam --at-least 99
+
+          # What the app is tested with (replies_for_app.json) is what this server
+          # sends, and the app knows every change it is asked to carry out
+          # (actions.json). The app's own tests read both files.
+          - check: API contract — schema & client drift
+            run: >-
+              python -m pytest -q tests/test_app_contract.py &&
+              python tools/export_actions.py --check
     defaults:
       run:
         working-directory: rag_backend
@@ -232,18 +255,8 @@ jobs:
           pip install -r requirements.txt
           pip install pytest ruff
 
-      - name: Lint
-        run: ruff check .
-
-      - name: Test
-        run: python -m pytest -q tests
-
-      # Over a thousand things shopkeepers say, in Hindi, Hinglish and English,
-      # graded on what Nova would do. What the model said to each is recorded, so
-      # this costs nothing and needs no network. A few are known to be wrong; the
-      # gate is that it does not get worse.
-      - name: Does Nova understand
-        run: python -m evals.exam --at-least 99
+      - name: Check
+        run: ${{ matrix.run }}
 
   reporting:
     name: Reporting service — tests on real PostgreSQL

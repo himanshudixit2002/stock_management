@@ -3,8 +3,8 @@
 
 The backend decides *what* was asked and the app carries it out, so an action
 known to only one of them is a card whose button does nothing. The list is
-committed; ``test_actions.py`` checks it is current and a Flutter test checks
-the app can run every entry under the same permission.
+committed; the "API contract" check on GitHub looks whether it is current, and a
+Flutter test whether the app can run every entry under the same permission.
 
     venv/bin/python tools/export_actions.py            # write it
     venv/bin/python tools/export_actions.py --check    # fail if stale
