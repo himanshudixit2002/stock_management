@@ -38,6 +38,10 @@ abstract interface class GuideStage {
   /// False when the person chose to stay on a half-written page.
   Future<bool> open(Topic topic);
 
+  /// A camera, or a counter with a customer in front of it: he opens the page and
+  /// does not go there himself.
+  bool staysAway(Topic topic);
+
   /// He goes to [target]. Done when he sits there, false when he was called away.
   Future<bool> walkTo(Rect target);
 
@@ -140,6 +144,14 @@ class GuideRunner extends ChangeNotifier {
     stop();
     final run = ++_run;
     _topic = topic;
+    if (topic.hasPicture && stage.staysAway(topic)) {
+      _go(GuideAt.story);
+      final opens = await stage.tellStory(topic);
+      if (run != _run) return;
+      stop();
+      if (opens) await stage.open(topic);
+      return;
+    }
     _go(GuideAt.walking);
     if (!stage.isOpen(topic)) {
       final button = Target.words(topic.name);
@@ -286,7 +298,7 @@ class GuideRunner extends ChangeNotifier {
       }
       final next = _nextFrom(_i + 1);
       final finished = switch (way.by) {
-        Doing.tap => _pressed,
+        Doing.tap || Doing.look => _pressed,
         // Left alone, or taken over and empty again. A scanner is faster than his
         // eye: then he sees only what came of it.
         Doing.typing =>
@@ -297,7 +309,7 @@ class GuideRunner extends ChangeNotifier {
         final lower = _lowerFrom(_i + 1, before: next);
         if (lower == null) {
           if (next != null) return _comes(next);
-        } else if (way.by == Doing.tap || _quiet >= _restLooks) {
+        } else if (way.by != Doing.typing || _quiet >= _restLooks) {
           unawaited(_bring(lower));
           return;
         }
@@ -471,6 +483,11 @@ class GuideRunner extends ChangeNotifier {
         }
       default:
     }
+  }
+
+  /// "Okay": it is right as it is.
+  void okay() {
+    if (_at == GuideAt.step && _way?.by == Doing.look) _pressed = true;
   }
 
   /// "Go on", when he had lost the way.

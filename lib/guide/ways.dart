@@ -107,13 +107,14 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
 /// him. [tail] is where the little point under or over them comes out.
 ///
 /// With [over] they stand over it when they can: under a box to write in the app
-/// opens a list of what it found.
+/// opens a list of what it [found], which stays free as well.
 ({Rect box, double tail, bool above}) placeSay({
   required Rect target,
   required Size say,
   required Rect pet,
   required Rect room,
   bool over = false,
+  Rect? found,
 }) {
   const gap = 14.0, edge = 8.0;
   final farLeft = room.left + edge;
@@ -128,7 +129,8 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
       box.left >= room.left + edge - .01 &&
       box.right <= room.right - edge + .01 &&
       !box.overlaps(target) &&
-      !box.overlaps(pet);
+      !box.overlaps(pet) &&
+      !(found?.overlaps(box) ?? false);
 
   final under = [
     at(left, target.bottom + gap),
@@ -150,9 +152,19 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
     ...under,
     at(farLeft, target.bottom + gap),
     at(farRight, target.bottom + gap),
+    if (found != null) ...[
+      at(left, found.bottom + gap),
+      // Beside the box, under him.
+      at(farLeft, pet.bottom + gap),
+      at(farRight, pet.bottom + gap),
+    ],
   ];
+  // A list as long as the page: his words lie on its lower end. It can be scrolled,
+  // and he cannot.
+  final isLong = target.height > room.height * .55;
   final box =
       places.where(fits).firstOrNull ??
+      (isLong ? at(left, room.bottom - gap - say.height) : null) ??
       // Nowhere is room for all three. The thing itself stays free: whichever side
       // of it is larger, and over him if it has to be.
       at(

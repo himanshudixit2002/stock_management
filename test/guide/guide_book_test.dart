@@ -11,6 +11,7 @@ import 'package:stock_management/config/settings_catalog.dart';
 import 'package:stock_management/guide/guide.dart';
 import 'package:stock_management/guide/guide_book.dart';
 import 'package:stock_management/guide/guide_words.dart';
+import 'package:stock_management/guide/guides.dart';
 
 void main() {
   final owner = {for (final key in AppPermissions.allKeys) key: true};
@@ -57,6 +58,37 @@ void main() {
       }
     }
     expect(unsaid, isEmpty, reason: 'sentences for pages that are not there');
+  });
+
+  test('the steps of a job are said in easy words, in both languages', () {
+    for (final MapEntry(key: id, value: guide) in guides.entries) {
+      expect(GuideBook.byId(id)?.guide, same(guide), reason: id);
+      final said = [
+        for (final step in guide.steps)
+          for (final way in step.ways) way.say,
+        ?guide.said,
+      ];
+      for (final say in said) {
+        expect(say.en, isNot(say.hi), reason: id);
+        for (final words in [say.en, say.hi]) {
+          expect(words, matches(RegExp(r'[.?!]$')), reason: '$id: $words');
+          expect(words, isNot(contains('—')), reason: '$id: $words');
+          for (final sentence in words.split(RegExp(r'[.?!]'))) {
+            expect(
+              sentence.trim().split(' ').length,
+              lessThanOrEqualTo(12),
+              reason: '$id: $sentence',
+            );
+          }
+          // More than two lines of a bubble nobody reads.
+          expect(words.length, lessThanOrEqualTo(64), reason: '$id: $words');
+        }
+      }
+      // On a phone and on a computer there is something to do.
+      for (final desk in [true, false]) {
+        expect(guide.stepsFor(desk: desk), isNotEmpty, reason: id);
+      }
+    }
   });
 
   test('what has a picture has three steps in both languages', () {

@@ -101,7 +101,8 @@ class Topic {
     }
     if (setting case final setting?) {
       final page = SettingsCatalog.categoryTitle(setting.category);
-      return ['Settings', if (page != name) page, name];
+      final line = onTheLine[id] ?? name;
+      return ['Settings', if (page != line) page, line];
     }
     return switch (id) {
       'addProduct' => ['Products', 'the plus'],
@@ -206,6 +207,10 @@ abstract final class GuideBook {
     arguments: anchorOf(leaf.destination),
     setting: leaf,
     shows: Target.any([
+      if (onTheLine[leaf.id] case final line?) Target.words(line),
+      // "VAT number" in another country.
+      if (leaf.id == 'billing.taxId') const Target.like(r'^\w+ number$'),
+      if (leaf.id == 'billing.taxRate') const Target.start('Usual '),
       Target.words(leaf.title),
       if (leaf.group case final group?) Target.words(group),
     ]),

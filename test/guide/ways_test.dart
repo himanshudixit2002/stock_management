@@ -90,6 +90,46 @@ void main() {
     }
   });
 
+  test(
+    'what the app found under the box stays free, wherever there is room',
+    () {
+      // The first box of a page on a computer: no room over it, a list under it.
+      const box = Rect.fromLTWH(250, 52, 960, 58);
+      const list = Rect.fromLTWH(250, 112, 960, 210);
+      final at = seatFor(box, desk, large);
+      final pet = petAt(at.at, large, facing: -1);
+      final (box: say, tail: _, above: _) = placeSay(
+        target: box,
+        say: const Size(300, 104),
+        pet: pet,
+        room: desk,
+        over: true,
+        found: list,
+      );
+      expect(say.overlaps(list), isFalse, reason: '$say');
+      expect(say.overlaps(box), isFalse);
+      expect(say.overlaps(pet), isFalse);
+    },
+  );
+
+  test(
+    'a list as long as the page: he and his words do not hide each other',
+    () {
+      const list = Rect.fromLTWH(0, 110, 360, 650);
+      final pet = petAt(seatFor(list, phone, small).at, small, facing: 1);
+      for (final say in const [Size(300, 96), Size(300, 150)]) {
+        final (:box, tail: _, above: _) = placeSay(
+          target: list,
+          say: say,
+          pet: pet,
+          room: phone,
+        );
+        expect(box.overlaps(pet), isFalse, reason: '$box over $pet');
+        expect(box.bottom, lessThanOrEqualTo(760));
+      }
+    },
+  );
+
   test('near things are one hop, far ones go along the edge', () {
     final near = wayTo(const Offset(100, 300), const Offset(200, 360), phone);
     expect([for (final leg in near) leg.how], [Gait.hop]);

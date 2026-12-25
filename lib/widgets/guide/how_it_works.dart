@@ -45,6 +45,7 @@ class _HowItWorksState extends State<HowItWorks> {
   static const _again = Say('Show again', 'Phir se');
   static const _together = Say('Do it with me', 'Saath karte hain');
   static const _okay = Say('Okay', 'Theek hai');
+  static const _open = Say('Open it', 'Kholiye');
   static const _inStock = Say('in stock', 'stock mein');
 
   /// Goods that come in have a picture of their own, with him in it.
@@ -133,7 +134,9 @@ class _HowItWorksState extends State<HowItWorks> {
   Widget build(BuildContext context) {
     final topic = widget.topic, language = widget.layer.tongue.value;
     final lines = _isGoods ? _goods : topic.steps;
-    final leads = topic.guide != null;
+    // He opens the page, and does not go there himself.
+    final opens = widget.layer.staysAway(topic);
+    final leads = topic.guide != null || opens;
     return ConstrainedBox(
       key: _edge,
       constraints: BoxConstraints(maxHeight: widget.layer.roomForSheet),
@@ -173,7 +176,7 @@ class _HowItWorksState extends State<HowItWorks> {
                   now: i == _line,
                   past: i < _line,
                 ),
-              if (!leads)
+              if (!leads || opens)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
@@ -205,7 +208,14 @@ class _HowItWorksState extends State<HowItWorks> {
                         foregroundColor: AppTheme.toyInk,
                       ),
                       onPressed: () => Navigator.pop(context, leads),
-                      child: Text((leads ? _together : _okay).of(language)),
+                      child: Text(
+                        (opens
+                                ? _open
+                                : leads
+                                ? _together
+                                : _okay)
+                            .of(language),
+                      ),
                     ),
                   ),
                 ],

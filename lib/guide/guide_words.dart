@@ -519,6 +519,17 @@ const Map<String, (String, List<String>, List<String>)> answers = {
   ),
 };
 
+/// What stands on the line of a setting, where that is not its name in the search.
+const Map<String, String> onTheLine = {
+  'notifications.expiryWindow': 'How early to warn about expiry',
+  'billing.businessProfile': 'Shop name',
+  'billing.taxId': 'GST number',
+  'billing.taxRate': 'Usual GST',
+  'billing.currency': 'Money sign',
+  'billing.invoiceNumbering': 'Bills',
+  'billing.terms': 'Time to pay on credit',
+};
+
 /// Whole names a page used to have, for somebody who learned it by them.
 const Map<String, List<String>> oldNames = {
   'stockIn': ['Stock In', 'Bulk Stock In', 'Receive stock'],

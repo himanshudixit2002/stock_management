@@ -5,6 +5,7 @@ import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/customer_model.dart';
 import '../../models/product_model.dart';
 import '../../models/return_model.dart';
@@ -694,6 +695,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
               onDone: _cursor.toGoods,
             );
             final condition = DropdownButtonFormField<String>(
+              key: i == lines.length - 1 ? GuidePart.condition : null,
               initialValue: item.condition,
               isDense: true,
               isExpanded: true,
@@ -800,6 +802,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           // Decides whether these units rejoin sellable stock or are written off
           // on arrival.
           DropdownButtonFormField<String>(
+            key: index == _items.length - 1 ? GuidePart.condition : null,
             initialValue: item.condition,
             isDense: true,
             isExpanded: true,

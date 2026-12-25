@@ -87,6 +87,7 @@ void main() {
             'What came back? Type': Newcomer.types(tester, 'Salt', enter: true),
             'Tap the right one': Newcomer.onWords(tester, 'Tata Salt 1kg'),
             'How many?': Newcomer.types(tester, '2'),
+            'Is it good or broken?': Newcomer.onWords(tester, 'Okay'),
           },
           watch: ({required isDone}) async =>
               expect(shop.done, isDone ? hasLength(1) : isEmpty),

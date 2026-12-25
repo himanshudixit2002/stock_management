@@ -127,10 +127,17 @@ class _HomeState extends State<_Home> {
 /// [does] knows for a sentence of his what to do about it. Without an entry the
 /// middle of what he points at is tapped.
 class Newcomer {
-  Newcomer(this.tester, this.topicId, {this.does = const {}, this.watch});
+  Newcomer(this.tester, this.topicId, {this.does = const {}, this.watch})
+    : topic = GuideBook.byId(topicId)!;
+
+  Newcomer.about(this.tester, this.topic)
+    : topicId = topic.id,
+      does = const {},
+      watch = null;
 
   final WidgetTester tester;
   final String topicId;
+  final Topic topic;
 
   /// By a piece of his sentence.
   final Map<String, Future<void> Function(Rect at)> does;
@@ -221,7 +228,6 @@ class Newcomer {
 
   /// Tells him what they want, and looks at the picture when there is one.
   Future<void> _asks() async {
-    final topic = GuideBook.byId(topicId)!;
     unawaited(runner.start(topic));
     await tester.pump();
     if (!topic.hasPicture) return;

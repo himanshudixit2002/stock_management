@@ -205,6 +205,7 @@ class GuideLayerState extends State<GuideLayer>
     him.dispose();
     tongue.dispose();
     _ring.dispose();
+    _found.dispose();
     if (_out || _greets) ChikuDoor.out.value = false;
     super.dispose();
   }
@@ -259,7 +260,10 @@ class GuideLayerState extends State<GuideLayer>
     // Somebody is at work. He waits for a quiet moment.
     if (_helloIn != null) _thinkOfHello();
     if (runner.at == GuideAt.home) return;
-    if (_rectOf(_sayKey)?.contains(event.position) ?? false) return;
+    if (runner.at != GuideAt.done &&
+        (_rectOf(_sayKey)?.contains(event.position) ?? false)) {
+      return;
+    }
     final ring = _ring.value;
     if (runner.at == GuideAt.step &&
         (ring?.inflate(8).contains(event.position) ?? false)) {
@@ -323,6 +327,9 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   bool has(Target target) => _eyes.has(target);
+
+  @override
+  bool staysAway(Topic topic) => GuideLayer.quietPages.contains(topic.route);
 
   @override
   ({int number, String words}) get news => AppNews.last;
@@ -440,6 +447,7 @@ class GuideLayerState extends State<GuideLayer>
     if (!now.isThere) return;
     final rect = now.rect;
     if (rect != _ring.value) _ring.value = rect;
+    _lookUnder(seconds);
     if (him.walking) return;
     him.at = seatFor(rect, _room, _tall).at;
     _sinceSat += seconds;
@@ -457,6 +465,19 @@ class GuideLayerState extends State<GuideLayer>
   void _lookAtFoot() {
     final foot = _eyes.foot;
     if (foot != _foot) setState(() => _foot = foot);
+  }
+
+  /// The list the app opened under the box somebody writes in.
+  final ValueNotifier<Rect?> _found = ValueNotifier(null);
+  double _sinceFound = 0;
+
+  void _lookUnder(double seconds) {
+    if (runner.way?.by != Doing.typing) {
+      _found.value = null;
+    } else if ((_sinceFound += seconds) > .15) {
+      _sinceFound = 0;
+      _found.value = _eyes.found;
+    }
   }
 
   /// He counts while a number is typed.
@@ -894,13 +915,14 @@ class GuideLayerState extends State<GuideLayer>
         if (shows)
           Positioned.fill(
             child: ListenableBuilder(
-              listenable: _ring,
+              listenable: Listenable.merge([_ring, _found]),
               builder: (context, child) => CustomSingleChildLayout(
                 delegate: SayPlace(
                   target: _ring.value ?? runner.spot?.rect ?? Rect.zero,
                   pet: _pet!,
                   room: _room,
                   over: runner.way?.by == Doing.typing,
+                  found: _found.value,
                 ),
                 child: child,
               ),
@@ -911,7 +933,9 @@ class GuideLayerState extends State<GuideLayer>
           Positioned(
             left: 12,
             right: 12,
-            bottom: _page.height - _lowest + 14,
+            // The buttons of a sheet are at its lower end. Over it is room.
+            top: isCovered ? _room.top + _tall + 8 : null,
+            bottom: isCovered ? null : _page.height - _lowest + 14,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
@@ -953,6 +977,8 @@ class GuideLayerState extends State<GuideLayer>
             : '${runner.number} of ${runner.of}',
         stop: _stopIt.of(language),
         onStop: runner.stop,
+        action: way.by == Doing.look ? _okay.of(language) : null,
+        onAction: way.by == Doing.look ? runner.okay : null,
       ),
       GuideAt.tells => GuideSay(
         key: _sayKey,

@@ -59,9 +59,58 @@ class Seen {
 Rect _rectOf(RenderBox box) =>
     MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
 
+/// Everything there is to see, gathered in one walk through the page.
+class _Sight {
+  _Sight(this.roots) {
+    void walk(Element e) {
+      final widget = e.widget;
+      switch (widget) {
+        case Offstage(offstage: true):
+        case Visibility(visible: false):
+        case TickerMode(enabled: false):
+          return;
+        case Text(:final data, :final textSpan):
+          _say(e, data ?? textSpan?.toPlainText());
+        case Tooltip(:final message, :final richMessage):
+          _say(e, message ?? richMessage?.toPlainText());
+        case SnackBar():
+        case FloatingBottomNav():
+          low.add(e);
+        case AutocompleteHighlightedOption():
+          choices.add(e);
+        case GuideMark(when: true, :final part):
+          (byKey[part] ??= []).add(e);
+        default:
+      }
+      if (widget.key case final ValueKey key) (byKey[key] ??= []).add(e);
+      if (Eyes._isPressable(widget)) press.add(e);
+      if (e is StatefulElement && e.state is ScrollableState) {
+        lists.add(e.state as ScrollableState);
+      }
+      e.visitChildElements(walk);
+    }
+
+    roots.forEach(walk);
+  }
+
+  final List<Element> roots;
+
+  /// What can be read, as it is written and as it is compared.
+  final List<(Element, String, String)> words = [];
+  final Map<Key, List<Element>> byKey = {};
+  final List<Element> press = [], low = [], choices = [];
+  final List<ScrollableState> lists = [];
+
+  void _say(Element e, String? said) {
+    if (said != null && said.trim().isNotEmpty) {
+      words.add((e, said.trim(), Eyes._plain(said)));
+    }
+  }
+}
+
 /// Finds things in the running app by the words on them, as a person does.
 class Eyes {
-  const Eyes(this.roots, {this.ground});
+  Eyes(this.roots, {this.ground});
 
   /// Where to look: the page on top, then the menu beside it.
   final Iterable<Element> Function() roots;
@@ -69,6 +118,16 @@ class Eyes {
   /// The whole app without Chiku. His own words may lie over what he looks for, and
   /// do not hide it from him.
   final RenderBox? Function()? ground;
+
+  /// Between two pictures nothing changes, so it is gathered once for each.
+  _Sight? _sight;
+  _Sight get _now {
+    if (_sight case final sight? when sight.roots.every((e) => e.mounted)) {
+      return sight;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sight = null);
+    return _sight = _Sight([...roots()]);
+  }
 
   /// What [target] means now. Only what a finger can reach: not what lies under
   /// a sheet, on the page below, or further down.
@@ -116,20 +175,28 @@ class Eyes {
     return find(target);
   }
 
+  /// The list that opened under a box to write in, with what was found.
+  Rect? get found {
+    Rect? list;
+    void walk(Element e) {
+      if (list != null) return;
+      if (e.widget is Material && _isDrawn(e)) {
+        list = _rectOf(e.renderObject! as RenderBox);
+        return;
+      }
+      e.visitChildElements(walk);
+    }
+
+    _now.choices.firstOrNull?.visitChildElements(walk);
+    return list;
+  }
+
   /// The upper edge of what stands at the lower end of the page and has to stay free:
   /// a message with its "Undo", or the bar with the tabs.
-  double? get foot {
-    double? top;
-    _walk((e) {
-      if (e.widget is! SnackBar && e.widget is! FloatingBottomNav) return true;
-      if (_isDrawn(e)) {
-        final at = _rectOf(e.renderObject! as RenderBox).top;
-        top = math.min(top ?? at, at);
-      }
-      return false;
-    });
-    return top;
-  }
+  double? get foot => [
+    for (final e in _now.low)
+      if (_isDrawn(e)) _rectOf(e.renderObject! as RenderBox).top,
+  ].fold(null, (top, at) => math.min(top ?? at, at));
 
   /// Whether [target] is on the page at all, also further down, where no finger can
   /// reach it yet.
@@ -160,22 +227,6 @@ class Eyes {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
-  /// Goes through everything that is drawn. [visit] says whether to go on inside.
-  void _walk(bool Function(Element e) visit) {
-    void walk(Element e) {
-      switch (e.widget) {
-        case Offstage(offstage: true):
-        case Visibility(visible: false):
-        case TickerMode(enabled: false):
-          return;
-        default:
-      }
-      if (visit(e)) e.visitChildElements(walk);
-    }
-
-    roots().forEach(walk);
-  }
-
   static bool _isDrawn(Element e) {
     final box = e.renderObject;
     return box is RenderBox && box.attached && box.hasSize;
@@ -186,20 +237,13 @@ class Eyes {
     bool orUnder = false,
   }) {
     final found = <Seen>[];
-    _walk((e) {
-      final said = switch (e.widget) {
-        final Text w => w.data ?? w.textSpan?.toPlainText(),
-        final Tooltip w => w.message ?? w.richMessage?.toPlainText(),
-        _ => null,
-      };
-      if (said != null && _isDrawn(e) && isIt(_plain(said))) {
-        final on = _pressable(e);
-        if (!found.any((s) => identical(s._element, on ?? e))) {
-          found.add(Seen._(on ?? e, said.trim(), canPress: on != null));
-        }
+    for (final (e, said, plain) in _now.words) {
+      if (!isIt(plain) || !e.mounted || !_isDrawn(e)) continue;
+      final on = _pressable(e);
+      if (!found.any((s) => identical(s._element, on ?? e))) {
+        found.add(Seen._(on ?? e, said, canPress: on != null));
       }
-      return true;
-    });
+    }
     // What can be pressed comes before a heading with the same words.
     final press = found.where((s) => s.canPress);
     final read = [
@@ -241,8 +285,8 @@ class Eyes {
     final from = label.rect;
     Seen? best;
     var nearest = double.infinity;
-    _walk((e) {
-      if (!_isPressable(e.widget) || !_isDrawn(e)) return true;
+    for (final e in _now.press) {
+      if (!e.mounted || !_isDrawn(e)) continue;
       final r = _rectOf(e.renderObject! as RenderBox);
       final below = r.top >= from.top - 4 && r.top <= from.bottom + 90;
       final besides = r.left <= from.right && r.right >= from.left;
@@ -251,24 +295,14 @@ class Eyes {
         nearest = far;
         best = Seen._(e, label.words, canPress: true);
       }
-      return true;
-    });
+    }
     return best;
   }
 
-  Iterable<Seen> _byKey(Key key) {
-    final found = <Seen>[];
-    _walk((e) {
-      final isIt = switch (e.widget) {
-        final GuideMark mark => mark.when && mark.part == key,
-        final w => w.key == key,
-      };
-      if (!isIt || !_isDrawn(e)) return true;
-      found.add(Seen._(e, _wordsIn(e), canPress: true));
-      return false;
-    });
-    return found;
-  }
+  Iterable<Seen> _byKey(Key key) => [
+    for (final e in _now.byKey[key] ?? const <Element>[])
+      if (e.mounted && _isDrawn(e)) Seen._(e, _wordsIn(e), canPress: true),
+  ];
 
   static String _wordsIn(Element e) {
     String? first;
@@ -299,11 +333,7 @@ class Eyes {
     if (box == null || isOther || box.widget.key == butNot && butNot != null) {
       return const [];
     }
-    var isHere = false;
-    _walk((e) {
-      if (identical(e, box)) isHere = true;
-      return !isHere;
-    });
+    final isHere = _now.press.any((e) => identical(e, box));
     return [if (isHere && _isDrawn(box)) Seen._(box, '', canPress: true)];
   }
 
@@ -375,18 +405,16 @@ class Eyes {
   /// The list a person would scroll: the tallest that can be.
   ScrollPosition? _longest() {
     ScrollPosition? longest;
-    _walk((e) {
-      if (e is StatefulElement && e.state is ScrollableState) {
-        final at = (e.state as ScrollableState).position;
-        if (at.axis == Axis.vertical &&
-            at.hasContentDimensions &&
-            at.maxScrollExtent > at.minScrollExtent &&
-            at.viewportDimension > (longest?.viewportDimension ?? 0)) {
-          longest = at;
-        }
+    for (final list in _now.lists) {
+      if (!list.mounted) continue;
+      final at = list.position;
+      if (at.axis == Axis.vertical &&
+          at.hasContentDimensions &&
+          at.maxScrollExtent > at.minScrollExtent &&
+          at.viewportDimension > (longest?.viewportDimension ?? 0)) {
+        longest = at;
       }
-      return true;
-    });
+    }
     return longest;
   }
 }

@@ -428,13 +428,15 @@ const Map<String, Guide> guides = {
       ], onPhone: false),
       GuideStep([
         Way(
-          Target.words('Save return'),
+          Target.key(GuidePart.condition),
           Say(
-            'Is it broken? Change "Condition". Then tap {it}.',
-            'Toota hai? "Condition" badliye. Phir {it} dabaiye.',
+            'Is it good or broken? Say it here.',
+            'Sahi hai ya toota? Yahan batao.',
           ),
+          by: Doing.look,
         ),
       ]),
+      GuideStep([Way(Target.words('Save return'), _thenTap)]),
     ],
     told: r'^Return created',
     alsoOn: {AppRoutes.createReturn},

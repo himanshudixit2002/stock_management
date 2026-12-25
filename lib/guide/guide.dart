@@ -24,7 +24,13 @@ class Say {
 }
 
 /// How a step is done.
-enum Doing { tap, typing }
+enum Doing {
+  tap,
+  typing,
+
+  /// It may be right as it is. "Okay" in his bubble goes on.
+  look,
+}
 
 /// One way to do a step: what to look for, and what he says about it. `{it}` in
 /// it is what stands on the thing.

@@ -44,6 +44,9 @@ abstract final class GuidePart {
   /// "I charge GST", while that is off.
   static const chargesTax = ValueKey('guide-charges-tax');
 
+  /// Whether what came back is good or broken.
+  static const condition = ValueKey('guide-condition');
+
   /// The reasons to tap.
   static const reasons = ValueKey('guide-reasons');
 }

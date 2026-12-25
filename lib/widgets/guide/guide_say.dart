@@ -223,12 +223,14 @@ class SayPlace extends SingleChildLayoutDelegate {
     required this.pet,
     required this.room,
     this.over = false,
+    this.found,
   });
 
   final Rect target;
   final Rect pet;
   final Rect room;
   final bool over;
+  final Rect? found;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -244,6 +246,7 @@ class SayPlace extends SingleChildLayoutDelegate {
     pet: pet,
     room: room,
     over: over,
+    found: found,
   ).box.topLeft;
 
   @override
@@ -251,5 +254,6 @@ class SayPlace extends SingleChildLayoutDelegate {
       old.target != target ||
       old.pet != pet ||
       old.room != room ||
-      old.over != over;
+      old.over != over ||
+      old.found != found;
 }

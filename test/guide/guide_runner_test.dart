@@ -97,6 +97,11 @@ class Screen implements GuideStage {
     return true;
   }
 
+  /// The topics whose page he does not go to.
+  Set<String> quiet = {};
+  @override
+  bool staysAway(Topic topic) => quiet.contains(topic.id);
+
   @override
   Future<bool> tellStory(Topic topic) async {
     did.add('story');
@@ -355,6 +360,58 @@ void main() {
       screen.put('What', top: 300, cursor: true);
       wait(time, 1);
       expect(runner.number, 3);
+    });
+  });
+
+  test(
+    'something only to look at: "Okay" goes on, and so does a tap on it',
+    () {
+      run((time) {
+        const job = Guide(
+          steps: [
+            GuideStep([Way(Target.words('Condition'), _say, by: Doing.look)]),
+            GuideStep([Way(Target.words('Save'), _say)]),
+          ],
+          done: Target.words('Saved.'),
+        );
+        for (final byButton in [true, false]) {
+          screen
+            ..page = 'job'
+            ..put('Condition')
+            ..put('Save', top: 300);
+          unawaited(runner.start(topic(guide: job)));
+          wait(time, 3);
+          expect(runner.number, 1, reason: 'he hurries nobody');
+          byButton ? runner.okay() : runner.tapped(const Offset(100, 120));
+          wait(time, 1);
+          expect(runner.number, 2);
+          runner.stop();
+        }
+      });
+    },
+  );
+
+  test('a page he stays away from: first the picture, then he opens it', () {
+    run((time) {
+      screen
+        ..quiet = {'job'}
+        ..put('Goods came in', top: 480);
+      unawaited(runner.start(topic(needId: 'counter')));
+      wait(time, 1);
+      expect(runner.at, GuideAt.story);
+      expect(screen.did, ['story'], reason: 'nothing is open yet');
+      wait(time, 6);
+      expect(screen.did.last, 'open job');
+      expect(runner.at, GuideAt.home);
+      // "No, thank you."
+      screen
+        ..did.clear()
+        ..page = null
+        ..story = false;
+      unawaited(runner.start(topic(needId: 'counter')));
+      wait(time, 7);
+      expect(screen.did, ['story']);
+      expect(runner.at, GuideAt.home);
     });
   });
 
