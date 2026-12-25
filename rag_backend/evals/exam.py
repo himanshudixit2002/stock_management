@@ -2,7 +2,7 @@
 
     python -m evals.exam                      every set, from recorded replies: free, no network
     python -m evals.exam traps strangers      only these
-    python -m evals.exam --live fresh         ask Google's real model, and record what it says
+    AI_REAL=1 python -m evals.exam --live fresh   costs money: ask Google's real model, and record what it says
     python -m evals.exam --failures           with what went wrong
     python -m evals.exam --at-least 99        fails below 99 in 100, or when a line was never recorded
 
@@ -27,6 +27,7 @@ os.environ.setdefault("OFFLINE_MODE", "1")
 import model
 import nova
 import phrases
+import practice
 from evals import kirana, meaning, medical
 from evals.judge import judge
 from evals.kirana import Case
@@ -158,6 +159,9 @@ def report(name: str, rows: List[Dict[str, Any]], failures: bool) -> int:
 def main(argv: Sequence[str], live: Any = None) -> int:
     names = [a for a in argv if a in SETS] or list(SETS)
     recorder = Recorder()
+    if "--live" in argv and not practice.real_is_allowed():
+        print("--live asks Google's paid model, about 100 rupees for every set. If the owner agreed to that: AI_REAL=1 python -m evals.exam --live")
+        return 2
     if "--live" in argv:
         if live is not None:
             live(model)

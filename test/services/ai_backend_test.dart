@@ -14,6 +14,10 @@ void main() {
       AiBackend.headersFor('shop1', null).containsKey('Authorization'),
       isFalse,
     );
+    expect(
+      AiBackend.headersFor('shop1', 'abc', deviceId: 'phone1')['x-device-id'],
+      'phone1',
+    );
   });
 
   test('sends only headers the server lets a browser send', () {
@@ -27,6 +31,7 @@ void main() {
     final sent = AiBackend.headersFor(
       'shop1',
       'abc',
+      deviceId: 'phone1',
     ).keys.map((k) => k.toLowerCase());
     expect(allowed, containsAll(sent));
   });

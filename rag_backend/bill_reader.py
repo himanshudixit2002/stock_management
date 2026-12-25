@@ -22,6 +22,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 import bill_sums
 import hearing
 import model
+import spending
 from bill_sums import Bill, Row, finite
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,8 @@ MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 # Cloud Run takes no request over 32 MB, and base64 makes a file a third larger.
 MAX_TOTAL_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 500
+# A page of a PDF is 560, so about 35 of them. A file may have a thousand, and reading that costs over 100 rupees.
+MAX_TOKENS = 20_000
 
 MODEL = os.environ.get("BILL_OCR_MODEL", "")          # empty: the quick one
 READ_SECONDS = float(os.environ.get("BILL_OCR_TIMEOUT_SECONDS", "45"))
@@ -300,6 +303,8 @@ _FAILED: Dict[str, Tuple[str, str, int]] = {
 
 
 def _failed(exc: model.ModelError) -> BillError:
+    if exc.code == "used_up":
+        return BillError("used_up", f"This month's AI is used up. It starts again on {spending.starts_again()}. You can still add the stock by hand.", 429)
     return BillError(*_FAILED.get(exc.code, ("model_unavailable", "Reading bills is not possible right now. Please try again soon.", 503)))
 
 
@@ -313,6 +318,13 @@ def read(pages: Sequence[Page]) -> Bill:
         raise BillError("file_too_large", "These photos are too large together. Send fewer pages.", 413)
     started = time.monotonic()
     parts = _parts(pages)
+    if any(p.mime == "application/pdf" for p in pages):
+        try:
+            tokens = model.size(parts)
+        except model.ModelError as exc:
+            raise _failed(exc) from exc
+        if tokens > MAX_TOKENS:
+            raise BillError("too_many_pages", "This PDF is too long. Send only the pages of the bill.", 413)
     seconds = READ_SECONDS if len(pages) == 1 and pages[0].mime != "application/pdf" else READ_MANY_SECONDS
     try:
         first = bill_of(model.parse(model.ask("bill", SYSTEM, parts, schema=SCHEMA, model=MODEL, timeout=seconds, max_tokens=32768)))

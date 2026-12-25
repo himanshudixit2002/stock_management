@@ -14,7 +14,10 @@ DEPLOY_INDIA.md
 *-credentials*.json
 # Not needed to answer anybody
 tests
-evals
+# But not what practice.py answers from.
+evals/*
+!evals/replies.json
+!evals/setup_talk_lines.json
 tools
 replies_for_app.json
 demand_cases.json

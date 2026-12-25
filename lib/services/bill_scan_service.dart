@@ -13,6 +13,10 @@ class BillScanException implements Exception {
   BillScanException(this.message, {this.code});
   final String message;
   final String? code;
+
+  /// This device has had its AI for the month: `rag_backend/spending.py`.
+  bool get isUsedUp => code == 'used_up';
+
   @override
   String toString() => message;
 }

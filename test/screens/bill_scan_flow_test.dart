@@ -105,6 +105,32 @@ void main() {
     expect(find.text('Review supplier bill'), findsOneWidget);
   });
 
+  for (final (code, again) in [('used_up', false), ('ocr_timeout', true)]) {
+    testWidgets('after "$code" trying again is offered: $again', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        'Camera',
+        [
+          () => [_photo(1)],
+        ],
+        scanner: (_) async => throw BillScanException('Told why.', code: code),
+      );
+      await tester.tap(find.text('Read this bill'));
+      await tester.pumpAndSettle();
+      expect(find.text('Told why.'), findsOneWidget);
+      expect(
+        find.text('Try again'),
+        again ? findsOneWidget : findsNothing,
+        reason: 'the AI comes back next month, not in a minute',
+      );
+      await tester.tap(find.text(again ? 'Cancel' : 'OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Told why.'), findsNothing);
+    });
+  }
+
   testWidgets('a second page is read together with the first', (tester) async {
     final (one, two) = (_photo(1), _photo(2));
     await start(tester, 'Camera', [

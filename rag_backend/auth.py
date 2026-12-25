@@ -32,6 +32,8 @@ from typing import Any, Deque, Dict, Optional, Tuple
 from fastapi import Header, HTTPException, Request
 
 import db
+import practice
+import spending
 
 # Set OFFLINE_MODE=1 (local development only) to bypass verification. Never set
 # this on Cloud Run — it disables the check this module exists to perform.
@@ -293,15 +295,23 @@ def ensure_company_active(company_id: str) -> None:
 async def verified_principal(
     authorization: Optional[str] = Header(None),
     x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+    x_device_id: Optional[str] = Header(None, alias="x-device-id"),
 ) -> Principal:
-    """FastAPI dependency: the verified caller and the workspace they may act on."""
+    """FastAPI dependency: the verified caller and the workspace they may act on.
+
+    From here on the request is counted for their device. Every other door goes through this one.
+    """
     company_id = _validate_company_id(x_company_id)
 
+    practice.use(x_device_id)
     if _OFFLINE:
+        spending.pay_by("offline", x_device_id)
         return Principal(uid="offline", company_id=company_id)
 
     # In a thread: one slow look at the database must not hold up everybody else.
-    return await asyncio.to_thread(_proven, _bearer(authorization), company_id)
+    principal = await asyncio.to_thread(_proven, _bearer(authorization), company_id)
+    spending.pay_by(principal.uid, x_device_id)
+    return principal
 
 
 def _proven(token: str, company_id: str) -> "Principal":
@@ -323,6 +333,7 @@ def _proven(token: str, company_id: str) -> "Principal":
 async def verified_company_id(
     authorization: Optional[str] = Header(None),
     x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+    x_device_id: Optional[str] = Header(None, alias="x-device-id"),
 ) -> str:
     """FastAPI dependency: the company id this request is allowed to act on.
 
@@ -330,7 +341,7 @@ async def verified_company_id(
     [require_permission] instead, so the permission the app enforces client-side
     is enforced here too.
     """
-    principal = await verified_principal(authorization, x_company_id)
+    principal = await verified_principal(authorization, x_company_id, x_device_id)
     return principal.company_id
 
 
@@ -350,8 +361,9 @@ def require_permission(permission: str):
         request: Request,
         authorization: Optional[str] = Header(None),
         x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+        x_device_id: Optional[str] = Header(None, alias="x-device-id"),
     ) -> str:
-        principal = await verified_principal(authorization, x_company_id)
+        principal = await verified_principal(authorization, x_company_id, x_device_id)
         await asyncio.to_thread(ensure_company_active, principal.company_id)
         if not principal.has(permission):
             raise HTTPException(
@@ -384,8 +396,8 @@ def rate_limit(company_id: str) -> None:
     """Rejects a company that exceeds the per-minute budget.
 
     In-memory, so the budget is **per Cloud Run instance** — as the service
-    scales out the effective ceiling rises. This is a cost guard against a
-    runaway loop, not a quota; real enforcement needs shared state.
+    scales out the effective ceiling rises. This is a guard against a runaway
+    loop; what somebody may cost in a month is in ``spending.py``.
     """
     now = time.time()
     cutoff = now - _RATE_LIMIT_WINDOW_SECONDS
@@ -410,6 +422,7 @@ def rate_limit(company_id: str) -> None:
 async def verified_principal_rate_limited(
     authorization: Optional[str] = Header(None),
     x_company_id: Optional[str] = Header(None, alias="x-company-id"),
+    x_device_id: Optional[str] = Header(None, alias="x-device-id"),
 ) -> Principal:
     """[verified_principal] plus the per-company budget.
 
@@ -417,6 +430,6 @@ async def verified_principal_rate_limited(
     workspace: the agent can execute writes, and it has to know what this
     particular caller is allowed to change.
     """
-    principal = await verified_principal(authorization, x_company_id)
+    principal = await verified_principal(authorization, x_company_id, x_device_id)
     rate_limit(principal.company_id)
     return principal

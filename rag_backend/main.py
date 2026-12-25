@@ -63,7 +63,7 @@ app.add_middleware(
     allow_origins=_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "x-company-id"],
+    allow_headers=["Content-Type", "Authorization", "x-company-id", "x-device-id"],
 )
 for _part in (chat_api, photos_api, setup_api, old_apps):
     app.include_router(_part.router)

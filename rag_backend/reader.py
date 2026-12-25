@@ -25,6 +25,7 @@ import asks
 import hearing
 import model
 import phrases
+import practice
 from asks import Ask, Thing
 from facts import InventoryFacts
 from names import names_for
@@ -195,7 +196,8 @@ async def read(line: str, facts: InventoryFacts, *, last: Sequence[Ask] = (), sa
         # "Ad to any mag", or "add 20 maggi": the number was heard, only not first.
         numbers = {n for way in other_ways for n in spoken_numbers(way)}
         found[0].things[0].qty = numbers.pop() if len(numbers) == 1 else 0.0
-    if not (last or screen or offered):
+    # What is learnt is known in every shop, so it has to come from the real model.
+    if not (last or screen or offered or practice.on()):
         phrases.remember(line, found, facts)
     return Read(found, "model", lang if lang in {"hi", "en"} else "")
 

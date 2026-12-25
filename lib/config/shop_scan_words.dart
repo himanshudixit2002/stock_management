@@ -246,9 +246,9 @@ class ShopScanWords {
       'Bahut der lag gayi. Phir se kijiye.',
     ),
     'monthly_limit' => _t(
-      'You have used all photos for this month. You can still add products by barcode or by typing.',
-      'इस महीने की सब फ़ोटो हो गईं। आप बारकोड से या लिखकर सामान जोड़ सकते हैं।',
-      'Is mahine ki sab photo ho gayi. Aap barcode se ya likhkar saamaan jod sakte hain.',
+      'You have used all photos for this month. It starts again on the 1st. You can still add products by barcode or by typing.',
+      'इस महीने की सब फ़ोटो हो गईं। 1 तारीख से फिर शुरू होगा। आप बारकोड से या लिखकर सामान जोड़ सकते हैं।',
+      'Is mahine ki sab photo ho gayi. 1 tareekh se phir shuru hoga. Aap barcode se ya likhkar saamaan jod sakte hain.',
     ),
     'permission_denied' => _t(
       'You cannot add products yet. Ask the shop owner to allow you.',

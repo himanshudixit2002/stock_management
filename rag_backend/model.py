@@ -9,9 +9,11 @@ had to load before it could say anything.
   a day, and refuses when too much is asked in a minute. The next name in ``SPARES``
   is tried, which has an allowance of its own. After a few failures in a row
   everything is left alone for a minute, so that nobody waits for nothing.
-* **What it costs is counted**, by what it was asked for.
+* **What it costs is counted**, by what it was asked for, and for the device that asked.
+  One that has used its month's worth is told ``used_up``. See ``spending.py``.
 
-Tests put their own answers in with ``stand_in``; nothing here then goes out.
+Tests put their own answers in with ``stand_in``; nothing here then goes out. A server that
+is run by hand does not ask Google either: ``practice.py`` answers, unless ``AI_REAL=1``.
 """
 
 from __future__ import annotations
@@ -19,12 +21,16 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Sequence, Tuple
 
 import httpx
+
+import practice
+import spending
 
 PROJECT = os.environ.get("GCP_PROJECT", "stockmanagement-27af8")
 LOCATION = os.environ.get("GCP_LOCATION", "asia-south1")
@@ -49,7 +55,7 @@ StandIn = Callable[[str, str, List[Part], Optional[Dict[str, Any]]], str]
 
 
 class ModelError(Exception):
-    """``code``: rate_limited | timeout | unavailable | unreadable."""
+    """``code``: rate_limited | timeout | unavailable | unreadable | used_up | practice."""
 
     def __init__(self, code: str, detail: str = ""):
         super().__init__(f"{code}: {detail}" if detail else code)
@@ -112,6 +118,8 @@ def _key() -> str:
 def available() -> bool:
     if _stand_in is not None:
         return time.monotonic() >= _resting_until
+    if practice.on():
+        return True
     if os.environ.get("OFFLINE_MODE") == "1" and not _key():
         return False
     return time.monotonic() >= _resting_until
@@ -135,7 +143,7 @@ def _worked() -> None:
 
 def health() -> Dict[str, Any]:
     return {
-        "provider": "gemini-api" if _key() else "vertex",
+        "provider": "practice" if practice.on() else "gemini-api" if _key() else "vertex",
         "models": {"quick": QUICK, "strong": STRONG},
         "answering": time.monotonic() >= _resting_until and not last_error,
     }
@@ -170,8 +178,10 @@ def _bearer() -> str:
         return str(_credentials.token)
 
 
-def _where(model: str, stream: bool) -> Tuple[str, Dict[str, str]]:
-    verb = "streamGenerateContent?alt=sse" if stream else "generateContent"
+def _where(model: str, stream: bool, verb: str = "") -> Tuple[str, Dict[str, str]]:
+    if practice.on():
+        raise RuntimeError("Practising never asks Google.")
+    verb = verb or ("streamGenerateContent?alt=sse" if stream else "generateContent")
     key = _key()
     if key:
         return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:{verb}", {"x-goog-api-key": key}
@@ -235,33 +245,54 @@ def _read_error(name: str, status: int, body: str) -> ModelError:
     return _error(status, body)
 
 
+def _within_limit() -> None:
+    if spending.used_up():
+        raise ModelError("used_up")
+
+
+def _practised(purpose: str, parts: Sequence[Part]) -> str:
+    """An answer that costs nothing. It is counted as if it had, where there is a limit to try out."""
+    text = practice.reply(purpose, parts)
+    if text is None:
+        raise ModelError("practice", purpose)
+    meta = {"promptTokenCount": spending.unseen([{"parts": list(parts)}], 0, 0)["promptTokenCount"], "candidatesTokenCount": len(text) // 4}
+    usage.add(purpose, meta)
+    spending.count(QUICK, meta)
+    return text
+
+
 def ask(purpose: str, system: str, parts: Sequence[Part], *, schema: Optional[Dict[str, Any]] = None,
         model: str = "", timeout: float = 0, max_tokens: int = 2048, temperature: float = 0.0) -> str:
     """What the model wrote, from a thread. Raises [ModelError]."""
     global _client
+    _within_limit()
     if _stand_in is not None:
         return _from_stand_in(purpose, system, parts, schema)
+    if practice.on():
+        return _practised(purpose, parts)
     if not available():
         raise ModelError("unavailable", "resting" if _resting_until else "no model here")
     if _client is None:
         _client = httpx.Client(timeout=TIMEOUT_SECONDS)
     trouble: Optional[ModelError] = None
     for name in _names(model or QUICK):
-        body = _body(system, _contents(parts, ()), schema, name, max_tokens, temperature)
+        body, since = _body(system, _contents(parts, ()), schema, name, max_tokens, temperature), time.monotonic()
         try:
             url, headers = _where(name, False)
             reply = _client.post(url, headers=headers, json=body, timeout=timeout or TIMEOUT_SECONDS)
         except httpx.TimeoutException as exc:
             # Whoever asked has waited long enough; a second model is a second wait.
             _failed(f"{name} timed out")
+            _count_unseen(name, exc, body, since, max_tokens)
             raise ModelError("timeout", name) from exc
         except httpx.HTTPError as exc:
+            _count_unseen(name, exc, body, since, max_tokens)
             trouble = ModelError("unavailable", type(exc).__name__)
             continue
         if reply.status_code != 200:
             trouble = _read_error(name, reply.status_code, reply.text)
             continue
-        text = _finish(purpose, reply)
+        text = _finish(purpose, name, reply)
         if text is not None:
             return text
         trouble = ModelError("unavailable", f"{name}: not an answer")
@@ -269,31 +300,56 @@ def ask(purpose: str, system: str, parts: Sequence[Part], *, schema: Optional[Di
     raise trouble or ModelError("unavailable")
 
 
+def size(parts: Sequence[Part]) -> int:
+    """How many tokens [parts] are. Google counts them for nothing. Raises [ModelError] when nobody can say."""
+    if _stand_in is not None:
+        return 0
+    if practice.on():
+        return practice.size(parts)
+    if not available():
+        raise ModelError("unavailable", "no model here")
+    try:
+        url, headers = _where(QUICK, False, "countTokens")
+        reply = httpx.post(url, headers=headers, json={"contents": _contents(parts, ())}, timeout=8)
+        return int(reply.json()["totalTokens"])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise ModelError("unavailable", f"not counted: {type(exc).__name__}") from exc
+
+
 async def ask_async(purpose: str, system: str, parts: Sequence[Part], *, schema: Optional[Dict[str, Any]] = None,
                     model: str = "", timeout: float = 0, max_tokens: int = 1024, temperature: float = 0.0,
                     talk: Sequence[Tuple[str, str]] = ()) -> str:
     """The same without a thread. Raises [ModelError]."""
+    await asyncio.to_thread(_within_limit)
     if _stand_in is not None:
         await asyncio.sleep(0)
         return _from_stand_in(purpose, system, parts, schema)
+    if practice.on():
+        return await asyncio.to_thread(_practised, purpose, parts)
     if not available():
         raise ModelError("unavailable", "resting" if _resting_until else "no model here")
     trouble: Optional[ModelError] = None
     for name in _names(model or QUICK):
-        body = _body(system, _contents(parts, talk), schema, name, max_tokens, temperature)
+        body, since = _body(system, _contents(parts, talk), schema, name, max_tokens, temperature), time.monotonic()
         try:
             url, headers = await asyncio.to_thread(_where, name, False)
             reply = await _async_client().post(url, headers=headers, json=body, timeout=timeout or TIMEOUT_SECONDS)
         except httpx.TimeoutException as exc:
             _failed(f"{name} timed out")
+            await asyncio.to_thread(_count_unseen, name, exc, body, since, max_tokens)
             raise ModelError("timeout", name) from exc
+        except asyncio.CancelledError as exc:
+            # Whoever asked gave up before the timeout here: the setup talk does.
+            await asyncio.to_thread(_count_unseen, name, exc, body, since, max_tokens)
+            raise
         except httpx.HTTPError as exc:
+            await asyncio.to_thread(_count_unseen, name, exc, body, since, max_tokens)
             trouble = ModelError("unavailable", type(exc).__name__)
             continue
         if reply.status_code != 200:
             trouble = _read_error(name, reply.status_code, reply.text)
             continue
-        text = _finish(purpose, reply)
+        text = await asyncio.to_thread(_finish, purpose, name, reply)
         if text is not None:
             return text
         trouble = ModelError("unavailable", f"{name}: not an answer")
@@ -305,14 +361,19 @@ async def stream(purpose: str, system: str, parts: Sequence[Part], *, model: str
                  max_tokens: int = 700, temperature: float = 0.2,
                  talk: Sequence[Tuple[str, str]] = ()) -> AsyncIterator[str]:
     """The words as they are written. Raises [ModelError] only before the first one."""
+    await asyncio.to_thread(_within_limit)
     if _stand_in is not None:
         yield _from_stand_in(purpose, system, parts, None)
+        return
+    if practice.on():
+        for word in re.findall(r"\S+\s*", await asyncio.to_thread(_practised, purpose, parts)):
+            yield word
         return
     if not available():
         raise ModelError("unavailable", "resting" if _resting_until else "no model here")
     trouble: Optional[ModelError] = None
     for name in _names(model or QUICK):
-        body = _body(system, _contents(parts, talk), None, name, max_tokens, temperature)
+        body, since = _body(system, _contents(parts, talk), None, name, max_tokens, temperature), time.monotonic()
         meta: Dict[str, Any] = {}
         started = False
         try:
@@ -334,15 +395,18 @@ async def stream(purpose: str, system: str, parts: Sequence[Part], *, model: str
                         yield words
         except httpx.TimeoutException as exc:
             _failed(f"{name} timed out")
+            await asyncio.to_thread(_count_unseen, name, exc, body, since, max_tokens)
             if started:
                 return
             raise ModelError("timeout", name) from exc
         except (httpx.HTTPError, ValueError) as exc:
+            await asyncio.to_thread(_count_unseen, name, exc, body, since, max_tokens)
             if started:
                 return
             trouble = ModelError("unavailable", type(exc).__name__)
             continue
         usage.add(purpose, meta)
+        await asyncio.to_thread(spending.count, name, meta)
         _worked()
         return
     _failed(str(trouble))
@@ -359,12 +423,23 @@ def _async_client() -> httpx.AsyncClient:
     return client
 
 
-def _finish(purpose: str, reply: httpx.Response) -> Optional[str]:
+_NEVER_ASKED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.WriteError, httpx.WriteTimeout)
+
+
+def _count_unseen(name: str, exc: BaseException, body: Dict[str, Any], since: float, max_tokens: int) -> None:
+    """Google writes on when nobody waits any longer, and is paid for it. Not when it was never asked."""
+    if not isinstance(exc, _NEVER_ASKED):
+        spending.count(name, spending.unseen([body["systemInstruction"], *body["contents"]], time.monotonic() - since, max_tokens))
+
+
+def _finish(purpose: str, name: str, reply: httpx.Response) -> Optional[str]:
     """What was written, or None when this is no answer of Google's: the wifi of a hotel says 200 too."""
     try:
         found = reply.json()
         text = _text_of(found)
-        usage.add(purpose, found.get("usageMetadata") or {})
+        meta = found.get("usageMetadata") or {}
+        usage.add(purpose, meta)
+        spending.count(name, meta)
     except (ValueError, AttributeError, TypeError, KeyError, IndexError):
         return None
     _worked()
@@ -399,7 +474,7 @@ def parse(text: str) -> Dict[str, Any]:
 
 def warm() -> None:
     """Signs in ahead of the first question. Never fails."""
-    if _stand_in is None and available() and not _key():
+    if _stand_in is None and not practice.on() and available() and not _key():
         try:
             _bearer()
         except Exception as exc:

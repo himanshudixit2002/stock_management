@@ -136,10 +136,11 @@ settings stands in `CHAT_PROMPT`; keep that list true when the app changes.
 
 #### Checking it with the real model
 
-After a change of the prompt, the list of settings or the model:
+After a change of the prompt, the list of settings or the model. It costs money, so ask the
+owner first:
 
 ```bash
-cd rag_backend && venv/bin/python -m evals.setup_talk
+cd rag_backend && AI_REAL=1 venv/bin/python -m evals.setup_talk
 ```
 
 It asks about 310 lines the way owners type them, in English, Hinglish, Hindi and

@@ -23,5 +23,6 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ShopMedia(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        DeviceId(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
     }
 }

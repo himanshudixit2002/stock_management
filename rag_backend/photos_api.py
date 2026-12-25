@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -226,7 +227,8 @@ _LOOKING = ThreadPoolExecutor(max_workers=6, thread_name_prefix="photos")
 
 
 async def _looked_at(look: Any, *given: Any) -> Any:
-    return await asyncio.get_running_loop().run_in_executor(_LOOKING, look, *given)
+    # With what is known about this request: a bare thread would not know whom to count it for.
+    return await asyncio.get_running_loop().run_in_executor(_LOOKING, copy_context().run, look, *given)
 
 
 @router.post("/api/bills/scan", response_model=BillScanResponse)
