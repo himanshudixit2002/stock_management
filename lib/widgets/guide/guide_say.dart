@@ -19,6 +19,7 @@ class GuideSay extends StatelessWidget {
     this.action,
     this.onAction,
     this.target,
+    this.others = const [],
   });
 
   /// `{it}` in it is written bold: the words that are on the button.
@@ -35,8 +36,10 @@ class GuideSay extends StatelessWidget {
   final String? action;
   final VoidCallback? onAction;
 
-  /// What it is about, on the whole screen. It has a point towards it.
+  /// What it is about, on the whole screen. It has a point towards it, but not when
+  /// one of the [others] is in between: that would look like the one to press.
   final Rect? target;
+  final List<Rect> others;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +70,7 @@ class GuideSay extends StatelessWidget {
                   ? AppTheme.dividerStrongC(context)
                   : null,
               target: target,
+              others: others,
               box: () => context.findRenderObject() as RenderBox?,
             ),
             child: Material(
@@ -168,6 +172,7 @@ class _Bubble extends CustomPainter {
     required this.shadow,
     required this.edge,
     required this.target,
+    required this.others,
     required this.box,
   });
 
@@ -175,6 +180,7 @@ class _Bubble extends CustomPainter {
   final bool shadow;
   final Color? edge;
   final Rect? target;
+  final List<Rect> others;
   final RenderBox? Function() box;
 
   @override
@@ -189,15 +195,23 @@ class _Bubble extends CustomPainter {
       final below = here.center.dy > to.center.dy;
       final x = to.center.dx.clamp(here.left + 22, here.right - 22) - here.left;
       final y = below ? 0.0 : size.height, out = below ? -9.0 : 9.0;
-      shape = Path.combine(
-        PathOperation.union,
-        body,
-        Path()
-          ..moveTo(x - 10, y)
-          ..quadraticBezierTo(x - 1, y + out * .4, x, y + out)
-          ..quadraticBezierTo(x + 1, y + out * .4, x + 10, y)
-          ..close(),
+      final between = Rect.fromLTRB(
+        here.left + x - 6,
+        below ? to.bottom : here.bottom,
+        here.left + x + 6,
+        below ? here.top : to.top,
       );
+      if (between.height <= 0 || !others.any(between.overlaps)) {
+        shape = Path.combine(
+          PathOperation.union,
+          body,
+          Path()
+            ..moveTo(x - 10, y)
+            ..quadraticBezierTo(x - 1, y + out * .4, x, y + out)
+            ..quadraticBezierTo(x + 1, y + out * .4, x + 10, y)
+            ..close(),
+        );
+      }
     }
     if (shadow) canvas.drawShadow(shape, const Color(0x8007333F), 5, true);
     canvas.drawPath(shape, Paint()..color = color);
@@ -213,7 +227,10 @@ class _Bubble extends CustomPainter {
 
   @override
   bool shouldRepaint(_Bubble old) =>
-      old.color != color || old.target != target || old.edge != edge;
+      old.color != color ||
+      old.target != target ||
+      old.edge != edge ||
+      !identical(old.others, others);
 }
 
 /// Puts the bubble where [placeSay] says.

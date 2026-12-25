@@ -107,7 +107,7 @@ class _AskChikuState extends State<AskChiku> {
   static const _title = Say('What happened?', 'Kya hua?');
   static const _hint = Say('Speak or write', 'Boliye ya likhiye');
   static const _choose = Say('Or choose', 'Ya chuniye');
-  static const _hm = Say('Hmm… let me think.', 'Hmm… sochne do.');
+  static const _hm = Say('Hmm… let me think.', 'Hmm… sochne dijiye.');
   static const _come = Say(
     '{it}! Come, I show you.',
     '{it}! Chaliye, dikhata hoon.',
@@ -242,7 +242,8 @@ class _AskChikuState extends State<AskChiku> {
     _asked++;
     // A choice was tapped: nobody has said anything.
     if (tapped) _said = '';
-    _focus.unfocus();
+    // On a computer one goes on typing.
+    if (!widget.layer.isDesk) _focus.unfocus();
     if (!topic.isPage) {
       _him.play(switch (topic.id) {
         'answer.hello' => Move.hello,

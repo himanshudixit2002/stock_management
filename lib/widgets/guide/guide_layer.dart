@@ -1024,6 +1024,7 @@ class GuideLayerState extends State<GuideLayer>
         text: (runner.finds ? way.say : _notInList).of(language),
         it: spot.words,
         target: spot.rect,
+        others: _others,
         count: runner.at == GuideAt.here || runner.of < 2
             ? null
             : language == GuideTongue.hindi

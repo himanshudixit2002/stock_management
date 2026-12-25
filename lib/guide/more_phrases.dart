@@ -639,7 +639,7 @@ const Map<String, String> morePhrases = {
       'saare page dikhao|sab option dikhao|poora menu|show all pages|'
       'all options|full menu|I want to see everything|सारे पेज दिखाओ',
   'home':
-      'home par jana hai|pehla page|wapas home|go to home|first page|'
+      'home par jana hai|wapas home|go to home|'
       'main page|होम पर जाना है',
   'search':
       'kuch dhundhna hai|search karna hai|search kahan hai|find something|'

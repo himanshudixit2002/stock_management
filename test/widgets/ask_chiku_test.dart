@@ -317,6 +317,11 @@ void main() {
       final box = tester.widget<TextField>(find.byKey(const Key('talk-box')));
       // On a phone the keyboard would lie over the choices.
       expect(box.focusNode!.hasFocus, width > 700, reason: '$width');
+      // Nor does an answer take it away.
+      await ask(tester, 'hello');
+      await pass(tester, 1.4);
+      expect(find.textContaining('Good that you are here'), findsOneWidget);
+      expect(box.focusNode!.hasFocus, width > 700, reason: '$width');
       await close(tester);
     }
   });

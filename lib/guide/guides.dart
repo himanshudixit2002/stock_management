@@ -97,7 +97,7 @@ const _newProduct = [
   GuideStep([
     Way(
       Target.key(Key('form-price')),
-      Say('What do you sell it for?', 'Kitne mein bechte ho?'),
+      Say('What do you sell it for?', 'Kitne mein bechte hain?'),
       by: Doing.typing,
     ),
   ]),
@@ -487,7 +487,7 @@ const Map<String, Guide> guides = {
           Target.key(GuidePart.condition),
           Say(
             'Is it good or broken? Say it here.',
-            'Sahi hai ya toota? Yahan batao.',
+            'Sahi hai ya toota? Yahan bataiye.',
           ),
           by: Doing.look,
         ),
@@ -543,7 +543,7 @@ const Map<String, Guide> guides = {
     done: Target.key(ValueKey('done')),
     said: Say(
       'Done! You can send them the slip now.',
-      'Ho gaya! Ab unhe parchi bhej sakte ho.',
+      'Ho gaya! Ab unhe parchi bhej sakte hain.',
     ),
     alsoOn: {AppRoutes.customerDetail},
   ),
@@ -561,7 +561,7 @@ const Map<String, Guide> guides = {
           Target.words('Who sells these?'),
           Say(
             'First say who sells these. Tap here.',
-            'Pehle batao yeh kaun bechta hai. Yahan dabaiye.',
+            'Pehle bataiye yeh kaun bechta hai. Yahan dabaiye.',
           ),
         ),
       ]),

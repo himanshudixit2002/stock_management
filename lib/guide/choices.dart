@@ -34,7 +34,7 @@ abstract final class Choices {
   static const _firstDay = [
     Choice(Say('Add my products', 'Mera saamaan jodna'), 'firstProducts'),
     Choice(
-      Say('Fit the app to my shop', 'App meri dukaan jaisa banao'),
+      Say('Fit the app to my shop', 'App meri dukaan jaisa banana hai'),
       'features.setup',
     ),
     Choice(Say('Make my first bill', 'Pehla bill banana hai'), 'createInvoice'),
