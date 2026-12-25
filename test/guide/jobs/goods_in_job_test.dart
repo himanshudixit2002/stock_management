@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/screens/goods_in/goods_in_screen.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
@@ -34,7 +36,7 @@ void main() {
         'stockIn',
         does: {
           'Who brought it?': Newcomer.onWords(tester, 'Sharma Traders'),
-          'What came? Tap it.': Newcomer.onWords(tester, 'Lux'),
+          'What came? Tap it': Newcomer.onWords(tester, 'Lux'),
           'Type its name': Newcomer.types(tester, 'Lux', enter: true),
           'Type how many came': size == phone
               ? Newcomer.onPad(tester, '20')
@@ -69,6 +71,32 @@ void main() {
       );
       await somebody.follow();
       expect((await shop.saved('salt'))['quantity'], 17);
+      await somebody.close();
+    });
+
+    testWidgets('a helper may only write a new name down, $where', (
+      tester,
+    ) async {
+      final shop = GoodsApp(user: person(may: {AppPermissions.stockIn: true}));
+      await shop.pump(tester, app: page, size: size);
+      final somebody = Newcomer(
+        tester,
+        'stockIn',
+        does: {
+          'Who brought it?': Newcomer.onWords(tester, 'Sharma Traders'),
+          'What came? Tap it': (_) => Newcomer.types(tester, 'Dettol')(
+            tester.getRect(find.byKey(const Key('goods-in-words'))),
+          ),
+          'Tap the right one': Newcomer.onWords(tester, 'Write "Dettol" down'),
+          'Type the name of what came': Newcomer.types(tester, 'Dettol'),
+          'Type its name': Newcomer.types(tester, 'Dettol', enter: true),
+          'Type how many came': size == phone
+              ? Newcomer.onPad(tester, '6')
+              : (_) async => tester.testTextInput.enterText('6'),
+        },
+      );
+      await somebody.follow();
+      expect(find.text('It is written down.'), findsOneWidget);
       await somebody.close();
     });
 

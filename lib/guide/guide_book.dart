@@ -29,6 +29,7 @@ class Topic {
     this.setting,
     this.permission,
     this.partOf,
+    this.on,
     this.needId,
     this.shows,
     this.answer = const [],
@@ -56,6 +57,13 @@ class Topic {
 
   /// The topic it needs as well: a new bill needs bills.
   final String? partOf;
+
+  /// The topic whose page this job is done on, when the page has several: "Take
+  /// money" on "Who owes".
+  final Topic? on;
+
+  /// The words on the button that opens its page.
+  String get pageName => on?.name ?? name;
 
   /// The [BusinessNeed] whose moving picture and three steps are its own.
   final String? needId;
@@ -100,6 +108,13 @@ class Topic {
     'billing.businessProfile',
     'billing.taxId',
     'billing.upi',
+    'takeMoney',
+    'askMoney',
+    'paySupplier',
+    'giveBack',
+    'takeKeyBack',
+    'billAddress',
+    'billPhone',
   };
 
   /// The names on the way there, for somebody who goes alone.
@@ -107,7 +122,16 @@ class Topic {
     required bool onDesk,
     Set<String> onHome = const {},
   }) {
+    if (on case final page?) {
+      final way = page.wayByHand(onDesk: onDesk, onHome: onHome);
+      // A setting is a line on its page, and this one is another line.
+      if (page.setting == null) return way;
+      return [...way.take(way.length - 1), onTheLine[id] ?? name];
+    }
     if (id == 'firstProducts') return ['Products', 'the plus'];
+    if (id.startsWith('switch.')) {
+      return ['Settings', 'Everything the app can do', name];
+    }
     if (tab != null) return [name];
     if (feature case final feature?) {
       if (onDesk && !DeskMenu.elsewhere.contains(feature.id)) return [name];
@@ -124,6 +148,8 @@ class Topic {
       'createSalesOrder' => ['Customer orders', name],
       'allFeatures' => ['Home', name],
       'billingSettings' || 'everything' => ['Settings', name],
+      // It has another name in the menu, and none on a phone.
+      'notifications' => onDesk ? ['Alerts'] : ['Home', 'the bell'],
       _ => [name],
     };
   }
@@ -138,8 +164,8 @@ class Topic {
     final hindi = tongue == GuideTongue.hindi;
     if (onDesk && way.length == 1) {
       return hindi
-          ? 'Agli baar: $name, baayein menu mein.'
-          : 'Next time: $name, in the menu on the left.';
+          ? 'Agli baar: ${way.single}, baayein menu mein.'
+          : 'Next time: ${way.single}, in the menu on the left.';
     }
     return hindi
         ? 'Agli baar: ${way.join(', phir ')}.'
@@ -157,6 +183,12 @@ typedef WhyNot = ({Say say, Topic? instead});
 /// its Hinglish sentence.
 abstract final class GuideBook {
   static final List<Topic> all = [
+    ..._pagesOfApp,
+    for (final (id, name, on, permission) in _jobs)
+      _ofJob(id, name, _pagesOfApp.firstWhere((t) => t.id == on), permission),
+  ];
+
+  static final List<Topic> _pagesOfApp = [
     for (final entry in [...FeatureMap.all, ...FeatureMap.parts])
       // Nova has no page of her own.
       if (entry.id != 'aiAssistant') _ofFeature(entry),
@@ -316,6 +348,41 @@ abstract final class GuideBook {
       ),
   ];
 
+  /// Jobs that share their page with another one: their name, the topic of that page,
+  /// and what somebody must be allowed besides opening it.
+  ///
+  /// "Who brought it back?" does not help somebody whose oil goes back to the
+  /// supplier. So each of them is a wish of its own.
+  static const List<(String, String, String, String?)> _jobs = [
+    ('takeMoney', 'Take money', 'aging', AppPermissions.recordPayments),
+    ('askMoney', 'Ask for the money', 'aging', null),
+    ('paySupplier', 'Pay a supplier', 'aging', AppPermissions.recordPayments),
+    ('sellOnCredit', 'Sell now, money later', 'createInvoice', null),
+    ('giveBack', 'Give back to a supplier', 'returns', null),
+    ('takeKeyBack', 'Take a key back', 'userManagement', null),
+    ('billAddress', 'Address on the bill', 'billing.businessProfile', null),
+    ('billPhone', 'Phone on the bill', 'billing.businessProfile', null),
+  ];
+
+  static Topic _ofJob(String id, String name, Topic page, String? permission) =>
+      Topic(
+        id: id,
+        name: name,
+        what: _about(id, name),
+        route: page.route,
+        arguments: page.arguments,
+        tab: page.tab,
+        permission: permission,
+        partOf: page.id,
+        on: page,
+        // Sell, see who owes, remind them.
+        needId: id == 'sellOnCredit' ? 'credit' : null,
+        shows: switch (onTheLine[id]) {
+          final line? => Target.words(line),
+          null => null,
+        },
+      );
+
   static const _askOwner = Say(
     'Only the owner can open this for you.',
     'Yeh sirf maalik aapke liye khol sakte hain.',
@@ -390,16 +457,25 @@ abstract final class GuideBook {
           plan: vis.plan,
         ),
       );
-      if (!seen) return (say: _askOwner, instead: null);
+      if (!seen) {
+        final gate = leaf.visibility.gates
+            .where((gate) => !vis.gates.isOn(gate))
+            .firstOrNull;
+        if (gate == null) return (say: _askOwner, instead: null);
+        return vis.has(AppPermissions.manageCompanySettings)
+            ? (say: _isOff, instead: _switchFor((need) => need.gate == gate))
+            : (say: _ownerTurnedOff, instead: null);
+      }
     }
     return null;
   }
 
   /// Where the owner turns [topic] on.
-  static Topic _switchOf(Topic topic) {
-    final need = BusinessNeeds.all
-        .where((need) => need.features.contains(topic.id))
-        .firstOrNull;
+  static Topic _switchOf(Topic topic) =>
+      _switchFor((need) => need.features.contains(topic.id));
+
+  static Topic _switchFor(bool Function(BusinessNeed need) isIt) {
+    final need = BusinessNeeds.all.where(isIt).firstOrNull;
     if (need == null) return byId('features.modules')!;
     return Topic(
       id: 'switch.${need.id}',

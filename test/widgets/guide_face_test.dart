@@ -5,13 +5,16 @@ import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
+import 'package:stock_management/screens/settings/settings_screen.dart';
 import 'package:stock_management/widgets/desk/desk_shell.dart';
 import 'package:stock_management/widgets/floating_bottom_nav.dart'
     show FloatingNavTabKind;
+import 'package:stock_management/widgets/guide/ask_chiku.dart';
 import 'package:stock_management/widgets/guide/guide_face.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
 import 'package:stock_management/widgets/page_scaffold.dart';
 
+import '../guide/jobs/newcomer.dart' show JobApp;
 import '../helpers/firebase_test_setup.dart';
 import '../helpers/screen_shots.dart';
 import '../screens/inside/people_test_app.dart';
@@ -123,6 +126,7 @@ void main() {
   setUpAll(() async {
     await setupFirebaseForTests();
     await loadAppFonts();
+    await GuideLayer.ready();
   });
 
   Future<void> show(
@@ -177,13 +181,53 @@ void main() {
     final semantics = tester.ensureSemantics();
     await show(tester, AppBar(title: const Text('Damage')));
     expect(find.bySemanticsLabel(GuideFace.label), findsOneWidget);
-    final touch = tester.getSize(
-      find
-          .ancestor(of: find.byType(ChikuDoor), matching: find.byType(SizedBox))
-          .first,
-    );
-    expect(touch.height, greaterThanOrEqualTo(44));
     semantics.dispose();
+  });
+
+  testWidgets('a thumb finds him, also beside his picture', (tester) async {
+    await show(tester, AppBar(title: const Text('Damage')));
+    final at = tester.getCenter(find.byType(ChikuDoor));
+    for (final beside in const [
+      Offset(-23, 0),
+      Offset(23, 0),
+      Offset(0, -23),
+      Offset(0, 23),
+      Offset(-22, 22),
+    ]) {
+      await tester.tapAt(at + beside);
+      await tester.pumpAndSettle();
+      expect(find.byType(AskChiku), findsOneWidget, reason: '$beside');
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AskChiku), findsNothing);
+    }
+  });
+
+  testWidgets('Settings has his door once, on every width', (tester) async {
+    for (final width in const [360.0, 700.0, 900.0, 1366.0]) {
+      await PeopleShop().show(
+        tester,
+        const SizedBox(),
+        app: JobApp(
+          home: const Scaffold(body: SettingsScreen(isTab: true)),
+          tab: FloatingNavTabKind.settings,
+          pages: (_) => null,
+        ),
+        width: width,
+        height: 800,
+        settles: false,
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(tester.takeException(), isNull, reason: '$width');
+      expect(find.byType(ChikuDoor), findsOneWidget, reason: '$width');
+      expect(find.byType(ChikuDoor).hitTestable(), findsOneWidget);
+      // On a small phone the page has its name, as the other three have.
+      if (width < 600) expect(find.text('Settings'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    }
   });
 
   testWidgets('the smallest phone with large letters has room for him', (

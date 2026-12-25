@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../widgets/floating_bottom_nav.dart' show FloatingBottomNav;
+import '../widgets/shimmer_loading.dart' show ShimmerLoading;
 import 'guide_parts.dart';
 import 'target.dart';
 
 /// Something on the screen that a guide can point at.
 class Seen {
-  Seen._(this._element, this.words, {required this.canPress});
+  Seen._(this._eyes, this._element, this.words, {required this.canPress});
 
+  final Eyes _eyes;
   final Element _element;
 
   /// What stands on it.
@@ -22,7 +24,7 @@ class Seen {
   /// False once its page has gone, or has been built anew without it.
   bool get isThere => _element.mounted && Eyes._isDrawn(_element);
 
-  Rect get rect => _rectOf(_element.renderObject! as RenderBox);
+  Rect get rect => _eyes._rectOf(_element);
 
   bool get hasCursor {
     final at = FocusManager.instance.primaryFocus?.context;
@@ -56,9 +58,6 @@ class Seen {
   }
 }
 
-Rect _rectOf(RenderBox box) =>
-    MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
-
 /// Everything there is to see, gathered in one walk through the page.
 class _Sight {
   _Sight(this.roots) {
@@ -78,6 +77,8 @@ class _Sight {
           low.add(e);
         case AutocompleteHighlightedOption():
           choices.add(e);
+        case ShimmerLoading() || ProgressIndicator(value: null):
+          isLoading = true;
         case GuideMark(when: true, :final part):
           (byKey[part] ??= []).add(e);
         default:
@@ -101,6 +102,9 @@ class _Sight {
   final List<Element> press = [], low = [], choices = [];
   final List<ScrollableState> lists = [];
 
+  /// Something still turns or shimmers.
+  bool isLoading = false;
+
   void _say(Element e, String? said) {
     if (said != null && said.trim().isNotEmpty) {
       words.add((e, said.trim(), Eyes._plain(said)));
@@ -116,8 +120,21 @@ class Eyes {
   final Iterable<Element> Function() roots;
 
   /// The whole app without Chiku. His own words may lie over what he looks for, and
-  /// do not hide it from him.
+  /// do not hide it from him. Every place is measured on it: over it may be a strip.
   final RenderBox? Function()? ground;
+
+  RenderBox? get _ground => switch (ground?.call()) {
+    final app? when app.attached && app.hasSize => app,
+    _ => null,
+  };
+
+  Rect _rectOf(Element e) {
+    final box = e.renderObject! as RenderBox;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(_ground),
+      Offset.zero & box.size,
+    );
+  }
 
   /// Between two pictures nothing changes, so it is gathered once for each.
   _Sight? _sight;
@@ -134,9 +151,16 @@ class Eyes {
   Seen? find(Target target) =>
       _all(target).where((seen) => _inReach(seen, whole: false)).firstOrNull;
 
+  /// The page waits for what belongs on it.
+  bool get isLoading => _now.isLoading;
+
   /// The same, and brings it into view first. A page that shows it already stands
-  /// still.
-  Future<Seen?> bring(Target target, {Duration ride = Duration.zero}) async {
+  /// still. [goesOn] is asked while it goes through a long list.
+  Future<Seen?> bring(
+    Target target, {
+    Duration ride = Duration.zero,
+    bool Function()? goesOn,
+  }) async {
     final here = find(target);
     if (here != null && _inReach(here, whole: true)) return here;
     var found = _all(target).firstOrNull;
@@ -159,7 +183,7 @@ class Eyes {
           list.jumpTo(next.clamp(0, list.maxScrollExtent));
         }
         await WidgetsBinding.instance.endOfFrame;
-        if (!list.hasPixels) return null;
+        if (!list.hasPixels || !(goesOn?.call() ?? true)) return null;
         found = _all(target).firstOrNull;
       }
     }
@@ -181,7 +205,7 @@ class Eyes {
     void walk(Element e) {
       if (list != null) return;
       if (e.widget is Material && _isDrawn(e)) {
-        list = _rectOf(e.renderObject! as RenderBox);
+        list = _rectOf(e);
         return;
       }
       e.visitChildElements(walk);
@@ -195,7 +219,7 @@ class Eyes {
   /// a message with its "Undo", or the bar with the tabs.
   double? get foot => [
     for (final e in _now.low)
-      if (_isDrawn(e)) _rectOf(e.renderObject! as RenderBox).top,
+      if (_isDrawn(e)) _rectOf(e).top,
   ].fold(null, (top, at) => math.min(top ?? at, at));
 
   /// Everything a finger can press now, but for what [but] is and stands on. A whole
@@ -203,11 +227,11 @@ class Eyes {
   List<Rect> free({Rect? but}) => {
     for (final e in _now.press)
       if (e.mounted && _isDrawn(e))
-        if (_rectOf(e.renderObject! as RenderBox) case final rect
+        if (_rectOf(e) case final rect
             when rect.height < 170 &&
                 !(but?.inflate(2).contains(rect.center) ?? false) &&
                 !(but != null && rect.contains(but.center)) &&
-                _inReach(Seen._(e, '', canPress: true), whole: false))
+                _inReach(Seen._(this, e, '', canPress: true), whole: false))
           rect,
   }.toList();
 
@@ -254,7 +278,7 @@ class Eyes {
       if (!isIt(plain) || !e.mounted || !_isDrawn(e)) continue;
       final on = _pressable(e);
       if (!found.any((s) => identical(s._element, on ?? e))) {
-        found.add(Seen._(on ?? e, said, canPress: on != null));
+        found.add(Seen._(this, on ?? e, said, canPress: on != null));
       }
     }
     // What can be pressed comes before a heading with the same words.
@@ -300,13 +324,13 @@ class Eyes {
     var nearest = double.infinity;
     for (final e in _now.press) {
       if (!e.mounted || !_isDrawn(e)) continue;
-      final r = _rectOf(e.renderObject! as RenderBox);
+      final r = _rectOf(e);
       final below = r.top >= from.top - 4 && r.top <= from.bottom + 90;
       final besides = r.left <= from.right && r.right >= from.left;
       final far = (r.top - from.top).abs() + (r.left - from.left).abs() * .3;
       if (below && besides && r.height < 160 && far < nearest - .5) {
         nearest = far;
-        best = Seen._(e, label.words, canPress: true);
+        best = Seen._(this, e, label.words, canPress: true);
       }
     }
     return best;
@@ -314,7 +338,8 @@ class Eyes {
 
   Iterable<Seen> _byKey(Key key) => [
     for (final e in _now.byKey[key] ?? const <Element>[])
-      if (e.mounted && _isDrawn(e)) Seen._(e, _wordsIn(e), canPress: true),
+      if (e.mounted && _isDrawn(e))
+        Seen._(this, e, _wordsIn(e), canPress: true),
   ];
 
   static String _wordsIn(Element e) {
@@ -347,7 +372,7 @@ class Eyes {
       return const [];
     }
     final isHere = _now.press.any((e) => identical(e, box));
-    return [if (isHere && _isDrawn(box)) Seen._(box, '', canPress: true)];
+    return [if (isHere && _isDrawn(box)) Seen._(this, box, '', canPress: true)];
   }
 
   /// Whether a finger can get at it. With [whole] all of it has to be in view.
@@ -358,11 +383,13 @@ class Eyes {
     if (view == null) return false;
     // The keyboard lies over the lower end.
     final ratio = view.devicePixelRatio, full = view.physicalSize / ratio;
+    final app = _ground, over = app?.localToGlobal(Offset.zero).dy ?? 0;
+    final end = full.height - view.viewInsets.bottom / ratio - over;
     final screen = Rect.fromLTRB(
       0,
       0,
-      full.width,
-      full.height - view.viewInsets.bottom / ratio,
+      app?.size.width ?? full.width,
+      math.min(app?.size.height ?? end, end),
     );
     final rect = seen.rect;
     if (rect.isEmpty) return false;
@@ -395,9 +422,9 @@ class Eyes {
 
   bool _isOnTop(RenderObject it, Offset at, int view) {
     final HitTestResult hit;
-    if (ground?.call() case final app? when app.attached && app.hasSize) {
+    if (_ground case final app?) {
       hit = BoxHitTestResult();
-      app.hitTest(hit as BoxHitTestResult, position: app.globalToLocal(at));
+      app.hitTest(hit as BoxHitTestResult, position: at);
     } else {
       hit = HitTestResult();
       WidgetsBinding.instance.hitTestInView(hit, at, view);

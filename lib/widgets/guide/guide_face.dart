@@ -8,12 +8,13 @@ import 'guide_layer.dart';
 /// Chiku's round door, in the bar of a page. A tap calls him.
 ///
 /// It is not there where he does not live: before signing in, on a camera, at the
-/// counter, and in a test that is about something else.
+/// counter, and in a test that is about something else. Nor beside the menu of a
+/// computer, which has it.
 class GuideFace extends StatelessWidget {
   const GuideFace({
     super.key,
     this.size = 40,
-    this.margin = const EdgeInsets.only(right: 10),
+    this.margin = const EdgeInsets.only(right: 6),
   });
 
   final double size;
@@ -25,7 +26,7 @@ class GuideFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layer = GuideLayer.of(context);
-    if (layer == null) return const SizedBox.shrink();
+    if (layer == null || Desk.hasMenu(context)) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: DeskNav.instance,
       builder: (context, _) => !layer.isOffered
@@ -34,16 +35,20 @@ class GuideFace extends StatelessWidget {
               padding: margin,
               child: Tooltip(
                 message: label,
-                child: SizedBox(
+                child: Semantics(
+                  button: true,
+                  label: label,
+                  excludeSemantics: true,
+                  onTap: layer.call,
                   // A finger needs more room than his door has.
-                  width: size < 44 ? size + 4 : size,
-                  height: 48,
-                  child: Center(
-                    child: ChikuDoor(
-                      key: GuideLayer.door,
-                      size: size,
-                      label: label,
-                      onTap: layer.call,
+                  child: InkResponse(
+                    onTap: layer.call,
+                    radius: size / 2 + 6,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Center(
+                        child: ChikuDoor(key: GuideLayer.door, size: size),
+                      ),
                     ),
                   ),
                 ),

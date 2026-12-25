@@ -1,12 +1,18 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/guide/guide_book.dart';
+import 'package:stock_management/guide/guide_runner.dart';
 import 'package:stock_management/providers/home_customization_provider.dart';
 import 'package:stock_management/screens/home/home_tab.dart';
+import 'package:stock_management/widgets/chiku/chiku_door.dart';
+import 'package:stock_management/widgets/desk/desk_nav.dart';
+import 'package:stock_management/widgets/guide/ask_chiku.dart';
+import 'package:stock_management/widgets/guide/chiku_hello.dart';
+import 'package:stock_management/widgets/guide/guide_layer.dart';
+import 'package:stock_management/widgets/guide/guide_say.dart';
 
 import '../../day/day_test_app.dart';
+import '../../guide/jobs/newcomer.dart' show JobApp;
 import '../../helpers/firebase_test_setup.dart';
 import '../../helpers/screen_shots.dart';
 
@@ -16,6 +22,7 @@ void main() {
   setUpAll(() async {
     await setupFirebaseForTests();
     await loadAppFonts();
+    await GuideLayer.ready();
   });
 
   testWidgets('Home of a new shop explains nothing by itself', (tester) async {
@@ -45,11 +52,55 @@ void main() {
     }
   });
 
-  test('nothing opens by itself after signing in', () {
-    // Who signs in lands on Home. No page is pushed on top of it from there.
-    final app = File('lib/app.dart').readAsStringSync();
-    expect(app, isNot(contains('AppRoutes.')));
-    expect(app, isNot(contains('pushNamed(')));
+  testWidgets('the first minutes: one hello, and then nothing by itself', (
+    tester,
+  ) async {
+    for (final size in const [Size(360, 760), Size(1366, 768)]) {
+      final shop = DayShop()
+        ..products = []
+        ..bills = [];
+      final pages = <String?>[];
+      await shop.show(
+        tester,
+        const SizedBox(),
+        size: size,
+        app: JobApp(
+          home: const Scaffold(body: HomeTab()),
+          somebody: 'new-owner',
+          pages: (route) {
+            pages.add(route.name);
+            return null;
+          },
+        ),
+      );
+      Future<void> pass(double seconds) async {
+        for (var i = 0; i < seconds * 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await pass(8);
+      expect(find.byType(ChikuHello), findsOneWidget, reason: '$size');
+      expect(find.text('Need any help? Just ask me.'), findsOneWidget);
+      await tester.tap(find.text('Okay'));
+      await pass(2);
+      expect(find.byType(ChikuHello), findsNothing);
+      final layer = tester.state<GuideLayerState>(find.byType(GuideLayer));
+      for (var tenSeconds = 0; tenSeconds < 18; tenSeconds++) {
+        await pass(10);
+        expect(DeskNav.instance.page, isNull);
+        expect(DeskNav.instance.cover, isNull);
+        expect(layer.runner.at, GuideAt.home);
+        expect(find.byType(ChikuHello), findsNothing);
+        expect(find.byType(AskChiku), findsNothing);
+        expect(find.byType(GuideSay), findsNothing);
+      }
+      expect(pages, isEmpty, reason: 'no page was opened, also not setup');
+      expect(find.byType(ChikuDoor).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    }
   });
 
   test('what the old guides offered, he has', () {

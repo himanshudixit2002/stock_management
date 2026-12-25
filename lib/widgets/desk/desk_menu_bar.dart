@@ -224,7 +224,9 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                             small: small,
                             onTap: _askNova,
                           ),
-                        if (GuideLayer.of(context) case final guide?)
+                        // At the counter and on a camera he does not come.
+                        if (GuideLayer.of(context) case final guide?
+                            when guide.isOffered)
                           MenuLine(
                             picture: const ChikuDoor(
                               key: GuideLayer.door,

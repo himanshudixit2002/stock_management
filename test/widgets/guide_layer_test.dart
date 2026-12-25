@@ -30,11 +30,19 @@ int _pressed = 0;
 int _left = 28;
 
 class _App extends StatelessWidget {
-  const _App({this.letters = 1, this.still = false, this.keyboard = 0});
+  const _App({
+    this.letters = 1,
+    this.still = false,
+    this.keyboard = 0,
+    this.strip = 0,
+  });
 
   final double letters;
   final bool still;
   final double keyboard;
+
+  /// Over the whole app, while a platform admin looks into a shop.
+  final double strip;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -47,10 +55,17 @@ class _App extends StatelessWidget {
         textScaler: TextScaler.linear(letters),
         viewInsets: EdgeInsets.only(bottom: keyboard),
       ),
-      child: GuideLayer(
-        navigatorKey: _pages,
-        products: () => {'chai': (name: 'Masala Chai', quantity: _left)},
-        child: DeskShell(navigatorKey: _pages, child: child!),
+      child: Column(
+        children: [
+          SizedBox(height: strip),
+          Expanded(
+            child: GuideLayer(
+              navigatorKey: _pages,
+              products: () => {'chai': (name: 'Masala Chai', quantity: _left)},
+              child: DeskShell(navigatorKey: _pages, child: child!),
+            ),
+          ),
+        ],
       ),
     ),
     onGenerateRoute: (settings) => PageRouteBuilder<void>(
@@ -58,6 +73,8 @@ class _App extends StatelessWidget {
       pageBuilder: (_, _, _) => switch (settings.name) {
         '/' => const _Home(),
         '/job' => const _Job(),
+        '/slow' => const _Slow(),
+        '/long' => const _Long(),
         _ => _Plain(settings.name!),
       },
     ),
@@ -104,8 +121,69 @@ class _HomeState extends State<_Home> {
             child: const Text('The job'),
           ),
         ),
+        const SizedBox(height: 160),
+        Center(
+          child: TextButton(
+            onPressed: () => Navigator.pushNamed(context, '/other'),
+            child: const Text('My own business'),
+          ),
+        ),
         const SizedBox(height: 900),
       ],
+    ),
+  );
+}
+
+/// Still fetches what belongs on it.
+class _Slow extends StatefulWidget {
+  const _Slow();
+
+  @override
+  State<_Slow> createState() => _SlowState();
+}
+
+class _SlowState extends State<_Slow> {
+  bool _isHere = false;
+  late final _comes = Timer(
+    const Duration(seconds: 6),
+    () => setState(() => _isHere = true),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _comes.isActive;
+  }
+
+  @override
+  void dispose() {
+    _comes.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _bar('Slow'),
+    body: Center(
+      child: _isHere
+          ? FilledButton(onPressed: () {}, child: const Text('Metro'))
+          : const CircularProgressIndicator(),
+    ),
+  );
+}
+
+final _list = ScrollController();
+
+class _Long extends StatelessWidget {
+  const _Long();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _bar('Long'),
+    body: ListView.builder(
+      controller: _list,
+      itemCount: 2000,
+      itemBuilder: (_, i) => ListTile(title: Text('Row $i'), onTap: () {}),
     ),
   );
 }
@@ -183,6 +261,7 @@ const _guide = Guide(
     GuideStep([Way(Target.start('Put '), _tap)]),
   ],
   done: Target.words('1 thing is in.'),
+  changes: Changes.up,
 );
 
 Topic _topic({Guide? guide = _guide, String route = '/job'}) => Topic(
@@ -216,9 +295,15 @@ void main() {
     double letters = 1,
     bool still = false,
     double keyboard = 0,
+    double strip = 0,
     HomeCustomizationProvider? home,
   }) async {
-    final app = _App(letters: letters, still: still, keyboard: keyboard);
+    final app = _App(
+      letters: letters,
+      still: still,
+      keyboard: keyboard,
+      strip: strip,
+    );
     await PeopleShop().show(
       tester,
       const SizedBox(),
@@ -479,12 +564,121 @@ void main() {
     await pass(tester, .5);
     unawaited(layer.runner.start(_topic()));
     await pass(tester, 3);
-    expect(
-      tester.getSemantics(find.byType(GuideSay)),
-      isSemantics(isLiveRegion: true),
+    // The mark and the words are on the same thing, or nothing is said.
+    final read = find.semantics.byPredicate(
+      (node) => node.flagsCollection.isLiveRegion,
     );
-    expect(find.bySemanticsLabel(RegExp('Stop')), findsOneWidget);
+    expect(read, findsOne);
+    expect(read.evaluate().single.label, 'Tap Metro.');
+    // "Stop" is a button of its own.
+    expect(find.bySemanticsLabel('Stop'), findsOneWidget);
     semantics.dispose();
+    await close(tester);
+  });
+
+  testWidgets('they go somewhere else while he names the button', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    unawaited(layer.runner.start(_topic()));
+    await pass(tester, 1.6);
+    expect(layer.runner.at, GuideAt.here);
+    await tester.tap(find.text('My own business'));
+    await pass(tester, 4);
+    expect(DeskNav.instance.page, '/other');
+    expect(layer.runner.at, GuideAt.home);
+    expect(layer.isOut, isFalse);
+    await close(tester);
+  });
+
+  testWidgets('they press the button before he does: he goes on at once', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    unawaited(layer.runner.start(_topic()));
+    await pass(tester, 1.6);
+    await tester.tap(find.text('The job'));
+    await pass(tester, 1.2);
+    expect((layer.runner.at, layer.runner.number), (GuideAt.step, 1));
+    expect(
+      _pages.currentState!.canPop() && find.byType(_Job).evaluate().length == 1,
+      isTrue,
+      reason: 'the page is there once',
+    );
+    await close(tester);
+  });
+
+  testWidgets('a strip over the app: the ring is still round the button', (
+    tester,
+  ) async {
+    for (final strip in const [0.0, 60.0]) {
+      final layer = await open(tester, strip: strip);
+      _pages.currentState!.pushNamed('/job');
+      await pass(tester, .5);
+      unawaited(layer.runner.start(_topic()));
+      await pass(tester, 3);
+      final button = tester.getRect(find.widgetWithText(FilledButton, 'Metro'));
+      final top = tester.getTopLeft(find.byType(GuideLayer));
+      final ring = layer.runner.spot!.rect.shift(top);
+      expect((ring.top - button.top).abs(), lessThan(8), reason: '$strip');
+      expect((ring.bottom - button.bottom).abs(), lessThan(8));
+      // And the finger is where he thinks it is.
+      await tester.tap(find.text('Metro'));
+      await pass(tester, 2);
+      expect(layer.runner.number, 2, reason: '$strip');
+      await close(tester);
+    }
+  });
+
+  testWidgets('with less movement he goes along as well', (tester) async {
+    final layer = await open(tester, still: true);
+    _pages.currentState!.pushNamed('/job');
+    await pass(tester, .5);
+    unawaited(layer.runner.start(_topic()));
+    await pass(tester, 2);
+    final before = layer.him.at;
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -90));
+    await pass(tester, .6);
+    expect(layer.him.at.dy, closeTo(before.dy - 90, 14));
+    final button = tester.getRect(find.widgetWithText(FilledButton, 'Metro'));
+    expect(layer.runner.spot!.rect.top, closeTo(button.top, 8));
+    layer.runner.stop();
+    await pass(tester, .5);
+    expect(layer.isOut, isFalse);
+    // No timer of his is left behind.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('the page still loads when he comes: he waits for it', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    _pages.currentState!.pushNamed('/slow');
+    await pass(tester, .5);
+    unawaited(layer.runner.start(_topic(route: '/slow')));
+    await pass(tester, 4);
+    expect(layer.runner.at, GuideAt.walking);
+    expect(find.byType(GuideSay), findsNothing);
+    await pass(tester, 3.5);
+    expect((layer.runner.at, layer.runner.number), (GuideAt.step, 1));
+    await close(tester);
+  });
+
+  testWidgets('"Stop" while he looks through a long list: it stands still', (
+    tester,
+  ) async {
+    final layer = await open(tester);
+    _pages.currentState!.pushNamed('/long');
+    await pass(tester, .5);
+    unawaited(layer.runner.start(_topic(route: '/long')));
+    await pass(tester, 1);
+    expect(_list.offset, greaterThan(0));
+    layer.runner.stop();
+    await pass(tester, .2);
+    final there = _list.offset;
+    await pass(tester, 2);
+    expect(_list.offset, there);
     await close(tester);
   });
 

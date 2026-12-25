@@ -45,6 +45,7 @@ class JobApp extends StatelessWidget {
     this.products,
     this.home,
     this.tab = FloatingNavTabKind.home,
+    this.somebody,
   });
 
   final Widget? Function(RouteSettings settings) pages;
@@ -55,6 +56,9 @@ class JobApp extends StatelessWidget {
 
   /// Which of the four places [home] is.
   final FloatingNavTabKind tab;
+
+  /// Who is signed in, for his one hello. Without it he says none.
+  final String? somebody;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +95,7 @@ class JobApp extends StatelessWidget {
     builder: (context, child) => GuideLayer(
       navigatorKey: _pages,
       products: products,
+      person: somebody == null ? null : () => somebody,
       child: DeskShell(navigatorKey: _pages, child: child!),
     ),
     onGenerateRoute: (settings) => MaterialPageRoute<void>(
@@ -234,6 +239,8 @@ class Newcomer {
     for (var i = 0; i < most * 30; i++) {
       if (isSo()) return;
       await tester.pump(const Duration(microseconds: 33333));
+      // What was begun on the real clock, before the page was there, ends on it.
+      if (i % 10 == 9) await tester.runAsync(() async {});
     }
     _stuck(why);
   }

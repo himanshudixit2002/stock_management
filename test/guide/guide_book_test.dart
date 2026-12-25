@@ -107,7 +107,9 @@ void main() {
     for (final topic in GuideBook.all) {
       final id = topic.needId;
       // "Billing" and "New Bill" are both about making one.
-      if (id == null || topic.id == 'createInvoice') continue;
+      if (id == null || topic.id == 'createInvoice' || topic.on != null) {
+        continue;
+      }
       expect(NeedGuide.of(id).opens, topic.id);
     }
     // They go with billing in the shop's settings. The picture is about a bill.
@@ -140,6 +142,69 @@ void main() {
       expect(route, isNotNull, reason: '${topic.id} ${topic.route}');
     }
   });
+
+  test('a job that shares its page: where it is, who may, and the way', () {
+    final jobs = GuideBook.all.where((t) => t.on != null).toList();
+    expect(jobs, hasLength(8));
+    for (final job in jobs) {
+      final page = job.on!;
+      expect((job.route, job.tab), (page.route, page.tab), reason: job.id);
+      expect(job.pageName, page.name, reason: job.id);
+      expect(job.name, isNot(page.name), reason: job.id);
+      // With steps of its own: "What is this page for?" does not do the job.
+      expect(job.guide, isNotNull, reason: job.id);
+      expect(job.guide, isNot(same(page.guide)), reason: job.id);
+      // Nobody gets to the page by another name.
+      const nothing = <String, bool>{};
+      expect(GuideBook.whyNot(job, vis(permissions: nothing)), isNotNull);
+    }
+    // Who may look at it, but not take money.
+    final looks = {...owner, AppPermissions.recordPayments: false};
+    final take = GuideBook.byId('takeMoney')!;
+    expect(
+      GuideBook.whyNot(take, vis(permissions: looks))!.say.en,
+      contains('Only the owner'),
+    );
+    expect(GuideBook.whyNot(take.on!, vis(permissions: looks)), isNull);
+    // The page has its name in the menu, and a line in Settings its own.
+    expect(
+      take.nextTime(GuideTongue.english, onDesk: true),
+      'Next time: Who owes, in the menu on the left.',
+    );
+    expect(
+      GuideBook.byId('billAddress')!.wayByHand(onDesk: false).last,
+      'Address',
+    );
+    expect(
+      GuideBook.byId('billing.businessProfile')!.wayByHand(onDesk: false).last,
+      'Shop name',
+    );
+  });
+
+  test(
+    'somebody turned bills off: he shows the switch, or says who did it',
+    () {
+      const noBills = FeatureGateState(billing: false);
+      final line = GuideBook.byId('billing.taxId')!;
+      final forOwner = GuideBook.whyNot(line, vis(gates: noBills))!;
+      expect(forOwner.say.en, contains('off in your shop'));
+      expect(forOwner.instead!.name, BusinessNeeds.byId('billing')!.title);
+      // The switch is somewhere else than the page.
+      expect(forOwner.instead!.wayByHand(onDesk: false), [
+        'Settings',
+        'Everything the app can do',
+        BusinessNeeds.byId('billing')!.title,
+      ]);
+
+      final helper = {...owner, AppPermissions.manageCompanySettings: false};
+      final due = GuideBook.whyNot(
+        GuideBook.byId('sellOnCredit')!,
+        vis(gates: noBills, permissions: helper),
+      )!;
+      expect(due.say.en, 'The owner has switched this off.');
+      expect(due.instead, isNull);
+    },
+  );
 
   test('he says why a page stays shut, and where the switch is', () {
     final returns = GuideBook.byId('returns')!;

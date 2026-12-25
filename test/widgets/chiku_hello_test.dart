@@ -177,24 +177,37 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a tap on the parcel brings him out at once', (tester) async {
-    await open(tester);
-    await pass(tester, 2);
-    final button = find.widgetWithText(FilledButton, 'Okay');
-    double seen() => tester
-        .widget<AnimatedOpacity>(
-          find.ancestor(of: button, matching: find.byType(AnimatedOpacity)),
-        )
-        .opacity;
-    expect(seen(), 0);
-    await tester.tapAt(const Offset(180, 260));
-    await pass(tester, 1.8);
-    expect(hello, findsOneWidget, reason: 'the words come before the end');
-    expect(seen(), 1);
-    await tester.tap(button);
-    await pass(tester, 1.4);
-    expect(hello, findsNothing);
-    await close(tester);
+  testWidgets('somebody in a hurry: one tap for all the words, one to end it', (
+    tester,
+  ) async {
+    // On the parcel, while it falls, and when half of it is said.
+    for (final seconds in const [1.9, 2.6, 5.0]) {
+      SharedPreferences.setMockInitialValues({});
+      await open(tester);
+      await pass(tester, seconds);
+      expect(hello, findsOneWidget, reason: 'after $seconds');
+      double seen(Finder what) => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(of: what, matching: find.byType(AnimatedOpacity))
+                .first,
+          )
+          .opacity;
+      final button = find.widgetWithText(FilledButton, 'Okay');
+      expect(seen(button), 0);
+      await tester.tapAt(const Offset(30, 700));
+      await pass(tester, .3);
+      expect(hello, findsOneWidget, reason: 'the words come before the end');
+      expect(seen(button), 1);
+      expect(seen(find.text('Need any help? Just ask me.')), 1);
+      // The second tap may be anywhere, too.
+      await tester.tapAt(const Offset(30, 700));
+      await pass(tester, 1.1);
+      expect(hello, findsNothing, reason: 'after $seconds');
+      final kept = await SharedPreferences.getInstance();
+      expect(kept.getBool('guide_hello_u1'), isTrue);
+      await close(tester);
+    }
   });
 
   testWidgets('he ends exactly where his door is', (tester) async {

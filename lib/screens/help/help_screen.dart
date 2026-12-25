@@ -123,7 +123,7 @@ class HelpScreen extends StatelessWidget {
             icon: Icons.question_answer_rounded,
             title: topic.name,
             index: i,
-            onTap: () => GuideLayer.of(context)?.call(topic.name),
+            onTap: () => GuideLayer.of(context)?.call(topic),
           ),
     ],
   );
@@ -154,25 +154,29 @@ class HelpScreen extends StatelessWidget {
 /// Opens a compact in-app feedback sheet. Submissions are stored per company in
 /// Firestore via [FeedbackService]; if that write fails (e.g. rules not yet
 /// deployed) the user is offered an email fallback so feedback is never lost.
-Future<void> showFeedbackSheet(BuildContext context) {
+///
+/// [wish] is what somebody has said already, for something the app does not have.
+Future<void> showFeedbackSheet(BuildContext context, {String wish = ''}) {
   return showSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     constraints: Responsive.sheetConstraints(context),
-    builder: (_) => const _FeedbackSheet(),
+    builder: (_) => _FeedbackSheet(wish),
   );
 }
 
 class _FeedbackSheet extends StatefulWidget {
-  const _FeedbackSheet();
+  const _FeedbackSheet(this.wish);
+
+  final String wish;
 
   @override
   State<_FeedbackSheet> createState() => _FeedbackSheetState();
 }
 
 class _FeedbackSheetState extends State<_FeedbackSheet> {
-  final TextEditingController _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.wish);
   final FeedbackService _service = FeedbackService();
 
   /// What is sent, and the words for it.
@@ -181,7 +185,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     'Bug': 'Something is wrong',
     'Feature request': 'I wish for something',
   };
-  String _category = 'General';
+  late String _category = widget.wish.isEmpty ? 'General' : 'Feature request';
   bool _submitting = false;
 
   @override

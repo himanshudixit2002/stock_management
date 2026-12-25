@@ -79,6 +79,9 @@ class GuideStep {
   final bool maybe;
 }
 
+/// What a job does to the number of a product.
+enum Changes { up, down, both }
+
 /// A job, from its page to its end, step by step.
 class Guide {
   const Guide({
@@ -86,6 +89,7 @@ class Guide {
     this.done,
     this.told,
     this.said,
+    this.changes,
     this.alsoOn = const {},
   }) : assert(
          done != null || told != null,
@@ -103,6 +107,10 @@ class Guide {
 
   /// What he says then, when "Done!" is not enough.
   final Say? said;
+
+  /// Then he also says "28 is now 48". Null: the job is about something else, and a
+  /// number that changes meanwhile was changed by somebody else.
+  final Changes? changes;
 
   /// Other pages that belong to the job, by their routes.
   final Set<String> alsoOn;

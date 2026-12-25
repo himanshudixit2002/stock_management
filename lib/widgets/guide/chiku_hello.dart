@@ -215,13 +215,13 @@ class ChikuHelloState extends State<ChikuHello>
     return true;
   }
 
-  /// First he comes out of his parcel, so that the words are never missed. Then he
+  /// First all of it is there at once, so that the words are never missed. Then he
   /// goes.
   @override
   void touched() {
     switch (_act) {
       case _Act.arrives:
-        _t = math.max(_t, _said > 0 ? _pops + 1.3 : _pops);
+        _t = math.max(_t, _pops + 1.3);
       case _Act.speaks:
         _leave(seen: true);
       case _Act.leaves:
@@ -246,7 +246,7 @@ class ChikuHelloState extends State<ChikuHello>
     });
   }
 
-  /// His round door as it is drawn now, on the whole screen.
+  /// His round door as it is drawn now, on the stage.
   Rect? get disc {
     final k = Curves.easeInOutCubic.transform(_flown);
     if ((_from, _to) case (final from?, final to?)) {
@@ -260,7 +260,8 @@ class ChikuHelloState extends State<ChikuHello>
     }
     final box = _place.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
-    final at = box.localToGlobal(Offset.zero) & box.size;
+    final stage = _stage.currentContext?.findRenderObject();
+    final at = box.localToGlobal(Offset.zero, ancestor: stage) & box.size;
     final large = math.min(150.0, at.shortestSide / 2);
     return Rect.fromCircle(
       center: at.center,
@@ -298,12 +299,13 @@ class ChikuHelloState extends State<ChikuHello>
     ];
     final talk = Semantics(
       container: true,
-      liveRegion: true,
       explicitChildNodes: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MergeSemantics(
+          Semantics(
+            container: true,
+            liveRegion: true,
             child: Column(
               children: [
                 for (final (i, line) in words.indexed)
@@ -483,16 +485,12 @@ class _Stage extends CustomPainter {
     );
     final disc = at.disc;
     if (disc == null) return;
-    final stage = at._stage.currentContext?.findRenderObject();
-    final here = stage is RenderBox
-        ? disc.shift(-stage.localToGlobal(Offset.zero))
-        : disc;
     final k = Curves.easeInOutCubic.transform(at._flown);
     final fades = at._act == _Act.leaves && at._to == null;
     canvas
       ..save()
-      ..translate(here.center.dx, here.center.dy)
-      ..scale(here.width / 200);
+      ..translate(disc.center.dx, disc.center.dy)
+      ..scale(disc.width / 200);
     if (fades) {
       canvas.saveLayer(
         null,

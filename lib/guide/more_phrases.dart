@@ -36,9 +36,23 @@ const Map<String, String> morePhrases = {
       'create a bill for a customer|new invoice|create invoice|write a bill|'
       'bill for Sharma ji|make a GST bill|tax invoice for a customer|'
       'I sold something and need a bill|send a bill on WhatsApp|'
-      'bill with the customer name|I need to give a proper bill|'
-      'बिल बनाना है|बिल कैसे बनाएं|ग्राहक का बिल बनाना है|जीएसटी बिल बनाना है|'
-      'पक्का बिल देना है|पर्ची बनानी है',
+      'bill with the customer name|I need to give a proper bill|बिल बनाना है|'
+      'बिल कैसे बनाएं|ग्राहक का बिल बनाना है|जीएसटी बिल बनाना है|'
+      'पक्का बिल देना है|पर्ची बनानी है|GST bill for a company|'
+      'a proper bill for an office|naam daal kar bill banana hai|'
+      'pakka bill chahiye|a bill for the school|नाम के साथ बिल चाहिए',
+  'sellOnCredit':
+      'He took goods and will pay later|Udhaar likhna hai Pappu ka|'
+      'Bahi khaate mein naam chadhao|उधार सामान दिया, लिखना है|udhaar dena hai|'
+      'udhaar kaise likhe|udhaar mein diya|take now pay later|'
+      'give goods on credit|उधार देना है|udhaar likhna hai|udhaar becha|'
+      'udhaar le gaya|udhaar maal diya|udhaar bill banana hai|'
+      'abhi le gaya paisa baad mein dega|paisa kal dega|khate mein likhna hai|'
+      'khate mein likh do|naam khate mein chadhana hai|mahine ke end mein dega|'
+      'credit par diya|credit bill banana hai|'
+      'he takes it now and pays tomorrow|sell on credit|sell on udhaar|'
+      'bill with money later|he will pay next week|write it in his khata|'
+      'उधार लिखना है|उधार ले गया|पैसा बाद में देगा|खाते में लिखना है',
   'fastPos':
       'counter par bheed hai|jaldi jaldi bill banana hai|jaldi bill kaise banaye|'
       'line lagi hai|customer khada hai|fatafat bill|bahut grahak khade hain|'
@@ -60,20 +74,40 @@ const Map<String, String> morePhrases = {
       'yesterday\'s bill|the customer wants the old bill again|'
       'print the bill again|send the bill once more|cancel a bill|'
       'there is a mistake in a bill|change a bill I made|list of invoices|'
-      'पुराना बिल देखना है|सारे बिल दिखाओ|बिल दोबारा प्रिंट करना है|बिल कहाँ है',
+      'पुराना बिल देखना है|सारे बिल दिखाओ|बिल दोबारा प्रिंट करना है|'
+      'बिल कहाँ है|kal wala bill nikalo|purana bill nikalna hai|parso ka bill|'
+      'bill mein zyada paise lag gaye|the bill is too high|'
+      'the amount on the bill is wrong|bill ki rakam galat hai',
   'returns':
       'grahak ne saman wapas kiya|customer maal wapas laya|maal wapas aaya hai|'
       'customer wapas karne aaya hai|saman wapas lena hai|return kaise kare|'
-      'return lena hai|customer ko pasand nahi aaya|customer badalna chahta hai|'
-      'size badalna hai customer ko|bech diya tha wapas aa gaya|'
-      'kharab nikla grahak wapas laya|paisa wapas karna hai grahak ko|'
-      'refund karna hai|supplier ko maal wapas karna hai|company ko wapas bhejna hai|'
-      'customer gives it back|a customer brought it back|take a return|'
-      'how to do a return|the customer does not want it any more|'
-      'he wants to exchange it|give the money back to the customer|'
-      'refund a customer|send goods back to the supplier|credit note banana hai|'
-      'ग्राहक ने सामान वापस किया|माल वापस आया है|वापस लेना है|पैसा वापस करना है|'
-      'सप्लायर को माल वापस करना है',
+      'return lena hai|customer ko pasand nahi aaya|'
+      'customer badalna chahta hai|size badalna hai customer ko|'
+      'bech diya tha wapas aa gaya|kharab nikla grahak wapas laya|'
+      'paisa wapas karna hai grahak ko|refund karna hai|customer gives it back|'
+      'a customer brought it back|take a return|how to do a return|'
+      'the customer does not want it any more|he wants to exchange it|'
+      'give the money back to the customer|refund a customer|'
+      'credit note banana hai|ग्राहक ने सामान वापस किया|माल वापस आया है|'
+      'वापस लेना है|पैसा वापस करना है|it came back|the shirt came back|'
+      'maal wapis aaya|saman wapis aaya|customer wapis de gaya|'
+      'it does not work, he brought it back|he returned it|wapsi hui hai|'
+      'वापसी हुई है',
+  'giveBack':
+      'Send expired strips back to the distributor|'
+      'Company will take back the unsold material|'
+      'Kharab maal supplier ko bhejna hai wapas|सप्लायर को माल वापस भेजना है|'
+      'supplier ko maal wapas karna hai|company ko wapas bhejna hai|'
+      'send goods back to the supplier|सप्लायर को माल वापस करना है|'
+      'supplier ko wapas dena hai|supplier ne galat maal bheja|'
+      'galat maal aaya wapas bhejna hai|expired maal company ko wapas|'
+      'distributor ko wapas dena hai|company ko kharab maal dena hai|'
+      'purana maal supplier le jaayega|unki gaadi mein wapas bhejna hai|'
+      'party ko maal lautana hai|return to the supplier|'
+      'give it back to the supplier|the company takes it back|'
+      'wrong goods from the supplier|the supplier sent broken goods|'
+      'return expired goods to the company|कंपनी को माल लौटाना है|'
+      'एक्सपायर माल वापस भेजना है|सप्लायर ने गलत माल भेजा',
   'damage':
       'kuch toot gaya|saman toot gaya|anda toot gaya|glass toot gaya|'
       'maal kharab ho gaya|doodh phat gaya|sabzi sad gayi|chuha kha gaya|'
@@ -87,18 +121,21 @@ const Map<String, String> morePhrases = {
       'कुछ टूट गया|माल खराब हो गया|सामान टूट गया|चूहा खा गया|फेंकना पड़ा|चोरी हो गया',
   'adjust':
       'ginti galat hai|ginti galat aa rahi hai|stock galat dikha raha hai|'
-      'stock galat hai|number galat hai|stock theek karna hai|stock sahi karna hai|'
-      'app mein 10 hai par dukaan mein 8|dukaan mein kam hai app mein zyada|'
-      'shelf par kam hai|quantity theek karni hai|quantity galat hai|'
+      'stock galat hai|number galat hai|stock theek karna hai|'
+      'stock sahi karna hai|app mein 10 hai par dukaan mein 8|'
+      'dukaan mein kam hai app mein zyada|shelf par kam hai|'
+      'quantity theek karni hai|quantity galat hai|'
       'stock kam karna hai galti se zyada likh diya|stock update karna hai|'
       'galti se zyada daal diya|galti se do baar chadha diya|'
-      'ek item ka stock badalna hai|asli ginti alag hai|'
-      'the number is wrong|stock is wrong|the count is wrong|fix the stock|'
-      'correct the quantity|app shows 10 but I have 8|the shelf has less|'
+      'ek item ka stock badalna hai|asli ginti alag hai|the number is wrong|'
+      'stock is wrong|the count is wrong|fix the stock|correct the quantity|'
+      'app shows 10 but I have 8|the shelf has less|'
       'the shelf has more than the app|change the quantity of one product|'
       'I entered the wrong quantity|the stock shows minus|set the stock right|'
-      'स्टॉक गलत है|गिनती गलत है|स्टॉक ठीक करना है|दुकान में कम है ऐप में ज़्यादा|'
-      'मात्रा गलत है',
+      'स्टॉक गलत है|गिनती गलत है|स्टॉक ठीक करना है|'
+      'दुकान में कम है ऐप में ज़्यादा|मात्रा गलत है|'
+      'app 10 bata raha hai par 8 hai|app zyada dikha raha hai|'
+      'app galat bata raha hai|dabbe mein kam hai app mein zyada',
   'stockOut':
       'maal bahar gaya|maal nikalna hai|dukaan ke kaam mein liya|'
       'ghar ke liye liya|khud ke liye nikala|muft mein diya|free sample diya|'
@@ -111,36 +148,74 @@ const Map<String, String> morePhrases = {
       'माल बाहर गया|घर के लिए लिया|मुफ्त में दिया|दुकान में इस्तेमाल किया|स्टॉक घटाना है',
   'aging':
       'udhaar kiska hai|kis kis ka udhaar baaki hai|kisko paisa dena hai mujhe|'
-      'kis kis se paisa lena hai|udhaar wapas aaya|customer ne paisa diya|'
-      'udhaar ka paisa aaya|paisa jama karna hai|customer ne udhaar chukaya|'
-      'udhaar chuka diya|khata dekhna hai|khata kholna hai|paisa lena baaki hai|'
+      'kis kis se paisa lena hai|khata dekhna hai|khata kholna hai|'
+      'paisa lena baaki hai|udhaar ki list|lena baaki|who has to pay me|'
+      'who still owes|money to collect|pending money|show the khata|'
+      'who must pay me today|किसका उधार बाकी है|पैसा लेना बाकी है|'
+      'खाता देखना है|How much does Mohan owe me|Khaata kitna chadh gaya unka|'
+      'Kiske paas mera paisa phasa hai|kiska paisa baaki hai|'
+      'kitne logon ka paisa baaki hai|customers who owe money|'
+      'list of people who owe me|who has not paid yet|kitna udhaar baaki hai|'
+      'total udhaar kitna hai|किसका पैसा बाकी है|बकाया कितना है|'
+      'कितना उधार बाकी है|किस पर कितना बाकी है',
+  'takeMoney':
+      'udhaar wapas aaya|customer ne paisa diya|udhaar ka paisa aaya|'
+      'paisa jama karna hai|customer ne udhaar chukaya|udhaar chuka diya|'
+      'a customer paid his dues|he paid the old amount|'
+      'take money from a customer|receive a payment|the customer came to pay|'
+      'ग्राहक ने पैसा दिया|उधार चुकाया|purana paisa de diya|usne paisa de diya|'
+      'paisa de gaya|udhaar ka paisa de diya|bakaya chuka diya|'
+      'paisa wapas de diya|khate mein paisa jama karo|'
+      'grahak paisa dene aaya hai|aadha paisa de gaya|'
+      'payment aaya hai udhaar ka|udhaar vapas mila|khate ka paisa mila|'
+      'he gave me the old money|he pays his udhaar|they paid what they owed|'
+      'somebody pays me|write down that he paid|half of the money came|'
+      'पुराना पैसा दे दिया|उधार वापस आया|खाते में पैसा जमा करना है|'
+      'Ramesh gave two thousand rupees, note it|'
+      'Grahak ne paise diye, chadhane hain|Vasooli ki entry karni hai|'
+      'ग्राहक से मिले पैसे दर्ज करने हैं|usne hisaab clear kar diya|'
+      'pura hisaab chukta kar diya|he settled his account|'
+      'got 500 rupees from Ramesh|I got money from a customer|'
+      'udhaar jama karna hai|udhaari jama karni hai',
+  'askMoney':
       'baaki paisa kaise lu|vasooli karni hai|paise maangne hain|'
-      'yaad dilana hai paise ke liye|udhaar ki list|lena baaki|'
-      'who has to pay me|who still owes|a customer paid his dues|'
-      'he paid the old amount|take money from a customer|receive a payment|'
-      'collect my money|money to collect|pending money|remind them to pay|'
-      'the customer came to pay|show the khata|who must pay me today|'
-      'किसका उधार बाकी है|ग्राहक ने पैसा दिया|उधार चुकाया|पैसा लेना बाकी है|'
-      'खाता देखना है|वसूली करनी है',
+      'yaad dilana hai paise ke liye|collect my money|remind them to pay|'
+      'वसूली करनी है|Send a polite message asking for dues|'
+      'Baaki paise ka WhatsApp yaad dilao|बकाया याद दिलाने का संदेश भेजें|'
+      'udhaar maangna hai|udhaar kaise maangu|'
+      'paisa maangne ka message bhejna hai|sabko yaad dilana hai|'
+      'takaza karna hai|paise ka reminder bhejna hai|ask for my money|'
+      'send a reminder|send a payment reminder|how do I ask them to pay|'
+      'message to pay|उधार मांगना है|पैसे मांगने हैं|याद दिलाना है',
+  'paySupplier':
+      'supplier ko paisa dena hai|supplier ko payment kiya|I paid my supplier|'
+      'सप्लायर को पैसा दिया|supplier ka paisa chukana hai|'
+      'company ko paisa diya|distributor ko payment karna hai|'
+      'supplier ka baaki kitna hai|party ko paisa diya|'
+      'maine supplier ko cheque diya|supplier ka udhaar chukana hai|'
+      'pay the supplier|pay my supplier|I gave money to the supplier|'
+      'what do I owe my supplier|pay the distributor|I have to pay the company|'
+      'सप्लायर को पैसा देना है|कंपनी को पैसा दिया|सप्लायर का बकाया',
   'creditControl':
-      'udhaar dena hai|udhaar kaise likhe|udhaar mein diya|udhaar kitna de sakte hain|'
-      'udhaar ki limit|limit lagani hai udhaar par|zyada udhaar nahi dena|'
-      'udhaar band karna hai|isko aur udhaar mat do|5000 se zyada udhaar nahi|'
-      'take now pay later|give goods on credit|how much credit may he have|'
+      'udhaar kitna de sakte hain|udhaar ki limit|limit lagani hai udhaar par|'
+      'zyada udhaar nahi dena|udhaar band karna hai|isko aur udhaar mat do|'
+      '5000 se zyada udhaar nahi|how much credit may he have|'
       'set a credit limit|stop giving him credit|credit limit|'
       'he may owe five thousand at most|no more udhaar for this customer|'
-      'उधार देना है|उधार की लिमिट|और उधार मत दो|उधार बंद करना है',
+      'उधार की लिमिट|और उधार मत दो|उधार बंद करना है',
   'purchaseOrders':
       'maal mangwana hai|maal mangana hai|order dena hai supplier ko|'
       'supplier ko order bhejna hai|kya kya mangwana hai|khareedna hai|'
       'maal kharidna hai|kharidari ki list|list bhejni hai distributor ko|'
       'whatsapp par order bhejna hai supplier ko|company ko order dena hai|'
       'saman lana hai mandi se|kal kya lana hai|order karna hai|'
-      'I need to buy goods|order from the supplier|send an order to my supplier|'
-      'what should I buy|make a buying list|shopping list for the shop|'
-      'reorder|order more stock|purchase order|write what to buy|'
-      'call the distributor for more|I want to order goods|'
-      'माल मंगवाना है|सप्लायर को ऑर्डर देना है|क्या क्या खरीदना है|खरीदारी की लिस्ट',
+      'I need to buy goods|order from the supplier|'
+      'send an order to my supplier|what should I buy|make a buying list|'
+      'shopping list for the shop|reorder|order more stock|purchase order|'
+      'write what to buy|call the distributor for more|I want to order goods|'
+      'माल मंगवाना है|सप्लायर को ऑर्डर देना है|क्या क्या खरीदना है|'
+      'खरीदारी की लिस्ट|mangane ki parchi banani hai|dobara mangana hai|'
+      'मंगाने की पर्ची बनानी है',
   'lowStock':
       'kya khatam ho raha hai|kya kya khatam hone wala hai|kaunsa maal kam hai|'
       'kam bacha hai kya|stock khatam|kya nahi bacha|kaunsa saman khatam ho gaya|'
@@ -153,24 +228,41 @@ const Map<String, String> morePhrases = {
       'helper jodna hai|naya helper|staff ko jodna hai|staff add karna hai|'
       'ladke ko app dena hai|bhai ko app dikhana hai|beta bhi app chalayega|'
       'biwi ko bhi app chahiye|doosre phone par app chalana hai|'
-      'do log ek saath app chalaye|naukar ko app dena hai|worker ko login dena hai|'
-      'munshi ko access dena hai|staff ko nikalna hai|helper ko hatana hai|'
+      'do log ek saath app chalaye|naukar ko app dena hai|'
+      'worker ko login dena hai|munshi ko access dena hai|'
       'kaam wale ko key deni hai|add a helper|add my staff|add a worker|'
       'give the app to my brother|my son should use it too|'
       'my wife helps in the shop|let somebody else use the app|'
-      'use the app on two phones|give a key to a helper|remove a worker|'
+      'use the app on two phones|give a key to a helper|'
       'a new boy started today|login for my staff|share the app with my helper|'
       'हेल्पर जोड़ना है|स्टाफ को ऐप देना है|नया लड़का रखा है|भाई को ऐप देना है|'
-      'कर्मचारी जोड़ना है',
+      'कर्मचारी जोड़ना है|I hired a new girl|new girl at the counter|'
+      'naye naukar ko bhi jodna hai|नए नौकर को जोड़ना है|'
+      'नए लड़के को ऐप में शामिल करना है',
+  'takeKeyBack':
+      'Remove the worker who left the job|Jo chhod gaya usko hatao|'
+      'नौकरी छोड़ने वाले को हटाना है|staff ko nikalna hai|helper ko hatana hai|'
+      'remove a worker|helper chala gaya|ladka kaam chhod gaya|'
+      'naukar ko nikal diya|staff ka app band karna hai|'
+      'uska login band karna hai|usko app se hatana hai|chaabi wapas leni hai|'
+      'purane staff ko hatana hai|worker ko nikalna hai|ladke ko hatana hai|'
+      'remove a helper|remove my staff|delete a helper|take the key back|'
+      'my worker left|he does not work here any more|lock him out of the app|'
+      'stop his login|I fired somebody|हेल्पर को हटाना है|लड़का काम छोड़ गया|'
+      'स्टाफ को निकालना है|उसका लॉगिन बंद करना है|usko hata do|isko hatao|'
+      'woh ladka ab nahi aata|ab woh kaam par nahi aata|'
+      'remove him from the shop|he left, close his app',
   'transfer':
       'godown bhejna hai|godown se dukaan lana hai|godown se maal lana hai|'
-      'doosri dukaan bhejna hai|ek jagah se doosri jagah|branch ko maal bhejna hai|'
-      'dukaan se godown|maal shift karna hai|godown ka maal dukaan mein|'
-      'maal idhar se udhar karna hai|send to my godown|bring it from the godown|'
-      'move goods to the other shop|shift stock to the second shop|'
-      'send stock to another branch|from the warehouse to the shop|'
-      'transfer stock|move it to another place|'
-      'गोदाम भेजना है|गोदाम से दुकान लाना है|दूसरी दुकान भेजना है|माल शिफ्ट करना है',
+      'doosri dukaan bhejna hai|ek jagah se doosri jagah|'
+      'branch ko maal bhejna hai|dukaan se godown|maal shift karna hai|'
+      'godown ka maal dukaan mein|maal idhar se udhar karna hai|'
+      'send to my godown|bring it from the godown|move goods to the other shop|'
+      'shift stock to the second shop|send stock to another branch|'
+      'from the warehouse to the shop|transfer stock|move it to another place|'
+      'गोदाम भेजना है|गोदाम से दुकान लाना है|दूसरी दुकान भेजना है|'
+      'माल शिफ्ट करना है|store se dukaan mein laana|'
+      'upar ke store se neeche laana|peeche wale kamre se laana hai',
   'changePrices':
       'daam badalna hai|daam badalne hain|rate badalna hai|price change karna hai|'
       'rate badh gaya|daam badh gaye|naya rate daalna hai|MRP badal gayi|'
@@ -252,7 +344,9 @@ const Map<String, String> morePhrases = {
       'advance diya hai customer ne|kisi ke liye bacha ke rakhna hai|'
       'keep it for a customer|keep it aside|he will come tomorrow for it|'
       'reserve it|put it away for somebody|do not sell this, it is booked|'
-      'ग्राहक के लिए रखना है|अलग रखना है|कल लेने आएगा',
+      'ग्राहक के लिए रखना है|अलग रखना है|कल लेने आएगा|'
+      'keep this for him till Friday|shaam tak alag rakhna|'
+      'woh shanivaar ko lenge|iske naam se rakh do',
   'release':
       'lene nahi aaya|wapas shelf par rakhna hai|rakha hua chhodna hai|'
       'customer ne mana kar diya|ab nahi chahiye usko|booking cancel|'
@@ -269,7 +363,9 @@ const Map<String, String> morePhrases = {
       'old deliveries|see what came before|when did it come last|'
       'deliveries of this month|price of what came|the delivery was wrong|'
       'purchase history|purchase ki list|supplier se kya kya aaya tha|'
-      'पहले क्या माल आया था|पुरानी डिलीवरी दिखाओ',
+      'पहले क्या माल आया था|पुरानी डिलीवरी दिखाओ|pichli baar kis bhav aaya tha|'
+      'pichli baar kitne mein diya tha|last time what did he charge|'
+      'what did I pay for it last time|usne pehle kis rate mein diya tha',
   'stockTake':
       'poori dukaan ginni hai|saara stock ginna hai|stock ginna hai|'
       'stock check karna hai|saal ki ginti|mahine ki ginti|sab kuch ginna hai|'
@@ -294,11 +390,11 @@ const Map<String, String> morePhrases = {
       'खर्चा लिखना है|किराया दिया|बिजली का बिल भरा|तनख्वाह दी|दुकान का खर्चा',
   'paymentsLedger':
       'kis kis ne paisa diya|kitna paisa aaya|paisa kisko diya|payment ki list|'
-      'supplier ko paisa dena hai|supplier ko payment kiya|UPI se kitna aaya|'
-      'sab payment dikhao|kisne kab paisa diya|all payments|payments received|'
-      'money I gave to suppliers|I paid my supplier|list of payments|'
+      'UPI se kitna aaya|sab payment dikhao|kisne kab paisa diya|all payments|'
+      'payments received|money I gave to suppliers|list of payments|'
       'did the payment come|how much came by UPI|payment history|'
-      'सारे पेमेंट दिखाओ|किसने पैसा दिया|सप्लायर को पैसा दिया',
+      'सारे पेमेंट दिखाओ|किसने पैसा दिया|how much did I give to suppliers|'
+      'how much did I pay suppliers this month|is hafte supplier ko kitna diya',
   'billingReports':
       'kitne bill bane|kitne bill baaki hain|kaun se bill ka paisa nahi aaya|'
       'bill ka report|bill aur payment ka report|unpaid bills|bills not paid|'
@@ -421,8 +517,10 @@ const Map<String, String> morePhrases = {
   'boms':
       'khud banate hain|recipe banani hai|kachha maal se banana|'
       'packing karke bechte hain|gift pack banana hai|combo banana hai|'
-      'we make it ourselves|recipe|make sweets|assemble a product|'
-      'raw material|make a combo pack|खुद बनाते हैं|रेसिपी बनानी है',
+      'we make it ourselves|recipe|make sweets|assemble a product|raw material|'
+      'make a combo pack|खुद बनाते हैं|रेसिपी बनानी है|'
+      'apne doodh se dahi banaya|hum khud banate hain, usmein kitna lagta hai|'
+      'what goes into it when we make it',
   'jobWork':
       'bahar kaam karwana hai|karigar ko maal diya|silai ke liye bheja|'
       'job work|cloth sent for stitching|material given to a worker outside|'
@@ -482,7 +580,9 @@ const Map<String, String> morePhrases = {
   'requisitions':
       'staff ne maal manga hai|helper ko kuch chahiye|maang aayi hai|'
       'my staff asks for goods|approve a request|stock request|'
-      'स्टाफ ने माल मांगा है',
+      'स्टाफ ने माल मांगा है|my helper wants to ask for goods|'
+      'my helper asks me to buy something|helper ne kya maanga hai|'
+      'helper ki maang dekhni hai',
   'recurringInvoices':
       'har mahine same bill|mahine ka bill apne aap|dabba service ka bill|'
       'doodh ka mahine ka bill|monthly bill for a customer|repeat a bill|'
@@ -523,21 +623,42 @@ const Map<String, String> morePhrases = {
       'change the look of the bill|बिल की सेटिंग|जीएसटी की सेटिंग',
   'billing.businessProfile':
       'bill par naam nahi aa raha|dukaan ka naam badalna hai|'
-      'dukaan ka naam bill par|bill par address daalna hai|'
-      'bill par phone number|dukaan ka pata badal gaya|my shop name on bills|'
-      'my shop name on the bill|change my shop name|address on the bill|'
-      'phone number on the bill|name of my business|'
-      'बिल पर नाम नहीं आ रहा|दुकान का नाम बदलना है|बिल पर पता डालना है',
+      'dukaan ka naam bill par|my shop name on bills|my shop name on the bill|'
+      'change my shop name|name of my business|बिल पर नाम नहीं आ रहा|'
+      'दुकान का नाम बदलना है|Dukaan ka naam aur logo sudharo',
+  'billAddress':
+      'shop address on the invoice|bill par pata galat hai|'
+      'bill par address daalna hai|dukaan ka pata badal gaya|'
+      'address on the bill|बिल पर पता डालना है|'
+      'Shop address is wrong on the printout|'
+      'Bill pe dukaan ka pata badalna hai|बिल पर दुकान का पता बदलें|'
+      'bill par pata chahiye|dukaan ka address badalna hai|'
+      'dukaan ka pata likhna hai|pata badalna hai|address galat hai|'
+      'dukaan doosri jagah aa gayi|change my address|'
+      'change the address of my shop|my shop moved|new address on the bill|'
+      'दुकान का पता बदलना है|पता गलत है|my shop is at another place now|'
+      'we have moved to a new place|the shop is in another street now|'
+      'dukaan nayi jagah par hai',
+  'billPhone':
+      'bill par phone number|phone number on the bill|bill par mobile number|'
+      'dukaan ka phone number badalna hai|dukaan ka number badal gaya|'
+      'change the phone number on my bills|my number is wrong on the bill|'
+      'mobile number on the bill|phone number of my shop|बिल पर फोन नंबर|'
+      'दुकान का नंबर बदलना है|बिल पर मोबाइल नंबर|mobile no on the bill|'
+      'print my mobile number on the bill|parchi par mobile number|'
+      'bill par mera mobile number galat hai',
   'billing.taxId':
       'GST number kahan daale|GSTIN daalna hai|mera GST number|'
       'GST number on my bill|where do I put my GST number|add GSTIN|'
-      'मेरा जीएसटी नंबर|जीएसटी नंबर कहाँ डालें',
+      'मेरा जीएसटी नंबर|जीएसटी नंबर कहाँ डालें|Put my GST number on the slip|'
+      'GST number daalna hai bill mein',
   'billing.taxRate':
-      'GST percent|GST rate badalna hai|GST lagana hai bill par|'
-      'GST hatana hai|bina GST ka bill|GST off karna hai|GST on karna hai|'
-      'charge GST|turn GST on|turn GST off|I do not charge GST|'
-      'bill without tax|prices with tax inside|change the tax rate|'
-      'जीएसटी लगाना है|जीएसटी हटाना है|बिना जीएसटी का बिल',
+      'GST percent|GST rate badalna hai|GST lagana hai bill par|GST hatana hai|'
+      'bina GST ka bill|GST off karna hai|GST on karna hai|charge GST|'
+      'turn GST on|turn GST off|I do not charge GST|bill without tax|'
+      'prices with tax inside|change the tax rate|जीएसटी लगाना है|'
+      'जीएसटी हटाना है|बिना जीएसटी का बिल|kitna percent GST lagta hai|'
+      'GST kitne percent|जीएसटी कितने प्रतिशत',
   'billing.currency':
       'rupaye ka nishaan|currency badalni hai|currency symbol|'
       'show dollars|change rupee sign|रुपये का निशान',
@@ -552,9 +673,10 @@ const Map<String, String> morePhrases = {
       'बिल के नीचे लिखना है',
   'billing.upi':
       'QR code lagana hai|UPI kaise jode|bill par QR|PhonePe ka QR|'
-      'online paisa lena hai|Paytm ka number|put a QR on the bill|'
-      'add my UPI|QR code for payment|take money by UPI|'
-      'क्यूआर कोड लगाना है|यूपीआई जोड़ना है',
+      'online paisa lena hai|Paytm ka number|put a QR on the bill|add my UPI|'
+      'QR code for payment|take money by UPI|क्यूआर कोड लगाना है|'
+      'यूपीआई जोड़ना है|Show payment QR at bottom of receipt|'
+      'Parchi pe UPI QR lagana hai',
   'catalog.companies':
       'company ka naam jodna hai|brand jodna hai|brand hatana hai|new brand|'
       'add a company|list of brands|कंपनी जोड़नी है|ब्रांड जोड़ना है',
@@ -581,16 +703,23 @@ const Map<String, String> morePhrases = {
       'कितना बचे तो बताना है',
   'appearance.theme':
       'dark mode|screen kaali karni hai|raat ko aankh dukhti hai|light mode|'
-      'black screen|white screen|the screen is too bright|डार्क मोड|स्क्रीन काली करनी है',
+      'black screen|white screen|the screen is too bright|डार्क मोड|'
+      'स्क्रीन काली करनी है|Screen hurts eyes at night, make it black|'
+      'Kaala wala mode chalu karna hai|रात वाला काला रंग लगाओ|'
+      'andhera wala rang|kaala rang chahiye|ऐप काला करना है',
   'appearance.textSize':
       'likhai chhoti hai|bada likha hua chahiye|font bada karna hai|'
       'padhne mein dikkat|chashma lagana padta hai|bigger letters|'
       'I cannot read it, it is too small|large text|font size|make it bigger|'
-      'अक्षर छोटे हैं|फॉन्ट बड़ा करना है|पढ़ने में दिक्कत',
+      'अक्षर छोटे हैं|फॉन्ट बड़ा करना है|पढ़ने में दिक्कत|'
+      'Text looks tiny, make letters bigger|Akshar chhote hain, bade karo|'
+      'अक्षर बड़े करने हैं',
   'appearance.hideAmounts':
       'bikri chhupani hai|kamai chhupani hai|customer ko amount na dikhe|'
       'paisa chhupana hai screen se|hide my sales|hide amounts|'
-      'others can see my earnings|do not show the total|बिक्री छुपानी है',
+      'others can see my earnings|do not show the total|बिक्री छुपानी है|'
+      'kamai kisi ko na dikhe|do not show my sales to others|'
+      'screen par paisa na dikhe',
   'appearance.quickActions':
       'home badalna hai|home par button jodna hai|home par kya dikhe|'
       'shortcut lagana hai|change my home|put a button on Home|'
@@ -644,6 +773,12 @@ const Map<String, String> morePhrases = {
   'search':
       'kuch dhundhna hai|search karna hai|search kahan hai|find something|'
       'search the app|look for a name|कुछ ढूंढना है',
+  'answer.searchWords':
+      'what can I write in the search|search words|search mein kya likhu|'
+      'search mein kya likh sakte hain|'
+      'find only one kind of goods in the search|'
+      'search mein sirf khatam maal kaise dekhu|stock low search|'
+      'सर्च में क्या लिखूं',
   'data.companySwitcher':
       'doosri dukaan kholni hai|meri do dukaan hain|dukaan badalni hai|'
       'nayi dukaan banani hai app mein|open my other shop|I have two shops|'
@@ -686,9 +821,12 @@ const Map<String, String> morePhrases = {
       'remove my data|मेरा डेटा हटाओ',
   // ------------------------------------------------- what words can answer
   'answer.undo':
-      'galti se ho gaya|galti se delete ho gaya|wapas kaise kare|undo kaise kare|'
-      'galti se bill ban gaya|I deleted it by mistake|undo|take it back|'
-      'I pressed the wrong button|can I undo that|गलती से हो गया|वापस कैसे करें',
+      'galti se ho gaya|galti se delete ho gaya|wapas kaise kare|'
+      'undo kaise kare|galti se bill ban gaya|I deleted it by mistake|undo|'
+      'take it back|I pressed the wrong button|can I undo that|गलती से हो गया|'
+      'वापस कैसे करें|I entered it wrong, can I take it back|'
+      'can it be reversed|galat daal diya, wapas karna hai|'
+      'galat likh diya, kaise hatau',
   'answer.menu':
       'option nahi mil raha|yeh button mere paas nahi hai|page nahi dikh raha|'
       'I do not see this page|the button is not there|'
@@ -712,7 +850,8 @@ const Map<String, String> morePhrases = {
   'answer.saved':
       'bill save hua kya|app band ho gaya tha|entry save hui ya nahi|'
       'was it saved|is my bill saved|the app closed while I was working|'
-      'सेव हुआ क्या',
+      'सेव हुआ क्या|phone band ho gaya, bill gaya kya|did the bill go through|'
+      'light chali gayi, bill save hua kya|power went off, is my bill saved',
   'answer.backup':
       'naya phone liya hai|phone badal raha hoon|phone toot gaya data ka kya|'
       'data kahan save hota hai|backup lena hai|new phone|change my phone|'

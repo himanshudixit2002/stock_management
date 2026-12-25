@@ -266,9 +266,7 @@ const Map<String, List<String>> phrases = {
   ],
   'billing.businessProfile': [
     'Put my shop name on the bill',
-    'shop address on the invoice',
     'bill par dukaan ka naam chahiye',
-    'bill par pata galat hai',
     'logo and name on the bill',
     'बिल पर दुकान का नाम',
   ],
@@ -448,19 +446,9 @@ const Map<String, List<String>> phrases = {
     'शादी का ऑर्डर लिखना है',
   ],
   'creditControl': [
-    'He took goods and will pay later',
     'Set a maximum borrowing amount for Raju',
-    'Send a polite message asking for dues',
     'Don\'t give more on credit to them',
-    'How much does Mohan owe me',
-    'Udhaar likhna hai Pappu ka',
-    'Khaata kitna chadh gaya unka',
-    'Baaki paise ka WhatsApp yaad dilao',
     'Limit se zyada udhaari mat do',
-    'Bahi khaate mein naam chadhao',
-    'Kiske paas mera paisa phasa hai',
-    'उधार सामान दिया, लिखना है',
-    'बकाया याद दिलाने का संदेश भेजें',
     'उधारी की सीमा तय करनी है',
   ],
   'customers': [
@@ -810,18 +798,14 @@ const Map<String, List<String>> phrases = {
     'itne message kyun aate hain',
   ],
   'paymentsLedger': [
-    'Ramesh gave two thousand rupees, note it',
     'See all money that came in',
     'Check whether their cheque amount was recorded',
     'Customer paid online, where is the entry',
     'Show every collection with date and mode',
-    'Grahak ne paise diye, chadhane hain',
     'Kis kis ne kitna jama kiya',
     'UPI se jo paisa aaya, dikhao',
     'Unhone bola de diya, check karo',
-    'Vasooli ki entry karni hai',
     'Cash aur online payment ka record',
-    'ग्राहक से मिले पैसे दर्ज करने हैं',
     'किसने कब भुगतान किया',
     'आए हुए पैसों का हिसाब देखना है',
   ],
@@ -1015,18 +999,14 @@ const Map<String, List<String>> phrases = {
   ],
   'returns': [
     'Customer brought back the shirt, wrong size',
-    'Send expired strips back to the distributor',
     'Buyer wants refund for a faulty charger',
     'Exchange this piece, they did not like it',
-    'Company will take back the unsold material',
     'Grahak saman wapas laya hai',
     'Paise lautane hain, item pasand nahi aaya',
-    'Kharab maal supplier ko bhejna hai wapas',
     'Size badalne aaye hain',
     'Bill wala saman return ho gaya',
     'Credit note banana hai wapsi ka',
     'ग्राहक सामान लौटाने आया है',
-    'सप्लायर को माल वापस भेजना है',
     'पैसे वापस करने हैं',
   ],
   'roles': [
@@ -1115,22 +1095,6 @@ const Map<String, List<String>> phrases = {
     'ग्राहक मरम्मत के लिए सामान लाया',
     'ठीक करने का काम दर्ज करो',
     'रिपेयर वाला फ़ोन तैयार हुआ क्या',
-  ],
-  'settings': [
-    'Put my GST number on the slip',
-    'Shop address is wrong on the printout',
-    'Text looks tiny, make letters bigger',
-    'Screen hurts eyes at night, make it black',
-    'Show payment QR at bottom of receipt',
-    'Bill pe dukaan ka pata badalna hai',
-    'Akshar chhote hain, bade karo',
-    'Parchi pe UPI QR lagana hai',
-    'Kaala wala mode chalu karna hai',
-    'GST number daalna hai bill mein',
-    'Dukaan ka naam aur logo sudharo',
-    'बिल पर दुकान का पता बदलें',
-    'अक्षर बड़े करने हैं',
-    'रात वाला काला रंग लगाओ',
   ],
   'shipments': [
     'Pack the order and hand to courier',
@@ -1320,16 +1284,13 @@ const Map<String, List<String>> phrases = {
     'My new salesman needs his own login',
     'Let my son use this from their phone',
     'Create an account for the counter boy',
-    'Remove the worker who left the job',
     'Invite my partner to work with me',
     'Naye ladke ko app mein jodna hai',
     'Staff ke liye login banana hai',
     'Bhai ke phone mein bhi chalu karo',
-    'Jo chhod gaya usko hatao',
     'Helper ko andar aane do apne number se',
     'Ek aur aadmi kaam karega app pe',
     'दुकान के लड़के को ऐप में जोड़ें',
-    'नौकरी छोड़ने वाले को हटाना है',
     'बेटे के लिए लॉगिन बनाना है',
   ],
   'valuationTrends': [
@@ -1398,7 +1359,7 @@ const Map<String, String> ideas = {
       'reduce remove decrease ghatana ghatani ghata ghate hatana hatao nikalna nikala consumed used use istemal घटाना हटाना निकालना इस्तेमाल',
   'GIFT': 'free gift muft sample samples khud मुफ्त खुद',
   'BACK':
-      'return returned returns back gave wapas waapas vapas lautaya lauta lautana lautane exchange badalna replace refund वापस लौटाया लौटाना लौटाने बदलना',
+      'return returned returns back gave wapas waapas vapas lautaya lauta lautana lautane exchange badalna replace refund वापस लौटाया लौटाना लौटाने बदलना wapis wapsi lautani lautaane वापसी',
   'BROKEN':
       'broken broke damaged damage torn spoiled spoilt rotten leaked leak leaking wet rats ruined cracked bad chuha chuhe toot tut toota tuta tooti tute phat phata phoot phoota kharab gal sad sada sadi tapka bhig bheeg phenkna phenka stolen lost chori gum टूट टूटा टूटी टूटे फट फूट खराब सड़ चूहा चूहे गिर भीग फेंकना चोरी',
   'WRONG':
@@ -1418,9 +1379,9 @@ const Map<String, String> ideas = {
   'SELL':
       'sell sold selling sale sales bech becha bechna bikri bika biki bikta bik बेच बेचा बेचना बिक्री बिक बिका बिकता',
   'COUNTER':
-      'counter queue line standing waiting hurry quick quickly fast jaldi fatafat turant jhatpat bheed till pos checkout काउंटर लाइन जल्दी तुरंत भीड़',
+      'counter queue line standing waiting hurry quick quickly fast jaldi fatafat turant jhatpat bheed pos checkout काउंटर लाइन जल्दी तुरंत भीड़',
   'BILL':
-      'bill bills billing invoice invoices receipt parchi parchiyan rasid raseed bil बिल पर्ची रसीद',
+      'bill bills billing invoice invoices receipt parchi parchiyan rasid raseed bil बिल पर्ची रसीद slip slips',
   'MAKE':
       'make create write banana banani banaye banao bana likhna likhni likhu likho kaatna kaat बनाना बनानी बनाएं बनाओ लिखना लिखनी लिखो',
   'SEE':
@@ -1429,10 +1390,14 @@ const Map<String, String> ideas = {
       'print printer printing prints chapna chhapna chhapni sticker stickers label labels tag प्रिंट प्रिंटर छापना स्टीकर स्टिकर लेबल',
   'BARCODE': 'barcode bar code scan scanner scanning qr बारकोड स्कैन कोड',
   'CREDIT':
-      'credit udhaar udhar udhaari khata khaata unpaid owe owes due dues baaki baki pending limit yaad reminder remind vasooli collect उधार उधारी खाता बाकी बकाया याद वसूली',
+      'credit udhaar udhar udhaari khata khaata unpaid owe owes due dues baaki baki pending limit vasooli collect उधार उधारी खाता बाकी बकाया वसूली',
+  'ASK':
+      'ask maangna maangne mangna mangne maango takaza vasooli vasool yaad dilana dilao dilani reminder remind message msg मांगना मांगने याद वसूली दिलाना दिलाओ',
   'LATE': 'late overdue since months mahino der purani देर महीनों',
   'PAID':
       'paid pay payment payments paisa paisay paise money cash upi online gpay phonepe paytm jama rupaye भुगतान पैसा पैसे पेमेंट नकद जमा',
+  'SETTLE':
+      'chukta chukaya chukana chukati chukti settle settled cleared चुकता चुकाया चुकाना',
   'CUSTOMER':
       'customer customers client grahak gahak party buyer ग्राहक पार्टी खरीदार',
   'SUPPLIER':
@@ -1462,7 +1427,7 @@ const Map<String, String> ideas = {
   'QUOTE':
       'quotation quote estimate andaza offer kotation proforma कोटेशन अंदाजा एस्टीमेट',
   'HELPER':
-      'helper staff worker employee boy brother son wife naukar ladka ladke ladki karigar bhai beta biwi munshi स्टाफ हेल्पर लड़का लड़के नौकर कर्मचारी भाई',
+      'helper staff worker employee boy brother son wife naukar ladka ladke ladki karigar bhai beta biwi munshi स्टाफ हेल्पर लड़का लड़के नौकर कर्मचारी भाई girl hired hire lady लड़की',
   'HIDE':
       'hide hidden allowed permission permissions access allow chhupana chhupani rok rokna छुपाना छुपानी रोक',
   'WHO': 'who changed deleted did kisne kaun kon किसने कौन',
@@ -1472,7 +1437,7 @@ const Map<String, String> ideas = {
   'EXPENSE':
       'rent electricity light bijli kiraya chai tea salary wages expense expenses kharcha kharch petrol bhada tankhwah tankhwa किराया बिजली खर्च खर्चा तनख्वाह चाय',
   'REPAIR':
-      'repair repairing repaired service servicing mechanic mobile screen battery मरम्मत रिपेयर',
+      'repair repairing repaired service servicing mechanic battery मरम्मत रिपेयर',
   'SERIAL': 'imei serial warranty guarantee वारंटी गारंटी सीरियल आईएमईआई',
   'SIZE':
       'size sizes colour color colours small medium large xl rang साइज साइज़ रंग',
@@ -1492,10 +1457,12 @@ const Map<String, String> ideas = {
       'mix recipe raw kaccha kachha ladoo masala mithai assemble ingredients combo कच्चा रेसिपी',
   'SETUP': 'setting settings setup set सेटिंग सेट',
   'LOOKS':
-      'dark bright mode letters letter text font bada bade akshar likhai chashma screen अक्षर फॉन्ट स्क्रीन',
+      'dark bright mode letters letter text font bada bade akshar likhai chashma अक्षर फॉन्ट kaala kala black andhera अंधेरा काला',
   'LANGUAGE': 'language bhasha hindi english हिंदी भाषा',
-  'ADDRESS': 'logo address pata naam name नाम पता',
+  'ADDRESS': 'address pata पता',
+  'NAME': 'logo naam name नाम',
   'SHOPSWITCH': 'second another other switch dono dusra doosra दूसरी दोनों',
   'PASSWORD': 'password login log otp forgot bhool पासवर्ड',
-  'PHONE': 'phone internet net network wifi offline फोन इंटरनेट नेट',
+  'PHONE': 'phone फोन mobile फ़ोन मोबाइल',
+  'NET': 'internet net network wifi offline signal इंटरनेट नेट',
 };

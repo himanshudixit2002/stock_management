@@ -261,7 +261,7 @@ class _Header extends StatelessWidget {
             ),
             const HideAmountsButton(),
             const _ShareButton(),
-            const GuideFace(margin: EdgeInsets.only(right: 8)),
+            const GuideFace(margin: EdgeInsets.only(right: 4)),
           ],
         ),
       ),

@@ -21,7 +21,8 @@
    "creditControl",
    "customers",
    "fastPos",
-   "invoices"
+   "invoices",
+   "sellOnCredit"
   ]
  },
  {
@@ -48,6 +49,7 @@
  {
   "say": "Supplier Sharma ji sent wrong oil cartons, four cartons short, how I return?",
   "means": [
+   "giveBack",
    "returns"
   ]
  },
@@ -84,7 +86,9 @@
    "creditControl",
    "customers",
    "invoices",
-   "paymentsLedger"
+   "paymentsLedger",
+   "sellOnCredit",
+   "takeMoney"
   ]
  },
  {
@@ -248,6 +252,7 @@
   "say": "Sharma ji ka udhaar 3400 ho gaya hai, reminder bhej do",
   "means": [
    "aging",
+   "askMoney",
    "creditControl",
    "customers"
   ]
@@ -397,6 +402,7 @@
   "means": [
    "dayBook",
    "expenses",
+   "paySupplier",
    "paymentsLedger",
    "team.vendors"
   ]
@@ -451,7 +457,8 @@
    "aging",
    "customers",
    "invoices",
-   "paymentsLedger"
+   "paymentsLedger",
+   "takeMoney"
   ]
  },
  {
@@ -505,6 +512,7 @@
  {
   "say": "bill par mere shop ka phone number galat hai, badal do",
   "means": [
+   "billPhone",
    "billing.businessProfile",
    "billingSettings"
   ]
@@ -614,6 +622,7 @@
   "say": "सप्लायर को 15 तारीख का पेमेंट याद दिलाना है",
   "means": [
    "aging",
+   "paySupplier",
    "team.vendors"
   ]
  },

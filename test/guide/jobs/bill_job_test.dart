@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/screens/billing/create_invoice_screen.dart';
+import 'package:stock_management/services/offline_queue_service.dart';
 import 'package:stock_management/widgets/guide/guide_layer.dart';
 
 import '../../helpers/firebase_test_setup.dart';
@@ -66,6 +67,71 @@ void main() {
         },
       );
     }
+
+    testWidgets('sold now, and paid later, ${size.width.round()} wide', (
+      tester,
+    ) async {
+      final shop = BillShop();
+      await tester.runAsync(() async {
+        await shop.product('tea', name: 'Masala Chai', price: 100);
+        await shop.product('oil', name: 'Sunflower Oil', price: 150);
+      });
+      await shop.show(tester, page, app: page, size: size);
+      final somebody = Newcomer(
+        tester,
+        'sellOnCredit',
+        does: {
+          'Who takes it?': onPhone
+              ? Newcomer.onWords(tester, 'Asha Stores')
+              : Newcomer.types(tester, 'Asha', enter: true),
+          'or type its name': Newcomer.types(tester, 'chai'),
+          'Type its name': Newcomer.types(tester, 'chai', enter: !onPhone),
+          'Tap the right one': Newcomer.onWords(tester, 'Masala Chai'),
+          'How many?': onPhone
+              ? Newcomer.onPad(tester, '7')
+              : Newcomer.types(tester, '7', enter: true),
+        },
+      );
+      await somebody.follow();
+      final bill = (await tester.runAsync(shop.bills))!.single;
+      expect(
+        (bill.customerId, bill.grandTotal, bill.amountPaid, bill.amountDue),
+        ('asha', 700, 0, 700),
+      );
+      expect(somebody.said, contains('The money comes later? Tap Later.'));
+      await somebody.close();
+    });
+
+    testWidgets('without internet it is kept here, and that is done as well, '
+        '${size.width.round()} wide', (tester) async {
+      final shop = BillShop();
+      await tester.runAsync(
+        () => shop.product('tea', name: 'Masala Chai', price: 100),
+      );
+      await shop.show(tester, page, app: page, size: size);
+      OfflineQueueService.debugNewLock();
+      shop.sync.setOnline(false);
+      final somebody = Newcomer(
+        tester,
+        'createInvoice',
+        does: {
+          'Who buys?': onPhone
+              ? Newcomer.onWords(tester, 'Just came in')
+              : Newcomer.types(tester, '', enter: true),
+          'or type its name': Newcomer.types(tester, 'chai'),
+          'Type its name': Newcomer.types(tester, 'chai', enter: !onPhone),
+          'Tap the right one': Newcomer.onWords(tester, 'Masala Chai'),
+          'How many?': onPhone
+              ? Newcomer.onPad(tester, '7')
+              : Newcomer.types(tester, '7', enter: true),
+          'Is it paid?': Newcomer.onWords(tester, 'Paid'),
+        },
+      );
+      await somebody.follow();
+      expect(find.text('Kept on this device'), findsOneWidget);
+      expect(shop.sync.waiting, hasLength(1));
+      await somebody.close();
+    });
 
     testWidgets('the first bill of an empty shop, ${size.width.round()} wide', (
       tester,

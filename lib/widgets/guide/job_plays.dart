@@ -70,6 +70,59 @@ final Map<String, JobPicture> jobPictures = {
       'Woh scan karte hain, paisa aata hai.',
     ),
   ], (words) => _Paper(words, _OnPaper.qr)),
+  'billAddress': JobPicture(const [
+    Say('This is your bill.', 'Yeh aapka bill hai.'),
+    Say('You write your address once.', 'Pata ek baar likhiye.'),
+    Say('Now it is on every bill.', 'Ab yeh har bill par hai.'),
+  ], (words) => _Paper(words, _OnPaper.address)),
+  'billPhone': JobPicture(const [
+    Say('This is your bill.', 'Yeh aapka bill hai.'),
+    Say('You write your number once.', 'Number ek baar likhiye.'),
+    Say('Now it is on every bill.', 'Ab yeh har bill par hai.'),
+  ], (words) => _Paper(words, _OnPaper.phone)),
+  'takeMoney': JobPicture(const [
+    Say('Somebody owes you money.', 'Kisi par aapka paisa baaki hai.'),
+    Say('They give you some of it.', 'Woh kuch paisa de dete hain.'),
+    Say(
+      'What they owe goes down by itself.',
+      'Unka baaki apne aap kam ho jaata hai.',
+    ),
+  ], _Money.new),
+  'paySupplier': JobPicture(const [
+    Say(
+      'You still have to pay a supplier.',
+      'Supplier ko abhi paisa dena hai.',
+    ),
+    Say(
+      'You pay, and write down how much.',
+      'Aap dete hain, aur likhte hain kitna.',
+    ),
+    Say(
+      'What you owe goes down by itself.',
+      'Aapka baaki apne aap kam ho jaata hai.',
+    ),
+  ], (words) => _Money(words, comes: false)),
+  'askMoney': JobPicture(const [
+    Say('Some people have not paid yet.', 'Kuch logon ne paisa nahi diya.'),
+    Say('One tap, and the message is written.', 'Ek tap, aur message taiyaar.'),
+    Say(
+      'Each of them gets it on WhatsApp.',
+      'Sabko WhatsApp par mil jaata hai.',
+    ),
+  ], _Asked.new),
+  'giveBack': JobPicture(const [
+    Say('Something is broken or too old.', 'Kuch toota hai, ya purana hai.'),
+    Say('You put it aside for their van.', 'Aap use alag rakh dete hain.'),
+    Say('The van takes it back.', 'Unki gaadi use wapas le jaati hai.'),
+  ], _GoodsBack.new),
+  'takeKeyBack': JobPicture(const [
+    Say(
+      'Somebody does not work here any more.',
+      'Koi ab yahan kaam nahi karta.',
+    ),
+    Say('You take their key back.', 'Aap unki chaabi wapas lete hain.'),
+    Say('Every door is shut for them.', 'Unke liye har darwaza band.'),
+  ], (words) => _Key(words, back: true)),
 };
 
 /// The tempo brings boxes, he carries them to the shelf, and the number goes up.
@@ -478,9 +531,19 @@ class _NewThing extends JobPlay {
   }
 }
 
-/// Three doors. The key opens two, and the one with the money stays shut.
+/// Three doors. The key opens two, and the one with the money stays shut. Or it is
+/// taken [back], and all of them are shut.
 class _Key extends JobPlay {
-  _Key(super.words) : super(x: 74, toRight: true);
+  _Key(super.words, {this.back = false}) : super(x: 74, toRight: true) {
+    if (!back) return;
+    _open[0].set(1);
+    _open[1].set(1);
+  }
+
+  final bool back;
+
+  /// The key is in his hand at 1, and still away at 0.
+  late final _has = motion(back ? 0 : 1, speed: 4);
 
   /// Selling, the goods, and what is earned.
   static const _doors = [(134.0, 'bag'), (196.0, 'cartons'), (258.0, '')];
@@ -488,7 +551,33 @@ class _Key extends JobPlay {
   late final _shake = motion(0, speed: 3);
 
   @override
-  Future<void> run(ValueChanged<int> line) async {
+  Future<void> run(ValueChanged<int> line) =>
+      back ? _takesBack(line) : _gives(line);
+
+  Future<void> _takesBack(ValueChanged<int> line) async {
+    him
+      ..look = const Offset(170, 100)
+      ..play(Move.think);
+    await after(1.7);
+    line(1);
+    him.look = null;
+    _has.to = 1;
+    him.play(Move.aha);
+    await after(1.2);
+    for (final i in const [0, 1]) {
+      await goes(_doors[i].$1 - 22, how: Gait.hop, top: 26);
+      _open[i].to = 0;
+      him.play(Move.yes);
+      await after(.8);
+    }
+    line(2);
+    await goes(74, how: Gait.hop, top: 44);
+    him.flip = -1;
+    him.play(Move.clap);
+    await after(1.6);
+  }
+
+  Future<void> _gives(ValueChanged<int> line) async {
     him.play(Move.hello);
     await after(1.5);
     line(1);
@@ -512,8 +601,9 @@ class _Key extends JobPlay {
 
   @override
   void last() {
-    _open[0].set(1);
-    _open[1].set(1);
+    _has.set(1);
+    _open[0].set(back ? 0 : 1);
+    _open[1].set(back ? 0 : 1);
   }
 
   @override
@@ -567,10 +657,12 @@ class _Key extends JobPlay {
       pen.tick(x + 25, 27, k);
     }
     him.paint(pen.canvas);
-    // The key, in his hand.
+    // The key, in his hand. Or on its way there, from somebody who has left.
+    final hand = Offset(him.at.dx + him.flip * 15, him.at.dy - 40);
+    final away = 1 - _has.now;
     pen.canvas
       ..save()
-      ..translate(him.at.dx + him.flip * 15, him.at.dy - 40)
+      ..translate(hand.dx - 100 * away, hand.dy - math.sin(away * math.pi) * 40)
       ..rotate(him.flip * -.35 + math.sin(t * 5) * .08);
     pen
       ..rect(-2, -2.4, 26, 4.8, AppTheme.marigold, 2)
@@ -582,7 +674,286 @@ class _Key extends JobPlay {
   }
 }
 
-enum _OnPaper { name, taxId, qr }
+/// A banknote with its middle at [x], [y].
+void _note(JobPen pen, double x, double y, String symbol) => pen
+  ..rect(x - 19, y - 11, 38, 22, AppTheme.leaf, 4)
+  ..rect(x - 16, y - 8, 32, 16, AppTheme.cream, 3)
+  ..words(
+    symbol,
+    Offset(x, y - 7),
+    AppTheme.display(14, height: 1, color: AppTheme.leaf),
+    most: 18,
+  );
+
+/// A page of the khata. Money comes, or goes, and what is left to pay gets less.
+class _Money extends JobPlay {
+  _Money(super.words, {this.comes = true}) : super(x: 128, toRight: true);
+
+  /// To the shop. Otherwise the shop pays.
+  final bool comes;
+
+  late final _way = motion(0, speed: 2.6), _written = motion(0, speed: 7);
+  late final _rest = motion(0, speed: 7), _tick = motion(0, speed: 8);
+
+  @override
+  Future<void> run(ValueChanged<int> line) async {
+    him
+      ..look = const Offset(245, 60)
+      ..play(Move.think);
+    await after(1.7);
+    line(1);
+    him.look = null;
+    _way.to = 1;
+    him.play(Move.yes);
+    await after(1.5);
+    him
+      ..mood = Mood.work
+      ..point = const Offset(226, 92);
+    _written.to = 1;
+    await after(1.1);
+    him
+      ..mood = Mood.happy
+      ..point = null;
+    line(2);
+    _rest.to = 1;
+    _tick.to = 1;
+    him.play(Move.clap);
+    await after(1.9);
+  }
+
+  @override
+  void last() {
+    for (final it in [_way, _written, _rest, _tick]) {
+      it.set(1);
+    }
+    him.mood = Mood.happy;
+  }
+
+  @override
+  void draw(JobPen pen) {
+    // The red book, and its open page.
+    pen
+      ..rect(182, 16, 126, 144, AppTheme.rani, 8)
+      ..rect(190, 22, 112, 132, AppTheme.cream, 4);
+    for (var i = 0; i < 3; i++) {
+      pen.rect(200, 56 + i * 32, 92, 1.4, AppTheme.creamShade);
+    }
+    final symbol = words.symbol;
+    void sum(String text, double y, double size, Color color, double grown) {
+      if (grown <= .02) return;
+      pen.canvas
+        ..save()
+        ..translate(246, y + size / 2)
+        ..scale(grown);
+      pen.words(
+        text,
+        Offset(0, -size / 2),
+        AppTheme.display(size, height: 1, color: color),
+        most: 92,
+      );
+      pen.canvas.restore();
+    }
+
+    sum('${symbol}500', 32, 20, AppTheme.dangerColor, 1);
+    sum('- ${symbol}300', 65, 18, AppTheme.successColor, _written.now);
+    if (_rest.now > .02) {
+      pen.rect(246 - 26 * _rest.now, 41, 52 * _rest.now, 2.4, AppTheme.toyInk);
+    }
+    sum('${symbol}200', 96, 24, AppTheme.toyInk, _rest.now);
+    pen
+      ..tick(300, 24, _tick.now)
+      ..toy(comes ? 'bag' : 'cartons', 14, JobPlay.floor, .6);
+    him.paint(pen.canvas);
+    final k = comes ? _way.now : 1 - _way.now;
+    // From them into the book, or the other way round, in a bow over his head.
+    if (_way.now > .01 && _way.now < .985) {
+      _note(
+        pen,
+        46 + 170 * k,
+        104 - math.sin(k * math.pi) * 62 - 24 * k,
+        symbol,
+      );
+    }
+  }
+}
+
+/// A message goes to one after the other, and each of them has got it.
+class _Asked extends JobPlay {
+  _Asked(super.words) : super(x: 70, toRight: true);
+
+  static const _people = [
+    ('A', 40.0, AppTheme.marigold),
+    ('G', 88.0, AppTheme.leaf),
+    ('S', 136.0, AppTheme.rani),
+  ];
+  late final _went = [for (final _ in _people) motion(0, speed: 3.6)];
+  late final _got = [for (final _ in _people) motion(0, speed: 8)];
+  late final _typed = motion(0, speed: 6);
+
+  @override
+  Future<void> run(ValueChanged<int> line) async {
+    him
+      ..look = const Offset(260, 88)
+      ..play(Move.think);
+    await after(1.7);
+    line(1);
+    him
+      ..look = null
+      ..point = const Offset(130, 112);
+    _typed.to = 1;
+    him.play(Move.yes);
+    await after(1.5);
+    him.point = null;
+    line(2);
+    for (final (i, went) in _went.indexed) {
+      went.to = 1;
+      await after(.7);
+      _got[i].to = 1;
+    }
+    him.play(Move.clap);
+    await after(1.8);
+  }
+
+  @override
+  void last() {
+    for (final it in [..._went, ..._got, _typed]) {
+      it.set(1);
+    }
+  }
+
+  @override
+  void draw(JobPen pen) {
+    // His phone, with the message in it.
+    pen
+      ..rect(110, 78, 52, 82, AppTheme.toyInk, 9)
+      ..rect(115, 85, 42, 66, AppTheme.sky, 5);
+    if (_typed.now > .02) {
+      pen.canvas
+        ..save()
+        ..translate(120, 96)
+        ..scale(_typed.now);
+      _bubble(pen, 0, 0);
+      pen.canvas.restore();
+    }
+    for (final (i, (letter, y, color)) in _people.indexed) {
+      pen
+        ..rect(246, y - 20, 40, 40, color, 10)
+        ..words(
+          letter,
+          Offset(266, y - 11),
+          AppTheme.display(20, height: 1, color: AppTheme.cream),
+        )
+        ..tick(290, y - 16, _got[i].now);
+      final k = _went[i].now;
+      if (k > .01 && k < .97) {
+        _bubble(
+          pen,
+          120 + 110 * k,
+          96 + (y - 100) * k - math.sin(k * math.pi) * 18,
+        );
+      }
+    }
+    him.paint(pen.canvas);
+  }
+
+  /// What is written in it, as two lines and the sign for money.
+  void _bubble(JobPen pen, double x, double y) => pen
+    ..rect(x, y, 32, 24, Colors.white, 6)
+    ..rect(x + 5, y + 6, 13, 3, AppTheme.sceneQuiet, 1.5)
+    ..rect(x + 5, y + 13, 10, 3, AppTheme.sceneQuiet, 1.5)
+    ..words(
+      words.symbol,
+      Offset(x + 24, y + 5),
+      AppTheme.display(13, height: 1, color: AppTheme.leaf),
+      most: 12,
+    );
+}
+
+/// Two broken packs go into a box, and their van fetches it.
+class _GoodsBack extends JobPlay {
+  _GoodsBack(super.words) : super(x: 172, toRight: true);
+
+  int _onShelf = 5, _inBox = 0, _number = 28;
+  bool _carries = false, _boxStands = true;
+  late final _van = motion(-150, speed: 3.4), _pop = motion(0, speed: 4);
+
+  @override
+  Future<void> run(ValueChanged<int> line) async {
+    him
+      ..look = const Offset(262, 90)
+      ..play(Move.shrug);
+    await after(1.7);
+    line(1);
+    him.look = null;
+    for (var i = 0; i < 2; i++) {
+      await goes(206);
+      _onShelf--;
+      _carries = true;
+      await goes(162);
+      _carries = false;
+      _inBox++;
+      _number--;
+      _pop.now = 1;
+      await after(.25);
+    }
+    line(2);
+    _van.to = 2;
+    await after(1.4);
+    _boxStands = false;
+    him.play(Move.hello);
+    await after(.8);
+    _van.to = -170;
+    await after(1.7);
+  }
+
+  @override
+  void last() {
+    _onShelf = 3;
+    _number = 26;
+    _boxStands = false;
+    him.at = const Offset(180, JobPlay.floor);
+    // It is still there, so that one sees where the box went.
+    _van.set(2);
+  }
+
+  @override
+  void draw(JobPen pen) {
+    pen
+      ..shelf(_onShelf)
+      ..number(
+        _number,
+        words.inStock,
+        color: _number < 28 ? AppTheme.warningColor : AppTheme.toyInk,
+        pop: _pop.now,
+      );
+    // What is wrong with them: a mark on the two on the board.
+    for (final (x, y) in JobPen.places.take(_onShelf).skip(3)) {
+      pen
+        ..dot(x + 12, y - 16, 9, AppTheme.dangerColor)
+        ..words(
+          '!',
+          Offset(x + 12, y - 23),
+          AppTheme.display(14, height: 1, color: AppTheme.cream),
+        );
+    }
+    pen.canvas
+      ..save()
+      ..translate(_van.now, JobPlay.floor + 1 - toyTempo.height * .8)
+      ..scale(.8);
+    paintTempo(ToyPen(pen.canvas), load: _boxStands ? 0 : 1);
+    pen.canvas.restore();
+    if (_boxStands) {
+      for (var i = 0; i < _inBox; i++) {
+        pen.toy('chai', 122 + i * 15, JobPlay.floor - 22, .22);
+      }
+      pen.toy('box', 116, JobPlay.floor, .46);
+    }
+    him.paint(pen.canvas);
+    if (_carries) pen.carried(him);
+  }
+}
+
+enum _OnPaper { name, address, phone, taxId, qr }
 
 /// A bill as it comes out of the printer. He writes on it, once.
 class _Paper extends JobPlay {
@@ -599,6 +970,8 @@ class _Paper extends JobPlay {
 
   String get _text => switch (_what) {
     _OnPaper.name => words.shop,
+    _OnPaper.address => 'Main Bazaar, Indore',
+    _OnPaper.phone => 'Phone 98765 43210',
     _OnPaper.taxId => 'GSTIN 27ABCDE1234F1Z5',
     _OnPaper.qr => 'myshop@upi',
   };
@@ -670,7 +1043,7 @@ class _Paper extends JobPlay {
         AppTheme.peacock,
       );
     }
-    if (_what == _OnPaper.taxId) {
+    if (_what != _OnPaper.name && _what != _OnPaper.qr) {
       pen.words(
         typed,
         Offset(middle, top + 36),

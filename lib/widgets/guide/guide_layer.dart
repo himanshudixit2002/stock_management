@@ -150,6 +150,13 @@ class GuideLayerState extends State<GuideLayer>
 
   bool get isOut => _out;
 
+  /// Everything of his is measured on this. Over it may be the strip of a platform
+  /// admin who looks into a shop.
+  RenderBox? get box => switch (context.findRenderObject()) {
+    final RenderBox box when box.attached && box.hasSize => box,
+    _ => null,
+  };
+
   /// False while he is in the moving picture himself. There is only one of him.
   bool _showsHimself = true;
   set showsHimself(bool shows) {
@@ -192,6 +199,7 @@ class GuideLayerState extends State<GuideLayer>
   void dispose() {
     _helloIn?.cancel();
     _hereFor?.cancel();
+    _looksAgain?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     HardwareKeyboard.instance.removeHandler(_onKey);
@@ -224,11 +232,19 @@ class GuideLayerState extends State<GuideLayer>
   /// The shop was left, or a page came where he does not go.
   void _onPages() {
     _thinkOfHello();
+    final place = (_nav.page, _nav.tab), moved = place != _place;
+    _place = place;
     if (runner.at == GuideAt.home) return;
     if (!_nav.inShop || GuideLayer.quietPages.contains(_nav.page)) {
-      runner.stop();
+      return runner.stop();
     }
+    if (moved && !_opens) runner.wentElsewhere();
   }
+
+  /// The page that is open, to see when it is another one. And whether it is he who
+  /// opens one.
+  (String?, FloatingNavTabKind)? _place;
+  bool _opens = false;
 
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
@@ -255,24 +271,24 @@ class GuideLayerState extends State<GuideLayer>
     // Somebody is at work. He waits for a quiet moment.
     if (_helloIn != null) _thinkOfHello();
     if (runner.at == GuideAt.home) return;
+    final at = box?.globalToLocal(event.position) ?? event.position;
     if (runner.at != GuideAt.done &&
-        (_rectOf(_sayKey)?.contains(event.position) ?? false)) {
+        (_rectOf(_sayKey)?.contains(at) ?? false)) {
       return;
     }
     final ring = _ring.value;
-    if (runner.at == GuideAt.step &&
-        (ring?.inflate(8).contains(event.position) ?? false)) {
+    if (runner.at == GuideAt.step && (ring?.inflate(8).contains(at) ?? false)) {
       him
         ..point = null
         ..play(Move.yes);
     }
-    runner.tapped(event.position);
+    runner.tapped(at);
   }
 
-  static Rect? _rectOf(GlobalKey key) {
-    final box = key.currentContext?.findRenderObject();
-    return box is RenderBox && box.attached && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
+  Rect? _rectOf(GlobalKey key) {
+    final it = key.currentContext?.findRenderObject();
+    return it is RenderBox && it.attached && it.hasSize
+        ? it.localToGlobal(Offset.zero, ancestor: box) & it.size
         : null;
   }
 
@@ -306,6 +322,10 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   bool get hasFound => _eyes.found != null;
+  @override
+  bool get isLoading => _eyes.isLoading;
+  @override
+  void hurry() => him.arrive();
 
   @override
   Spot? find(Target target) {
@@ -339,9 +359,11 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   Future<void> bring(Target target) async {
+    final topic = runner.topic;
     try {
       await _eyes.bring(
         target,
+        goesOn: () => mounted && identical(runner.topic, topic),
         ride: reduceMotion(context)
             ? Duration.zero
             : const Duration(milliseconds: 260),
@@ -362,6 +384,15 @@ class GuideLayerState extends State<GuideLayer>
 
   @override
   Future<bool> open(Topic topic) async {
+    _opens = true;
+    try {
+      return await _open(topic);
+    } finally {
+      _opens = false;
+    }
+  }
+
+  Future<bool> _open(Topic topic) async {
     // On his way home already, when he only opens the page and does not go there.
     if (_out && _shown == null && runner.at != GuideAt.home) _runOff();
     for (var i = 0; i < 3 && _nav.cover != null; i++) {
@@ -530,11 +561,26 @@ class GuideLayerState extends State<GuideLayer>
     }
   }
 
+  /// With less movement there is no picture after picture. Now and then he looks
+  /// whether the thing he is at has moved, and is there again.
+  Timer? _looksAgain;
+
+  void _followStill() {
+    if (!_out || him.walking) return;
+    final was = him.at;
+    _follow(.15);
+    if (him.at != was) _put(him.at, sit: him.sitting, facing: him.flip);
+  }
+
+  /// Where his door was when he was called. A sheet may lie over it by now.
+  Rect? _doorWas;
+
   /// Out of his round door, small at first.
   void _comeOut() {
     _growTo = 1;
     if (_out) return;
-    final door = _doorRect ?? Rect.fromLTWH(_page.width - 46, 8, 40, 40);
+    final door =
+        _doorRect ?? _doorWas ?? Rect.fromLTWH(_page.width - 46, 8, 40, 40);
     _doorSize = door.width / 2 / 64;
     _grown = reduceMotion(context) ? 1 : 0;
     him
@@ -544,7 +590,14 @@ class GuideLayerState extends State<GuideLayer>
       ..still = false
       ..flip = 1;
     _last = Duration.zero;
-    if (!reduceMotion(context) && !_ticker.isActive) _ticker.start();
+    if (reduceMotion(context)) {
+      _looksAgain ??= Timer.periodic(
+        const Duration(milliseconds: 150),
+        (_) => _followStill(),
+      );
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
     ChikuDoor.out.value = true;
     setState(() => _out = true);
   }
@@ -582,6 +635,9 @@ class GuideLayerState extends State<GuideLayer>
     // Called again in the meantime.
     if (runner.at != GuideAt.home || _perch != null) return;
     _ticker.stop();
+    _looksAgain?.cancel();
+    _looksAgain = null;
+    _lastSeen.clear();
     ChikuDoor.out.value = false;
     setState(() => _out = false);
   }
@@ -683,10 +739,12 @@ class GuideLayerState extends State<GuideLayer>
 
   bool _isAsking = false;
 
-  /// Somebody tapped his door, or [said] something to him elsewhere.
-  Future<void> call([String? said]) async {
+  /// Somebody tapped his door. Or a question of his on another page, [about] which he
+  /// is to talk.
+  Future<void> call([Topic? about]) async {
     if (_isAsking || !isOffered) return;
     if (runner.at != GuideAt.home) runner.stop();
+    _doorWas = _eyes.placeOf(GuideLayer.door);
     final over = widget.navigatorKey.currentContext;
     if (over == null) return;
     _isAsking = true;
@@ -698,7 +756,7 @@ class GuideLayerState extends State<GuideLayer>
         over,
         this,
         page: _topicOfPage(),
-        said: said,
+        about: about,
       );
       if (topic != null && mounted) unawaited(runner.start(topic));
     } catch (_) {
@@ -713,7 +771,7 @@ class GuideLayerState extends State<GuideLayer>
     final page = _nav.page;
     if (page == null) return null;
     return GuideBook.all
-        .where((t) => t.route == page && t.setting == null)
+        .where((t) => t.route == page && t.setting == null && t.on == null)
         .firstOrNull;
   }
 
@@ -762,7 +820,7 @@ class GuideLayerState extends State<GuideLayer>
     math.min(_room.bottom, _foot ?? double.infinity),
   );
 
-  static Target _nameOf(Topic? topic) => Target.words(topic?.name ?? '');
+  static Target _nameOf(Topic? topic) => Target.words(topic?.pageName ?? '');
 
   /// With less movement he does not run. He is simply there.
   void _put(Offset at, {required bool sit, double facing = 1}) {

@@ -111,6 +111,134 @@ const _newProduct = [
   GuideStep([Way(Target.key(Key('form-save')), _thenTap)]),
 ];
 
+/// What they take. A phone has tiles, and a pad for the numbers.
+const _billGoodsOnPhone = [
+  GuideStep([
+    Way(
+      Target.key(GuidePart.found),
+      Say('Tap the right one.', 'Jo sahi hai, use dabaiye.'),
+    ),
+    Way(
+      Target.key(GuidePart.oftenTaken),
+      Say(
+        'What do they take? Tap it, or type its name.',
+        'Kya le rahe hain? Dabaiye, ya naam likhiye.',
+      ),
+    ),
+    Way(
+      Target.key(Key('bill-words')),
+      Say(
+        'What do they take? Type its name.',
+        'Kya le rahe hain? Naam likhiye.',
+      ),
+      by: Doing.typing,
+    ),
+  ], onDesk: false),
+  GuideStep([
+    Way(
+      Target.key(GuidePart.padPrice),
+      Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
+      by: Doing.typing,
+      reads: Target.key(GuidePart.price),
+    ),
+    Way(
+      Target.key(GuidePart.pad),
+      Say('How many? Type it.', 'Kitne? Likhiye.'),
+      by: Doing.typing,
+      reads: Target.key(GuidePart.count),
+    ),
+  ], onDesk: false),
+  GuideStep([Way(Target.words('Next'), _thenTap)], onDesk: false),
+  GuideStep([
+    Way(
+      Target.key(Key('bill-next')),
+      Say('Is that all? Then tap here.', 'Bas itna hi? To yahan dabaiye.'),
+    ),
+  ], onDesk: false),
+];
+
+/// On a computer everything is typed.
+const _billGoodsOnDesk = [
+  GuideStep([
+    Way(
+      Target.key(Key('goods-search')),
+      Say(
+        'What do they take? Type its name. Press Enter.',
+        'Kya le rahe hain? Naam likhiye. Enter dabaiye.',
+      ),
+      by: Doing.typing,
+      takes: true,
+    ),
+  ], onPhone: false),
+  // It is in no list: then the bill wants to know its price.
+  GuideStep(
+    [
+      Way(
+        Target.key(Key('bill-other-price')),
+        Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
+        by: Doing.typing,
+      ),
+    ],
+    onPhone: false,
+    maybe: true,
+  ),
+  GuideStep(
+    [Way(Target.words('Write it on the bill'), _thenTap)],
+    onPhone: false,
+    maybe: true,
+  ),
+  GuideStep([
+    Way(
+      Target.cursor(butNot: Key('goods-search')),
+      Say(
+        'How many? Type it. Then press Enter.',
+        'Kitne? Likhiye. Phir Enter dabaiye.',
+      ),
+      by: Doing.typing,
+    ),
+  ], onPhone: false),
+];
+
+const _saveBill = GuideStep([
+  Way(
+    Target.key(Key('bill-save')),
+    Say('All right? Then tap here.', 'Sab sahi hai? To yahan dabaiye.'),
+  ),
+]);
+
+/// Without internet it is kept on the device, and an estimate has a name of its own.
+const _billIsMade = Target.like(r'^.+ is made$|^kept on this device$');
+
+/// On "Who owes" the other side is open: whom the shop has to pay.
+const _theirSide = GuideStep([
+  Way(
+    Target.key(GuidePart.theirSide),
+    Say(
+      'Who owes you is on this side. Tap it.',
+      'Aapka paisa is taraf hai. Dabaiye.',
+    ),
+  ),
+], maybe: true);
+
+const _howMuchMoney = [
+  GuideStep([
+    Way(
+      Target.key(Key('take-amount')),
+      Say('How much? Type it.', 'Kitna? Likhiye.'),
+      by: Doing.typing,
+    ),
+  ]),
+  GuideStep([
+    Way(
+      Target.key(Key('take-money')),
+      Say(
+        'It pays the oldest bills first. Tap {it}.',
+        'Pehle sabse purane bill kat-te hain. {it} dabaiye.',
+      ),
+    ),
+  ]),
+];
+
 /// The box of a setting, and its button.
 const _writeAndSave = [
   GuideStep([
@@ -131,7 +259,6 @@ const Map<String, Guide> guides = {
   'addProduct': Guide(steps: _newProduct, told: r'added|product'),
   'createInvoice': Guide(
     steps: [
-      // A phone: tiles, and a pad for the numbers.
       GuideStep([
         Way(
           Target.key(GuidePart.whoBuys),
@@ -141,49 +268,7 @@ const Map<String, Guide> guides = {
           ),
         ),
       ], onDesk: false),
-      GuideStep([
-        Way(
-          Target.key(GuidePart.found),
-          Say('Tap the right one.', 'Jo sahi hai, use dabaiye.'),
-        ),
-        Way(
-          Target.key(GuidePart.oftenTaken),
-          Say(
-            'What do they take? Tap it, or type its name.',
-            'Kya le rahe hain? Dabaiye, ya naam likhiye.',
-          ),
-        ),
-        Way(
-          Target.key(Key('bill-words')),
-          Say(
-            'What do they take? Type its name.',
-            'Kya le rahe hain? Naam likhiye.',
-          ),
-          by: Doing.typing,
-        ),
-      ], onDesk: false),
-      GuideStep([
-        Way(
-          Target.key(GuidePart.padPrice),
-          Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
-          by: Doing.typing,
-          reads: Target.key(GuidePart.price),
-        ),
-        Way(
-          Target.key(GuidePart.pad),
-          Say('How many? Type it.', 'Kitne? Likhiye.'),
-          by: Doing.typing,
-          reads: Target.key(GuidePart.count),
-        ),
-      ], onDesk: false),
-      GuideStep([Way(Target.words('Next'), _thenTap)], onDesk: false),
-      GuideStep([
-        Way(
-          Target.key(Key('bill-next')),
-          Say('Is that all? Then tap here.', 'Bas itna hi? To yahan dabaiye.'),
-        ),
-      ], onDesk: false),
-      // A computer: everything is typed.
+      ..._billGoodsOnPhone,
       GuideStep([
         Way(
           Target.words('Who buys?'),
@@ -195,58 +280,57 @@ const Map<String, Guide> guides = {
           takes: true,
         ),
       ], onPhone: false),
-      GuideStep([
-        Way(
-          Target.key(Key('goods-search')),
-          Say(
-            'What do they take? Type its name. Press Enter.',
-            'Kya le rahe hain? Naam likhiye. Enter dabaiye.',
-          ),
-          by: Doing.typing,
-          takes: true,
-        ),
-      ], onPhone: false),
-      // It is in no list: then the bill wants to know its price.
-      GuideStep(
-        [
-          Way(
-            Target.key(Key('bill-other-price')),
-            Say('What does one cost? Type it.', 'Ek kitne ka hai? Likhiye.'),
-            by: Doing.typing,
-          ),
-        ],
-        onPhone: false,
-        maybe: true,
-      ),
-      GuideStep(
-        [Way(Target.words('Write it on the bill'), _thenTap)],
-        onPhone: false,
-        maybe: true,
-      ),
-      GuideStep([
-        Way(
-          Target.cursor(butNot: Key('goods-search')),
-          Say(
-            'How many? Type it. Then press Enter.',
-            'Kitne? Likhiye. Phir Enter dabaiye.',
-          ),
-          by: Doing.typing,
-        ),
-      ], onPhone: false),
+      ..._billGoodsOnDesk,
       GuideStep([
         Way(
           Target.key(GuidePart.isItPaid),
           Say('Is it paid? Tap one.', 'Paisa mila? Ek dabaiye.'),
         ),
       ], maybe: true),
+      _saveBill,
+    ],
+    done: _billIsMade,
+  ),
+  'sellOnCredit': Guide(
+    steps: [
       GuideStep([
         Way(
-          Target.key(Key('bill-save')),
-          Say('All right? Then tap here.', 'Sab sahi hai? To yahan dabaiye.'),
+          Target.key(GuidePart.whoBuys),
+          Say(
+            'Who takes it? Tap the name, so that it is kept.',
+            'Kaun le raha hai? Naam dabaiye, taaki yaad rahe.',
+          ),
+        ),
+      ], onDesk: false),
+      ..._billGoodsOnPhone,
+      GuideStep([
+        Way(
+          Target.words('Who buys?'),
+          Say(
+            'Who takes it? Type the name. Press Enter.',
+            'Kaun le raha hai? Naam likhiye. Enter dabaiye.',
+          ),
+          by: Doing.typing,
+          takes: true,
+        ),
+      ], onPhone: false),
+      ..._billGoodsOnDesk,
+      GuideStep([
+        Way(
+          Target.key(Key('bill-paid-later')),
+          Say(
+            'The money comes later? Tap {it}.',
+            'Paisa baad mein? {it} dabaiye.',
+          ),
         ),
       ]),
+      _saveBill,
     ],
-    done: Target.words('The bill is made'),
+    done: _billIsMade,
+    said: Say(
+      'Done! "Who owes" remembers it for you.',
+      'Ho gaya! "Who owes" mein likha hai.',
+    ),
   ),
   'adjust': Guide(
     steps: [
@@ -262,6 +346,7 @@ const Map<String, Guide> guides = {
       GuideStep([Way(Target.words('Save correction'), _thenTap)]),
     ],
     told: r'^Counted ',
+    changes: Changes.both,
   ),
   'damage': Guide(
     steps: [
@@ -294,6 +379,7 @@ const Map<String, Guide> guides = {
       ], asks: true),
     ],
     told: r'^Damage reported|^Damaged: | waits for ',
+    changes: Changes.down,
   ),
   'stockOut': Guide(
     steps: [
@@ -309,6 +395,7 @@ const Map<String, Guide> guides = {
       GuideStep([Way(Target.start('Take '), _thenTap)]),
     ],
     told: r' went out$| waits for ',
+    changes: Changes.down,
   ),
   'stockIn': Guide(
     steps: [
@@ -342,7 +429,10 @@ const Map<String, Guide> guides = {
         ),
         Way(
           Target.key(GuidePart.usuallyBrings),
-          Say('What came? Tap it.', 'Kya aaya? Us par dabaiye.'),
+          Say(
+            'What came? Tap it, or type its name.',
+            'Kya aaya? Dabaiye, ya naam likhiye.',
+          ),
         ),
         Way(
           Target.key(Key('goods-in-words')),
@@ -398,7 +488,11 @@ const Map<String, Guide> guides = {
         ),
       ]),
     ],
-    done: Target.like(r'^\d+ things? (is|are) (in|on this)'),
+    // Or only names that are in no list yet.
+    done: Target.like(
+      r'^\d+ things? (is|are) (in|on this)|^it is written down\.?$',
+    ),
+    changes: Changes.up,
   ),
   'returns': Guide(
     steps: [
@@ -496,9 +590,81 @@ const Map<String, Guide> guides = {
     ],
     told: r'^Return created',
     alsoOn: {AppRoutes.createReturn},
+    changes: Changes.up,
   ),
-  'aging': Guide(
+  'giveBack': Guide(
     steps: [
+      GuideStep([
+        Way(
+          Target.words('To suppliers'),
+          Say(
+            'What goes back is here. Tap {it}.',
+            'Jo wapas jaata hai, yahan hai. {it} dabaiye.',
+          ),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.words('Give something back'),
+          Say('Now tap {it}.', 'Ab {it} dabaiye.'),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.picker),
+          Say(
+            'Who takes it back? Tap the name.',
+            'Kaun wapas lega? Naam dabaiye.',
+          ),
+        ),
+      ], asks: true),
+      GuideStep([
+        Way(
+          Target.words('Put something here'),
+          Say(
+            'What waits for their van is here. Tap {it}.',
+            'Unki gaadi ke liye yahan rakhiye. {it} dabaiye.',
+          ),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.picker),
+          Say('What goes back? Tap it.', 'Kya wapas jaayega? Us par dabaiye.'),
+        ),
+      ], asks: true),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.howMany),
+          Say(
+            'How many? Type it, or tap plus.',
+            'Kitne? Likhiye, ya plus dabaiye.',
+          ),
+          by: Doing.look,
+        ),
+      ], asks: true),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.reasons),
+          Say(
+            'What is wrong with it? Tap one.',
+            'Kya kharabi hai? Ek dabaiye.',
+          ),
+        ),
+      ], asks: true),
+      GuideStep([Way(Target.key(Key('lay-aside')), _thenTap)], asks: true),
+    ],
+    told: r' waits for ',
+    said: Say(
+      'Done! It waits here for their van.',
+      'Ho gaya! Yeh unki gaadi ka intezaar karega.',
+    ),
+    changes: Changes.down,
+    alsoOn: {AppRoutes.giveBack},
+  ),
+  'takeMoney': Guide(
+    steps: [
+      _theirSide,
       GuideStep([
         Way(
           Target.key(GuidePart.whoOwes),
@@ -523,22 +689,7 @@ const Map<String, Guide> guides = {
           ),
         ),
       ], onPhone: false),
-      GuideStep([
-        Way(
-          Target.key(Key('take-amount')),
-          Say('How much? Type it.', 'Kitna? Likhiye.'),
-          by: Doing.typing,
-        ),
-      ]),
-      GuideStep([
-        Way(
-          Target.key(Key('take-money')),
-          Say(
-            'It pays the oldest bills first. Tap {it}.',
-            'Pehle sabse purane bill kat-te hain. {it} dabaiye.',
-          ),
-        ),
-      ]),
+      ..._howMuchMoney,
     ],
     done: Target.key(ValueKey('done')),
     said: Say(
@@ -546,6 +697,88 @@ const Map<String, Guide> guides = {
       'Ho gaya! Ab unhe parchi bhej sakte hain.',
     ),
     alsoOn: {AppRoutes.customerDetail},
+  ),
+  'paySupplier': Guide(
+    steps: [
+      GuideStep([
+        Way(
+          Target.key(GuidePart.yourSide),
+          Say(
+            'Whom you have to pay is on this side. Tap it.',
+            'Aapko kise dena hai, is taraf hai. Dabaiye.',
+          ),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.key(GuidePart.whomYouOwe),
+          Say(
+            'Whom did you pay? Tap the name.',
+            'Kise paisa diya? Naam dabaiye.',
+          ),
+        ),
+      ], onDesk: false),
+      GuideStep([
+        Way(
+          Target.key(Key('khata-take')),
+          Say('Now tap {it}.', 'Ab {it} dabaiye.'),
+        ),
+      ], onDesk: false),
+      GuideStep([
+        Way(
+          Target.start('Pay '),
+          Say(
+            'Whom did you pay? Tap this in their line.',
+            'Kise paisa diya? Unki line mein yeh dabaiye.',
+          ),
+        ),
+      ], onPhone: false),
+      ..._howMuchMoney,
+    ],
+    done: Target.key(ValueKey('done')),
+    said: Say(
+      'Done! Now you owe them less.',
+      'Ho gaya! Ab unka baaki kam hai.',
+    ),
+    alsoOn: {AppRoutes.vendorKhata},
+  ),
+  'askMoney': Guide(
+    steps: [
+      _theirSide,
+      GuideStep([
+        Way(
+          Target.key(Key('round')),
+          Say(
+            'All of them, one after the other. Tap {it}.',
+            'Sab, ek ke baad ek. {it} dabaiye.',
+          ),
+        ),
+      ]),
+      GuideStep(
+        [
+          Way(
+            Target.words('Start now'),
+            Say(
+              'It is late. They may sleep. Tap what you want.',
+              'Raat ho gayi hai. Jo chahiye, dabaiye.',
+            ),
+          ),
+        ],
+        asks: true,
+        maybe: true,
+      ),
+      GuideStep([
+        Way(
+          Target.key(Key('round-ask')),
+          Say(
+            'WhatsApp opens, the words are ready. Tap {it}.',
+            'WhatsApp khulega, message taiyaar. {it} dabaiye.',
+          ),
+        ),
+      ], asks: true),
+    ],
+    done: Target.words('That was everybody'),
+    said: Say('That was everybody. Well done!', 'Sab ho gaye. Shabaash!'),
   ),
   'purchaseOrders': Guide(
     steps: [
@@ -669,6 +902,40 @@ const Map<String, Guide> guides = {
     ),
     alsoOn: {AppRoutes.giveKey},
   ),
+  'takeKeyBack': Guide(
+    steps: [
+      GuideStep([
+        Way(
+          Target.key(GuidePart.people),
+          Say('Who left? Tap the name.', 'Kaun chala gaya? Naam dabaiye.'),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.any([
+            Target.words('Take the key back'),
+            Target.words('Remove from the shop'),
+          ]),
+          Say('Tap {it}.', '{it} dabaiye.'),
+        ),
+      ]),
+      GuideStep([
+        Way(
+          Target.any([Target.words('Take it back'), Target.words('Remove')]),
+          Say(
+            'What they sold stays in your books. Tap {it}.',
+            'Unki bikri aapke hisaab mein rahegi. {it} dabaiye.',
+          ),
+        ),
+      ], asks: true),
+    ],
+    told: r' is out( of the shop)?$',
+    said: Say(
+      'Done! Your shop is closed for them now.',
+      'Ho gaya! Ab dukaan unke liye band hai.',
+    ),
+    alsoOn: {AppRoutes.staffPermissions},
+  ),
   'billing.businessProfile': Guide(
     steps: [
       GuideStep([
@@ -683,6 +950,36 @@ const Map<String, Guide> guides = {
       ..._writeAndSave,
     ],
     told: r'^Saved: Shop name',
+  ),
+  'billAddress': Guide(
+    steps: [
+      GuideStep([
+        Way(
+          Target.words('Address'),
+          Say(
+            'It stands under your shop name. Tap here.',
+            'Yeh dukaan ke naam ke neeche aata hai. Yahan dabaiye.',
+          ),
+        ),
+      ]),
+      ..._writeAndSave,
+    ],
+    told: r'^Saved: Address',
+  ),
+  'billPhone': Guide(
+    steps: [
+      GuideStep([
+        Way(
+          Target.words('Phone'),
+          Say(
+            'So that people can call you. Tap here.',
+            'Taaki log aapko phone karein. Yahan dabaiye.',
+          ),
+        ),
+      ]),
+      ..._writeAndSave,
+    ],
+    told: r'^Saved: Phone',
   ),
   'billing.taxId': Guide(
     steps: [

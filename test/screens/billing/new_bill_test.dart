@@ -5,12 +5,34 @@ import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/register_session_model.dart';
+import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/screens/billing/create_invoice_screen.dart';
 import 'package:stock_management/services/slip_service.dart';
 import 'package:stock_management/utils/stock_rights.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import 'bill_shop.dart';
+
+/// Has not got every product from the database yet.
+class _SomeProducts extends ProductProvider {
+  _SomeProducts({super.database});
+
+  bool isWhole = false;
+
+  @override
+  bool get someAreMissing => !isWhole;
+
+  void restCame() {
+    isWhole = true;
+    notifyListeners();
+  }
+}
+
+class _SlowShop extends BillShop {
+  @override
+  // ignore: overridden_fields
+  late final _SomeProducts products = _SomeProducts(database: books.data);
+}
 
 /// "New bill" on a phone and on a computer, on a pretend database: what is pressed,
 /// and what is in the books afterwards.
@@ -630,6 +652,25 @@ void main() {
   });
 
   group('on a computer', () {
+    testWidgets(
+      'a name nobody knows is written on the bill, but not while some '
+      'products are still on their way',
+      (tester) async {
+        final slow = _SlowShop();
+        shop = slow;
+        await tester.runAsync(() => stock(shop));
+        await open(tester, size: const Size(1440, 900));
+        final goods = find.byKey(const Key('goods-search'));
+        await tester.enterText(goods, 'Dettol');
+        await tester.pumpAndSettle();
+        expect(find.text('Write "Dettol" on the bill'), findsNothing);
+        slow.products.restCame();
+        await tester.enterText(goods, 'Dettol ');
+        await tester.pumpAndSettle();
+        expect(find.textContaining('" on the bill'), findsOneWidget);
+      },
+    );
+
     testWidgets('it is typed from the name to the end', (tester) async {
       shop = BillShop();
       await tester.runAsync(() => stock(shop));

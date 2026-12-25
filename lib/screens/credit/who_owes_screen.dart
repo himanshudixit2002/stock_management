@@ -261,16 +261,24 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
 
     final chips = [
       if (rights.seeSide(KhataSide.supplier)) ...[
-        ChoiceChip(
-          label: const Text('They owe you'),
-          selected: !_suppliers,
-          onSelected: (_) => _turnTo(suppliers: false),
+        GuideMark(
+          part: GuidePart.theirSide,
+          when: _suppliers,
+          child: ChoiceChip(
+            label: const Text('They owe you'),
+            selected: !_suppliers,
+            onSelected: (_) => _turnTo(suppliers: false),
+          ),
         ),
-        ChoiceChip(
-          key: const Key('you-owe'),
-          label: const Text('You owe'),
-          selected: _suppliers,
-          onSelected: (_) => _turnTo(suppliers: true),
+        GuideMark(
+          part: GuidePart.yourSide,
+          when: !_suppliers,
+          child: ChoiceChip(
+            key: const Key('you-owe'),
+            label: const Text('You owe'),
+            selected: _suppliers,
+            onSelected: (_) => _turnTo(suppliers: true),
+          ),
         ),
       ] else if (stopped > 0 || limits > 0)
         ChoiceChip(
@@ -341,7 +349,7 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
                               'here.',
                   )
                 : GuideMark(
-                    part: GuidePart.whoOwes,
+                    part: _suppliers ? GuidePart.whomYouOwe : GuidePart.whoOwes,
                     child: Records<_Line>(
                       key: ValueKey((_side, _show)),
                       controller: _scroll,

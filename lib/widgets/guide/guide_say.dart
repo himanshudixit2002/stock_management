@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
 import '../../guide/ways.dart';
+import 'guide_layer.dart';
 
 /// Chiku's speech bubble.
 ///
@@ -57,7 +58,6 @@ class GuideSay extends StatelessWidget {
     final row = count != null || onStop != null || action != null;
     return Semantics(
       container: true,
-      liveRegion: true,
       explicitChildNodes: true,
       // A tap on it is no tap away from the box somebody writes in.
       child: TextFieldTapRegion(
@@ -71,7 +71,12 @@ class GuideSay extends StatelessWidget {
                   : null,
               target: target,
               others: others,
-              box: () => context.findRenderObject() as RenderBox?,
+              here: () {
+                final it = context.findRenderObject();
+                if (it is! RenderBox || !it.attached) return null;
+                final layer = GuideLayer.of(context)?.box;
+                return it.localToGlobal(Offset.zero, ancestor: layer);
+              },
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -81,28 +86,39 @@ class GuideSay extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(
+                    // A screen reader says what he says. The words and the mark have
+                    // to be on the same thing, or it stays silent.
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final (i, part) in parts.indexed) ...[
-                            if (i > 0)
-                              TextSpan(
-                                text: it,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            TextSpan(text: part),
-                          ],
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                for (final (i, part) in parts.indexed) ...[
+                                  if (i > 0)
+                                    TextSpan(
+                                      text: it,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  TextSpan(text: part),
+                                ],
+                              ],
+                            ),
+                            style: words,
+                          ),
+                          if (more case final more?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(more, style: small),
+                            ),
                         ],
                       ),
-                      style: words,
                     ),
-                    if (more case final more?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(more, style: small),
-                      ),
                     if (row)
                       Row(
                         children: [
@@ -173,7 +189,7 @@ class _Bubble extends CustomPainter {
     required this.edge,
     required this.target,
     required this.others,
-    required this.box,
+    required this.here,
   });
 
   final Color color;
@@ -181,7 +197,9 @@ class _Bubble extends CustomPainter {
   final Color? edge;
   final Rect? target;
   final List<Rect> others;
-  final RenderBox? Function() box;
+
+  /// Where the bubble stands, measured as [target] is.
+  final Offset? Function() here;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -190,8 +208,8 @@ class _Bubble extends CustomPainter {
         RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
       );
     var shape = body;
-    if ((target, box()) case (final to?, final box?) when box.attached) {
-      final here = box.localToGlobal(Offset.zero) & size;
+    if ((target, here()) case (final to?, final at?)) {
+      final here = at & size;
       final below = here.center.dy > to.center.dy;
       final x = to.center.dx.clamp(here.left + 22, here.right - 22) - here.left;
       final y = below ? 0.0 : size.height, out = below ? -9.0 : 9.0;

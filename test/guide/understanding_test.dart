@@ -14,8 +14,8 @@ const _everyDay = [
   ('bhaiya naya stock aaya hai app mein kaise dalna hai', 'stockIn'),
   ('ek grahak ko bill dena hai', 'createInvoice'),
   ('mujhe bill banana hai sharma ji ke liye', 'createInvoice'),
-  ('ramesh ne kal ka udhaar chuka diya', 'aging'),
-  ('raju ko 500 ka udhaar diya', 'creditControl'),
+  ('ramesh ne kal ka udhaar chuka diya', 'takeMoney'),
+  ('raju ko 500 ka udhaar diya', 'sellOnCredit'),
   ('grahak shirt wapas karne aaya hai', 'returns'),
   ('a customer returned a shirt', 'returns'),
   ('do glass toot gaye', 'damage'),
@@ -50,6 +50,40 @@ const _everyDay = [
   ('ghar ke liye 2 packet le gaya', 'stockOut'),
   ('mobile ka imei number likhna hai', 'serials'),
   ('har mahine wala bill apne aap ban jaye', 'recurringInvoices'),
+];
+
+/// A page with several jobs on it. Written after the sentences he knows, too: the
+/// job counts, and not only its page.
+const _whichJob = [
+  ('mera ek ladka chhod ke chala gaya usko app se hatao', 'takeKeyBack'),
+  ('helper ko hatana hai', 'takeKeyBack'),
+  ('Remove the worker', 'takeKeyBack'),
+  ('raju is not working with me now, close his app', 'takeKeyBack'),
+  ('नौकर को निकाल दिया, उसका ऐप बंद करो', 'takeKeyBack'),
+  ('naye ladke ko app dena hai', 'userManagement'),
+  ('supplier ko maal wapas karna hai', 'giveBack'),
+  ('gupta traders ko kharab biscuit wapas bhejne hain', 'giveBack'),
+  ('I want to send broken bottles back to the company', 'giveBack'),
+  ('expire hua dahi distributor ko lautana hai', 'giveBack'),
+  ('सप्लायर को खराब माल लौटाना है', 'giveBack'),
+  ('customer ne biscuit wapas kiya', 'returns'),
+  ('sharma ji ne pura udhaar de diya', 'takeMoney'),
+  ('meena paid me 500 of her old udhaar', 'takeMoney'),
+  ('मीना ने उधार का पैसा दिया', 'takeMoney'),
+  ('remind them to pay', 'askMoney'),
+  ('sabse paisa maangna hai whatsapp par', 'askMoney'),
+  ('send everybody a message to pay me', 'askMoney'),
+  ('show the khata', 'aging'),
+  ('kaun kaun mera paisa dega', 'aging'),
+  ('udhaar dena hai', 'sellOnCredit'),
+  ('gopal took rice and pays next month', 'sellOnCredit'),
+  ('aaj le ja raha hai, paisa agle hafte dega', 'sellOnCredit'),
+  ('raju ko 2000 se zyada udhaar nahi dena', 'creditControl'),
+  ('supplier ko 5000 de diye', 'paySupplier'),
+  ('I paid the milk supplier', 'paySupplier'),
+  ('bill par dukaan ka address galat aa raha hai', 'billAddress'),
+  ('my shop is at a new place, change it on the bill', 'billAddress'),
+  ('bill par purana mobile number aa raha hai', 'billPhone'),
 ];
 
 void main() {
@@ -96,18 +130,29 @@ void main() {
     expect(sure / _everyDay.length, greaterThan(.5));
   });
 
-  test('100 sentences from somebody who has never seen the app', () {
-    final said = [
-      for (final s
-          in jsonDecode(
-                File('test/fixtures/guide_sentences.json').readAsStringSync(),
-              )
-              as List)
-        (
-          (s as Map)['say'] as String,
-          {for (final id in s['means'] as List) id as String},
-        ),
-    ];
+  test('one page, several jobs: he goes to the right one', () {
+    var first = 0;
+    final wrong = <String>[];
+    for (final (said, id) in _whichJob) {
+      final got = Understanding.of(said);
+      if (ids(said).firstOrNull == id) {
+        first++;
+      } else {
+        wrong.add('$said: ${ids(said)}${got.sure ? ' SURE' : ''}');
+      }
+    }
+    // ignore: avoid_print
+    print('the right job $first of ${_whichJob.length}; not: $wrong');
+    expect(wrong.where((w) => w.endsWith('SURE')), isEmpty);
+    for (final (said, id) in _whichJob) {
+      expect(ids(said), contains(id), reason: said);
+    }
+    expect(first / _whichJob.length, greaterThan(.85), reason: '$wrong');
+  });
+
+  /// How well he does with [said], and what he was sure of and was wrong about.
+  ({int there, int first, int three, int sure, int right, List<String> wrong})
+  measure(List<(String, Set<String>)> said) {
     var first = 0, three = 0, sure = 0, sureRight = 0, there = 0;
     final wrong = <String>[];
     for (final (words, means) in said) {
@@ -129,10 +174,75 @@ void main() {
       'the app has a page for $there: first $first, among three $three; '
       'sure $sure times, right $sureRight; wrong: $wrong',
     );
-    expect(first, greaterThanOrEqualTo(60));
-    expect(three, greaterThanOrEqualTo(78));
-    expect(sure, greaterThanOrEqualTo(16));
-    expect(sureRight / sure, greaterThanOrEqualTo(.9));
+    return (
+      there: there,
+      first: first,
+      three: three,
+      sure: sure,
+      right: sureRight,
+      wrong: wrong,
+    );
+  }
+
+  List<(String, Set<String>)> kept(String name) => [
+    for (final s
+        in jsonDecode(File('test/fixtures/$name').readAsStringSync()) as List)
+      (
+        (s as Map)['say'] as String,
+        {for (final id in s['means'] as List) id as String},
+      ),
+  ];
+
+  test('100 sentences from somebody who has never seen the app', () {
+    final he = measure(kept('guide_sentences.json'));
+    expect(he.first, greaterThanOrEqualTo(62));
+    expect(he.three, greaterThanOrEqualTo(78));
+    expect(he.sure, greaterThanOrEqualTo(22));
+    expect(he.right / he.sure, greaterThanOrEqualTo(.9));
+  });
+
+  test('200 more, short and badly typed as in a chat', () {
+    final said = kept('guide_sentences_2.json');
+    expect(said, hasLength(200));
+    for (final (words, means) in said) {
+      for (final id in means) {
+        expect(GuideBook.byId(id), isNotNull, reason: words);
+      }
+    }
+    // With the first half he was taught, the second half he had never heard.
+    final taught = measure(said.sublist(0, 100));
+    expect(taught.first / taught.there, greaterThan(.8));
+    final fresh = measure(said.sublist(100));
+    expect(fresh.first / fresh.there, greaterThan(.7));
+    expect(fresh.three / fresh.there, greaterThan(.84));
+    expect(fresh.sure / fresh.there, greaterThan(.4));
+    expect(fresh.right / fresh.sure, greaterThan(.92));
+  });
+
+  test('one word he knows makes no wish: he asks', () {
+    for (final said in [
+      'stop',
+      'mujhe bhook lagi hai',
+      'chai pilao',
+      'next',
+      'band karo',
+      'light kab aayegi',
+      'raju kahan hai',
+      'paani lao',
+      'bank kab khulega',
+      'mujhe neend aa rahi hai',
+    ]) {
+      expect(Understanding.of(said).sure, isFalse, reason: said);
+    }
+    // But the name of a page, or a sentence he was taught, is enough.
+    for (final said in ['units', 'maal aaya', 'home', 'udhaar kiska hai']) {
+      expect(Understanding.of(said).sure, isTrue, reason: said);
+    }
+  });
+
+  test('a soap powder is no list from a computer', () {
+    expect(ids('Surf Excel 1 kg add karna hai').first, isNot('excelImport'));
+    expect(ids('excel se list lana hai').first, 'excelImport');
   });
 
   test('what people say every day', () {
@@ -289,7 +399,12 @@ void main() {
 
   test('he is ready in a moment', () {
     final watch = Stopwatch()..start();
-    Understanding.warm();
+    var turns = 1;
+    while (Understanding.getReady()) {
+      turns++;
+      // Nobody notices it while they type.
+      expect(watch.elapsedMilliseconds / turns, lessThan(30));
+    }
     Understanding.of('maal aaya');
     // ignore: avoid_print
     print('ready after ${watch.elapsedMilliseconds} ms');

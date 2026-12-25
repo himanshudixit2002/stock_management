@@ -33,6 +33,9 @@ abstract interface class GuideStage {
   /// The app has opened a list under the box, with what it found.
   bool get hasFound;
 
+  /// The page still waits for what belongs on it.
+  bool get isLoading;
+
   /// The last thing the app said was done, and how many there were.
   ({int number, String words}) get news;
 
@@ -48,6 +51,9 @@ abstract interface class GuideStage {
 
   /// He goes to [target]. Done when he sits there, false when he was called away.
   Future<bool> walkTo(Rect target);
+
+  /// The rest of his way in no time.
+  void hurry();
 
   /// The moving picture. True for "Do it with me".
   Future<bool> tellStory(Topic topic);
@@ -90,6 +96,13 @@ class GuideRunner extends ChangeNotifier {
 
   /// Before he moves the page under somebody who may still be typing.
   static const _restLooks = 8;
+
+  /// So long he waits for the first thing to do on a page that is there, and on one
+  /// that is still being fetched.
+  static const _beginLooks = 3, _loadLooks = 60;
+
+  /// So long after "Done!" the new number may come.
+  static const _newsLooks = 12;
 
   static const _opensIt = Say(
     'This is {it}. I open it for you.',
@@ -166,22 +179,27 @@ class GuideRunner extends ChangeNotifier {
     }
     _go(GuideAt.walking);
     if (!stage.isOpen(topic)) {
-      final button = Target.words(topic.name);
+      final button = Target.words(topic.pageName);
       if (stage.find(button) case final spot?) {
         await stage.walkTo(spot.rect);
         if (run != _run) return;
-        _way = Way(button, _opensIt);
-        _spot = stage.find(button) ?? spot;
-        _go(GuideAt.here);
-        if (!await _wait(_namesIt)) return;
+        if (!stage.isOpen(topic)) {
+          _way = Way(button, _opensIt);
+          _spot = stage.find(button) ?? spot;
+          _go(GuideAt.here);
+          if (!await _wait(_namesIt)) return;
+        }
         // The next page has something else in that place.
         _way = null;
         _spot = null;
         _go(GuideAt.walking);
       }
-      final opened = await stage.open(topic);
-      if (run != _run) return;
-      if (!opened) return stop();
+      // They may have opened it themselves in the meantime.
+      if (!stage.isOpen(topic)) {
+        final opened = await stage.open(topic);
+        if (run != _run) return;
+        if (!opened) return stop();
+      }
     }
     _way = null;
     _spot = null;
@@ -193,6 +211,20 @@ class GuideRunner extends ChangeNotifier {
       if (!together || guide == null) return stop();
     }
     guide == null ? await _tell(topic, run) : await _begin(guide, run);
+  }
+
+  /// Another page came, and not by his hand. The one he was going to: then he is
+  /// there. Any other: they have something else to do.
+  void wentElsewhere() {
+    final topic = _topic;
+    if (topic == null || _at != GuideAt.walking && _at != GuideAt.here) return;
+    if (!stage.isOpen(topic)) return stop();
+    stage.hurry();
+    final waiting = _waiting;
+    if (waiting == null) return;
+    _clock?.cancel();
+    _waiting = null;
+    waiting.complete(true);
   }
 
   Future<bool> _wait(Duration time) {
@@ -228,12 +260,19 @@ class GuideRunner extends ChangeNotifier {
     _brings = false;
     _outOfReach.clear();
     var first = _nextFrom(0);
-    if (first == null) {
-      // Further down, perhaps.
-      await stage.bring(
-        Target.any([for (final w in _steps.first.ways) w.target]),
-      );
-      if (run != _run) return;
+    for (var looks = 0; first == null; looks++) {
+      if (looks >= (stage.isLoading ? _loadLooks : _beginLooks)) break;
+      if (!stage.isLoading) {
+        // Further down, perhaps.
+        await stage.bring(
+          Target.any([for (final w in _steps.first.ways) w.target]),
+        );
+        if (run != _run) return;
+      }
+      first = _nextFrom(0);
+      if (first != null) break;
+      if (!await _wait(_often)) return;
+      if (!stage.isOpen(_topic!) && !stage.isCovered) return stop();
       first = _nextFrom(0);
     }
     // "Nobody owes you": there is nothing to do here now. Then he says what the page
@@ -262,10 +301,9 @@ class GuideRunner extends ChangeNotifier {
       case GuideAt.step || GuideAt.lost:
         _lookAtStep(topic, topic.guide!);
       case GuideAt.done:
-        final news = _stock?.change;
-        if (news != null && news != _news) {
-          _news = news;
-          notifyListeners();
+        if (_news == null && _cheered < _newsLooks) {
+          _news = _changeBy(topic.guide!);
+          if (_news != null) notifyListeners();
         }
         if (++_cheered >= _cheerLooks) stop();
       default:
@@ -277,6 +315,20 @@ class GuideRunner extends ChangeNotifier {
     final done? => stage.has(done),
     null => false,
   };
+
+  /// What this job did to a number. In a shop with two counters another one may have
+  /// changed at the same time: that is not what happened here.
+  ({String name, int before, int after})? _changeBy(Guide guide) {
+    final news = _stock?.change;
+    if (news == null) return null;
+    final up = news.after > news.before;
+    return switch (guide.changes) {
+      Changes.both => news,
+      Changes.up when up => news,
+      Changes.down when !up => news,
+      _ => null,
+    };
+  }
 
   /// The app said it, or it stands on the page.
   bool _isDone(Guide guide) {
@@ -291,10 +343,12 @@ class GuideRunner extends ChangeNotifier {
 
   void _lookAtStep(Topic topic, Guide guide) {
     if (_isDone(guide)) {
-      _news = _stock?.change;
+      _news = _changeBy(guide);
       _cheered = 0;
       return _go(GuideAt.done);
     }
+    // They went to another page. It may have a button with the same words.
+    if (!stage.isCovered && !stage.isOpen(topic)) return stop();
     if (_brings) return;
     final here = _onScreen(_i);
     if (here != null) {
@@ -350,11 +404,10 @@ class GuideRunner extends ChangeNotifier {
     }
     if (next ?? _backFrom(_i) case final other?) return _comes(other);
     _coming = null;
-    if (stage.isCovered) {
+    if (stage.isCovered || stage.isLoading) {
       _missing = 0;
       return;
     }
-    if (!stage.isOpen(topic)) return stop();
     if (++_missing == _lostLooks) {
       _spot = null;
       _way = null;
@@ -494,6 +547,9 @@ class GuideRunner extends ChangeNotifier {
   /// A finger went down, anywhere but on his own bubble.
   void tapped(Offset at) {
     switch (_at) {
+      case GuideAt.walking:
+        // Somebody in a hurry. The way ends, and not the help.
+        stage.hurry();
       case GuideAt.tells || GuideAt.done:
         stop();
       case GuideAt.step:

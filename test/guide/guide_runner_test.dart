@@ -83,6 +83,8 @@ class Screen implements GuideStage {
 
   @override
   bool hasFound = true;
+  @override
+  bool isLoading = false;
 
   @override
   bool isOpen(Topic topic) => page == topic.id;
@@ -98,10 +100,22 @@ class Screen implements GuideStage {
   }
 
   @override
-  Future<bool> walkTo(Rect target) async {
+  Future<bool> walkTo(Rect target) {
     did.add('walk ${target.top.round()}');
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    return true;
+    final way = _way = Completer<bool>();
+    _legs = Timer(const Duration(milliseconds: 900), () => way.complete(true));
+    return way.future;
+  }
+
+  Completer<bool>? _way;
+  Timer? _legs;
+
+  @override
+  void hurry() {
+    did.add('hurry');
+    if (!(_legs?.isActive ?? false)) return;
+    _legs!.cancel();
+    _way!.complete(true);
   }
 
   /// The topics whose page he does not go to.
@@ -127,6 +141,7 @@ const _job = Guide(
     GuideStep([Way(Target.start('Put '), _say)]),
   ],
   done: Target.words('1 thing is in.'),
+  changes: Changes.up,
 );
 
 Topic topic({Guide? guide = _job, String? needId, Target? shows}) => Topic(
@@ -709,6 +724,143 @@ void main() {
       wait(time, 1);
       expect(runner.at, GuideAt.home);
       expect(runner.topic, isNull);
+    });
+  });
+
+  test('another page opens while he is on his way: he does not follow it', () {
+    run((time) {
+      for (final seconds in [.3, 1.5]) {
+        screen
+          ..page = 'home'
+          ..did.clear()
+          ..put('Goods came in', top: 480);
+        unawaited(runner.start(topic()));
+        wait(time, seconds);
+        expect(runner.at, seconds < 1 ? GuideAt.walking : GuideAt.here);
+        screen.page = 'returns';
+        runner.wentElsewhere();
+        expect(runner.at, GuideAt.home, reason: 'after $seconds');
+        wait(time, 6);
+        expect(screen.page, 'returns');
+        expect(screen.did, ['walk 480']);
+      }
+    });
+  });
+
+  test('they open it before he is there: he comes at once', () {
+    run((time) {
+      for (final seconds in [.3, 1.5]) {
+        screen
+          ..page = 'home'
+          ..did.clear()
+          ..put('Goods came in', top: 480)
+          ..put('Metro');
+        unawaited(runner.start(topic()));
+        wait(time, seconds);
+        screen.page = 'job';
+        runner.wentElsewhere();
+        wait(time, .3);
+        expect(runner.at, GuideAt.step, reason: 'after $seconds');
+        expect(screen.did, isNot(contains('open job')));
+        runner.stop();
+      }
+    });
+  });
+
+  test('a tap while he walks: he is there at once, and the help goes on', () {
+    run((time) {
+      screen.put('Goods came in', top: 480);
+      unawaited(runner.start(topic()));
+      wait(time, .2);
+      runner.tapped(const Offset(10, 700));
+      time.flushMicrotasks();
+      expect(screen.did, ['walk 480', 'hurry']);
+      expect(runner.at, GuideAt.here);
+    });
+  });
+
+  test(
+    'another page in the middle of a job: he is not fooled by its button',
+    () {
+      run((time) {
+        begin(time);
+        runner.tapped(const Offset(100, 120));
+        // A new order also has "Put …", and a name to choose.
+        screen
+          ..page = 'order'
+          ..things.clear()
+          ..put('Chai', top: 300)
+          ..put('Put 1 thing on the order', top: 700);
+        wait(time, .3);
+        expect(runner.at, GuideAt.home);
+        expect(screen.did, isNot(contains('walk 300')));
+      });
+    },
+  );
+
+  test('the page is still being fetched: he waits for it', () {
+    run((time) {
+      screen
+        ..page = 'job'
+        ..isLoading = true;
+      unawaited(runner.start(topic()));
+      wait(time, 9);
+      expect(runner.at, GuideAt.walking, reason: 'no word yet, and no "lost"');
+      screen
+        ..isLoading = false
+        ..put('Metro');
+      wait(time, .6);
+      expect((runner.at, runner.number), (GuideAt.step, 1));
+      // Also in the middle.
+      runner.tapped(const Offset(100, 120));
+      screen
+        ..isLoading = true
+        ..things.clear();
+      wait(time, 20);
+      expect(runner.at, GuideAt.step);
+      screen
+        ..isLoading = false
+        ..put('Chai', top: 300);
+      wait(time, 1);
+      expect(runner.number, 2);
+    });
+  });
+
+  test('it never comes: then he says what the page is for', () {
+    run((time) {
+      screen
+        ..page = 'job'
+        ..isLoading = true;
+      unawaited(runner.start(topic()));
+      wait(time, 30);
+      expect(runner.at, GuideAt.tells);
+    });
+  });
+
+  test('a number that changed at the other counter is not told', () {
+    run((time) {
+      // Goods come in, and meanwhile somebody sells three.
+      begin(time);
+      stock = {'chai': (name: 'Masala Chai', quantity: 25)};
+      screen
+        ..things.clear()
+        ..put('1 thing is in.');
+      wait(time, 5);
+      expect((runner.at, runner.news), (GuideAt.done, null));
+      runner.stop();
+      // A key for a helper has nothing to do with numbers at all.
+      const key = Guide(
+        steps: [
+          GuideStep([Way(Target.words('Metro'), _say)]),
+        ],
+        done: Target.words('Give another key'),
+      );
+      screen.things.clear();
+      begin(time, on: topic(guide: key), of: 1);
+      stock = {'chai': (name: 'Masala Chai', quantity: 60)};
+      screen.put('Give another key');
+      wait(time, 5);
+      expect((runner.at, runner.news), (GuideAt.done, null));
     });
   });
 

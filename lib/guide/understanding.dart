@@ -39,13 +39,18 @@ class Understood {
 /// It compares the words, and parts of words, with sentences whose topic is known,
 /// and with groups of words that mean the same. That is no real understanding, so
 /// it is careful: [Understood.sure] only when the first is far ahead of the second, or
-/// when it is a sentence he knows, almost word for word.
+/// when it is a sentence he knows, almost word for word. And when he knows most of
+/// the words: in "chai pilao" one word is that of the expenses, and it is no wish of
+/// that kind.
 abstract final class Understanding {
   /// So far ahead must the first one be, and so much must it have in common.
-  static const _ahead = 1.5, _close = .8;
+  static const _ahead = 1.4, _close = .75;
 
   /// So like a known sentence that it is the same one, and like no other.
   static const _same = .9, _noOther = 1.1;
+
+  /// Words of the topic there must be in it, and their part of all that say something.
+  static const _knownWords = 2, _knownPart = .5;
 
   /// Less than this in common is chance.
   static const _least = .35;
@@ -71,20 +76,36 @@ abstract final class Understanding {
           (topic, score),
     ];
     if (good.isEmpty) return Understood(const [], sure: false, wants: wants);
-    final (_, first, near) = ranked.first;
+    final (best, first, near) = ranked.first;
     final (_, second, nextNear) = ranked.elementAtOrNull(1) ?? (null, 0.0, 0.0);
+    bool isIt() {
+      if (!identical(good.first.$1, best)) return false;
+      // Word for word.
+      if (near > .999 && nextNear <= .999) return true;
+      final (known, all) = _Index.instance.knows(said, best);
+      return known >= _knownWords &&
+          known >= all * _knownPart &&
+          (first >= _close && first >= second * _ahead ||
+              near >= _same && near >= nextNear * _noOther);
+    }
+
     return Understood(
       [for (final (topic, _) in good.take(3)) topic],
-      sure:
-          identical(good.first.$1, ranked.first.$1) &&
-          (first >= _close && first >= second * _ahead ||
-              near >= _same && near >= nextNear * _noOther),
+      sure: isIt(),
       wants: wants,
     );
   }
 
-  /// Gets the index ready, so that the first answer does not wait for it.
-  static void warm() => _Index.instance;
+  /// A little of what has to be done once, before the first answer. All of it in one
+  /// go, and a cheap phone would stand still for half a second, while somebody types.
+  /// True as long as there is more to do.
+  static bool getReady() {
+    final watch = Stopwatch()..start();
+    while (watch.elapsedMilliseconds < 4) {
+      if (!_Index.instance.goOn()) return false;
+    }
+    return true;
+  }
 
   /// The language somebody speaks, when the small words give it away. "Stock report"
   /// may be either: null.
@@ -176,8 +197,9 @@ abstract final class Understanding {
     }
     // A row in Settings that leads to a page has a name of its own.
     for (final leaf in SettingsCatalog.leaves) {
-      if (GuideBook.ofSetting(leaf.id) case final topic?)
+      if (GuideBook.ofSetting(leaf.id) case final topic?) {
         add(leaf.title, topic);
+      }
     }
     return {for (final MapEntry(:key, :value) in found.entries) key: ?value};
   }();
@@ -185,7 +207,21 @@ abstract final class Understanding {
 
 /// The known sentences, taken to pieces.
 class _Index {
-  _Index._() {
+  _Index._();
+
+  static final _Index instance = _Index._();
+
+  /// Piece by piece, as often as [goOn] is called.
+  late final Iterator<void> _work = _build().iterator;
+
+  /// False when all is done.
+  bool goOn() => _work.moveNext();
+
+  void _finish() {
+    while (goOn()) {}
+  }
+
+  Iterable<void> _build() sync* {
     void add(Topic topic, String text) {
       if (text.trim().isEmpty) return;
       _docs.add((topic, _pieces(text)));
@@ -210,13 +246,16 @@ class _Index {
       if (topic.needId case final need?) {
         add(topic, NeedGuide.of(need).words.join(' '));
       }
+      yield null;
     }
     for (final (_, pieces) in _docs) {
       for (final piece in pieces.keys) {
         _seenIn[piece] = (_seenIn[piece] ?? 0) + 1;
       }
     }
+    yield null;
     for (final (i, (topic, pieces)) in _docs.indexed) {
+      if (i % 20 == 0) yield null;
       final middle = _middle.putIfAbsent(topic.id, () => {});
       _weigh(pieces).forEach((piece, weight) {
         (_where[piece] ??= []).add((i, weight));
@@ -228,8 +267,6 @@ class _Index {
     });
   }
 
-  static final _Index instance = _Index._();
-
   final List<(Topic, Map<String, double>)> _docs = [];
   final Map<String, int> _seenIn = {};
   final Map<String, List<(int, double)>> _where = {};
@@ -240,6 +277,7 @@ class _Index {
 
   /// How close [said] is to each topic, and to the nearest sentence of it. Best first.
   List<(Topic, double, double)> rank(String said) {
+    _finish();
     final asked = _weigh(_pieces(said));
     final score = <int, double>{};
     asked.forEach((piece, x) {
@@ -258,13 +296,29 @@ class _Index {
       ranked.add((
         topic,
         near.first +
-            (near.length > 1 ? near[1] * .35 : 0) +
-            (near.length > 2 ? near[2] * .2 : 0) +
+            (near.length > 1 ? near[1] * .5 : 0) +
+            (near.length > 2 ? near[2] * .3 : 0) +
             common / _length[topic.id]!,
         near.first,
       ));
     });
     return ranked..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+
+  /// How many words of [said] belong to [topic], and how many say something at all.
+  (int, int) knows(String said, Topic topic) {
+    final middle = _middle[topic.id]!;
+    var known = 0, all = 0;
+    for (final word in _wordsOf(said)) {
+      if (_empty.contains(word)) continue;
+      all++;
+      final soft = _soften(word);
+      if (middle.containsKey('w:$soft') ||
+          (_ideas[soft] ?? const {}).any((i) => middle.containsKey('i:$i'))) {
+        known++;
+      }
+    }
+    return (known, all);
   }
 
   /// Rare pieces say more than common ones.
@@ -288,7 +342,10 @@ class _Index {
   static Map<String, double> _pieces(String text) {
     final out = <String, double>{};
     void add(String piece, double n) => out[piece] = (out[piece] ?? 0) + n;
-    final meant = <String>{};
+    final meant = {
+      for (final (idea, how) in _between)
+        if (how.hasMatch(text)) idea,
+    };
     for (final word in _wordsOf(text)) {
       final soft = _soften(word);
       meant.addAll(_ideas[soft] ?? const []);
@@ -298,7 +355,7 @@ class _Index {
       final letters = '<$soft>'.runes.map(String.fromCharCode).toList();
       for (final n in const [3, 4]) {
         for (var i = 0; i + n <= letters.length; i++) {
-          add(letters.sublist(i, i + n).join(), .5 * m);
+          add(letters.sublist(i, i + n).join(), .6 * m);
         }
       }
     }
@@ -312,6 +369,40 @@ class _Index {
     return out;
   }
 
+  /// Who gives to whom: "Raju ne diya" is money for the shop, "Raju ko diya" is
+  /// udhaar. And whether it comes later. The small words that make the difference say
+  /// nothing by themselves.
+  static final List<(String, RegExp)> _between = [
+    (
+      'GAVEME',
+      RegExp(
+        r'\bne\b.*\b(diya|diye|di|chuka\w*|lauta\w*|wapas|vapas)\b|'
+        r'\b(paid|gave|pays|gives|given) (me|us)\b|\bpaid (his|her|their)\b|'
+        'ने .*(दिय|दिए|चुका|लौटा|वापस)',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      'GIVETO',
+      RegExp(
+        r'\bko\b.*\b(diya|diye|di|dena|deni|dene|de|bhej\w*|lauta\w*|wapas|'
+        r'chuka\w*)\b|\bi (have )?(paid|pay|gave|give)\b|'
+        r'\b(pay|back to|give .* to|paid) (the|my|a)\b|'
+        'को .*(दे|दिय|भेज|लौटा|वापस|चुका)',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      'LATER',
+      RegExp(
+        r'\b(later|tomorrow|next (week|month)|baad (mein|me)|agle \w+|kal de\w*|'
+        r'(mahine|month) ke? (end|aakhir)\w*)\b|'
+        'बाद में|कल दे|अगले|आखिर में',
+        caseSensitive: false,
+      ),
+    ),
+  ];
+
   static final _strange = RegExp(
     r'[^\p{L}\p{N}_\s\u0900-\u097f]',
     unicode: true,
@@ -322,6 +413,8 @@ class _Index {
 
   static Iterable<String> _wordsOf(String text) => text
       .toLowerCase()
+      // Every shop has it, and it is no list from a computer.
+      .replaceAll('surf excel', 'surf')
       .replaceAll(_strange, ' ')
       .replaceAll(_figures, ' ')
       .replaceAllMapped(_long, (m) => '${m[1]}${m[1]}')

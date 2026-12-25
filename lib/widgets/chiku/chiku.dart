@@ -149,6 +149,18 @@ class Chiku extends ChangeNotifier {
     return way.done.future;
   }
 
+  /// At the end of his way at once, for somebody in a hurry.
+  void arrive() {
+    final way = _way;
+    if (way == null || way.legs.isEmpty) return;
+    at = way.legs.last.to;
+    way
+      ..sit = way.legs.last.sit
+      ..legs.clear();
+    _lift = 0;
+    _spin = 0;
+  }
+
   void halt() {
     final way = _way;
     _way = null;

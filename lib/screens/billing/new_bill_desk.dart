@@ -160,7 +160,10 @@ class _NewBillDeskState extends State<NewBillDesk> {
         products: context.watch<ProductProvider>().analyticsProducts,
         search: _goods,
         onScan: page.scan,
-        onNew: _writeOther,
+        // While some products are still on their way, a name may be one of them.
+        onNew: context.watch<ProductProvider>().someAreMissing
+            ? null
+            : _writeOther,
         places: page.places,
       ),
       ..._offers(context),

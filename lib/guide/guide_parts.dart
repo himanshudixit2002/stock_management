@@ -39,8 +39,16 @@ abstract final class GuidePart {
   /// "Paid, later, a part."
   static const isItPaid = ValueKey('guide-is-it-paid');
 
-  /// Everybody who owes something.
+  /// Everybody who owes something, and everybody the shop owes.
   static const whoOwes = ValueKey('guide-who-owes');
+  static const whomYouOwe = ValueKey('guide-whom-you-owe');
+
+  /// "They owe you" and "You owe", whichever is not chosen.
+  static const theirSide = ValueKey('guide-their-side');
+  static const yourSide = ValueKey('guide-your-side');
+
+  /// The people who work here, when there is somebody besides the owner.
+  static const people = ValueKey('guide-people');
 
   /// The lines of a parcel, each with how many.
   static const packed = ValueKey('guide-packed');

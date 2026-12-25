@@ -169,6 +169,39 @@ const Map<String, (String?, String)> aboutPages = {
     'Turn on what your shop needs, and hide the rest.',
     'Jo chahiye use chalu kijiye, baaki chhupaiye.',
   ),
+  // ------------------------------------------- jobs that share a page with another
+  'takeMoney': (
+    'A customer pays what they owe. Write it down.',
+    'Grahak udhaar chukata hai. Likh lijiye.',
+  ),
+  'askMoney': (
+    'A message to everybody who has to pay, one by one.',
+    'Jinka paisa baaki hai, sabko ek ek message.',
+  ),
+  'paySupplier': (
+    'You paid a supplier. Write it down.',
+    'Aapne supplier ko paisa diya. Likh lijiye.',
+  ),
+  'sellOnCredit': (
+    'They take it today and pay later.',
+    'Maal aaj, paisa baad mein.',
+  ),
+  'giveBack': (
+    'Broken, old or wrong goods go back to who brought them.',
+    'Toota, purana ya galat maal, jo laaya use wapas.',
+  ),
+  'takeKeyBack': (
+    'Somebody left? Their app closes at once.',
+    'Koi chala gaya? Unka app turant band.',
+  ),
+  'billAddress': (
+    'Where your shop is, on top of every bill.',
+    'Dukaan kahan hai, har bill ke upar.',
+  ),
+  'billPhone': (
+    'Your number, on top of every bill.',
+    'Aapka number, har bill ke upar.',
+  ),
   // -------------------------------------------------------------------- settings
   'account.profile': (null, 'Aapka naam aur phone number.'),
   'account.email': (
@@ -441,6 +474,19 @@ const Map<String, (String, List<String>, List<String>)> answers = {
       'Camera nahi hai? Code likhiye, ya USB scanner lagaiye.',
     ],
   ),
+  'answer.searchWords': (
+    'What can I type in the search?',
+    [
+      'A name, or the code on the pack.',
+      '"stock:low" shows what runs low, "stock:out" what is finished.',
+      '"cat:soap" shows one kind of goods.',
+    ],
+    [
+      'Naam, ya packet par likha code.',
+      '"stock:low" se kam bacha maal, "stock:out" se khatam maal.',
+      '"cat:soap" se ek kism ka maal.',
+    ],
+  ),
   'answer.offline': (
     'Does it work without internet?',
     [
@@ -505,11 +551,11 @@ const Map<String, (String, List<String>, List<String>)> answers = {
   'answer.language': (
     'Can you speak Hindi?',
     [
-      'Yes. Tap "Hindi" at the top of my page.',
+      'Yes. Tap "Hindi" right here.',
       'You can always ask me in Hindi or English.',
     ],
     [
-      'Haan. Mere page ke upar "Hindi" dabaiye.',
+      'Haan. Yahin "Hindi" dabaiye.',
       'Hindi ya English, kisi mein bhi poochhiye.',
     ],
   ),
@@ -554,6 +600,8 @@ const Map<String, String> onTheLine = {
   'billing.currency': 'Money sign',
   'billing.invoiceNumbering': 'Bills',
   'billing.terms': 'Time to pay on credit',
+  'billAddress': 'Address',
+  'billPhone': 'Phone',
 };
 
 /// Whole names a page used to have, for somebody who learned it by them.

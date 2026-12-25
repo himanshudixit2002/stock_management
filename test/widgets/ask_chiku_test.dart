@@ -14,6 +14,7 @@ import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/home_customization_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/screens/help/help_screen.dart';
+import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/widgets/chiku/chiku.dart';
 import 'package:stock_management/widgets/chiku/chiku_door.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
@@ -70,6 +71,41 @@ class _App extends StatelessWidget {
           : _Page(settings.name!),
     ),
   );
+}
+
+/// An ear that hears nothing, but knows whether it is open.
+class _Ear extends NovaVoiceService {
+  bool isOpen = false, isGone = false;
+
+  @override
+  bool get isListening => isOpen;
+  @override
+  Future<bool> startListening({
+    VoidCallback? onFinalResult,
+    Duration listenFor = const Duration(seconds: 30),
+    Duration pauseFor = const Duration(seconds: 5),
+    bool hold = false,
+  }) async {
+    isOpen = true;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<String> stopListening() async {
+    isOpen = false;
+    return '';
+  }
+
+  @override
+  Future<void> cancelListening() async => isOpen = false;
+
+  @override
+  void dispose() {
+    isGone = true;
+    isOpen = false;
+    super.dispose();
+  }
 }
 
 class _Page extends StatefulWidget {
@@ -195,6 +231,72 @@ void main() {
     expect(find.byType(AskChiku), findsNothing);
     expect(DeskNav.instance.page, AppRoutes.goodsIn);
     expect(layer.runner.topic!.id, 'stockIn');
+    await close(tester);
+  });
+
+  // He says "Come", and goes 1.5 seconds later. The sheet needs a moment to slide
+  // away: in between it is still there, and already closed.
+  for (final seconds in const [1.2, 1.38, 1.45]) {
+    testWidgets('closed $seconds s after "Come": the page under it stays', (
+      tester,
+    ) async {
+      final layer = await open(tester, calls: false);
+      // One that asks before it is left, and one that does not.
+      var asked = 0;
+      for (final isHalfWritten in const [false, true]) {
+        _pages.currentState!.push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/half-way'),
+            builder: (_) => PopScope(
+              canPop: !isHalfWritten,
+              onPopInvokedWithResult: (did, _) => asked += did ? 0 : 1,
+              child: const _Page('/half-way'),
+            ),
+          ),
+        );
+        await pass(tester, .6);
+        unawaited(layer.call());
+        await pass(tester, 1.6);
+        await ask(tester, 'Goods came in');
+        for (
+          var i = 0;
+          i < 200 &&
+              find
+                  .textContaining('Come, I show you', findRichText: true)
+                  .evaluate()
+                  .isEmpty;
+          i++
+        ) {
+          await tester.pump(const Duration(microseconds: 16667));
+        }
+        await pass(tester, seconds);
+        await tester.tap(find.byTooltip('Close'));
+        await pass(tester, 2.5);
+        expect(find.byType(AskChiku), findsNothing);
+        expect(DeskNav.instance.page, '/half-way');
+        expect(find.text('page /half-way'), findsWidgets);
+        expect(asked, 0, reason: 'nobody wanted to leave it');
+        expect(layer.runner.at, GuideAt.home);
+        expect(layer.isOut, isFalse);
+      }
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  }
+
+  testWidgets('his ear is only open while the sheet is', (tester) async {
+    final layer = await open(tester, calls: false);
+    final ear = _Ear();
+    unawaited(askChiku(_pages.currentContext!, layer, voice: () => ear));
+    await pass(tester, 1.6);
+    await tester.tap(find.byTooltip('Speak'));
+    await pass(tester, .4);
+    expect(ear.isOpen, isTrue);
+    await tester.tap(find.byTooltip('Close'));
+    await pass(tester, 2);
+    expect(find.byType(AskChiku), findsNothing);
+    expect((ear.isOpen, ear.isGone), (false, true));
+    expect(tester.takeException(), isNull);
     await close(tester);
   });
 
@@ -348,6 +450,50 @@ void main() {
     expect(find.text('Kya hua?'), findsOneWidget);
     expect(find.text('Naya maal aaya'), findsOneWidget);
     expect(layer.tongue.value, GuideTongue.hindi);
+    await close(tester);
+  });
+
+  testWidgets('a question he offers himself does not change his language', (
+    tester,
+  ) async {
+    final layer = await open(tester, calls: false);
+    layer.speak(GuideTongue.hindi);
+    unawaited(_pages.currentState!.pushNamed(AppRoutes.help));
+    await pass(tester, 1);
+    await tester.tap(find.text('Does it work without internet?'));
+    await pass(tester, 2);
+    expect(layer.tongue.value, GuideTongue.hindi);
+    expect(
+      find.textContaining('Bina internet ke bhi', findRichText: true),
+      findsOneWidget,
+    );
+    // And under the answer it can be changed, with a thumb.
+    final english = find.ancestor(
+      of: find.text('English'),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.getSize(english).height, greaterThanOrEqualTo(48));
+    await tester.tap(english);
+    await pass(tester, .3);
+    expect(layer.tongue.value, GuideTongue.english);
+    expect(
+      find.textContaining('sell without internet', findRichText: true),
+      findsOneWidget,
+    );
+    await close(tester);
+  });
+
+  testWidgets('"Write to us" takes along what was asked', (tester) async {
+    await open(tester);
+    await ask(tester, 'my cycle has a flat tyre');
+    await pass(tester, 1.4);
+    await tester.tap(find.text('Write to us'));
+    await pass(tester, 2);
+    expect(find.byType(AskChiku), findsNothing);
+    expect(
+      find.widgetWithText(TextField, 'my cycle has a flat tyre'),
+      findsOneWidget,
+    );
     await close(tester);
   });
 
@@ -511,6 +657,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     // A timer of his that waits any longer makes this test fail.
     await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  testWidgets('with less movement the keyboard lifts him with his sheet', (
+    tester,
+  ) async {
+    final layer = await open(tester, still: true, calls: false);
+    unawaited(layer.call());
+    await pass(tester, 1.6);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    addTearDown(tester.view.resetViewInsets);
+    await pass(tester, .8);
+    final sheet = tester.getRect(find.byType(AskChiku));
+    expect(layer.him.at.dy, closeTo(sheet.top, 3));
+    // Where he sat before, a finger gets to the sheet again.
+    await tester.tapAt(sheet.topLeft + const Offset(60, 40));
+    await tester.pump();
+    expect(layer.him.move, isNot(Move.tickle));
+    await close(tester);
   });
 
   testWidgets('with less movement he is there and answers', (tester) async {

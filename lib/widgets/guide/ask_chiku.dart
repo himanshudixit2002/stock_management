@@ -31,7 +31,7 @@ Future<Topic?> askChiku(
   BuildContext context,
   GuideLayerState layer, {
   Topic? page,
-  String? said,
+  Topic? about,
   NovaVoiceService Function()? voice,
 }) => showSheet<Topic>(
   context: context,
@@ -42,7 +42,7 @@ Future<Topic?> askChiku(
   builder: (_) => AskChiku(
     layer: layer,
     page: page,
-    said: said,
+    about: about,
     voice: voice ?? NovaVoiceService.new,
   ),
 );
@@ -52,7 +52,7 @@ class AskChiku extends StatefulWidget {
     super.key,
     required this.layer,
     this.page,
-    this.said,
+    this.about,
     required this.voice,
   });
 
@@ -61,8 +61,8 @@ class AskChiku extends StatefulWidget {
   /// The page that is open, for "What is this?".
   final Topic? page;
 
-  /// Asked already, somewhere else.
-  final String? said;
+  /// A question of his that was tapped somewhere else.
+  final Topic? about;
   final NovaVoiceService Function() voice;
 
   @override
@@ -144,7 +144,11 @@ class _AskChikuState extends State<AskChiku> {
 
   /// Rises with each question, so that an older one gives up.
   int _asked = 0;
-  late final Timer _warming;
+
+  /// His ear, from the first tap on the microphone. It closes with the sheet.
+  NovaVoiceService? _ear;
+  NovaVoiceService _listen() => _ear ??= widget.voice();
+  late Timer _warming;
 
   Chiku get _him => widget.layer.him;
   GuideTongue get _language => widget.layer.tongue.value;
@@ -156,20 +160,25 @@ class _AskChikuState extends State<AskChiku> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(widget.layer.sitOn(_edge));
-      if (widget.said case final said? when said.trim().isNotEmpty) {
-        unawaited(_ask(said));
+      if (widget.about case final topic?) {
+        _choose1(topic, tapped: true);
       } else if (widget.layer.isDesk) {
         // On a phone the keyboard would lie over the choices.
         _focus.requestFocus();
       }
     });
     // Ready before the first question, and after the sheet has come up.
-    _warming = Timer(const Duration(milliseconds: 700), Understanding.warm);
+    _warming = Timer(const Duration(milliseconds: 700), () {
+      _warming = Timer.periodic(const Duration(milliseconds: 12), (often) {
+        if (!Understanding.getReady()) often.cancel();
+      });
+    });
   }
 
   @override
   void dispose() {
     _warming.cancel();
+    _ear?.dispose();
     _box.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -269,7 +278,10 @@ class _AskChikuState extends State<AskChiku> {
     await Future<void>.delayed(
       Duration(milliseconds: reduceMotion(context) ? 900 : 1500),
     );
-    if (mounted && mine == _asked) Navigator.pop(context, topic);
+    if (!mounted || mine != _asked) return;
+    // It is closed already and only slides away. What lies under it is not his.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    Navigator.pop(context, topic);
   }
 
   void _over() {
@@ -292,7 +304,7 @@ class _AskChikuState extends State<AskChiku> {
 
   void _toUs() {
     final navigator = Navigator.of(context)..pop();
-    unawaited(showFeedbackSheet(navigator.context));
+    unawaited(showFeedbackSheet(navigator.context, wish: _said));
   }
 
   @override
@@ -323,7 +335,7 @@ class _AskChikuState extends State<AskChiku> {
                 asking: null,
                 busy: _reply is _Thinks,
                 onSend: _ask,
-                voice: widget.voice,
+                voice: _listen,
                 hint: _hint.of(language),
               ),
               const SizedBox(height: 14),
@@ -410,6 +422,7 @@ class _AskChikuState extends State<AskChiku> {
         else
           _Main(_okay.of(_language), onTap: () => Navigator.pop(context)),
         _Link(_notThat.of(_language), onTap: _over),
+        Align(child: _Tongues(widget.layer)),
       ],
     ),
     _Cannot(:final topic, :final why) => _Said(
@@ -528,7 +541,7 @@ class _Tongues extends StatelessWidget {
       color: AppTheme.well(context),
       borderRadius: BorderRadius.circular(12),
     ),
-    padding: const EdgeInsets.all(3),
+    padding: const EdgeInsets.symmetric(horizontal: 3),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -543,7 +556,7 @@ class _Tongues extends StatelessWidget {
               borderRadius: BorderRadius.circular(9),
               onTap: () => layer.speak(tongue),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 36),
+                constraints: const BoxConstraints(minHeight: 48),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
@@ -586,6 +599,7 @@ class _Said extends StatelessWidget {
       spacing: 8,
       children: [
         Semantics(
+          container: true,
           liveRegion: true,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

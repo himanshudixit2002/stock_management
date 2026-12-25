@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/product_model.dart';
 import '../../../models/vendor_model.dart';
 import '../../../providers/auth_provider.dart';
@@ -306,6 +307,7 @@ class _LayAsideState extends State<_LayAside> {
             ),
             const SizedBox(height: 14),
             QuantityStepper(
+              key: GuidePart.howMany,
               controller: _many,
               unitsPerPack: product.unitsPerPack,
               packUnit: product.packUnit.isEmpty ? 'box' : product.packUnit,
@@ -314,20 +316,24 @@ class _LayAsideState extends State<_LayAside> {
             const SizedBox(height: 14),
             Text('What is wrong with it?', style: label),
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final why in BackWhy.onTheShelf)
-                  PosChoice(
-                    label: why.label,
-                    selected: _why == why,
-                    onTap: () => setState(() {
-                      _why = why;
-                      _problem = null;
-                    }),
-                  ),
-              ],
+            GuideMark(
+              part: GuidePart.reasons,
+              when: _why == null,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final why in BackWhy.onTheShelf)
+                    PosChoice(
+                      label: why.label,
+                      selected: _why == why,
+                      onTap: () => setState(() {
+                        _why = why;
+                        _problem = null;
+                      }),
+                    ),
+                ],
+              ),
             ),
             if (places.length > 1) ...[
               const SizedBox(height: 14),

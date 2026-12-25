@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/app_news.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
@@ -21,6 +22,7 @@ Future<bool> showRemoveSheet(BuildContext context, Person person) async {
   );
   if (removed == null || !context.mounted) return removed != null;
   if (removed == Removal.codeStillOld) {
+    AppNews.done('${person.name} is out');
     showInfoSnackBar(
       context,
       '${person.name} is out. The shop code is still the one they know. The '

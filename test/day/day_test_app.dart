@@ -490,6 +490,8 @@ class DayShop {
     Set<String> without = const {},
     Set<String> plus = const {},
     DateTime? now,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     SharedPreferences.setMockInitialValues({});
     if (HiddenAmounts.instance.value) await HiddenAmounts.instance.toggle();
@@ -547,24 +549,29 @@ class DayShop {
           ChangeNotifierProvider(create: (_) => FavoritesProvider()),
           ChangeNotifierProvider(create: (_) => HomeCustomizationProvider()),
         ],
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(text),
-              disableAnimations: true,
+        child:
+            app ??
+            MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(text),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              onGenerateRoute: (route) {
+                if (route.name == '/') {
+                  return MaterialPageRoute(
+                    builder: (_) => page,
+                    settings: route,
+                  );
+                }
+                opened.add((route.name!, route.arguments));
+                return MaterialPageRoute(builder: (_) => const Scaffold());
+              },
             ),
-            child: child!,
-          ),
-          onGenerateRoute: (route) {
-            if (route.name == '/') {
-              return MaterialPageRoute(builder: (_) => page, settings: route);
-            }
-            opened.add((route.name!, route.arguments));
-            return MaterialPageRoute(builder: (_) => const Scaffold());
-          },
-        ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 600));
