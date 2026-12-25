@@ -1,0 +1,375 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import '../config/business_needs.dart';
+import '../config/desk_menu.dart';
+import '../config/feature_access.dart';
+import '../config/feature_map.dart';
+import '../config/feature_visibility.dart';
+import '../config/need_guides.dart';
+import '../config/permissions.dart';
+import '../config/routes.dart';
+import '../config/settings_catalog.dart';
+import '../widgets/floating_bottom_nav.dart' show FloatingNavTabKind;
+import 'guide.dart';
+import 'guide_words.dart';
+import 'guides.dart';
+import 'target.dart';
+
+/// Something Chiku can help with: a page, a setting, or a question that words
+/// answer.
+class Topic {
+  const Topic({
+    required this.id,
+    required this.name,
+    required this.what,
+    this.route,
+    this.arguments,
+    this.tab,
+    this.feature,
+    this.setting,
+    this.permission,
+    this.partOf,
+    this.needId,
+    this.shows,
+    this.answer = const [],
+  });
+
+  final String id;
+
+  /// The words on its button, and at the top of its page.
+  final String name;
+
+  /// What it is for.
+  final Say what;
+
+  final String? route;
+  final Object? arguments;
+
+  /// One of the four places at the bottom, in place of [route].
+  final FloatingNavTabKind? tab;
+
+  /// Where it comes from, which also says who may open it.
+  final FeatureEntry? feature;
+  final SettingsLeaf? setting;
+  final String? permission;
+
+  /// The topic it needs as well: a new bill needs bills.
+  final String? partOf;
+
+  /// The [BusinessNeed] whose moving picture and three steps are its own.
+  final String? needId;
+
+  /// What he shows on its page, when that is not the page as a whole.
+  final Target? shows;
+
+  /// What he answers, when there is nothing to go to.
+  final List<Say> answer;
+
+  bool get isPage => route != null || tab != null;
+
+  /// How it is done, in three short lines. Empty when it has no picture.
+  List<Say> get steps {
+    final id = needId;
+    if (id == null) return const [];
+    final hindi = needSteps[id]!;
+    return [
+      for (final (i, step) in NeedGuide.of(id).steps.indexed)
+        Say(step, hindi[i]),
+    ];
+  }
+
+  /// Every step of it on the real page. Null while nobody has written them.
+  Guide? get guide => guides[id];
+
+  /// The names on the way there, for somebody who goes alone.
+  List<String> wayByHand({
+    required bool onDesk,
+    Set<String> onHome = const {},
+  }) {
+    if (tab != null) return [name];
+    if (feature case final feature?) {
+      if (onDesk && !DeskMenu.elsewhere.contains(feature.id)) return [name];
+      return WhereItIs.of(feature.id, onHome: onHome).path;
+    }
+    if (setting case final setting?) {
+      final page = SettingsCatalog.categoryTitle(setting.category);
+      return ['Settings', if (page != name) page, name];
+    }
+    return switch (id) {
+      'addProduct' => ['Products', 'the plus'],
+      'createInvoice' => ['Billing', name],
+      'createSalesOrder' => ['Customer orders', name],
+      'allFeatures' => ['Home', name],
+      'billingSettings' || 'everything' => ['Settings', name],
+      _ => [name],
+    };
+  }
+
+  /// "Next time: Home, then Goods came in."
+  String nextTime(
+    GuideTongue tongue, {
+    required bool onDesk,
+    Set<String> onHome = const {},
+  }) {
+    final way = wayByHand(onDesk: onDesk, onHome: onHome);
+    final hindi = tongue == GuideTongue.hindi;
+    if (onDesk && way.length == 1) {
+      return hindi
+          ? 'Agli baar: $name, baayein menu mein.'
+          : 'Next time: $name, in the menu on the left.';
+    }
+    return hindi
+        ? 'Agli baar: ${way.join(', phir ')}.'
+        : 'Next time: ${way.join(', then ')}.';
+  }
+}
+
+/// Why a page stays shut, and what he can show in its place.
+typedef WhyNot = ({Say say, Topic? instead});
+
+/// Everything he can help with.
+///
+/// Made from what the app already says about its pages and settings, so a new
+/// page is known to him as soon as it stands in `FeatureMap`, and a test asks for
+/// its Hinglish sentence.
+abstract final class GuideBook {
+  static final List<Topic> all = [
+    for (final entry in [...FeatureMap.all, ...FeatureMap.parts])
+      // Nova has no page of her own.
+      if (entry.id != 'aiAssistant') _ofFeature(entry),
+    ..._pages,
+    for (final leaf in SettingsCatalog.leaves)
+      if (!_same.containsKey(leaf.id) && leaf.destination is! FeatureTarget)
+        _ofSetting(leaf),
+    for (final MapEntry(key: id, value: (asked, english, hindi))
+        in answers.entries)
+      Topic(
+        id: id,
+        name: asked,
+        what: Say(asked, asked),
+        answer: [for (final (i, line) in english.indexed) Say(line, hindi[i])],
+      ),
+  ];
+
+  static final Map<String, Topic> _byId = {for (final t in all) t.id: t};
+
+  static Topic? byId(String id) => _byId[FeatureMap.nowCalled(id)];
+
+  /// Rows in Settings that open a page which is a feature too.
+  static const Map<String, String> _same = {
+    'team.customers': 'customers',
+    'data.bulkStockIn': 'stockIn',
+  };
+
+  static Topic? ofSetting(String leafId) {
+    if (_same[leafId] case final id?) return byId(id);
+    return switch (SettingsCatalog.leafById(leafId)?.destination) {
+      FeatureTarget(:final featureId) => byId(featureId),
+      _ => byId(leafId),
+    };
+  }
+
+  static Say _about(String id, String line) {
+    final (english, hindi) = aboutPages[id]!;
+    return Say(english ?? _whole(line), hindi);
+  }
+
+  /// The lines in the lists end without a stop.
+  static String _whole(String line) =>
+      RegExp(r'[.?!]$').hasMatch(line) ? line : '$line.';
+
+  static Topic _ofFeature(FeatureEntry entry) => Topic(
+    id: entry.id,
+    name: entry.label,
+    what: _about(entry.id, entry.subtitle),
+    route: entry.route,
+    feature: entry,
+    needId: BusinessNeeds.all
+        .where((need) => need.features.contains(entry.id))
+        .firstOrNull
+        ?.id,
+  );
+
+  static Topic _ofSetting(SettingsLeaf leaf) => Topic(
+    id: leaf.id,
+    name: leaf.title,
+    what: _about(leaf.id, leaf.subtitle ?? leaf.title),
+    route: routeOf(leaf.destination),
+    arguments: anchorOf(leaf.destination),
+    setting: leaf,
+    shows: Target.any([
+      Target.words(leaf.title),
+      if (leaf.group case final group?) Target.words(group),
+    ]),
+  );
+
+  /// Pages that stand in neither of the two lists.
+  static final List<Topic> _pages = [
+    for (final (id, name, tab, permission) in const [
+      ('home', 'Home', FloatingNavTabKind.home, null),
+      (
+        'products',
+        'Products',
+        FloatingNavTabKind.products,
+        AppPermissions.viewProducts,
+      ),
+      (
+        'reports',
+        'Reports',
+        FloatingNavTabKind.reports,
+        AppPermissions.viewReports,
+      ),
+      ('settings', 'Settings', FloatingNavTabKind.settings, null),
+    ])
+      Topic(
+        id: id,
+        name: name,
+        what: _about(id, name),
+        tab: tab,
+        permission: permission,
+      ),
+    for (final (id, name, route, permission, partOf) in const [
+      (
+        'addProduct',
+        'New Product',
+        AppRoutes.addProduct,
+        AppPermissions.addProducts,
+        null,
+      ),
+      (
+        'createInvoice',
+        'New Bill',
+        AppRoutes.createInvoice,
+        AppPermissions.createInvoices,
+        'invoices',
+      ),
+      (
+        'createSalesOrder',
+        'New customer order',
+        AppRoutes.createSalesOrder,
+        AppPermissions.createSalesOrders,
+        'salesOrders',
+      ),
+      (
+        'billingSettings',
+        'Bills and GST',
+        AppRoutes.billingSettings,
+        AppPermissions.manageCompanySettings,
+        null,
+      ),
+      ('notifications', 'Notifications', AppRoutes.notifications, null, null),
+      ('search', 'Search', AppRoutes.globalSearch, null, null),
+      ('allFeatures', 'All features', AppRoutes.allFeatures, null, null),
+      (
+        'everything',
+        'Everything the app can do',
+        AppRoutes.setupEverything,
+        AppPermissions.manageCompanySettings,
+        null,
+      ),
+    ])
+      Topic(
+        id: id,
+        name: name,
+        what: _about(id, name),
+        route: route,
+        permission: permission,
+        partOf: partOf,
+      ),
+  ];
+
+  static const _askOwner = Say(
+    'Only the owner can open this for you.',
+    'Yeh sirf maalik aapke liye khol sakte hain.',
+  );
+  static const _notInPlan = Say(
+    'Your plan does not have this.',
+    'Yeh aapke plan mein nahi hai.',
+  );
+  static const _ownerTurnedOff = Say(
+    'The owner has switched this off.',
+    'Maalik ne ise band kiya hai.',
+  );
+  static const _isOff = Say(
+    'This is off in your shop. I show you the switch.',
+    'Yeh aapki dukaan mein band hai. Switch dikhata hoon.',
+  );
+  static const _onlyInBrowser = Say(
+    'This is only in the browser.',
+    'Yeh sirf browser mein hai.',
+  );
+  static const _onlyOnPhone = Say(
+    'This is only in the app on the phone.',
+    'Yeh sirf phone ke app mein hai.',
+  );
+
+  /// Null when this person may open [topic].
+  static WhyNot? whyNot(
+    Topic topic,
+    FeatureVisibility vis, {
+    bool isWeb = kIsWeb,
+  }) {
+    if (topic.partOf case final id?) {
+      if (whyNot(byId(id)!, vis, isWeb: isWeb) case final why?) return why;
+    }
+    if (topic.permission case final key? when !vis.has(key)) {
+      return (say: _askOwner, instead: null);
+    }
+    if (topic.feature case final feature?) {
+      final access = resolveFeatureAccess(
+        feature,
+        vis.permissions,
+        vis.gates,
+        plan: vis.plan,
+      );
+      switch (access) {
+        case FeatureAccess.needsPlan:
+          return (say: _notInPlan, instead: null);
+        case FeatureAccess.featureOff:
+          return vis.has(AppPermissions.manageCompanySettings)
+              ? (say: _isOff, instead: _switchOf(topic))
+              : (say: _ownerTurnedOff, instead: null);
+        case FeatureAccess.needsPermission:
+          return (say: _askOwner, instead: null);
+        case FeatureAccess.available:
+      }
+      if (!vis.allows(feature)) return (say: _askOwner, instead: null);
+    }
+    if (topic.setting case final leaf?) {
+      final platform = leaf.visibility.platform;
+      if (platform == SettingsPlatform.webOnly && !isWeb) {
+        return (say: _onlyInBrowser, instead: null);
+      }
+      if (platform == SettingsPlatform.nativeOnly && isWeb) {
+        return (say: _onlyOnPhone, instead: null);
+      }
+      final seen = isSettingVisible(
+        leaf,
+        SettingsVisibilityContext(
+          permissions: vis.permissions,
+          gates: vis.gates,
+          isWeb: isWeb,
+          plan: vis.plan,
+        ),
+      );
+      if (!seen) return (say: _askOwner, instead: null);
+    }
+    return null;
+  }
+
+  /// Where the owner turns [topic] on.
+  static Topic _switchOf(Topic topic) {
+    final need = topic.needId == null
+        ? null
+        : BusinessNeeds.byId(topic.needId!);
+    if (need == null) return byId('features.modules')!;
+    return Topic(
+      id: 'switch.${need.id}',
+      name: need.title,
+      what: const Say('Turn it on here.', 'Yahan chalu kijiye.'),
+      route: AppRoutes.setupEverything,
+      permission: AppPermissions.manageCompanySettings,
+      shows: Target.words(need.title),
+    );
+  }
+}

@@ -1,0 +1,65 @@
+import 'target.dart';
+
+/// The two languages Chiku speaks. The app itself is in easy English, so the
+/// words on a button stay English in both.
+enum GuideTongue { english, hindi }
+
+/// One sentence of his, in both.
+class Say {
+  const Say(this.en, this.hi);
+
+  final String en;
+
+  /// Hinglish, as people write it on WhatsApp.
+  final String hi;
+
+  /// [put] fills in what stands in braces: "Then tap {it}."
+  String of(GuideTongue tongue, {Map<String, String> put = const {}}) {
+    var said = tongue == GuideTongue.hindi ? hi : en;
+    for (final MapEntry(:key, :value) in put.entries) {
+      said = said.replaceAll('{$key}', value);
+    }
+    return said;
+  }
+}
+
+/// How a step is done.
+enum Doing { tap, typing }
+
+/// One way to do a step: what to look for, and what he says about it. `{it}` in
+/// it is what stands on the thing.
+class Way {
+  const Way(this.target, this.say, {this.by = Doing.tap});
+
+  final Target target;
+  final Say say;
+  final Doing by;
+}
+
+/// One thing to do. It can look different from shop to shop: then it has several
+/// [ways], and the first one that is on the screen is taken.
+class GuideStep {
+  const GuideStep(this.ways, {this.onDesk = true, this.onPhone = true});
+
+  final List<Way> ways;
+  final bool onDesk;
+  final bool onPhone;
+}
+
+/// A job, from its page to its end, step by step.
+class Guide {
+  const Guide({required this.steps, required this.done, this.said});
+
+  final List<GuideStep> steps;
+
+  /// What is on the screen only when it was really done.
+  final Target done;
+
+  /// What he says then, when "Done!" is not enough.
+  final Say? said;
+
+  List<GuideStep> stepsFor({required bool desk}) => [
+    for (final step in steps)
+      if (desk ? step.onDesk : step.onPhone) step,
+  ];
+}

@@ -1,0 +1,313 @@
+import 'dart:math' as math;
+
+import '../config/feature_visibility.dart';
+import '../config/need_guides.dart';
+import 'guide_book.dart';
+import 'guide_words.dart';
+import 'phrases.dart';
+
+/// What somebody wants of him.
+enum Wants {
+  /// Where something is, or how it is done. His work.
+  way,
+
+  /// A number, or what is what in the shop. Nova knows that.
+  tell,
+
+  /// That it be done for them. Nova may, he may not.
+  doIt,
+}
+
+/// What he made of a sentence.
+class Understood {
+  const Understood(this.topics, {required this.sure, required this.wants});
+
+  /// Best first, three at most. Empty: he does not know.
+  final List<Topic> topics;
+
+  /// He may walk off without asking.
+  final bool sure;
+  final Wants wants;
+}
+
+/// Finds the topic for what somebody says, in English, Hinglish or Hindi. On the
+/// phone, without the internet and for nothing.
+///
+/// It compares the words, and parts of words, with sentences whose topic is known,
+/// and with groups of words that mean the same. That is no real understanding, so
+/// it is careful: [Understood.sure] only when the first is far ahead of the second.
+abstract final class Understanding {
+  /// So far ahead must the first one be, and so close to a known sentence.
+  static const _ahead = 1.6, _close = .55;
+
+  /// Less than this in common is chance.
+  static const _least = .35;
+
+  static Understood of(String said) {
+    final wants = _wants(said);
+    final named = _names[_plain(said)];
+    if (named != null) {
+      return Understood([named], sure: true, wants: wants);
+    }
+    // Longer than anybody would say it. The beginning has it, or nothing has.
+    final ranked = _Index.instance.rank(
+      said.length > 300 ? said.substring(0, 300) : said,
+    );
+    final good = [
+      for (final (topic, score) in ranked)
+        if (score >= _least) (topic, score),
+    ];
+    if (good.isEmpty) return Understood(const [], sure: false, wants: wants);
+    final (_, first) = good.first;
+    final second = good.length < 2 ? 0.0 : good[1].$2;
+    return Understood(
+      [for (final (topic, _) in good.take(3)) topic],
+      sure: first >= _close && first >= second * _ahead,
+      wants: wants,
+    );
+  }
+
+  /// Gets the index ready, so that the first answer does not wait for it.
+  static void warm() => _Index.instance;
+
+  static final RegExp _how = RegExp(
+    r'\b(how (do|to|can|does|should)|where|kaise|kaisey|kese|kahan|kaha|kidhar|'
+    r'set|setup|change|badal\w*|lagana|karna|karni|daalna|dalna|likhna|jodna)\b|'
+    'कैसे|कहाँ|कहां|करना|बदल',
+    caseSensitive: false,
+  );
+  static final RegExp _tell = RegExp(
+    r'\b(how (much|many)|kitn[aei]|which (item|product|customer)\w*|'
+    r'kaun ?sa|kaun ?si|konsa|total|what is my|show me the (sale|profit)\w*)\b|'
+    'कितन|कौन सा|कौन सी',
+    caseSensitive: false,
+  );
+  static final RegExp _do = RegExp(
+    r'\b((kar|bhej|bana|laga|jod|likh|hata|badha) ?(do|dijiye|dena)|'
+    r'remind \w+|add \d+|send (it|a reminder)|do it for me)\b|'
+    'कर दो|भेज दो|बना दो|जोड़ दो',
+    caseSensitive: false,
+  );
+
+  static Wants _wants(String said) {
+    if (_how.hasMatch(said)) return Wants.way;
+    if (_tell.hasMatch(said)) return Wants.tell;
+    if (_do.hasMatch(said)) return Wants.doIt;
+    return Wants.way;
+  }
+
+  static String _plain(String text) => text
+      .toLowerCase()
+      .replaceAll('&', ' and ')
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}\s]', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Whole names, new and old. Two pages that share one are left out of it.
+  static final Map<String, Topic> _names = () {
+    final found = <String, Topic?>{};
+    void add(String name, Topic topic) {
+      final plain = _plain(name);
+      if (plain.isEmpty) return;
+      found[plain] = found.containsKey(plain) && found[plain]?.id != topic.id
+          ? null
+          : topic;
+    }
+
+    for (final topic in GuideBook.all) {
+      add(topic.name, topic);
+      for (final old in oldNames[topic.id] ?? const <String>[]) {
+        add(old, topic);
+      }
+    }
+    return {for (final MapEntry(:key, :value) in found.entries) key: ?value};
+  }();
+}
+
+/// The known sentences, taken to pieces.
+class _Index {
+  _Index._() {
+    void add(Topic topic, String text) {
+      if (text.trim().isEmpty) return;
+      _docs.add((topic, _pieces(text)));
+    }
+
+    for (final topic in GuideBook.all) {
+      for (final said in phrases[topic.id] ?? const <String>[]) {
+        add(topic, said);
+      }
+      add(topic, '${topic.name} ${topic.what.en}');
+      add(topic, topic.what.hi);
+      if (topic.feature case final feature?) {
+        add(topic, FeatureVisibility.otherNamesOf(feature.id));
+      }
+      if (topic.setting case final leaf?) {
+        add(topic, [...leaf.keywords, leaf.group ?? ''].join(' '));
+      }
+      if (topic.needId case final need?
+          when NeedGuide.of(need).opens == topic.id) {
+        add(topic, NeedGuide.of(need).words.join(' '));
+      }
+    }
+    for (final (_, pieces) in _docs) {
+      for (final piece in pieces.keys) {
+        _seenIn[piece] = (_seenIn[piece] ?? 0) + 1;
+      }
+    }
+    for (final (i, (topic, pieces)) in _docs.indexed) {
+      final middle = _middle.putIfAbsent(topic.id, () => {});
+      _weigh(pieces).forEach((piece, weight) {
+        (_where[piece] ??= []).add((i, weight));
+        middle[piece] = (middle[piece] ?? 0) + weight;
+      });
+    }
+    _middle.forEach((id, m) {
+      _length[id] = math.sqrt(m.values.fold(0, (a, x) => a + x * x));
+    });
+  }
+
+  static final _Index instance = _Index._();
+
+  final List<(Topic, Map<String, double>)> _docs = [];
+  final Map<String, int> _seenIn = {};
+  final Map<String, List<(int, double)>> _where = {};
+
+  /// All sentences of a topic together.
+  final Map<String, Map<String, double>> _middle = {};
+  final Map<String, double> _length = {};
+
+  /// How close [said] is to each topic, best first.
+  List<(Topic, double)> rank(String said) {
+    final asked = _weigh(_pieces(said));
+    final score = <int, double>{};
+    asked.forEach((piece, x) {
+      for (final (i, y) in _where[piece] ?? const <(int, double)>[]) {
+        score[i] = (score[i] ?? 0) + x * y;
+      }
+    });
+    final by = <Topic, List<double>>{};
+    score.forEach((i, x) => (by[_docs[i].$1] ??= []).add(x));
+    final ranked = <(Topic, double)>[];
+    by.forEach((topic, near) {
+      near.sort((a, b) => b.compareTo(a));
+      final middle = _middle[topic.id]!;
+      var common = 0.0;
+      asked.forEach((piece, x) => common += x * (middle[piece] ?? 0));
+      ranked.add((
+        topic,
+        near.first +
+            (near.length > 1 ? near[1] * .35 : 0) +
+            (near.length > 2 ? near[2] * .2 : 0) +
+            common / _length[topic.id]!,
+      ));
+    });
+    return ranked..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+
+  /// Rare pieces say more than common ones.
+  Map<String, double> _weigh(Map<String, double> pieces) {
+    final out = <String, double>{};
+    var sum = 0.0;
+    pieces.forEach((piece, count) {
+      final often = count >= 1 ? 1 + math.log(count) : count;
+      final x =
+          often * math.log((_docs.length + 1) / ((_seenIn[piece] ?? 0) + .5));
+      out[piece] = x;
+      sum += x * x;
+    });
+    final length = math.sqrt(sum);
+    if (length > 0) out.updateAll((_, x) => x / length);
+    return out;
+  }
+
+  // -------------------------------------------------------------- to pieces
+
+  static Map<String, double> _pieces(String text) {
+    final out = <String, double>{};
+    void add(String piece, double n) => out[piece] = (out[piece] ?? 0) + n;
+    final meant = <String>{};
+    for (final word in _wordsOf(text)) {
+      final soft = _soften(word);
+      meant.addAll(_ideas[soft] ?? const []);
+      if (_empty.contains(word)) continue;
+      final m = _weak.contains(soft) ? .25 : 1.0;
+      add('w:$soft', 3 * m);
+      final letters = '<$soft>'.runes.map(String.fromCharCode).toList();
+      for (final n in const [3, 4]) {
+        for (var i = 0; i + n <= letters.length; i++) {
+          add(letters.sublist(i, i + n).join(), .35 * m);
+        }
+      }
+    }
+    final all = meant.toList()..sort();
+    for (final (i, idea) in all.indexed) {
+      add('i:$idea', 7);
+      for (final other in all.skip(i + 1)) {
+        add('p:$idea+$other', 3);
+      }
+    }
+    return out;
+  }
+
+  static final _strange = RegExp(
+    r'[^\p{L}\p{N}_\s\u0900-\u097f]',
+    unicode: true,
+  );
+  static final _figures = RegExp(r'\p{Nd}+', unicode: true);
+  static final _long = RegExp(r'(.)\1{2,}', unicode: true);
+  static final _double = RegExp(r'(.)\1', unicode: true);
+
+  static Iterable<String> _wordsOf(String text) => text
+      .toLowerCase()
+      .replaceAll(_strange, ' ')
+      .replaceAll(_figures, ' ')
+      .replaceAllMapped(_long, (m) => '${m[1]}${m[1]}')
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty);
+
+  /// One Hindi word is written in many ways: maal, mal; wapas, vapas.
+  static String _soften(String word) {
+    var w = word;
+    for (final (a, b) in const [
+      ('aa', 'a'), ('ee', 'i'), ('oo', 'u'), ('ou', 'u'), ('v', 'w'), //
+      ('z', 'j'), ('ph', 'f'), ('sh', 's'), ('th', 't'), ('dh', 'd'),
+      ('kh', 'k'), ('gh', 'g'), ('bh', 'b'), ('ck', 'k'),
+    ]) {
+      w = w.replaceAll(a, b);
+    }
+    return w.replaceAllMapped(_double, (m) => m[1]!);
+  }
+
+  static final Map<String, Set<String>> _ideas = () {
+    final out = <String, Set<String>>{};
+    ideas.forEach((idea, words) {
+      for (final word in words.split(' ')) {
+        final soft = _soften(_wordsOf(word).join(' '));
+        if (soft.isNotEmpty) (out[soft] ??= {}).add(idea);
+      }
+    });
+    return out;
+  }();
+
+  /// Words that say nothing by themselves.
+  static final Set<String> _empty =
+      'i my me the a an to in on of is it and for that this was are be do how '
+              'can you we from with hai h he ka ki ke ko se me mein ye yeh wo '
+              'woh ho hain tha thi kya kaise karna karo kar do ek bhi toh na '
+              'mujhe mera meri है का की के को से में ये यह वो हो हैं था थी क्या '
+              'कैसे करना करो कर दो एक भी तो मुझे मेरा मेरी और'
+          .split(' ')
+          .toSet();
+
+  /// Words that say little.
+  static final Set<String> _weak =
+      'today yesterday now new old want need please help some one this put get '
+              'make see show app shop aaj kal abhi naya nayi naye purana '
+              'chahiye karni raha rahi rahe gaya gayi gaye diya liya wala wali '
+              'wale dukaan dukan bhai sir ji aap hum aur par pe se tak sab '
+              'kuch आज कल अभी नया नई नए चाहिए रहा रही रहे गया गई गए दिया लिया '
+              'वाला वाली वाले दुकान सब कुछ पर'
+          .split(' ')
+          .map(_soften)
+          .toSet();
+}
