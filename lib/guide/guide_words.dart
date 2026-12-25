@@ -591,6 +591,31 @@ const Map<String, (String, List<String>, List<String>)> answers = {
 /// again right after: nobody comes to him for that alone.
 const Set<String> smallTalk = {'answer.hello', 'answer.fine', 'answer.thanks'};
 
+/// What a job or a question is called in Hinglish. A page has the same name in both:
+/// it is the one on its button.
+const Map<String, String> hindiNames = {
+  'takeMoney': 'Udhaar ka paisa lena',
+  'askMoney': 'Paisa maangna',
+  'paySupplier': 'Supplier ko paisa dena',
+  'sellOnCredit': 'Udhaar dena',
+  'giveBack': 'Supplier ko wapas dena',
+  'takeKeyBack': 'Chaabi wapas lena',
+  'billAddress': 'Bill par pata',
+  'billPhone': 'Bill par phone number',
+  'answer.undo': 'Galti ho gayi. Wapas ho sakta hai?',
+  'answer.menu': 'Mujhe koi menu kyun nahi dikhta?',
+  'answer.names': 'Purane pages kahan gaye?',
+  'answer.scan': 'Scan karne se kya hota hai?',
+  'answer.searchWords': 'Search mein kya likh sakte hain?',
+  'answer.offline': 'Kya bina internet ke chalta hai?',
+  'answer.printer': 'Printer print nahi karta. Ab kya?',
+  'answer.saved': 'Kya mera pichhla bill save hua?',
+  'answer.backup': 'Mera data safe hai? Naya phone ho to?',
+  'answer.nova': 'Nova se kya poochh sakte hain?',
+  'answer.language': 'Kya aap Hindi bolte hain?',
+  'answer.you': 'Aap kaun hain?',
+};
+
 /// What stands on the line of a setting, where that is not its name in the search.
 const Map<String, String> onTheLine = {
   'notifications.expiryWindow': 'How early to warn about expiry',

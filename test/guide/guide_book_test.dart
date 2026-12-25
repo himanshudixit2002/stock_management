@@ -143,6 +143,24 @@ void main() {
     }
   });
 
+  test('a job and a question have a Hindi name, a page has one name', () {
+    for (final topic in GuideBook.all) {
+      final hindi = topic.called(GuideTongue.hindi);
+      expect(topic.called(GuideTongue.english), topic.name);
+      final isPage = topic.isPage && topic.on == null;
+      if (isPage || smallTalk.contains(topic.id)) {
+        expect(hindi, topic.name, reason: topic.id);
+      } else {
+        expect(hindi, isNot(topic.name), reason: topic.id);
+        expect(hindi.split(' ').length, lessThanOrEqualTo(9));
+        expect(hindi.contains('?'), topic.name.contains('?'));
+      }
+    }
+    for (final id in hindiNames.keys) {
+      expect(GuideBook.byId(id), isNotNull, reason: id);
+    }
+  });
+
   test('a job that shares its page: where it is, who may, and the way', () {
     final jobs = GuideBook.all.where((t) => t.on != null).toList();
     expect(jobs, hasLength(8));

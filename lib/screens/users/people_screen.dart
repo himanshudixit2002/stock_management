@@ -211,42 +211,47 @@ class _PeopleScreenState extends State<PeopleScreen> {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
-        child: GuideMark(
-          part: GuidePart.people,
-          when: !alone,
-          child: ListView(
-            // Room at the end for the round button.
-            padding: EdgeInsets.fromLTRB(side, 8, side, 96),
-            children: [
-              if (search != null) ...[search, const SizedBox(height: 12)],
-              if (shown.isEmpty)
-                SizedBox(height: 260, child: _nobody())
-              else
-                for (final (i, line) in shown.indexed) ...[
-                  if (!line.person.isHere &&
-                      (i == 0 || shown[i - 1].person.isHere))
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: SectionHeader(
-                        title: _elsewhere,
-                        subtitle: 'They can come back here any time.',
+        child: ListView(
+          // Room at the end for the round button.
+          padding: EdgeInsets.fromLTRB(side, 8, side, 96),
+          children: [
+            if (search != null) ...[search, const SizedBox(height: 12)],
+            if (shown.isEmpty)
+              SizedBox(height: 260, child: _nobody())
+            else
+              GuideMark(
+                part: GuidePart.people,
+                when: !alone,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, line) in shown.indexed) ...[
+                      if (!line.person.isHere &&
+                          (i == 0 || shown[i - 1].person.isHere))
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: SectionHeader(
+                            title: _elsewhere,
+                            subtitle: 'They can come back here any time.',
+                          ),
+                        ),
+                      AnimatedListItem(
+                        index: i.clamp(0, 12),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _PersonCard(
+                            line: line,
+                            used: used,
+                            onTap: () => _open(line),
+                          ),
+                        ),
                       ),
-                    ),
-                  AnimatedListItem(
-                    index: i.clamp(0, 12),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _PersonCard(
-                        line: line,
-                        used: used,
-                        onTap: () => _open(line),
-                      ),
-                    ),
-                  ),
-                ],
-              ...foot,
-            ],
-          ),
+                    ],
+                  ],
+                ),
+              ),
+            ...foot,
+          ],
         ),
       ),
     );

@@ -163,8 +163,14 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
     ],
   ];
   // A list as long as the page: his words lie on its lower end. It can be scrolled,
-  // and he cannot.
-  final isLong = target.height > room.height * .55;
+  // and he cannot. Where he stands himself, they are over his head.
+  Rect? low;
+  if (target.height > room.height * .55) {
+    low = at(left, room.bottom - gap - say.height);
+    if (low.overlaps(pet)) {
+      low = at(left, math.max(room.top, pet.top - 4 - say.height));
+    }
+  }
   final box =
       _leastInTheWay(
         places.where(fits).toList(),
@@ -178,7 +184,7 @@ double speedFor(Offset from, List<Leg> way, Rect room) {
         others,
         writes: over,
       ) ??
-      (isLong ? at(left, room.bottom - gap - say.height) : null) ??
+      low ??
       // Nowhere is room for all three. The thing itself stays free: whichever side
       // of it is larger, and over him if it has to be.
       at(

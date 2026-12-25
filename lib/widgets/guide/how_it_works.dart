@@ -149,7 +149,7 @@ class _HowItWorksState extends State<HowItWorks> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        topic.name,
+                        topic.called(language),
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
@@ -190,6 +190,7 @@ class _HowItWorksState extends State<HowItWorks> {
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 50),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: _showAgain,
                       child: Text(_again.of(language)),
@@ -199,6 +200,7 @@ class _HowItWorksState extends State<HowItWorks> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, 50),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         backgroundColor: AppTheme.marigold,
                         foregroundColor: AppTheme.toyInk,
                       ),

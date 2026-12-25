@@ -20,6 +20,7 @@ import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/guide/target.dart';
+import 'package:stock_management/guide/ways.dart';
 import 'package:stock_management/widgets/animations.dart' show ShimmerButton;
 import 'package:stock_management/screens/goods_in/widgets/number_pad.dart';
 import 'package:stock_management/widgets/desk/desk_nav.dart';
@@ -292,6 +293,12 @@ class Newcomer {
       }
       final bubble = tester.getRect(find.byType(GuideSay));
       if (bubble.contains(spot.rect.center)) _stuck('his words lie over it');
+      final him = layer.him;
+      final body = petAt(him.at, tallOf(him.size), facing: him.flip);
+      final both = bubble.intersect(body);
+      if (both.width > 6 && both.height > 6) {
+        _stuck('he sits on his own words: $bubble, he is at $body');
+      }
       if (way.reads case KeyTarget(:final key)) {
         final typed = tester.getRect(find.byKey(key).first);
         if (bubble.overlaps(typed)) _stuck('his words lie over what is typed');

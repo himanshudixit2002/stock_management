@@ -317,7 +317,7 @@ const Map<String, Guide> guides = {
       ..._billGoodsOnDesk,
       GuideStep([
         Way(
-          Target.key(Key('bill-paid-later')),
+          Target.key(GuidePart.payLater),
           Say(
             'The money comes later? Tap {it}.',
             'Paisa baad mein? {it} dabaiye.',

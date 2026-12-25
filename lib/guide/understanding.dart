@@ -33,6 +33,45 @@ class Understood {
   final Wants wants;
 }
 
+/// The names in this shop. "Rin" is something they sell, and "Gupta" brings goods:
+/// then he knows what a word means that is in no sentence of his.
+class ShopNames {
+  ShopNames({
+    Iterable<String> customers = const [],
+    Iterable<String> suppliers = const [],
+    Iterable<String> goods = const [],
+  }) {
+    for (final (kind, names) in [
+      ('customer', customers),
+      ('supplier', suppliers),
+      ('item', goods),
+    ]) {
+      for (final word in _Index._wordsOf(names.join(' ')).toSet()) {
+        if (word.length < 3 || _general.contains(word)) continue;
+        final soft = _Index._soften(word);
+        // Somebody who buys, and somebody who brings: it says neither.
+        final other = _kinds[soft];
+        _kinds[soft] = other == null || other == kind ? kind : '';
+      }
+    }
+  }
+
+  final Map<String, String> _kinds = {};
+
+  /// Half of all shops are called so.
+  static const _general = {
+    'trader', 'traders', 'store', 'stores', 'general', 'mart', 'kirana', //
+    'enterprise', 'enterprises', 'bhandar', 'sons', 'brothers', 'and', 'the',
+    'pvt', 'ltd', 'limited', 'private', 'shree', 'shri', 'sri', 'new', 'old',
+  };
+
+  /// "customer", "supplier" or "item". Null when nobody and nothing is called so.
+  String? _kindOf(String soft) => switch (_kinds[soft]) {
+    null || '' => null,
+    final kind => kind,
+  };
+}
+
 /// Finds the topic for what somebody says, in English, Hinglish or Hindi. On the
 /// phone, without the internet and for nothing.
 ///
@@ -55,16 +94,16 @@ abstract final class Understanding {
   /// Less than this in common is chance.
   static const _least = .35;
 
-  static Understood of(String said) {
+  static Understood of(String said, {ShopNames? names}) {
     final wants = _wants(said);
     final named = _names[_plain(said)];
     if (named != null) {
       return Understood([named], sure: true, wants: wants);
     }
     // Longer than anybody would say it. The beginning has it, or nothing has.
-    final ranked = _Index.instance.rank(
-      said.length > 300 ? said.substring(0, 300) : said,
-    );
+    var heard = said.length > 300 ? said.substring(0, 300) : said;
+    if (names != null) heard = _Index.instance.withKinds(heard, names);
+    final ranked = _Index.instance.rank(heard);
     final good = [
       for (final (topic, score, _) in ranked)
         // How much was sold stands on a page. A switch has no numbers, so it has to
@@ -80,9 +119,9 @@ abstract final class Understanding {
     final (_, second, nextNear) = ranked.elementAtOrNull(1) ?? (null, 0.0, 0.0);
     bool isIt() {
       if (!identical(good.first.$1, best)) return false;
-      // Word for word.
-      if (near > .999 && nextNear <= .999) return true;
-      final (known, all) = _Index.instance.knows(said, best);
+      // Word for word. The name of a customer alone is not "Customers".
+      if (near > .999 && nextNear <= .999 && heard == said) return true;
+      final (known, all) = _Index.instance.knows(heard, best);
       return known >= _knownWords &&
           known >= all * _knownPart &&
           (first >= _close && first >= second * _ahead ||
@@ -186,6 +225,7 @@ abstract final class Understanding {
 
     for (final topic in GuideBook.all) {
       add(topic.name, topic);
+      add(topic.called(GuideTongue.hindi), topic);
       for (final old in oldNames[topic.id] ?? const <String>[]) {
         add(old, topic);
       }
@@ -303,6 +343,33 @@ class _Index {
       ));
     });
     return ranked..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+
+  /// [said] with "customer", "supplier" or "item" in the place of a name of this shop.
+  /// Not when he knows the word anyway: "chai" is also a small expense.
+  String withKinds(String said, ShopNames names) {
+    _finish();
+    final had = <String>{};
+    return [
+      for (final piece in said.split(RegExp(r'\s+')))
+        switch (_wordsOf(piece).firstOrNull) {
+          null => piece,
+          final word => switch (_kindIn(word, names)) {
+            null => piece,
+            // "Cafe Aroma" is one customer.
+            final kind => had.add(kind) ? kind : '',
+          },
+        },
+    ].join(' ');
+  }
+
+  String? _kindIn(String word, ShopNames names) {
+    final soft = _soften(word);
+    return _empty.contains(word) ||
+            _ideas.containsKey(soft) ||
+            _seenIn.containsKey('w:$soft')
+        ? null
+        : names._kindOf(soft);
   }
 
   /// How many words of [said] belong to [topic], and how many say something at all.

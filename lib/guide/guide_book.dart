@@ -65,6 +65,10 @@ class Topic {
   /// The words on the button that opens its page.
   String get pageName => on?.name ?? name;
 
+  /// What he calls it. A page by the words on its button, in both languages.
+  String called(GuideTongue tongue) =>
+      tongue == GuideTongue.hindi ? hindiNames[id] ?? name : name;
+
   /// The [BusinessNeed] whose moving picture and three steps are its own.
   final String? needId;
 

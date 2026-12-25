@@ -173,17 +173,24 @@ void main() {
   test(
     'a list as long as the page: he and his words do not hide each other',
     () {
-      const list = Rect.fromLTWH(0, 110, 360, 650);
-      final pet = petAt(seatFor(list, phone, small).at, small, facing: 1);
-      for (final say in const [Size(300, 96), Size(300, 150)]) {
-        final (:box, tail: _, above: _) = placeSay(
-          target: list,
-          say: say,
-          pet: pet,
-          room: phone,
-        );
-        expect(box.overlaps(pet), isFalse, reason: '$box over $pet');
-        expect(box.bottom, lessThanOrEqualTo(760));
+      // Under a low bar he has no room on its edge, and stands at the bottom.
+      for (final top in const [110.0, 84.0, 56.0]) {
+        final list = Rect.fromLTRB(0, top, 360, 760);
+        final pet = petAt(seatFor(list, phone, small).at, small, facing: 1);
+        for (final say in const [
+          Size(300, 72),
+          Size(300, 96),
+          Size(300, 150),
+        ]) {
+          final (:box, tail: _, above: _) = placeSay(
+            target: list,
+            say: say,
+            pet: pet,
+            room: phone,
+          );
+          expect(box.overlaps(pet), isFalse, reason: '$box over $pet, $top');
+          expect(box.bottom, lessThanOrEqualTo(760));
+        }
       }
     },
   );

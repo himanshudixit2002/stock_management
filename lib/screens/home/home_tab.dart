@@ -434,7 +434,7 @@ class HomeTab extends StatelessWidget {
               );
             },
           ),
-          const GuideFace(margin: EdgeInsets.zero),
+          const GuideFace(margin: EdgeInsets.only(left: 4)),
         ],
       ),
     );

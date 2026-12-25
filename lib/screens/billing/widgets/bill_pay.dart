@@ -63,20 +63,24 @@ class BillPay extends StatelessWidget {
               children: [
                 for (final one in BillPaid.values)
                   Expanded(
-                    child: PayBlock(
-                      key: Key('bill-paid-${one.name}'),
-                      words: switch (one) {
-                        BillPaid.full => 'Paid',
-                        BillPaid.later => 'Later',
-                        BillPaid.part => 'A part',
-                      },
-                      icon: switch (one) {
-                        BillPaid.full => Icons.payments_rounded,
-                        BillPaid.later => Icons.menu_book_rounded,
-                        BillPaid.part => Icons.pie_chart_rounded,
-                      },
-                      isChosen: paid == one,
-                      onTap: () => form.setPaid(one),
+                    child: GuideMark(
+                      part: GuidePart.payLater,
+                      when: one == BillPaid.later && paid != one,
+                      child: PayBlock(
+                        key: Key('bill-paid-${one.name}'),
+                        words: switch (one) {
+                          BillPaid.full => 'Paid',
+                          BillPaid.later => 'Later',
+                          BillPaid.part => 'A part',
+                        },
+                        icon: switch (one) {
+                          BillPaid.full => Icons.payments_rounded,
+                          BillPaid.later => Icons.menu_book_rounded,
+                          BillPaid.part => Icons.pie_chart_rounded,
+                        },
+                        isChosen: paid == one,
+                        onTap: () => form.setPaid(one),
+                      ),
                     ),
                   ),
               ],

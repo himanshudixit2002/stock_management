@@ -36,8 +36,9 @@ abstract final class GuidePart {
   static const whoBuys = ValueKey('guide-who-buys');
   static const oftenTaken = ValueKey('guide-often-taken');
 
-  /// "Paid, later, a part."
+  /// "Paid, later, a part." And "Later" alone, until it is chosen.
   static const isItPaid = ValueKey('guide-is-it-paid');
+  static const payLater = ValueKey('guide-pay-later');
 
   /// Everybody who owes something, and everybody the shop owes.
   static const whoOwes = ValueKey('guide-who-owes');

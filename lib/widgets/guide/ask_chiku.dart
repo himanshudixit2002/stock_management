@@ -14,7 +14,9 @@ import '../../guide/guide_words.dart' show smallTalk;
 import '../../guide/understanding.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
+import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/vendor_provider.dart';
 import '../../screens/ai/ask_ai_launcher.dart' show openAskAi;
 import '../../screens/help/help_screen.dart' show showFeedbackSheet;
 import '../../screens/setup/widgets/talk_box.dart';
@@ -224,7 +226,7 @@ class _AskChikuState extends State<AskChiku> {
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       if (!mounted || mine != _asked) return;
     }
-    final got = Understanding.of(said);
+    final got = Understanding.of(said, names: _names ??= _namesHere());
     // Nova may do what he may not. Then he asks which it shall be.
     final hers = got.wants != Wants.way && _hasNova;
     if (got.topics.isEmpty) {
@@ -235,6 +237,25 @@ class _AskChikuState extends State<AskChiku> {
     _him.play(Move.peek);
     _say(_Asks(got.topics, hers ? got.wants : Wants.way));
   }
+
+  /// Who buys, who brings, and what is sold here. It never leaves the phone.
+  ShopNames? _names;
+  ShopNames _namesHere() => ShopNames(
+    customers: [
+      for (final one
+          in context.read<CustomerProvider?>()?.customers ?? const [])
+        one.name,
+    ],
+    suppliers: [
+      for (final one in context.read<VendorProvider?>()?.vendors ?? const [])
+        one.name,
+    ],
+    goods: [
+      for (final one
+          in context.read<ProductProvider?>()?.analyticsProducts ?? const [])
+        one.name,
+    ],
+  );
 
   bool get _hasNova {
     final vis = FeatureVisibility.read(context);
@@ -406,7 +427,7 @@ class _AskChikuState extends State<AskChiku> {
     _Thinks() => _Said(_hm.of(_language)),
     _Goes(:final topic) => _Said(
       _come.of(_language),
-      it: topic.name,
+      it: topic.called(_language),
       children: [_Link(_notThat.of(_language), onTap: _over)],
     ),
     _Asks(:final topics, :final wants) => _asks(topics, wants),
@@ -427,7 +448,7 @@ class _AskChikuState extends State<AskChiku> {
     ),
     _Cannot(:final topic, :final why) => _Said(
       '{it}: ${why.say.of(_language)}',
-      it: topic.name,
+      it: topic.called(_language),
       children: [
         if (why.instead case final instead?)
           _Main(
@@ -694,7 +715,7 @@ class _Card extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                topic.name,
+                topic.called(language),
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,

@@ -219,6 +219,41 @@ void main() {
     expect(fresh.right / fresh.sure, greaterThan(.92));
   });
 
+  test('the names in the shop: who buys, who brings, what is sold', () {
+    final names = ShopNames(
+      customers: ['Cafe Aroma', 'Green Leaf Supermarket', 'Dinesh & Sons'],
+      suppliers: ['Konkan Foods Wholesale', 'Metrix Agency', 'Dinesh Traders'],
+      goods: ['Rin 250g', 'Dettol Soap', 'Masala Chai 250g', 'Kurkure'],
+    );
+    for (final (said, id) in const [
+      ('cafe aroma ne paisa diya', 'takeMoney'),
+      ('konkan foods ko paisa de diya', 'paySupplier'),
+      ('metrix ko maal wapas karna hai', 'giveBack'),
+      ('kurkure khatam ho gaya', 'lowStock'),
+      ('dettol toot gaya', 'damage'),
+      ('green leaf ne maal wapas kiya', 'returns'),
+      ('20 kurkure aaya', 'stockIn'),
+      ('aroma ka bill banana hai', 'createInvoice'),
+    ]) {
+      final got = Understanding.of(said, names: names);
+      expect(got.topics.first.id, id, reason: said);
+      expect(got.sure, isTrue, reason: said);
+    }
+    // Without them he would have to ask.
+    expect(Understanding.of('cafe aroma ne paisa diya').sure, isFalse);
+    // A name alone is no wish. Nor does one change what he knows already.
+    expect(Understanding.of('kurkure', names: names).sure, isFalse);
+    expect(Understanding.of('cafe aroma', names: names).sure, isFalse);
+    for (final (said, id) in _everyDay) {
+      final (alone, here) = (
+        Understanding.of(said),
+        Understanding.of(said, names: names),
+      );
+      expect(here.topics.first.id, alone.topics.first.id, reason: said);
+      expect(ids(said), contains(id));
+    }
+  });
+
   test('one word he knows makes no wish: he asks', () {
     for (final said in [
       'stop',
