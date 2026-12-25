@@ -26,12 +26,12 @@ SERVICE="rag-backend"
 REGION="asia-south1"
 URL="https://rag-backend-647731796550.asia-south1.run.app"
 
-# Cost shape we want. min-instances=0 is the important one: at 1, a 2 vCPU /
-# 1 GiB instance is held 24 hours a day whether or not anybody asks a question.
-# max-instances bounds the worst case — every request can call a paid model, so
-# an unbounded ceiling is an unbounded bill.
+# The same cost shape as deploy_backend.sh. min-instances=0 is the important one:
+# at 1, a machine is held 24 hours a day whether or not anybody asks a question.
+# max-instances bounds the worst case: every request can call a paid model, so an
+# unbounded ceiling is an unbounded bill.
 MIN_INSTANCES=0
-MAX_INSTANCES=4
+MAX_INSTANCES=1
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31m%s\033[0m\n' "$*"; }
@@ -87,8 +87,8 @@ else
 fi
 
 say "3. Health"
-# With min-instances at 0 the first request pays a cold start; the container
-# measured ~6s to healthy, so give it a couple of tries before calling it dead.
+# With min-instances at 0 the first request pays a cold start, so give it a couple
+# of tries before calling it dead.
 for attempt in 1 2 3 4 5; do
   CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$URL/health")
   if [ "$CODE" = "200" ]; then

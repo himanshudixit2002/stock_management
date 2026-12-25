@@ -3,6 +3,8 @@ import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/purchase_order_model.dart';
+import 'package:stock_management/services/demand.dart';
+import 'package:stock_management/services/stock_plan.dart';
 import 'package:stock_management/utils/whatsapp_share.dart';
 
 InvoiceModel _invoice({
@@ -57,17 +59,21 @@ PurchaseOrderModel _po() {
   );
 }
 
-ProductModel _product() {
+/// Three left, and what the plan says of it: so many to buy, or to wait.
+ProductPlan _toBuy(int quantity, {int pack = 1}) {
   final now = DateTime(2026, 4, 1);
-  return ProductModel(
-    id: 'p1',
-    name: 'Blue Widget',
-    categoryId: 'c1',
-    quantity: 3,
-    lowStockThreshold: 10,
-    unit: 'pcs',
-    createdAt: now,
-    updatedAt: now,
+  return ProductPlan(
+    ProductModel(
+      id: 'p1',
+      name: 'Blue Widget',
+      categoryId: 'c1',
+      quantity: 3,
+      lowStockThreshold: 10,
+      unitsPerPack: pack,
+      createdAt: now,
+      updatedAt: now,
+    ),
+    Demand(buyNow: quantity > 0, quantity: quantity),
   );
 }
 
@@ -276,23 +282,62 @@ void main() {
     test(
       'English and Hinglish low-stock nudges carry item, qty and footer',
       () {
-        final english = WhatsAppShare.buildLowStockNudgeMessage(
-          product: _product(),
+        final english = WhatsAppShare.buildLowStockNudgeMessages(
+          lines: [_toBuy(17)],
           bs: bs,
         );
-        expect(english, contains('Blue Widget'));
-        expect(english, contains('Please reorder'));
+        expect(english, contains('Item: Blue Widget\nOn hand: 3 pcs\n'));
+        expect(english, contains('Please reorder 17 pcs.'));
         _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
 
-        final hinglish = WhatsAppShare.buildLowStockNudgeMessage(
-          product: _product(),
+        final hinglish = WhatsAppShare.buildLowStockNudgeMessages(
+          lines: [_toBuy(17)],
           bs: bs,
           language: WhatsAppShareLanguage.hinglish,
         );
-        expect(hinglish, contains('Blue Widget'));
-        expect(hinglish, contains('Kripya'));
+        expect(hinglish, contains('Item: Blue Widget\nStock: 3 pcs\n'));
+        expect(hinglish, contains('Kripya 17 pcs order karein.'));
         _expectFooterAfterBlankLine(hinglish, WhatsAppShareLanguage.hinglish);
       },
     );
+
+    test('no number is made up where the plan says to wait', () {
+      String one(WhatsAppShareLanguage language) =>
+          WhatsAppShare.buildLowStockNudgeMessages(
+            lines: [_toBuy(0)],
+            bs: bs,
+            language: language,
+          );
+      expect(
+        one(WhatsAppShareLanguage.english),
+        contains('\nPlease reorder.\n'),
+      );
+      expect(
+        one(WhatsAppShareLanguage.hinglish),
+        contains('\nKripya order karein.\n'),
+      );
+    });
+
+    test('a list says of each how many, in boxes where it comes in boxes', () {
+      final message = WhatsAppShare.buildLowStockNudgeMessages(
+        lines: [
+          _toBuy(17),
+          _toBuy(24, pack: 12),
+          _toBuy(0),
+          for (var i = 0; i < 12; i++) _toBuy(1),
+        ],
+        bs: bs,
+      );
+      expect(
+        message,
+        startsWith(
+          'Low stock reorder — Demo Shop\n'
+          '- Blue Widget: 3 pcs left (order 17 pcs)\n'
+          '- Blue Widget: 3 pcs left (order 2 box)\n'
+          '- Blue Widget: 3 pcs left\n',
+        ),
+      );
+      expect(message, contains('+3 more items'));
+    });
   });
 }

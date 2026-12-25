@@ -14,6 +14,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_plan.dart';
 import '../../utils/unit_conversion.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -235,10 +236,10 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   });
 
   void _fillWithLowStock() {
-    final productProvider = context.read<ProductProvider>();
-    final lowStockProducts = productProvider.lowStockProducts;
+    // The same goods, and as many of each, as on "Buy again".
+    final toBuy = shopPlan(context, listen: false).toBuy;
 
-    if (lowStockProducts.isEmpty) {
+    if (toBuy.isEmpty) {
       showInfoSnackBar(context, 'All products have enough stock.');
       return;
     }
@@ -251,7 +252,8 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       }
       _items.removeWhere((i) => i.productId == null);
 
-      for (final p in lowStockProducts) {
+      for (final line in toBuy) {
+        final p = line.product;
         if (_items.any((i) => i.productId == p.id)) continue;
         final row = _ItemRow();
         row.productId = p.id;
@@ -260,8 +262,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
         row.packUnit = p.unitsPerPack > 1 ? p.packUnit : p.baseUnit;
         row.unitsPerPack = p.unitsPerPack > 0 ? p.unitsPerPack : 1;
 
-        final neededBase = (p.lowStockThreshold * 2 - p.quantity).clamp(5, 500);
-        final packs = (neededBase / row.unitsPerPack).ceil();
+        final packs = (line.demand.quantity / row.unitsPerPack).ceil();
 
         row.qtyController.text = packs.toString();
         row.pieceController.text = '0';

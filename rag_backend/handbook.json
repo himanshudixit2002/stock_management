@@ -1,0 +1,990 @@
+{
+ "pages": [
+  {
+   "id": "stockIn",
+   "name": "Stock In",
+   "what": "Receive and add stock to products",
+   "where": "Home, then All features, then Stock In"
+  },
+  {
+   "id": "stockOut",
+   "name": "Stock Out",
+   "what": "Remove or issue stock from products",
+   "where": "Home, then All features, then Stock Out"
+  },
+  {
+   "id": "transfer",
+   "name": "Transfer",
+   "what": "Move stock between locations",
+   "where": "Home, then All features, then Transfer"
+  },
+  {
+   "id": "damage",
+   "name": "Damage",
+   "what": "Record damaged or written-off stock",
+   "where": "Home, then All features, then Damage"
+  },
+  {
+   "id": "adjust",
+   "name": "Correct stock",
+   "what": "Adjust a number that is wrong",
+   "where": "Home, then All features, then Correct stock"
+  },
+  {
+   "id": "hold",
+   "name": "Keep stock aside",
+   "what": "Hold it until the customer takes it",
+   "where": "Home, then All features, then Keep stock aside"
+  },
+  {
+   "id": "release",
+   "name": "Free or send",
+   "what": "Release kept-aside stock, or send it",
+   "where": "Home, then All features, then Free or send"
+  },
+  {
+   "id": "fastPos",
+   "name": "Fast POS",
+   "what": "Quick checkout and point of sale",
+   "where": "Home, then All features, then Fast POS"
+  },
+  {
+   "id": "purchaseOrders",
+   "name": "Purchase Orders",
+   "what": "Raise and track supplier orders",
+   "where": "Home, then All features, then Purchase Orders"
+  },
+  {
+   "id": "salesOrders",
+   "name": "Sales Orders",
+   "what": "Manage customer sales orders",
+   "where": "Home, then All features, then Sales Orders"
+  },
+  {
+   "id": "returns",
+   "name": "Returns",
+   "what": "Process customer and supplier returns",
+   "where": "Home, then All features, then Returns"
+  },
+  {
+   "id": "customers",
+   "name": "Customers",
+   "what": "View and manage customer records",
+   "where": "Home, then All features, then Customers"
+  },
+  {
+   "id": "invoices",
+   "name": "Billing",
+   "what": "Create and manage invoices",
+   "where": "Home, then All features, then Billing"
+  },
+  {
+   "id": "billingReports",
+   "name": "Bills and payments",
+   "what": "What was billed, paid and is still to come",
+   "where": "Reports, then Bills and payments"
+  },
+  {
+   "id": "shopScan",
+   "name": "Add products by video",
+   "what": "Make a video of your shelves and say the prices",
+   "where": "Home, then All features, then Add products by video"
+  },
+  {
+   "id": "barcodeScanner",
+   "name": "Barcode Scanner",
+   "what": "Scan barcodes to find products",
+   "where": "Home, then All features, then Barcode Scanner"
+  },
+  {
+   "id": "batchTracking",
+   "name": "Batches and expiry",
+   "what": "Batches, and when they expire",
+   "where": "Home, then All features, then Batches and expiry"
+  },
+  {
+   "id": "reorder",
+   "name": "Buy again",
+   "what": "What to reorder, and how many",
+   "where": "Home, then All features, then Buy again"
+  },
+  {
+   "id": "stockForecast",
+   "name": "How long stock lasts",
+   "what": "When each thing will be finished (stock forecast)",
+   "where": "Reports, then How long stock lasts"
+  },
+  {
+   "id": "stockTake",
+   "name": "Count stock",
+   "what": "Count the shelf and fix the numbers (stock take)",
+   "where": "Home, then All features, then Count stock"
+  },
+  {
+   "id": "stockHolds",
+   "name": "Kept aside",
+   "what": "What is on hold, for whom and where",
+   "where": "Home, then All features, then Kept aside"
+  },
+  {
+   "id": "lowStock",
+   "name": "Low Stock",
+   "what": "Products below their low stock limit",
+   "where": "Products, then the three dots, then Low Stock"
+  },
+  {
+   "id": "categories",
+   "name": "Categories",
+   "what": "Put products into categories",
+   "where": "Products, then the three dots, then Categories"
+  },
+  {
+   "id": "expiryAlerts",
+   "name": "Expiry Alerts",
+   "what": "Batches that will expire soon",
+   "where": "Products, then the three dots, then Expiry Alerts"
+  },
+  {
+   "id": "productTidy",
+   "name": "Fix your list",
+   "what": "Missing prices and categories, one at a time",
+   "where": "Products, then the three dots, then Fix your list"
+  },
+  {
+   "id": "dashboard",
+   "name": "Dashboard",
+   "what": "See how your stock is doing",
+   "where": "Reports, then Dashboard"
+  },
+  {
+   "id": "transactionHistory",
+   "name": "Full History",
+   "what": "Every stock change in one place",
+   "where": "Reports, then Full History"
+  },
+  {
+   "id": "damageHistory",
+   "name": "Damage report",
+   "what": "What was spoiled, and what it cost you",
+   "where": "Reports, then Damage report"
+  },
+  {
+   "id": "salesBy",
+   "name": "Sales by item",
+   "what": "Also by customer, helper, brand, bill and hour",
+   "where": "Reports, then Sales by item"
+  },
+  {
+   "id": "profitLoss",
+   "name": "Profit & Loss",
+   "what": "What you kept after goods, damage and shop expenses",
+   "where": "Reports, then Profit & Loss"
+  },
+  {
+   "id": "abcAnalysis",
+   "name": "Best sellers",
+   "what": "The few products that bring most of your money",
+   "where": "Reports, then Best sellers"
+  },
+  {
+   "id": "valuationTrends",
+   "name": "Stock value",
+   "what": "What the goods in your shop are worth",
+   "where": "Reports, then Stock value"
+  },
+  {
+   "id": "aging",
+   "name": "Late payments",
+   "what": "Who has to pay you, whom you have to pay, and how late it is",
+   "where": "Reports, then Late payments"
+  },
+  {
+   "id": "paymentsLedger",
+   "name": "Payments",
+   "what": "Every payment received and paid out",
+   "where": "Home, then All features, then Payments"
+  },
+  {
+   "id": "stockLedger",
+   "name": "Stock history",
+   "what": "Every change of a product and what was left",
+   "where": "Reports, then Stock history"
+  },
+  {
+   "id": "auditLog",
+   "name": "Audit Log",
+   "what": "Every change made in the system",
+   "where": "Reports, then Audit Log"
+  },
+  {
+   "id": "activityTimeline",
+   "name": "Activity Timeline",
+   "what": "See what happened, newest first",
+   "where": "Reports, then Activity Timeline"
+  },
+  {
+   "id": "priceHistory",
+   "name": "Price changes",
+   "what": "Which prices changed, when and by whom",
+   "where": "Reports, then Price changes"
+  },
+  {
+   "id": "dataHealth",
+   "name": "Data Health",
+   "what": "Find stock and invoices where the numbers do not match",
+   "where": "Reports, then Data Health"
+  },
+  {
+   "id": "excelImport",
+   "name": "Import from Excel",
+   "what": "Bulk import products from a spreadsheet",
+   "where": "Settings, then Import from Excel"
+  },
+  {
+   "id": "excelUpdate",
+   "name": "Update from Excel",
+   "what": "Update existing products in bulk",
+   "where": "Settings, then Update from Excel"
+  },
+  {
+   "id": "excelExport",
+   "name": "Export to Excel",
+   "what": "Export reports and data",
+   "where": "Settings, then Export to Excel"
+  },
+  {
+   "id": "warehouseZones",
+   "name": "Warehouse Zones",
+   "what": "Define and manage warehouse zones",
+   "where": "Settings, then Warehouse Zones"
+  },
+  {
+   "id": "userManagement",
+   "name": "User Management",
+   "what": "Add team members and assign roles",
+   "where": "Settings, then User Management"
+  },
+  {
+   "id": "roles",
+   "name": "Roles",
+   "what": "Create and edit permission roles",
+   "where": "Settings, then Roles"
+  },
+  {
+   "id": "boms",
+   "name": "Recipes",
+   "what": "Make finished goods from parts (bill of materials)",
+   "where": "Home, then All features, then Recipes"
+  },
+  {
+   "id": "serials",
+   "name": "Serial Numbers",
+   "what": "Follow each unit for warranty and returns",
+   "where": "Home, then All features, then Serial Numbers"
+  },
+  {
+   "id": "transferOrders",
+   "name": "Transfer Orders",
+   "what": "Move stock from one place to another and see what is on the way",
+   "where": "Home, then All features, then Transfer Orders"
+  },
+  {
+   "id": "labelPrint",
+   "name": "Label Printing",
+   "what": "Print barcode and shelf labels for your products",
+   "where": "Products, then the three dots, then Label Printing"
+  },
+  {
+   "id": "requisitions",
+   "name": "Stock requests",
+   "what": "Request stock and route it through approval",
+   "where": "Home, then All features, then Stock requests"
+  },
+  {
+   "id": "landedCosts",
+   "name": "Landed Costs",
+   "what": "Spread freight and duty onto what the stock really cost",
+   "where": "Home, then All features, then Landed Costs"
+  },
+  {
+   "id": "recurringInvoices",
+   "name": "Billing Schedules",
+   "what": "Make the same invoice again every month, without typing it again",
+   "where": "Home, then All features, then Billing Schedules"
+  },
+  {
+   "id": "priceLists",
+   "name": "Price Lists",
+   "what": "Give some customers their own prices and discounts",
+   "where": "Home, then All features, then Price Lists"
+  },
+  {
+   "id": "taxSummary",
+   "name": "Tax Summary",
+   "what": "Tax you collected and paid, by rate",
+   "where": "Reports, then Tax Summary"
+  },
+  {
+   "id": "deadStock",
+   "name": "Stock not selling",
+   "what": "What sits on the shelf, and how much money is stuck in it",
+   "where": "Reports, then Stock not selling"
+  },
+  {
+   "id": "quotations",
+   "name": "Quotations",
+   "what": "Send a price offer. When the customer says yes, turn it into an order",
+   "where": "Home, then All features, then Quotations"
+  },
+  {
+   "id": "shipments",
+   "name": "Pick, Pack & Ship",
+   "what": "Pick lists and packages behind every dispatch",
+   "where": "Home, then All features, then Pick, Pack & Ship"
+  },
+  {
+   "id": "serviceJobs",
+   "name": "Service & Repairs",
+   "what": "Book units in, fit parts, and hand them back",
+   "where": "Home, then All features, then Service & Repairs"
+  },
+  {
+   "id": "expenses",
+   "name": "Expenses",
+   "what": "Rent, wages and everything else that is not stock",
+   "where": "Reports, then Expenses"
+  },
+  {
+   "id": "registerSessions",
+   "name": "Register Shifts",
+   "what": "Start the day with cash in the drawer, and count it at the end",
+   "where": "Home, then All features, then Register Shifts"
+  },
+  {
+   "id": "creditControl",
+   "name": "Credit Control",
+   "what": "Who owes what, against the limit you gave them",
+   "where": "Home, then All features, then Credit Control"
+  },
+  {
+   "id": "jobWork",
+   "name": "Job Work",
+   "what": "Send material outside for work and get finished goods back",
+   "where": "Home, then All features, then Job Work"
+  },
+  {
+   "id": "vendorScorecard",
+   "name": "Supplier report",
+   "what": "Which suppliers deliver on time, in full, at the price",
+   "where": "Reports, then Supplier report"
+  },
+  {
+   "id": "commissions",
+   "name": "Commissions",
+   "what": "What each salesperson earned, from the invoices",
+   "where": "Reports, then Commissions"
+  },
+  {
+   "id": "budgets",
+   "name": "Budgets",
+   "what": "What you planned to earn and spend, against what happened",
+   "where": "Reports, then Budgets"
+  },
+  {
+   "id": "dayBook",
+   "name": "Day book",
+   "what": "Money in and out, day by day",
+   "where": "Reports, then Day book"
+  },
+  {
+   "id": "variantGenerator",
+   "name": "Product sizes and colours",
+   "what": "Add many sizes and colours at once",
+   "where": "Home, then All features, then Product sizes and colours"
+  },
+  {
+   "id": "settings",
+   "name": "Settings"
+  },
+  {
+   "id": "setup",
+   "name": "Set up your shop"
+  },
+  {
+   "id": "everything",
+   "name": "Everything the app can do"
+  },
+  {
+   "id": "profile",
+   "name": "Profile"
+  },
+  {
+   "id": "notifications",
+   "name": "Notifications"
+  },
+  {
+   "id": "search",
+   "name": "Search"
+  },
+  {
+   "id": "help",
+   "name": "Help"
+  },
+  {
+   "id": "companies",
+   "name": "Switch Company"
+  },
+  {
+   "id": "vendors",
+   "name": "Suppliers"
+  },
+  {
+   "id": "products",
+   "name": "Products"
+  },
+  {
+   "id": "addProduct",
+   "name": "New Product"
+  },
+  {
+   "id": "createInvoice",
+   "name": "New Bill"
+  },
+  {
+   "id": "createPurchaseOrder",
+   "name": "New Purchase Order"
+  },
+  {
+   "id": "createSalesOrder",
+   "name": "New Sales Order"
+  },
+  {
+   "id": "billingSettings",
+   "name": "Billing Settings"
+  }
+ ],
+ "guides": [
+  {
+   "about": "Make bills for customers",
+   "what": "Make a bill in a few taps. Print it, or send it on WhatsApp. Your stock goes down by itself.",
+   "steps": [
+    "Pick the items",
+    "Take the money",
+    "Print or send the bill"
+   ],
+   "page": "invoices"
+  },
+  {
+   "about": "Sell at a counter",
+   "what": "One fast screen for people standing in front of you. Tap the items, take cash or UPI, done.",
+   "steps": [
+    "Tap or scan the items",
+    "Take cash or UPI",
+    "Next customer"
+   ],
+   "page": "fastPos"
+  },
+  {
+   "about": "Sell on credit (udhaar)",
+   "what": "The app remembers who has to pay you and how much. Set a limit for each customer, and send a reminder on WhatsApp.",
+   "steps": [
+    "Sell now, pay later",
+    "See who owes what",
+    "Send a reminder on WhatsApp"
+   ],
+   "page": "creditControl"
+  },
+  {
+   "about": "Charge GST",
+   "what": "GST is worked out on every bill. At the end of the month you get the totals for your return.",
+   "steps": [
+    "Set the GST rate once",
+    "It is added on every bill",
+    "See the month's GST in one page"
+   ],
+   "page": "taxSummary"
+  },
+  {
+   "about": "Give quotations",
+   "what": "Write down a price for a customer first. When they say yes, it becomes an order with one tap.",
+   "steps": [
+    "Write the prices",
+    "Tell the customer",
+    "They agree: make it an order"
+   ],
+   "page": "quotations"
+  },
+  {
+   "about": "Deliver orders later",
+   "what": "Write down an order today and send the goods later. You always see what still has to go out.",
+   "steps": [
+    "Take the order",
+    "Pack the goods",
+    "Send them and make the bill"
+   ],
+   "page": "salesOrders"
+  },
+  {
+   "about": "Special customer prices",
+   "what": "Give some customers their own prices. The right price comes on the bill by itself.",
+   "steps": [
+    "Make a list, like Wholesale",
+    "Put customers on it",
+    "Their price comes by itself"
+   ],
+   "page": "priceLists"
+  },
+  {
+   "about": "Repeat monthly bills",
+   "what": "For customers who pay the same every month. Write the bill once. When it is due again, one tap makes it.",
+   "steps": [
+    "Write the bill once",
+    "Choose the day",
+    "On that day, tap Make"
+   ],
+   "page": "recurringInvoices"
+  },
+  {
+   "about": "Cashier shifts",
+   "what": "Count the cash drawer when a cashier starts and when they stop. The app says if money is missing.",
+   "steps": [
+    "Count the cash at the start",
+    "Sell all day",
+    "Count again and compare"
+   ],
+   "page": "registerSessions"
+  },
+  {
+   "about": "Order from suppliers",
+   "what": "Keep your suppliers and their phone numbers. Send an order, and tick what arrived.",
+   "steps": [
+    "Choose what to buy",
+    "Send the order",
+    "Tick what arrived: stock goes up"
+   ],
+   "page": "purchaseOrders"
+  },
+  {
+   "about": "Use barcodes",
+   "what": "Point your phone at a barcode to find a product or put it on a bill. No barcode on it? Print one.",
+   "steps": [
+    "Point the phone at it",
+    "The product opens",
+    "Print labels for loose items"
+   ],
+   "page": "barcodeScanner"
+  },
+  {
+   "about": "Track expiry dates",
+   "what": "The app tells you before something goes out of date, so you can sell it first.",
+   "steps": [
+    "Write the date when stock comes",
+    "Get a warning in time",
+    "Sell the old stock first"
+   ],
+   "page": "batchTracking"
+  },
+  {
+   "about": "Sizes and colours",
+   "what": "One shirt in five sizes and three colours is fifteen products. Make all of them in one go.",
+   "steps": [
+    "Write the name once",
+    "Write the sizes and colours",
+    "All of them are added"
+   ],
+   "page": "variantGenerator"
+  },
+  {
+   "about": "Serial numbers, IMEI",
+   "what": "Keep the number of each piece, like the IMEI of a phone. When one comes back, look it up: when it was sold, and if it is still in warranty.",
+   "steps": [
+    "Write the numbers when stock comes",
+    "Mark a piece when you sell it",
+    "Look up the warranty any time"
+   ],
+   "page": "serials"
+  },
+  {
+   "about": "More than one place",
+   "what": "See how much is in the shop and how much is in the godown. Move stock from one to the other.",
+   "steps": [
+    "Name your places",
+    "See the stock in each",
+    "Move stock between them"
+   ],
+   "page": "transfer"
+  },
+  {
+   "about": "Damaged or wasted stock",
+   "what": "Write down what broke or went bad. Your stock stays right, and you see what it cost you.",
+   "steps": [
+    "Pick the item",
+    "Say how many and why",
+    "See the loss each month"
+   ],
+   "page": "damage"
+  },
+  {
+   "about": "Count stock regularly",
+   "what": "Count what is on the shelf and the app shows where the number is wrong. One tap puts it right.",
+   "steps": [
+    "Count a shelf",
+    "See what does not match",
+    "Fix all of it at once"
+   ],
+   "page": "stockTake"
+  },
+  {
+   "about": "Keep stock aside",
+   "what": "Keep something aside for a customer. Nobody else can sell it until you let it go.",
+   "steps": [
+    "Keep it aside",
+    "It cannot be sold by mistake",
+    "Give it, or put it back"
+   ],
+   "page": "hold"
+  },
+  {
+   "about": "Approve staff requests",
+   "what": "Your staff ask for stock in the app. You say yes or no, and it is written down.",
+   "steps": [
+    "Staff ask",
+    "You say yes or no",
+    "After a yes, order it"
+   ],
+   "page": "requisitions"
+  },
+  {
+   "about": "Repair for customers",
+   "what": "Book in a phone or a machine, write what is wrong, and add the parts and the work. You see what to charge.",
+   "steps": [
+    "Take the item in",
+    "Add parts and work done",
+    "Give it back and charge for it"
+   ],
+   "page": "serviceJobs"
+  },
+  {
+   "about": "Make your own products",
+   "what": "Say what goes into a product. When you make ten, the raw material goes down and the finished goods go up.",
+   "steps": [
+    "Write the recipe once",
+    "Say how many you made",
+    "Both stocks are right"
+   ],
+   "page": "boms"
+  },
+  {
+   "about": "Send out job work",
+   "what": "Send cloth to the tailor and get shirts back. You know what is with whom, and what came back.",
+   "steps": [
+    "Send the material out",
+    "See who has what",
+    "Take the finished goods in"
+   ],
+   "page": "jobWork"
+  },
+  {
+   "about": "Profit and slow stock",
+   "what": "See what you really kept after the cost of the goods. And see what has been lying on the shelf for months.",
+   "steps": [
+    "Sell as you always do",
+    "Open Profit & Loss",
+    "See what does not sell"
+   ],
+   "page": "profitLoss"
+  },
+  {
+   "about": "Expenses and daily cash",
+   "what": "Write down rent, light bill and salaries. The day book shows all money that came in and went out.",
+   "steps": [
+    "Add rent or salary",
+    "See the day's cash",
+    "Profit counts it too"
+   ],
+   "page": "expenses"
+  },
+  {
+   "about": "Planning and budgets",
+   "what": "See what you will need next month, your best sellers, and if you are inside your budget.",
+   "steps": [
+    "See what will run out",
+    "See your best sellers",
+    "Set a budget for the month"
+   ],
+   "page": "stockForecast"
+  },
+  {
+   "about": "Sales commission",
+   "what": "Each salesperson's share is worked out from their bills. No more counting at the end of the month.",
+   "steps": [
+    "Set the share, like 2%",
+    "They make bills",
+    "See what each one earned"
+   ],
+   "page": "commissions"
+  }
+ ],
+ "settings": [
+  {
+   "in": "Your account",
+   "name": "Name and phone",
+   "what": "Your display name and contact number"
+  },
+  {
+   "in": "Your account",
+   "name": "Email address",
+   "what": "The address you sign in with — cannot be changed"
+  },
+  {
+   "in": "Your account",
+   "name": "Change password",
+   "what": "Update the password for this account"
+  },
+  {
+   "in": "Your account",
+   "name": "Delete account",
+   "what": "Permanently remove your account and its data"
+  },
+  {
+   "in": "Look and home screen",
+   "name": "Theme",
+   "what": "Follow the system, or force light or dark"
+  },
+  {
+   "in": "Look and home screen",
+   "name": "Size of the words",
+   "what": "Make everything easier to read"
+  },
+  {
+   "in": "Look and home screen",
+   "name": "Hide amounts",
+   "what": "Keep sales and profit off the screen"
+  },
+  {
+   "in": "Look and home screen",
+   "name": "Change Home",
+   "what": "Choose the sections and shortcuts on Home"
+  },
+  {
+   "in": "Alerts",
+   "name": "Show alerts in the notification tray",
+   "what": "System notifications on this device"
+  },
+  {
+   "in": "Alerts",
+   "name": "Alert types",
+   "what": "Out of stock, low stock, expiry, late invoices and orders"
+  },
+  {
+   "in": "Alerts",
+   "name": "Expiry warning window",
+   "what": "How many days ahead a batch counts as nearing expiry"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Show prices",
+   "what": "Cost and selling prices across the app"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Order from suppliers",
+   "what": "Suppliers and purchase orders"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Use barcodes",
+   "what": "Find products with the camera and print labels"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Make bills for customers",
+   "what": "Invoices, payments and counter sales"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Choose features one by one",
+   "what": "Show or hide a single screen for everyone"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Business name and address",
+   "what": "What prints at the top of an invoice"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Tax ID",
+   "what": "GSTIN, VAT or tax registration number"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Default tax rate",
+   "what": "Tax label, percentage and whether prices include it"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Currency symbol",
+   "what": "The symbol shown against every amount in the app"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Invoice prefix and next number",
+   "what": "How new invoice and bill numbers are made"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "Payment terms and footer",
+   "what": "Default due days, invoice footer and standing notes"
+  },
+  {
+   "in": "Bills and GST",
+   "name": "UPI ID",
+   "what": "VPA used for invoice QR codes and payment reminders"
+  },
+  {
+   "in": "Product lists",
+   "name": "Categories",
+   "what": "Group products so reports and filters stay useful"
+  },
+  {
+   "in": "Product lists",
+   "name": "Companies",
+   "what": "Brands or manufacturers a product can belong to"
+  },
+  {
+   "in": "Product lists",
+   "name": "Sub-categories",
+   "what": "Sizes, colours or any other type of a product"
+  },
+  {
+   "in": "Product lists",
+   "name": "Locations",
+   "what": "Where stock physically sits — shelves, rooms, shops"
+  },
+  {
+   "in": "Product lists",
+   "name": "Units",
+   "what": "The units you count in, like pcs, box, kg"
+  },
+  {
+   "in": "Product lists",
+   "name": "When stock counts as low",
+   "what": "Where the low stock limit of a new product starts"
+  },
+  {
+   "in": "Product lists",
+   "name": "Unit conversions",
+   "what": "Set 1 box = 10 pcs once for a category, brand or size"
+  },
+  {
+   "in": "Product lists",
+   "name": "Warehouse zones",
+   "what": "Make storage areas and set how much each can hold"
+  },
+  {
+   "in": "Staff, customers and suppliers",
+   "name": "User management",
+   "what": "Invite team members and set what each one can do"
+  },
+  {
+   "in": "Staff, customers and suppliers",
+   "name": "Roles & permissions",
+   "what": "Make your own roles and choose what each can do"
+  },
+  {
+   "in": "Staff, customers and suppliers",
+   "name": "Special permissions",
+   "what": "Allow or stop one thing for one person"
+  },
+  {
+   "in": "Staff, customers and suppliers",
+   "name": "Suppliers",
+   "what": "Add and change suppliers, and see how they are doing"
+  },
+  {
+   "in": "Staff, customers and suppliers",
+   "name": "Customers",
+   "what": "View and manage the people you sell to"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Import from Excel",
+   "what": "Bulk-create products from a spreadsheet"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Update from Excel",
+   "what": "Update existing products in bulk from a spreadsheet"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Export to Excel",
+   "what": "Download your products, stock and reports"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Data health",
+   "what": "Find stock and invoices where the numbers do not match"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Bulk stock in",
+   "what": "Receive stock for many products at once"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Bulk edit",
+   "what": "Change a field across many products at once"
+  },
+  {
+   "in": "Import, export and tools",
+   "name": "Switch business",
+   "what": "Move between the companies you belong to"
+  },
+  {
+   "in": "What the app shows",
+   "name": "Set up with AI",
+   "what": "One question at a time, with pictures"
+  },
+  {
+   "in": "Your plan",
+   "name": "Plan & features",
+   "what": "What is in your plan and what is locked"
+  },
+  {
+   "in": "Help and about",
+   "name": "Help & support",
+   "what": "Guides and answers to common questions"
+  },
+  {
+   "in": "Help and about",
+   "name": "Activity timeline",
+   "what": "Everything that happened in this business"
+  },
+  {
+   "in": "Help and about",
+   "name": "About this app",
+   "what": "Version, licences and credits"
+  },
+  {
+   "in": "Help and about",
+   "name": "Privacy policy",
+   "what": "What we collect and how it is used"
+  },
+  {
+   "in": "Help and about",
+   "name": "Terms of service",
+   "what": "The agreement covering your use of the app"
+  },
+  {
+   "in": "Help and about",
+   "name": "Contact support",
+   "what": "Reach the team behind the app"
+  },
+  {
+   "in": "Help and about",
+   "name": "Data deletion",
+   "what": "How to have your data removed"
+  }
+ ]
+}

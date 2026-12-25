@@ -182,7 +182,7 @@ final Map<String, double> _fractions = {
   for (final MapEntry(:key, :value) in {
     1.5: 'dedh ded derh डेढ़ डेढ',
     2.5: 'dhai adhai dhaai ढाई अढ़ाई ढ़ाई',
-    1.25: 'sava savaa सवा',
+    1.25: 'sava savaa sawa सवा',
     0.5: 'half aadha adha aadhi आधा आधी हाफ',
   }.entries)
     for (final word in value.split(' ')) _plain(word): key,
@@ -292,9 +292,11 @@ final Set<String> _comesFor = _set('aata aati aate padta padti आता आत�
 
 /// "do" is two, unless it is the end of "kar do", or "do na".
 final Set<String> _beforeGive = _set(
-  'kar de rehne jaane chhod chhor rakh likh daal dal bata hata bana laga jod i '
-  'you we they to can could please how हटा '
-  'कर दे रहने जाने छोड़ छोड रख लिख डाल बता बना लगा जोड़',
+  'kar de rehne jaane chhod chhor rakh likh daal dal bata hata bana laga jod '
+  'nikaal nikal bhej bech mangwa manga badha ghata dikha khol chadha utha '
+  'i you we they to can could please how '
+  'कर दे रहने जाने छोड़ छोड रख लिख डाल बता हटा बना लगा जोड़ '
+  'निकाल भेज बेच मंगवा मंगा बढ़ा घटा दिखा खोल चढ़ा उठा',
 );
 final Set<String> _afterGive = _set(
   'na naa ना not you i we it this that have know',

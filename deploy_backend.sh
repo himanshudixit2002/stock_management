@@ -36,8 +36,9 @@ fi
   exit 1
 }
 
-echo "=== Running backend tests before deploy ==="
-"$PYTHON" run_tests.py
+echo "=== Running the server's tests before deploy ==="
+"$PYTHON" -m pytest -q tests
+"$PYTHON" -m evals.exam --at-least 99
 
 echo "=== Deploying $SERVICE to Cloud Run ==="
 # Minimum-bill shape:
@@ -61,10 +62,11 @@ gcloud run deploy "$SERVICE" \
   --memory="${MEMORY}" \
   --concurrency="${CONCURRENCY}" \
   --timeout="${TIMEOUT}" \
-  --update-env-vars="ROUTER_MODEL=gemini-3.5-flash-lite,AGENT_MODEL=gemini-3.5-flash-lite,HEAVY_MODEL=gemini-3.5-flash,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION,FACTS_TTL_SECONDS=45,FACTS_WINDOW_DAYS=90${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
+  --remove-env-vars="ROUTER_MODEL,FACTS_WINDOW_DAYS" \
+  --update-env-vars="AGENT_MODEL=gemini-3.5-flash-lite,HEAVY_MODEL=gemini-3.5-flash,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
 
-# Set GEMINI_API_KEY explicitly rather than relying on the silent fall-through
-# to Vertex, so which provider serves a request is never a mystery:
+# The service signs in to Vertex AI as itself; no key is needed. To go through the
+# Gemini API instead:
 #   gcloud run services update $SERVICE --region $REGION \
 #     --update-secrets=GEMINI_API_KEY=gemini-api-key:latest
 

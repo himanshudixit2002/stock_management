@@ -68,8 +68,8 @@ class HomeTab extends StatelessWidget {
         ? layout.visibleActions(vis)
         : const <HomeAction>[];
 
-    // The AI panel sends cost and selling prices to the assistant backend, so
-    // it needs the report permission as well as a plan that includes it.
+    // The tips say what is sold for less than it cost, which is for those who
+    // may see reports. A tap asks Nova, so the plan has to include her as well.
     final showAi =
         layout.isSectionVisible(HomeSection.aiInsights) &&
         vis.allowsId('aiAssistant') &&

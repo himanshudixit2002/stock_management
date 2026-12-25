@@ -15,6 +15,7 @@ import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/screens/bills/bill_scan_flow.dart';
 import 'package:stock_management/screens/excel/excel_import_screen.dart';
+import 'package:stock_management/services/bill_scan_service.dart';
 
 import '../helpers/firebase_test_setup.dart';
 
@@ -139,8 +140,7 @@ void main() {
     final pdf = Uint8List.fromList(utf8.encode('%PDF-1.7 bill'));
     usePicker(_ContentFile('metro.pdf', pdf));
 
-    Uint8List? scanned;
-    String? mime;
+    BillPage? scanned;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
@@ -150,16 +150,10 @@ void main() {
               onPressed: () => BillScanFlow.start(
                 context,
                 catalog: const [],
-                scanner:
-                    ({
-                      required Uint8List bytes,
-                      required String mimeType,
-                      String filename = '',
-                    }) async {
-                      scanned = bytes;
-                      mime = mimeType;
-                      throw Exception('stop after the scan');
-                    },
+                scanner: (pages) async {
+                  scanned = pages.single;
+                  throw Exception('stop after the scan');
+                },
               ),
               child: const Text('Scan'),
             ),
@@ -174,7 +168,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
-    expect(scanned, pdf);
-    expect(mime, 'application/pdf');
+    expect(scanned?.bytes, pdf);
+    expect(scanned?.isPdf, isTrue);
   });
 }

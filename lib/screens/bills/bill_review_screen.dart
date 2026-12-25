@@ -7,6 +7,7 @@ import '../../models/bill_scan_model.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../services/bill_scan_service.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
@@ -26,16 +27,16 @@ class BillReviewScreen extends StatefulWidget {
   const BillReviewScreen({
     super.key,
     required this.scan,
-    this.billBytes,
-    this.fallbackMimeType = '',
+    this.pages = const [],
     this.catalog = const [],
     this.onCommit,
     this.onScanNext,
   });
 
   final BillScanResult scan;
-  final Uint8List? billBytes;
-  final String fallbackMimeType;
+
+  /// The photos it was read from, or the PDF, to look at.
+  final List<BillPage> pages;
   final List<BillCatalogItem> catalog;
   final BillCommitFn? onCommit;
   final VoidCallback? onScanNext;
@@ -46,14 +47,25 @@ class BillReviewScreen extends StatefulWidget {
 
 class _LineControllers {
   _LineControllers(BillScanLine line)
-    : qty = TextEditingController(
-        text: line.qty == line.qty.roundToDouble()
-            ? '${line.qty.round()}'
-            : '${line.qty}',
-      ),
-      rate = TextEditingController(text: line.buyRate.toStringAsFixed(2)),
+    : qty = TextEditingController(),
+      rate = TextEditingController(),
       name = TextEditingController(text: line.newItem?.name ?? line.rawName),
-      unit = TextEditingController(text: line.newItem?.unit ?? line.unit);
+      unit = TextEditingController() {
+    show(line);
+  }
+
+  /// The numbers of [line] as they are now: another product may come in other
+  /// boxes.
+  void show(BillScanLine line) {
+    qty.text = line.qty == line.qty.roundToDouble()
+        ? '${line.qty.round()}'
+        : '${line.qty}';
+    // A sachet that costs 0.735 is not 0.74.
+    rate.text = line.buyRate > 0 && line.buyRate < 1
+        ? '${line.buyRate}'
+        : line.buyRate.toStringAsFixed(2);
+    unit.text = line.newItem?.unit ?? line.unit;
+  }
 
   final TextEditingController qty;
   final TextEditingController rate;
@@ -84,9 +96,9 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
   int _added = 0;
   String? _error;
 
-  String get _effectiveMimeType => widget.scan.mimeType.isNotEmpty
-      ? widget.scan.mimeType
-      : widget.fallbackMimeType;
+  bool get _isPdf =>
+      widget.pages.firstOrNull?.isPdf ??
+      widget.scan.mimeType == 'application/pdf';
 
   @override
   void initState() {
@@ -184,6 +196,12 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
     }
   }
 
+  /// Another product for a row, or none: its numbers may be others then.
+  void _choose(BillScanLine line, void Function() change) => setState(() {
+    change();
+    _lineCtrls[_lines.indexOf(line)].show(line);
+  });
+
   void _refreshAfter(BillScanLine line) {
     final before = line.beforeStock ?? line.matchedProduct?.currentStock ?? 0;
     line.afterStock = before + line.qty.round();
@@ -196,47 +214,34 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
       builder: (ctx) => _CatalogSearchSheet(catalog: widget.catalog),
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      line.applyMatch(
-        BillCandidate(
-          productId: picked.productId,
-          name: picked.name,
-          barcode: picked.barcode,
-          currentStock: picked.currentStock,
-          unit: picked.unit,
-          costPrice: picked.costPrice,
-        ),
-      );
-    });
+    _choose(line, () => line.applyMatch(line.asStockOf(picked)));
   }
 
   void _zoomBill() {
-    final bytes = widget.billBytes;
+    Widget told(String text) =>
+        Padding(padding: const EdgeInsets.all(24), child: Text(text));
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         insetPadding: const EdgeInsets.all(16),
-        child: bytes == null
-            ? const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('There is no bill photo to look at.'),
-              )
+        child: _isPdf
+            ? told('This bill is a PDF. The items were read from it.')
+            : widget.pages.isEmpty
+            ? told('There is no bill photo to look at.')
             : InteractiveViewer(
-                child: _effectiveMimeType == 'application/pdf'
-                    ? const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'PDF bill attached. Line items were read from the file.',
+                maxScale: 8,
+                child: FittedBox(
+                  child: Column(
+                    children: [
+                      for (final page in widget.pages)
+                        Image.memory(
+                          page.bytes,
+                          errorBuilder: (_, _, _) =>
+                              told('This photo cannot be shown here.'),
                         ),
-                      )
-                    : Image.memory(
-                        bytes,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('Could not preview this bill image.'),
-                        ),
-                      ),
+                    ],
+                  ),
+                ),
               ),
       ),
     );
@@ -251,10 +256,13 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
       total: _total,
       lineCount: _lines.length,
       enabled: !_locked,
-      thumbnail: widget.billBytes,
-      mimeType: _effectiveMimeType,
+      thumbnail: _isPdf ? null : widget.pages.firstOrNull?.bytes,
+      isPdf: _isPdf,
       onZoom: _zoomBill,
     );
+    final check = _BillCheck.hasNews(widget.scan)
+        ? _BillCheck(scan: widget.scan)
+        : null;
     final error = _error == null
         ? null
         : Text(
@@ -294,7 +302,13 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
         ),
       ),
       body: desk
-          ? _buildDesk(context, header: header, error: error, next: next)
+          ? _buildDesk(
+              context,
+              header: header,
+              check: check,
+              error: error,
+              next: next,
+            )
           : Column(
               children: [
                 Expanded(
@@ -305,6 +319,10 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
                       children: [
                         header,
                         const SizedBox(height: 12),
+                        if (check != null) ...[
+                          check,
+                          const SizedBox(height: 12),
+                        ],
                         for (var i = 0; i < _lines.length; i++) ...[
                           _line(i),
                           const SizedBox(height: 10),
@@ -330,9 +348,10 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
     enabled: !_locked,
     inTable: inTable,
     onChanged: () => setState(() => _refreshAfter(_lines[i])),
-    onPickCandidate: (c) => setState(() => _lines[i].applyMatch(c)),
+    onPickCandidate: (c) => _choose(_lines[i], () => _lines[i].applyMatch(c)),
     onSearch: () => _searchCatalog(_lines[i]),
-    onNewItem: () => setState(_lines[i].applyNewItem),
+    onNewItem: () => _choose(_lines[i], _lines[i].applyNewItem),
+    onReopen: () => _choose(_lines[i], _lines[i].reopen),
     onLinkExisting: () => _searchCatalog(_lines[i]),
   );
 
@@ -341,14 +360,12 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
   Widget _buildDesk(
     BuildContext context, {
     required Widget header,
+    required Widget? check,
     required Widget? error,
     required Widget next,
   }) {
     const gap = SizedBox(height: 14);
     final edge = BorderSide(color: AppTheme.dividerC(context));
-    final photo = _effectiveMimeType == 'application/pdf'
-        ? null
-        : widget.billBytes;
     final sum = _lines
         .where((line) => line.checked)
         .fold(0.0, (sum, line) => sum + line.qty * line.buyRate);
@@ -372,35 +389,41 @@ class _BillReviewScreenState extends State<BillReviewScreen> {
       ],
       side: [
         header,
+        if (check != null) ...[const SizedBox(height: 10), check],
         const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'The chosen items come to ${Money.of(context, sum)}, '
-            'without tax.',
+            'The chosen items come to ${Money.of(context, sum)}'
+            '${switch (widget.scan.gstInPrice) {
+              true => ', with GST',
+              false => ', without GST',
+              null => '',
+            }}.',
             style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
           ),
         ),
         gap,
         if (error != null) ...[error, const SizedBox(height: 10)],
         next,
-        if (photo != null) ...[
-          gap,
-          Tooltip(
-            message: 'Look at the bill',
-            child: InkWell(
-              onTap: _zoomBill,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                child: Image.memory(
-                  photo,
-                  fit: BoxFit.fitWidth,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        if (!_isPdf)
+          for (final page in widget.pages) ...[
+            gap,
+            Tooltip(
+              message: 'Look at the bill',
+              child: InkWell(
+                onTap: _zoomBill,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                  child: Image.memory(
+                    page.bytes,
+                    fit: BoxFit.fitWidth,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
       ],
     );
   }
@@ -425,7 +448,7 @@ class _HeaderStrip extends StatelessWidget {
     required this.enabled,
     required this.onZoom,
     this.thumbnail,
-    this.mimeType = '',
+    this.isPdf = false,
   });
 
   final TextEditingController supplier;
@@ -436,7 +459,7 @@ class _HeaderStrip extends StatelessWidget {
   final bool enabled;
   final VoidCallback onZoom;
   final Uint8List? thumbnail;
-  final String mimeType;
+  final bool isPdf;
 
   @override
   Widget build(BuildContext context) {
@@ -457,9 +480,9 @@ class _HeaderStrip extends StatelessWidget {
                       width: 54,
                       height: 66,
                       color: AppTheme.toyTile(context),
-                      child: thumbnail == null || mimeType == 'application/pdf'
+                      child: thumbnail == null
                           ? Icon(
-                              mimeType == 'application/pdf'
+                              isPdf
                                   ? Icons.picture_as_pdf_rounded
                                   : Icons.receipt_long_rounded,
                               color: AppTheme.textSec(context),
@@ -545,6 +568,80 @@ class _HeaderStrip extends StatelessWidget {
   }
 }
 
+/// What the sums on the bill say, and whether it was added before.
+class _BillCheck extends StatelessWidget {
+  const _BillCheck({required this.scan});
+
+  final BillScanResult scan;
+
+  static bool hasNews(BillScanResult scan) =>
+      scan.checkNote.isNotEmpty || scan.alreadyAdded != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final before = scan.alreadyAdded;
+    final (icon, color) = switch (scan.addsUp) {
+      true => (Icons.check_circle_rounded, AppTheme.success(context)),
+      _ => (Icons.info_rounded, AppTheme.warning(context)),
+    };
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        spacing: 10,
+        children: [
+          if (before != null)
+            _Told(
+              icon: Icons.history_rounded,
+              color: AppTheme.warning(context),
+              text:
+                  'You added this bill on ${AppDates.day.format(before)}. '
+                  'If you add it again, the stock goes in twice.',
+            ),
+          if (scan.checkNote.isNotEmpty)
+            _Told(icon: icon, color: color, text: scan.checkNote),
+          if (scan.gstInPrice case final inside?)
+            _Told(
+              icon: Icons.percent_rounded,
+              color: AppTheme.textSec(context),
+              text: inside
+                  ? 'The buying prices here have GST in them.'
+                  : 'The buying prices here are without GST.',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One thing the owner should know, with its picture.
+class _Told extends StatelessWidget {
+  const _Told({required this.icon, required this.color, required this.text});
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      Icon(icon, size: 18, color: color),
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.35,
+            color: AppTheme.textPri(context),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class _LineCard extends StatelessWidget {
   const _LineCard({
     required this.line,
@@ -554,6 +651,7 @@ class _LineCard extends StatelessWidget {
     required this.onPickCandidate,
     required this.onSearch,
     required this.onNewItem,
+    required this.onReopen,
     required this.onLinkExisting,
     this.inTable = false,
   });
@@ -565,6 +663,7 @@ class _LineCard extends StatelessWidget {
   final ValueChanged<BillCandidate> onPickCandidate;
   final VoidCallback onSearch;
   final VoidCallback onNewItem;
+  final VoidCallback onReopen;
   final VoidCallback onLinkExisting;
 
   /// One line of the table of a computer, under a [_LineHead].
@@ -658,6 +757,19 @@ class _LineCard extends StatelessWidget {
                     : 'Check both numbers',
                 color: AppTheme.warning(context),
               ),
+            if (inTable && line.status == BillLineStatus.matched)
+              InkWell(
+                onTap: enabled ? onReopen : null,
+                child: Text(
+                  'Not this one?',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.8,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primary(context),
+                  ),
+                ),
+              ),
           ],
         ),
       ],
@@ -666,11 +778,11 @@ class _LineCard extends StatelessWidget {
 
   /// What is to choose about a line stands under it; most have nothing.
   Widget _row(BuildContext context, String name) {
-    final more = switch (line.status) {
-      BillLineStatus.matched => null,
-      BillLineStatus.ambiguous => _ambiguousChoice(context),
-      BillLineStatus.unmatched => _unmatchedChoice(context),
-    };
+    final more = [
+      ..._about(context),
+      if (line.status == BillLineStatus.ambiguous) _ambiguousChoice(context),
+      if (line.status == BillLineStatus.unmatched) _unmatchedChoice(context),
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
@@ -695,15 +807,42 @@ class _LineCard extends StatelessWidget {
               ),
             ],
           ),
-          if (more != null)
+          if (more.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(90, 10, 0, 4),
-              child: more,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: more,
+              ),
             ),
         ],
       ),
     );
   }
+
+  /// Where the two numbers come from, and what to look at. Most lines have
+  /// nothing to tell.
+  List<Widget> _about(BuildContext context) => [
+    if (line.countedText case final counted when counted.isNotEmpty)
+      Text(
+        counted,
+        style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+      ),
+    if (line.note.isNotEmpty)
+      _Told(
+        icon: Icons.info_outline_rounded,
+        color: AppTheme.textSec(context),
+        text: line.note,
+      ),
+  ];
+
+  /// The two numbers that go into the books, and what there is to say of them.
+  Widget _numbers(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [_qtyRateRow(context), ..._about(context)],
+  );
 
   Widget _qtyRateRow(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -740,6 +879,7 @@ class _LineCard extends StatelessWidget {
       onChanged: (v) {
         final next = double.tryParse(v.trim());
         if (next != null && next.isFinite) {
+          line.touched = true;
           line.qty = next;
           if (line.newItem != null) line.newItem!.qty = next;
         }
@@ -769,6 +909,7 @@ class _LineCard extends StatelessWidget {
       onChanged: (v) {
         final next = double.tryParse(v.trim());
         if (next != null && next.isFinite) {
+          line.touched = true;
           line.buyRate = next;
           if (line.newItem != null) line.newItem!.buyRate = next;
         }
@@ -784,15 +925,26 @@ class _LineCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _qtyRateRow(context),
-        const SizedBox(height: 10),
-        Text(
-          'Stock goes from $_before to $_after',
-          style: TextStyle(
-            fontSize: 13.5,
-            color: AppTheme.success(context),
-            fontWeight: FontWeight.w600,
-          ),
+        _numbers(context),
+        const SizedBox(height: 2),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Stock goes from $_before to $_after',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: AppTheme.success(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            // What is confirmed here is remembered, so it has to be right.
+            TextButton(
+              onPressed: enabled ? onReopen : null,
+              child: const Text('Not this one?'),
+            ),
+          ],
         ),
       ],
     );
@@ -803,7 +955,7 @@ class _LineCard extends StatelessWidget {
     children: [
       _ambiguousChoice(context),
       const SizedBox(height: 10),
-      _qtyRateRow(context),
+      _numbers(context),
     ],
   );
 
@@ -887,7 +1039,7 @@ class _LineCard extends StatelessWidget {
       const SizedBox(height: 12),
       _nameField(),
       const SizedBox(height: 12),
-      _qtyRateRow(context),
+      _numbers(context),
       const SizedBox(height: 12),
       _unitField(),
     ],

@@ -19,6 +19,7 @@ class BillCatalogItem {
     this.barcode = '',
     this.currentStock = 0,
     this.unit = 'pcs',
+    this.unitsPerPack = 1,
     this.costPrice = 0,
   });
 
@@ -27,6 +28,9 @@ class BillCatalogItem {
   final String barcode;
   final int currentStock;
   final String unit;
+
+  /// How many this shop has in one box, or 1.
+  final int unitsPerPack;
   final double costPrice;
 }
 
@@ -40,6 +44,9 @@ class BillCandidate {
     this.costPrice = 0,
     this.score = 0,
     this.location = '',
+    this.qty,
+    this.buyRate,
+    this.note = '',
   });
 
   final String productId;
@@ -51,6 +58,12 @@ class BillCandidate {
   final double score;
   final String location;
 
+  /// The row as stock of this product. The same "2 box" can be 48 pieces of one
+  /// and 24 of another. Null from an older server.
+  final double? qty;
+  final double? buyRate;
+  final String note;
+
   factory BillCandidate.fromJson(Map<String, dynamic> json) => BillCandidate(
     productId: '${json['product_id'] ?? ''}',
     name: '${json['name'] ?? ''}',
@@ -60,15 +73,9 @@ class BillCandidate {
     costPrice: (json['cost_price'] as num?)?.toDouble() ?? 0,
     score: (json['score'] as num?)?.toDouble() ?? 0,
     location: '${json['location'] ?? ''}',
-  );
-
-  BillCatalogItem toCatalogItem() => BillCatalogItem(
-    productId: productId,
-    name: name,
-    barcode: barcode,
-    currentStock: currentStock,
-    unit: unit,
-    costPrice: costPrice,
+    qty: (json['qty'] as num?)?.toDouble(),
+    buyRate: (json['buy_rate'] as num?)?.toDouble(),
+    note: '${json['note'] ?? ''}',
   );
 }
 
@@ -126,10 +133,17 @@ class BillScanLine {
     this.afterStock,
     this.checked = true,
     this.createNew = false,
+    this.saidQty,
+    this.saidUnit = '',
+    this.looseQty = 0,
+    this.freeQty = 0,
+    this.note = '',
   });
 
   final String lineId;
   final String rawName;
+
+  /// What goes into stock, in [unit]: that of the product, or of the new one.
   double qty;
   String unit;
   double buyRate;
@@ -147,8 +161,38 @@ class BillScanLine {
   bool checked;
   bool createNew;
 
+  /// As printed: 2 "BOX", and 12 pieces beside them, and 1 of them free.
+  final double? saidQty;
+  final String saidUnit;
+  final double looseQty;
+  final double freeQty;
+
+  /// What the server has to say about this row, in words for the owner.
+  String note;
+
+  /// The owner wrote a number. From then on nothing changes it but the owner.
+  bool touched = false;
+
   bool get isAmbiguousUnresolved =>
       checked && status == BillLineStatus.ambiguous;
+
+  /// "2 BOX = 48 pcs", or "20 + 2 free = 22 strip". Empty when the bill counts
+  /// the way the shop does.
+  String get countedText {
+    final said = saidQty;
+    if (said == null || (said == qty && looseQty == 0 && freeQty == 0)) {
+      return '';
+    }
+    final counted = [
+      '${_plain(said)} $saidUnit'.trim(),
+      if (looseQty > 0) '${_plain(looseQty)} loose',
+      if (freeQty > 0) '${_plain(freeQty)} free',
+    ].join(' + ');
+    return '$counted = ${_plain(qty)} $unit';
+  }
+
+  static String _plain(double n) =>
+      n == n.roundToDouble() ? '${n.round()}' : '$n';
 
   factory BillScanLine.fromJson(Map<String, dynamic> json) {
     final status = billLineStatusFrom('${json['status'] ?? 'unmatched'}');
@@ -189,10 +233,58 @@ class BillScanLine {
       afterStock: (json['after_stock'] as num?)?.toInt(),
       checked: json['checked'] != false,
       createNew: status == BillLineStatus.unmatched,
+      saidQty: (json['said_qty'] as num?)?.toDouble(),
+      saidUnit: '${json['said_unit'] ?? ''}',
+      looseQty: (json['loose_qty'] as num?)?.toDouble() ?? 0,
+      freeQty: (json['free_qty'] as num?)?.toDouble() ?? 0,
+      note: '${json['note'] ?? ''}',
     );
   }
 
+  /// What a bill counts in when it does not count pieces, as the server writes
+  /// it.
+  static const _packs = {
+    'box',
+    'case',
+    'crate',
+    'bag',
+    'bundle',
+    'outer',
+    'jar',
+    'tray',
+    'hanger',
+    'ladi',
+  };
+
+  /// This row as stock of a product chosen by hand. "2 box" of something kept
+  /// in pieces is as many pieces as this shop has in two boxes.
+  BillCandidate asStockOf(BillCatalogItem item) {
+    final said = unit.toLowerCase();
+    final per = _packs.contains(said) && item.unit.toLowerCase() != said
+        ? item.unitsPerPack
+        : 1;
+    return BillCandidate(
+      productId: item.productId,
+      name: item.name,
+      barcode: item.barcode,
+      currentStock: item.currentStock,
+      unit: item.unit,
+      costPrice: item.costPrice,
+      qty: qty * per,
+      buyRate: per == 1 ? buyRate : _roundedPrice(buyRate / per),
+    );
+  }
+
+  static double _roundedPrice(double price) =>
+      double.parse(price.toStringAsFixed(price >= 1 ? 2 : 4));
+
   void applyMatch(BillCandidate candidate) {
+    if (!touched) {
+      qty = candidate.qty ?? qty;
+      buyRate = candidate.buyRate ?? buyRate;
+      note = candidate.note;
+    }
+    unit = candidate.unit;
     matchedProduct = candidate;
     status = BillLineStatus.matched;
     createNew = false;
@@ -201,18 +293,41 @@ class BillScanLine {
     newItem = null;
   }
 
-  void applyNewItem() {
-    status = BillLineStatus.unmatched;
-    createNew = true;
+  /// It was not that product: the question is open again, with all its answers.
+  void reopen() {
+    final wrong = matchedProduct;
+    if (wrong == null) return;
+    candidates = [
+      wrong,
+      for (final c in candidates)
+        if (c.productId != wrong.productId) c,
+    ];
     matchedProduct = null;
-    beforeStock = 0;
-    afterStock = qty.round();
-    newItem ??= BillNewItem(
+    status = BillLineStatus.ambiguous;
+  }
+
+  void applyNewItem() {
+    final item = newItem ??= BillNewItem(
       name: rawName,
       qty: qty,
       unit: unit,
       buyRate: buyRate,
     );
+    if (touched) {
+      item
+        ..qty = qty
+        ..unit = unit
+        ..buyRate = buyRate;
+    } else {
+      qty = item.qty;
+      unit = item.unit;
+      buyRate = item.buyRate;
+    }
+    status = BillLineStatus.unmatched;
+    createNew = true;
+    matchedProduct = null;
+    beforeStock = 0;
+    afterStock = qty.round();
   }
 
   Map<String, dynamic> toCommitJson() => {
@@ -242,8 +357,13 @@ class BillScanResult {
     required this.totalAmount,
     required this.lines,
     this.mimeType = '',
+    this.addsUp,
+    this.checkNote = '',
+    this.gstInPrice,
+    this.alreadyAdded,
     String? idempotencyKey,
-  }) : idempotencyKey = (idempotencyKey != null && idempotencyKey.isNotEmpty)
+  }) : printedSupplier = supplierName,
+       idempotencyKey = (idempotencyKey != null && idempotencyKey.isNotEmpty)
            ? idempotencyKey
            : generateBillIdempotencyKey();
 
@@ -255,6 +375,22 @@ class BillScanResult {
   final String mimeType;
   final String idempotencyKey;
 
+  /// The supplier as it stands on the bill. What this one calls things is
+  /// remembered under this name, whatever the owner writes instead.
+  final String printedSupplier;
+
+  /// Whether the rows come to the total. Null when nobody could tell.
+  final bool? addsUp;
+
+  /// The same in words for the owner.
+  final String checkNote;
+
+  /// Whether the buying prices have GST in them. Null when the bill has none.
+  final bool? gstInPrice;
+
+  /// The day this very bill was added before.
+  final DateTime? alreadyAdded;
+
   int get lineCount => lines.length;
 
   factory BillScanResult.fromJson(Map<String, dynamic> json) => BillScanResult(
@@ -263,6 +399,10 @@ class BillScanResult {
     billDate: '${json['bill_date'] ?? ''}',
     totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0,
     mimeType: '${json['mime_type'] ?? ''}',
+    addsUp: json['adds_up'] as bool?,
+    checkNote: '${json['check_note'] ?? ''}',
+    gstInPrice: json['gst_in_price'] as bool?,
+    alreadyAdded: DateTime.tryParse('${json['already_added'] ?? ''}'),
     idempotencyKey: json['idempotency_key'] as String?,
     lines: (json['lines'] as List? ?? [])
         .whereType<Map>()

@@ -17,6 +17,7 @@ import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
+import 'package:stock_management/providers/purchase_order_provider.dart';
 import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
@@ -449,6 +450,8 @@ class MovesApp {
             create: (_) => _Categories(),
           ),
           ChangeNotifierProvider<VendorProvider>(create: (_) => _Vendors()),
+          // Nothing is on its way. How long goods last looks at that as well.
+          ChangeNotifierProvider(create: (_) => PurchaseOrderProvider()),
           ChangeNotifierProvider<SalesOrderProvider>(
             create: (_) =>
                 _Orders(orders, stock.calls, isLoading: ordersLoading),

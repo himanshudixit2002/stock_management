@@ -14,6 +14,7 @@ import 'package:stock_management/models/return_model.dart';
 import 'package:stock_management/models/sales_order_model.dart';
 import 'package:stock_management/models/shipment_model.dart';
 import 'package:stock_management/models/stock_hold_model.dart';
+import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/transfer_order_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/models/vendor_model.dart';
@@ -76,10 +77,6 @@ class _Products extends ProductProvider {
   List<ProductModel> get allProducts => shop.products;
   @override
   List<ProductModel> get analyticsProducts => shop.products;
-
-  /// The chai and the salt.
-  @override
-  List<ProductModel> get lowStockProducts => shop.products.take(2).toList();
   @override
   Future<void> refreshProductsByIds(Iterable<String> ids) async {}
   @override
@@ -89,6 +86,8 @@ class _Products extends ProductProvider {
 class _Stock extends StockProvider {
   _Stock(this.shop);
   final OrdersShop shop;
+  @override
+  List<StockTransactionModel> get allTransactions => shop.moves;
   @override
   List<StockHoldModel> get activeHolds => shop.holds;
 }
@@ -599,6 +598,20 @@ class OrdersShop {
         createdAt: day(300),
         updatedAt: day(300),
       ),
+  ];
+
+  /// The chai and the salt go so fast that it is time to buy them again.
+  final moves = [
+    for (var ago = 1; ago <= 30; ago++)
+      for (final id in ['chai', 'salt'])
+        StockTransactionModel(
+          id: '$id$ago',
+          productId: id,
+          type: TransactionType.stockOut,
+          quantity: 100,
+          userId: 'u',
+          date: day(ago),
+        ),
   ];
 
   List<StockHoldModel> holds = [];

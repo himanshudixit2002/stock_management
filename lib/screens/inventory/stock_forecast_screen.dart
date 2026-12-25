@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,14 +5,12 @@ import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
-import '../../models/product_model.dart';
-import '../../models/stock_transaction_model.dart';
 import '../../providers/product_provider.dart';
-import '../../providers/stock_provider.dart';
-import '../../services/stock_calculations.dart';
+import '../../services/stock_plan.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_plan.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -25,85 +21,6 @@ import '../../widgets/records.dart';
 import '../../widgets/truncated_data_banner.dart';
 import '../reports/widgets/report_kit.dart';
 import 'widgets/panel_table.dart';
-
-/// How long one item lasts at the speed it is going.
-class StockLasts {
-  const StockLasts(this.product, this.perDay, this.days);
-
-  final ProductModel product;
-  final double perDay;
-
-  /// Null when it does not sell, so it cannot run out.
-  final int? days;
-
-  /// Finished first, then what will finish next. What does not sell comes last.
-  ///
-  /// A product is judged from the day it came into the shop: ten sold in its
-  /// first two days is five a day, not ten in a month.
-  static List<StockLasts> of(
-    List<ProductModel> products,
-    List<StockTransactionModel> transactions, {
-    required DateTime now,
-  }) {
-    DateTime? first;
-    for (final t in transactions) {
-      if (first == null || t.date.isBefore(first)) first = t.date;
-    }
-    final byProduct = <String, List<StockTransactionModel>>{};
-    for (final t in transactions) {
-      (byProduct[t.productId] ??= []).add(t);
-    }
-    final out = [
-      for (final p in products)
-        if (StockCalculations.dailyBurnRate(
-              byProduct[p.id] ?? const [],
-              p.id,
-              now: now,
-              firstTransactionAt: first == null || p.createdAt.isAfter(first)
-                  ? p.createdAt
-                  : first,
-            )
-            case final perDay)
-          StockLasts(
-            p,
-            perDay,
-            p.availableQuantity <= 0
-                ? 0
-                : perDay <= 0
-                ? null
-                : StockCalculations.daysOfSupply(p, perDay).floor(),
-          ),
-    ];
-    return out..sort((a, b) {
-      final by = (a.days ?? 1 << 30).compareTo(b.days ?? 1 << 30);
-      return by != 0 ? by : b.perDay.compareTo(a.perDay);
-    });
-  }
-
-  /// `23 days`, or that it is finished.
-  String get lasts => switch (days) {
-    null => '-',
-    0 => product.availableQuantity <= 0 ? 'Finished' : 'Today',
-    1 => '1 day',
-    > 365 => 'Over a year',
-    final days => '$days days',
-  };
-
-  Color color(BuildContext context) => switch (days) {
-    null || > 30 => AppTheme.success(context),
-    <= 7 => AppTheme.danger(context),
-    _ => AppTheme.warning(context),
-  };
-
-  /// `about 2 a day`, `about 3 a week`: never a tenth of a biscuit.
-  String get speed {
-    if (perDay <= 0) return 'Not selling';
-    if (perDay >= 1) return 'About ${perDay.round()} a day';
-    final week = perDay * 7;
-    if (week >= 1) return 'About ${week.round()} a week';
-    return 'About ${math.max(1, (perDay * 30).round())} a month';
-  }
-}
 
 class StockForecastScreen extends StatefulWidget {
   const StockForecastScreen({super.key});
@@ -142,11 +59,8 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
   );
 
   Widget _page(BuildContext context) {
-    final all = StockLasts.of(
-      context.watch<ProductProvider>().analyticsProducts,
-      context.watch<StockProvider>().allTransactions,
-      now: DateTime.now(),
-    );
+    final plan = shopPlan(context);
+    final all = plan.lines;
     final q = _search.text.trim().toLowerCase();
     final rows = [
       for (final r in all)
@@ -155,19 +69,23 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
     // Finished and never sold is not a loss to anybody.
     final gone = [
       for (final r in rows)
-        if (r.days == 0 && r.perDay > 0) r,
+        if (r.sells && r.product.availableQuantity <= 0) r,
     ];
-    List<StockLasts> between(int from, int to) => [
+    List<ProductPlan> between(int from, int to) => [
       for (final r in rows)
-        if (r.days case final d? when d >= from && d <= to && r.perDay > 0)
-          if (r.product.availableQuantity > 0) r,
+        if (r.sells && r.product.availableQuantity > 0)
+          if (r.daysLeft case final d? when d >= from && d <= to) r,
     ];
     final week = between(0, 7);
     final month = between(8, 30);
     final fine = between(31, 1 << 30);
     final still = [
       for (final r in rows)
-        if (r.perDay <= 0) r,
+        if (!r.sells && !r.tooEarly) r,
+    ];
+    final early = [
+      for (final r in rows)
+        if (r.tooEarly) r,
     ];
     final vis = FeatureVisibility.watch(context);
     final summary = gone.length + week.length == 0
@@ -176,7 +94,9 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
         ? '${week.length == 1 ? '1 item' : '${week.length} items'} will finish this week'
         : '${gone.length == 1 ? '1 item that sells is' : '${gone.length} items that sell are'} finished'
               '${week.isEmpty ? '' : ', and ${week.length} will be this week'}';
-    final buyAgain = vis.allowsId('reorder') && gone.length + week.length > 0;
+    final buyAgain = vis.allowsId('reorder') && plan.toBuy.isNotEmpty;
+    // Not when it is ordered already, or can still wait.
+    final now = week.every((r) => r.demand.buyNow) ? 'Buy these now.' : null;
     if (Desk.of(context) && all.isNotEmpty) {
       return _tablePage(
         context,
@@ -185,10 +105,11 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
         buyAgain: buyAgain,
         groups: [
           ('Finished', 'People ask for these.', gone),
-          ('This week', 'Buy these now.', week),
+          ('This week', now, week),
           ('This month', 'Put these on the next order.', month),
           ('More than a month', null, fine),
           ('Not selling now', null, still),
+          ('Too early to say', 'A few days of sales will tell.', early),
         ],
       );
     }
@@ -223,7 +144,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Going by what was sold in the last 30 days.',
+                        'Going by what you sold lately.',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppTheme.textSec(context),
@@ -263,10 +184,16 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
               ),
             ),
           _Group('Finished', 'People ask for these.', gone),
-          _Group('This week', 'Buy these now.', week),
+          _Group('This week', now, week),
           _Group('This month', 'Put these on the next order.', month),
           _Group('More than a month', null, fine, start: 6),
           _Group('Not selling now', null, still, start: 4),
+          _Group(
+            'Too early to say',
+            'A few days of sales will tell.',
+            early,
+            start: 4,
+          ),
         ],
       ],
     );
@@ -281,7 +208,7 @@ extension on _StockForecastScreenState {
     required int count,
     required String summary,
     required bool buyAgain,
-    required List<(String, String?, List<StockLasts>)> groups,
+    required List<(String, String?, List<ProductPlan>)> groups,
   }) {
     final side = Responsive.horizontalPadding(context);
     final shown = {
@@ -342,7 +269,7 @@ extension on _StockForecastScreenState {
                           ? 'Nothing with that name.'
                           : 'Try another word, or choose All.',
                     )
-                  : Records<StockLasts>(
+                  : Records<ProductPlan>(
                       top: 4,
                       head: Text.rich(
                         TextSpan(
@@ -350,8 +277,7 @@ extension on _StockForecastScreenState {
                           style: Theme.of(context).textTheme.titleLarge,
                           children: [
                             TextSpan(
-                              text:
-                                  '.  Going by what was sold in the last 30 days.',
+                              text: '.  Going by what you sold lately.',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontFamily,
                                 fontSize: 13,
@@ -381,7 +307,7 @@ extension on _StockForecastScreenState {
     );
   }
 
-  static final List<RecordColumn<StockLasts>> _columns = [
+  static final List<RecordColumn<ProductPlan>> _columns = [
     RecordColumn(
       'Product',
       flex: 3,
@@ -415,7 +341,7 @@ extension on _StockForecastScreenState {
       width: 126,
       // What sells most first: the first click asks for that.
       by: (row) => -row.perDay,
-      cell: (_, row) => TextCell(row.perDay <= 0 ? '' : row.speed),
+      cell: (_, row) => TextCell(row.sells ? row.speed : ''),
     ),
     RecordColumn(
       'Left',
@@ -442,9 +368,9 @@ extension on _StockForecastScreenState {
       'Lasts',
       width: 96,
       end: true,
-      by: (row) => row.days,
+      by: (row) => row.daysLeft,
       cell: (context, row) => FigureCell(
-        row.days == null ? null : row.lasts,
+        row.daysLeft == null ? null : row.lasts,
         color: row.color(context),
       ),
     ),
@@ -453,12 +379,11 @@ extension on _StockForecastScreenState {
       width: 100,
       end: true,
       from: 700,
-      by: (row) => row.days,
-      cell: (_, row) => TextCell(switch (row.days) {
-        null || 0 || > 365 => '',
-        final days => AppDates.day.format(
-          DateTime.now().add(Duration(days: days)),
-        ),
+      by: (row) => row.daysLeft,
+      cell: (_, row) => TextCell(switch ((row.daysLeft, row.finishesOn)) {
+        (final days?, final day?) when days > 0 && days <= 365 =>
+          AppDates.day.format(day),
+        _ => '',
       }),
     ),
   ];
@@ -469,7 +394,7 @@ class _Group extends StatefulWidget {
 
   final String title;
   final String? hint;
-  final List<StockLasts> rows;
+  final List<ProductPlan> rows;
   final int start;
 
   @override
@@ -504,15 +429,29 @@ class _GroupState extends State<_Group> {
 class _Row extends StatelessWidget {
   const _Row({required this.row});
 
-  final StockLasts row;
+  final ProductPlan row;
 
   @override
   Widget build(BuildContext context) {
     final p = row.product;
-    final days = row.days;
+    final days = row.daysLeft;
+    final left = p.availableQuantity;
     final until = days == null || days == 0 || days > 60
         ? null
-        : AppDates.of('d MMM').format(DateTime.now().add(Duration(days: days)));
+        : row.finishesOn;
+    final how = [
+      // One that came this week is not "not selling".
+      if (!row.tooEarly) row.speed,
+      left > 0
+          ? '$left left'
+          : row.tooEarly
+          ? 'None left'
+          : 'none left',
+      if (row.sells && row.demand.buyNow)
+        'buy ${row.demand.quantity}'
+      else if (row.onTheWay > 0)
+        '${row.onTheWay} on the way',
+    ].join(' · ');
     return InkWell(
       borderRadius: BorderRadius.circular(AppTheme.radiusSM),
       onTap: () =>
@@ -539,7 +478,7 @@ class _Row extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${row.speed} · ${p.availableQuantity <= 0 ? 'none' : p.availableQuantity} left',
+                    how,
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textSec(context),
@@ -567,7 +506,7 @@ class _Row extends StatelessWidget {
                 if (until != null)
                   AmountText(
                     most: 0.3,
-                    'until $until',
+                    'until ${AppDates.of('d MMM').format(until)}',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textSec(context),

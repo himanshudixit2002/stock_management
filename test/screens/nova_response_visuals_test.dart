@@ -203,22 +203,6 @@ void main() {
   });
 
   group('Chat payload cards upgrades', () {
-    testWidgets('ChatStatsCard says Buy again when the reorder key exists', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          const ChatStatsCard(
-            stats: {'total': 10, 'low': 2, 'out': 1, 'reorder': 4},
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Buy again'), findsOneWidget);
-      expect(find.text('Waiting'), findsNothing);
-      expect(find.text('4'), findsOneWidget);
-    });
-
     testWidgets('ChatItemListCard renders expiry and reorder pills', (
       tester,
     ) async {
@@ -281,11 +265,10 @@ void main() {
       expect(find.text('Confirmed'), findsOneWidget);
     });
 
-    test('ChatMessage persists visual, trace, latencyMs, and intent', () {
+    test('ChatMessage persists visual, trace and latencyMs', () {
       final msg = ChatMessage(
         text: 'Top items',
         role: ChatRole.assistant,
-        intent: 'ANALYTICS',
         latencyMs: 42,
         visual: const {'type': 'metrics', 'title': 'KPIs'},
         trace: const [
@@ -293,7 +276,6 @@ void main() {
         ],
       );
       final restored = ChatMessage.fromJson(msg.toJson());
-      expect(restored.intent, 'ANALYTICS');
       expect(restored.latencyMs, 42);
       expect(restored.visual?['type'], 'metrics');
       expect(restored.trace?.first['step'], 'Loaded live inventory');

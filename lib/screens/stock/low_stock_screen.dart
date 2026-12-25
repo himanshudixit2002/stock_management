@@ -6,8 +6,8 @@ import '../../config/routes.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
-import '../../providers/stock_provider.dart';
 import '../../utils/desk.dart';
+import '../../utils/shop_plan.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/desk/record_pane.dart';
@@ -15,7 +15,6 @@ import '../../widgets/empty_state_widget.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
-import '../inventory/stock_forecast_screen.dart' show StockLasts;
 
 class LowStockScreen extends StatelessWidget {
   const LowStockScreen({super.key});
@@ -106,14 +105,7 @@ List<RecordColumn<ProductModel>> _columns(
 ) {
   final canAdd = _canAdd(context);
   // How fast each goes says which of them cannot wait.
-  final lasts = {
-    for (final one in StockLasts.of(
-      lowStock,
-      context.watch<StockProvider>().allTransactions,
-      now: DateTime.now(),
-    ))
-      one.product.id: one,
-  };
+  final plan = shopPlan(context);
   return [
     RecordColumn(
       'Product',
@@ -156,9 +148,10 @@ List<RecordColumn<ProductModel>> _columns(
       'Sells',
       width: 122,
       from: 800,
-      by: (p) => -(lasts[p.id]?.perDay ?? 0),
-      cell: (_, p) => TextCell(switch (lasts[p.id]) {
-        final one? when one.perDay > 0 => one.speed,
+      by: (p) => -(plan[p.id]?.perDay ?? 0),
+      cell: (_, p) => TextCell(switch (plan[p.id]) {
+        final one? when one.sells => one.speed,
+        final one? when one.tooEarly => 'Too early to say',
         _ => 'Not selling now',
       }),
     ),
@@ -184,11 +177,11 @@ List<RecordColumn<ProductModel>> _columns(
       width: 80,
       end: true,
       from: 900,
-      by: (p) => lasts[p.id]?.days,
-      cell: (context, p) => FigureCell(switch (lasts[p.id]) {
-        final one? when one.days != null => one.lasts,
+      by: (p) => plan[p.id]?.daysLeft,
+      cell: (context, p) => FigureCell(switch (plan[p.id]) {
+        final one? when one.daysLeft != null => one.lasts,
         _ => null,
-      }, color: lasts[p.id]?.color(context)),
+      }, color: plan[p.id]?.color(context)),
     ),
     RecordColumn(
       '',

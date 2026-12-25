@@ -6,16 +6,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show Uint8List, debugPrint;
 import 'package:http/http.dart' as http;
 
+import '../models/chat_message.dart';
 import 'ai_backend.dart';
 import 'database_service.dart';
 import 'nova_voices.dart';
 
 class RagResponse {
   final String text;
-  final Map<String, dynamic>? actionPayload;
-  final Map<String, dynamic>? statsPayload;
+
+  /// What the server did itself, so the screens know to read again.
   final List<dynamic>? executedActions;
-  final String? intent;
 
   /// Products the assistant could not tell apart. When this is populated the
   /// answer is a question, and the user picks one instead of the assistant
@@ -37,9 +37,6 @@ class RagResponse {
 
   /// Follow-up chips: `{label, prompt}`. Additive — older backends omit it.
   final List<Map<String, dynamic>>? suggestions;
-
-  /// A short proactive heads-up from the backend.
-  final String? nudge;
 
   /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`).
   final Map<String, dynamic>? visual;
@@ -74,18 +71,14 @@ class RagResponse {
   final bool failed;
 
   const RagResponse(
-    this.text,
-    this.actionPayload, {
-    this.statsPayload,
+    this.text, {
     this.executedActions,
-    this.intent,
     this.clarificationOptions,
     this.answeredBy,
     this.pendingAction,
     this.responseKind,
     this.items,
     this.suggestions,
-    this.nudge,
     this.visual,
     this.trace,
     this.sections,
@@ -96,16 +89,67 @@ class RagResponse {
     this.expectsReply = false,
     this.failed = false,
   });
-}
 
-/// Raised when the assistant is asked something before the app knows which
-/// workspace it is acting for. Answering anyway is what made the assistant
-/// reply with another tenant's demo inventory, so this is deliberately fatal
-/// to the request rather than something we paper over.
-class WorkspaceNotReadyException implements Exception {
-  const WorkspaceNotReadyException();
-  @override
-  String toString() => 'WorkspaceNotReadyException';
+  /// A reply as the server sends it. Whatever is missing or of another kind is
+  /// left out: an answer in words is still an answer.
+  factory RagResponse.fromJson(Map<String, dynamic> data) {
+    Map<String, dynamic>? map(String key) => switch (data[key]) {
+      final Map<dynamic, dynamic> m => Map<String, dynamic>.from(m),
+      _ => null,
+    };
+    List<Map<String, dynamic>>? list(String key) => switch (data[key]) {
+      final List<dynamic> l => [
+        for (final m in l.whereType<Map>()) Map<String, dynamic>.from(m),
+      ],
+      _ => null,
+    };
+    return RagResponse(
+      data['answer'] as String? ?? '',
+      executedActions: data['executed_actions'] as List<dynamic>?,
+      clarificationOptions: list('clarification_options'),
+      answeredBy: data['answered_by'] as String?,
+      pendingAction: map('pending_action'),
+      responseKind: data['response_kind'] as String?,
+      items: list('items'),
+      suggestions: list('suggestions'),
+      visual: map('visual'),
+      trace: list('trace'),
+      sections: list('sections'),
+      evidence: map('evidence'),
+      actions: list('actions'),
+      latencyMs: (data['latency_ms'] as num?)?.toInt(),
+      speech: NovaSpeech.fromJson(data['speech']),
+      expectsReply: data['expects_reply'] == true,
+    );
+  }
+
+  /// This reply as a line of the talk: [waiting] with the answer in it, when
+  /// that was on the screen already. [steps] is what was seen while it was
+  /// worked out, for a reply that does not say.
+  ChatMessage toMessage({
+    ChatMessage? waiting,
+    List<Map<String, dynamic>>? steps,
+  }) {
+    final line = waiting ?? ChatMessage(text: '', role: ChatRole.assistant);
+    return line.copyWith(
+      text: text,
+      status: failed ? ChatStatus.failed : ChatStatus.complete,
+      itemsPayload: items,
+      clarificationOptions: clarificationOptions,
+      pendingAction: pendingAction,
+      responseKind: responseKind,
+      answeredBy: answeredBy,
+      suggestions: suggestions,
+      visual: visual,
+      trace: trace == null || trace!.isEmpty ? steps : trace,
+      sections: sections,
+      evidence: evidence,
+      actions: actions,
+      latencyMs: latencyMs,
+      speech: speech,
+      expectsReply: expectsReply,
+    );
+  }
 }
 
 class RagApiService {
@@ -209,7 +253,6 @@ class RagApiService {
 
   static const RagResponse _notReady = RagResponse(
     'I am still loading your business. Wait a moment and try again.',
-    null,
   );
 
   /// What a failed ask should say, given the last HTTP status seen.
@@ -249,12 +292,14 @@ class RagApiService {
     String question,
     String? context,
     List<Map<String, String>>? history, {
+    required String requestId,
     String? actionId,
     List<String>? alternatives,
     bool spoken = false,
   }) {
     return {
       'question': question,
+      'request_id': requestId,
       if (spoken) 'spoken': true,
       if (alternatives != null && alternatives.isNotEmpty)
         'alternatives': alternatives,
@@ -278,134 +323,10 @@ class RagApiService {
     }
   }
 
-  static final RegExp _actionTag = RegExp(
-    r'\[ACTION:\s*({.*?})\s*\]',
-    dotAll: true,
-  );
-  static final RegExp _statsTag = RegExp(
-    r'\[STATS:\s*({.*?})\s*\]',
-    dotAll: true,
-  );
-
-  /// Pulls the machine-readable trailers out of an answer and returns the
-  /// prose the user should actually see.
-  static RagResponse _parse(Map<String, dynamic> data) {
-    String answer = data['answer'] as String? ?? '';
-    final intent = data['intent'] as String?;
-    final executedActions = data['executed_actions'] as List<dynamic>?;
-
-    Map<String, dynamic>? actionPayload;
-    final actionMatch = _actionTag.firstMatch(answer);
-    if (actionMatch != null) {
-      try {
-        actionPayload =
-            jsonDecode(actionMatch.group(1)!) as Map<String, dynamic>;
-        answer = answer.replaceFirst(actionMatch.group(0)!, '').trim();
-      } catch (e) {
-        debugPrint('Ask AI: could not parse action payload: $e');
-      }
-    }
-
-    Map<String, dynamic>? statsPayload;
-    final statsMatch = _statsTag.firstMatch(answer);
-    if (statsMatch != null) {
-      try {
-        statsPayload = jsonDecode(statsMatch.group(1)!) as Map<String, dynamic>;
-        answer = answer.replaceFirst(statsMatch.group(0)!, '').trim();
-      } catch (e) {
-        debugPrint('Ask AI: could not parse stats payload: $e');
-      }
-    }
-
-    // The backend executes actions itself, so synthesise the card the UI shows.
-    if (actionPayload == null &&
-        executedActions != null &&
-        executedActions.isNotEmpty) {
-      final first = executedActions.first;
-      if (first is Map) {
-        final tool = first['tool'];
-        final result = first['result'];
-        if (result is Map && result['success'] == true) {
-          const stockTools = {'update_stock', 'audit_inventory'};
-          const poTools = {'create_purchase_order'};
-          if (stockTools.contains(tool) || poTools.contains(tool)) {
-            actionPayload = {
-              'type': poTools.contains(tool) ? 'create_po' : 'update_stock',
-              'barcode': result['barcode'] ?? '',
-              'product_name': result['product_name'] ?? '',
-              'qty_change':
-                  result['qty_change'] ??
-                  result['reorder_qty'] ??
-                  result['discrepancy'] ??
-                  0,
-              'is_executed': true,
-            };
-          }
-        }
-      }
-    }
-
-    final rawOptions = data['clarification_options'] as List<dynamic>?;
-    final rawItems = data['items'] as List<dynamic>?;
-    final rawSuggestions = data['suggestions'] as List<dynamic>?;
-    final rawVisual = data['visual'];
-    final rawTrace = data['trace'];
-    final rawSections = data['sections'];
-    final rawEvidence = data['evidence'];
-    final rawActions = data['actions'];
-    final rawLatency = data['latency_ms'];
-
-    return RagResponse(
-      answer,
-      actionPayload,
-      statsPayload: statsPayload,
-      executedActions: executedActions,
-      intent: intent,
-      clarificationOptions: rawOptions
-          ?.whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList(),
-      answeredBy: data['answered_by'] as String?,
-      pendingAction: data['pending_action'] is Map
-          ? Map<String, dynamic>.from(data['pending_action'] as Map)
-          : null,
-      responseKind: data['response_kind'] as String?,
-      items: rawItems
-          ?.whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList(),
-      suggestions: rawSuggestions
-          ?.whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList(),
-      nudge: data['nudge'] as String?,
-      visual: rawVisual is Map ? Map<String, dynamic>.from(rawVisual) : null,
-      trace: rawTrace is List
-          ? rawTrace
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList()
-          : null,
-      sections: rawSections is List
-          ? rawSections
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList()
-          : null,
-      evidence: rawEvidence is Map
-          ? Map<String, dynamic>.from(rawEvidence)
-          : null,
-      actions: rawActions is List
-          ? rawActions
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList()
-          : null,
-      latencyMs: rawLatency is num ? rawLatency.toInt() : null,
-      speech: NovaSpeech.fromJson(data['speech']),
-      expectsReply: data['expects_reply'] == true,
-    );
-  }
+  /// One question keeps one id through every try to get it answered. The
+  /// server works on it once, and answers a second try with the same reply.
+  static String _newRequestId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
 
   /// Non-streaming ask, with one retry for cold starts.
   static Future<RagResponse> askQuestion(
@@ -414,8 +335,10 @@ class RagApiService {
     List<Map<String, String>>? history,
     String? actionId,
     List<String>? alternatives,
+    String? requestId,
   }) async {
     if (!isWorkspaceReady) return _notReady;
+    final id = requestId ?? _newRequestId();
     final url = Uri.parse('${AiBackend.baseUrl}/api/chat');
 
     // The last status seen, so the message can name what actually went wrong
@@ -432,13 +355,16 @@ class RagApiService {
               question,
               context,
               history,
+              requestId: id,
               actionId: actionId,
               alternatives: alternatives,
             ),
           ),
         );
         if (response.statusCode == 200) {
-          return _parse(jsonDecode(response.body) as Map<String, dynamic>);
+          return RagResponse.fromJson(
+            jsonDecode(response.body) as Map<String, dynamic>,
+          );
         }
         lastStatus = response.statusCode;
         // The body is where a platform error explains itself. Logging only the
@@ -458,7 +384,7 @@ class RagApiService {
         await Future.delayed(const Duration(milliseconds: 800));
       }
     }
-    return RagResponse(failureMessageFor(lastStatus), null, failed: true);
+    return RagResponse(failureMessageFor(lastStatus), failed: true);
   }
 
   /// Asks the assistant, streaming the answer when the transport allows it.
@@ -488,6 +414,7 @@ class RagApiService {
       return;
     }
 
+    final id = _newRequestId();
     var delivered = false;
     var sawPartialText = false;
     Object? streamError;
@@ -497,6 +424,7 @@ class RagApiService {
         question,
         context,
         history,
+        requestId: id,
         actionId: actionId,
         alternatives: alternatives,
         spoken: spoken,
@@ -529,6 +457,7 @@ class RagApiService {
       history: history,
       actionId: actionId,
       alternatives: alternatives,
+      requestId: id,
     );
     yield {'type': 'done', 'response': response};
   }
@@ -538,6 +467,7 @@ class RagApiService {
     String question,
     String? context,
     List<Map<String, String>>? history, {
+    required String requestId,
     String? actionId,
     List<String>? alternatives,
     bool spoken = false,
@@ -550,6 +480,7 @@ class RagApiService {
         question,
         context,
         history,
+        requestId: requestId,
         actionId: actionId,
         alternatives: alternatives,
         spoken: spoken,
@@ -581,42 +512,35 @@ class RagApiService {
       }
 
       if (event['type'] == 'done') {
-        yield {'type': 'done', 'response': _parse(event)};
+        yield {'type': 'done', 'response': RagResponse.fromJson(event)};
       } else {
         yield event;
       }
     }
   }
 
-  /// Pushes the user's live catalog into the assistant's fact layer.
-  static Future<bool> syncCatalogToRag(
-    List<Map<String, dynamic>> products,
-  ) async {
-    if (products.isEmpty) return false;
-    try {
-      final response = await http.post(
-        Uri.parse('${AiBackend.baseUrl}/api/inventory/sync'),
-        headers: await AiBackend.headers(),
-        body: jsonEncode({'products': products}),
-      );
-      return response.statusCode == 200;
-    } catch (e) {
-      debugPrint('Ask AI: catalog sync failed: $e');
-      return false;
-    }
-  }
-
   /// Tells the assistant that a card was carried out here, or dropped, so its
   /// next answer is read from fresh data.
-  static Future<void> actionDone() async {
+  ///
+  /// Whoever says "Sharma paid 5000 and Gupta 2000" gets one card at a time.
+  /// The next one comes back from here, or null when that was all.
+  static Future<RagResponse?> actionDone() async {
     try {
-      await http.post(
+      final response = await _client.post(
         Uri.parse('${AiBackend.baseUrl}/api/actions/done'),
         headers: await AiBackend.headers(),
-        body: jsonEncode({'session_id': _sessionId}),
+        body: jsonEncode({
+          'session_id': _sessionId,
+          'shows_next': true,
+          'user_name': ?firstName,
+        }),
       );
+      if (response.statusCode != 200) return null;
+      final next = (jsonDecode(response.body) as Map<String, dynamic>)['next'];
+      return next is Map<String, dynamic> ? RagResponse.fromJson(next) : null;
     } catch (e) {
       debugPrint('Ask AI: could not refresh after an action: $e');
+      return null;
     }
   }
 

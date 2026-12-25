@@ -18,10 +18,12 @@ import '../../providers/favorites_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/file_helper.dart' as file_helper;
+import '../../services/stock_plan.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/product_pace.dart';
+import '../../utils/shop_plan.dart';
+import '../../utils/stock_levels.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/barcode_view.dart';
 import '../../widgets/floating_nav_padding.dart';
@@ -75,15 +77,21 @@ class _ProductPageViewState extends State<ProductPageView> {
   Widget build(BuildContext context) {
     final rights = ProductRights.watch(context);
     final settings = context.watch<SettingsProvider>();
+    // From the whole shop, as on "Buy again". The history below is only its own
+    // and does not say since when the shop writes things down.
+    final plan = productPlan(context, _p);
+    final shop = context.watch<StockProvider>();
+    final shopLoading = shop.isLoading && shop.allTransactions.isEmpty;
     return StreamBuilder<List<StockTransactionModel>>(
       stream: _history,
       builder: (context, snapshot) {
         final loading = snapshot.connectionState == ConnectionState.waiting;
         final history = snapshot.data ?? const <StockTransactionModel>[];
-        final pace = loading || snapshot.hasError
-            ? null
-            : ProductPace.of(_p, history, now: DateTime.now());
-        final stock = _StockCard(product: _p, inPanel: widget.onClose != null);
+        final stock = _StockCard(
+          product: _p,
+          plan: plan,
+          inPanel: widget.onClose != null,
+        );
         final price = settings.pricingEnabled
             ? _PriceCard(
                 product: _p,
@@ -91,9 +99,10 @@ class _ProductPageViewState extends State<ProductPageView> {
                 seesCosts: rights.costs,
               )
             : null;
-        final selling = pace == null || history.isEmpty
+        final selling =
+            loading || shopLoading || snapshot.hasError || history.isEmpty
             ? null
-            : _PaceCard(product: _p, pace: pace);
+            : _PaceCard(product: _p, plan: plan, history: history);
         final places = _p.locationQuantities.isEmpty
             ? null
             : _PlacesCard(product: _p);
@@ -243,22 +252,37 @@ List<Widget> productPageButtons(
 }
 
 class _StockCard extends StatelessWidget {
-  const _StockCard({required this.product, required this.inPanel});
+  const _StockCard({
+    required this.product,
+    required this.plan,
+    required this.inPanel,
+  });
 
   final ProductModel product;
+  final ProductPlan plan;
   final bool inPanel;
 
-  /// One plain sentence about where this stands.
+  /// In plain words where this stands, and what to buy.
   String get _sentence {
     final p = product;
-    final limit = p.formatQuantity(p.lowStockThreshold);
-    if (p.isOutOfStock) {
-      return p.quantity > 0
-          ? 'All of it is kept aside. Nothing left to sell.'
-          : 'Finished. Time to buy more.';
+    final demand = plan.demand;
+    final limit = p.lowStockThreshold;
+    final said = [
+      if (p.isOutOfStock)
+        p.quantity > 0
+            ? 'All of it is kept aside. Nothing left to sell.'
+            : 'Finished.',
+      if (demand.buyNow) 'Time to buy ${demand.quantity} ${p.baseUnit}.',
+      if (demand.buyNow && demand.buyAt == limit)
+        'You like to keep more than ${p.formatQuantity(limit)}.',
+      if (plan.onTheWay > 0) '${plan.onTheWay} ${p.baseUnit} on the way.',
+    ];
+    if (said.isNotEmpty) return said.join(' ');
+    if (!p.isLowStock) return 'Enough in the shop.';
+    if (plan.sells) {
+      return 'Few left, but they last ${plan.lasts.toLowerCase()}.';
     }
-    if (p.isLowStock) return 'Running low. You like to keep more than $limit.';
-    return 'Enough in the shop.';
+    return plan.tooEarly ? 'Few left.' : 'Few left, but nobody buys it now.';
   }
 
   @override
@@ -355,7 +379,7 @@ class _StockCard extends StatelessWidget {
               color: AppTheme.textSec(context),
             ),
           ),
-          if (!p.isInStock || p.isLowStock)
+          if (plan.demand.buyNow || !p.isInStock || p.isLowStock)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -617,15 +641,37 @@ class _Figure extends StatelessWidget {
 }
 
 class _PaceCard extends StatelessWidget {
-  const _PaceCard({required this.product, required this.pace});
+  const _PaceCard({
+    required this.product,
+    required this.plan,
+    required this.history,
+  });
 
   final ProductModel product;
-  final ProductPace pace;
+  final ProductPlan plan;
+
+  /// Its own, newest first.
+  final List<StockTransactionModel> history;
+
+  /// "23 days, until 17 Jan", or null when there is nothing left to finish.
+  String? get _lasts {
+    final days = plan.daysLeft;
+    if (!plan.sells || days == null || product.isOutOfStock) return null;
+    if (days == 0) return 'Finishes today';
+    final until = days > 60 ? null : plan.finishesOn;
+    return until == null
+        ? plan.lasts
+        : '${plan.lasts}, until ${AppDates.of('d MMM').format(until)}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final soon = (pace.daysLeft ?? 99) <= 7;
-    final lastIn = pace.lastIn;
+    final soon = (plan.daysLeft ?? 99) <= 7;
+    final levels = stockLevels(product, history, now: DateTime.now());
+    final lastIn = history
+        .where((t) => t.type == TransactionType.stockIn && !t.isUndo)
+        .firstOrNull
+        ?.date;
     return GlassSectionCard(
       title: 'How it goes',
       icon: Icons.trending_up_rounded,
@@ -636,12 +682,16 @@ class _PaceCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _Said('Goes out', pace.speed, AppTheme.textPri(context)),
+                child: _Said(
+                  'How fast',
+                  plan.tooEarly ? 'Too early to say' : plan.speed,
+                  AppTheme.textPri(context),
+                ),
               ),
-              if (pace.lasts case final lasts?)
+              if (_lasts case final lasts?)
                 Expanded(
                   child: _Said(
-                    'At this speed',
+                    'Will last',
                     lasts,
                     soon
                         ? AppTheme.warning(context)
@@ -651,16 +701,16 @@ class _PaceCard extends StatelessWidget {
             ],
           ),
           // Two bars are not a picture of anything.
-          if (pace.levels.length >= 5) ...[
+          if (levels.length >= 5) ...[
             const SizedBox(height: 14),
             Semantics(
-              label: 'Stock over the last ${pace.levels.length} days',
+              label: 'Stock over the last ${levels.length} days',
               image: true,
               child: SizedBox(
                 height: 56,
                 child: CustomPaint(
                   painter: _LevelsPainter(
-                    levels: pace.levels,
+                    levels: levels,
                     limit: product.lowStockThreshold,
                     good: AppTheme.primary(context),
                     low: AppTheme.warning(context),
@@ -674,7 +724,7 @@ class _PaceCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final text in ['${pace.levels.length} days ago', 'Today'])
+                for (final text in ['${levels.length} days ago', 'Today'])
                   Flexible(
                     child: Text(
                       text,

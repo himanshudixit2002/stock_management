@@ -23,22 +23,18 @@ class ChatMessage {
     String? id,
     DateTime? createdAt,
     this.status = ChatStatus.complete,
-    this.actionPayload,
-    this.statsPayload,
     this.itemsPayload,
     this.clarificationOptions,
     this.pendingAction,
     this.responseKind,
     this.answeredBy,
     this.suggestions,
-    this.nudge,
     this.visual,
     this.trace,
     this.sections,
     this.evidence,
     this.actions,
     this.latencyMs,
-    this.intent,
     this.speech,
     this.expectsReply = false,
     this.isActionExecuted = false,
@@ -50,12 +46,6 @@ class ChatMessage {
   final ChatRole role;
   final DateTime createdAt;
   final ChatStatus status;
-
-  /// A stock movement the assistant proposes, rendered as a confirm card.
-  final Map<String, dynamic>? actionPayload;
-
-  /// The inventory snapshot behind a stats answer.
-  final Map<String, dynamic>? statsPayload;
 
   /// The rows behind a list answer: low-stock items, a reorder plan, or the
   /// products a bulk action will touch. Rendered as cards so each row is
@@ -70,21 +60,16 @@ class ChatMessage {
   final Map<String, dynamic>? pendingAction;
 
   /// The backend's `response_kind`: preview / clarification / product_detail /
-  /// report / no_history / executed / prose.
+  /// report / executed / prose.
   final String? responseKind;
 
-  /// The backend's `answered_by`: deterministic / llm / cache / pending /
-  /// fallback. Useful for spotting when the model is being paid for something
-  /// the backend could answer for free.
+  /// The backend's `answered_by`: deterministic (figures and words by code),
+  /// llm (its words are the model's), pending (about a card) or fallback.
   final String? answeredBy;
 
   /// Follow-up chips from the backend: `{label, prompt}`. Tapping one sends
   /// [prompt] as the next question.
   final List<Map<String, dynamic>>? suggestions;
-
-  /// A short proactive heads-up. Usually already present in [text]; kept so
-  /// history can restore it if a future client wants to render it separately.
-  final String? nudge;
 
   /// Intent-matched structured visual (`bar_chart`, `metrics`, `product_card`,
   /// `comparison`).
@@ -106,9 +91,6 @@ class ChatMessage {
   /// End-to-end backend latency in milliseconds, when reported.
   final int? latencyMs;
 
-  /// Backend intent (`ANALYTICS`, `EXECUTION`, `KNOWLEDGE`).
-  final String? intent;
-
   /// How the message is said aloud, in its own script and accent.
   final NovaSpeech? speech;
 
@@ -124,22 +106,18 @@ class ChatMessage {
   ChatMessage copyWith({
     String? text,
     ChatStatus? status,
-    Map<String, dynamic>? actionPayload,
-    Map<String, dynamic>? statsPayload,
     List<Map<String, dynamic>>? itemsPayload,
     List<Map<String, dynamic>>? clarificationOptions,
     Map<String, dynamic>? pendingAction,
     String? responseKind,
     String? answeredBy,
     List<Map<String, dynamic>>? suggestions,
-    String? nudge,
     Map<String, dynamic>? visual,
     List<Map<String, dynamic>>? trace,
     List<Map<String, dynamic>>? sections,
     Map<String, dynamic>? evidence,
     List<Map<String, dynamic>>? actions,
     int? latencyMs,
-    String? intent,
     NovaSpeech? speech,
     bool? expectsReply,
     bool? isActionExecuted,
@@ -150,22 +128,18 @@ class ChatMessage {
       role: role,
       text: text ?? this.text,
       status: status ?? this.status,
-      actionPayload: actionPayload ?? this.actionPayload,
-      statsPayload: statsPayload ?? this.statsPayload,
       itemsPayload: itemsPayload ?? this.itemsPayload,
       clarificationOptions: clarificationOptions ?? this.clarificationOptions,
       pendingAction: pendingAction ?? this.pendingAction,
       responseKind: responseKind ?? this.responseKind,
       answeredBy: answeredBy ?? this.answeredBy,
       suggestions: suggestions ?? this.suggestions,
-      nudge: nudge ?? this.nudge,
       visual: visual ?? this.visual,
       trace: trace ?? this.trace,
       sections: sections ?? this.sections,
       evidence: evidence ?? this.evidence,
       actions: actions ?? this.actions,
       latencyMs: latencyMs ?? this.latencyMs,
-      intent: intent ?? this.intent,
       speech: speech ?? this.speech,
       expectsReply: expectsReply ?? this.expectsReply,
       isActionExecuted: isActionExecuted ?? this.isActionExecuted,
@@ -182,22 +156,18 @@ class ChatMessage {
     // that never stops blinking.
     'status':
         (status == ChatStatus.streaming ? ChatStatus.complete : status).name,
-    'actionPayload': actionPayload,
-    'statsPayload': statsPayload,
     'itemsPayload': itemsPayload,
     'clarificationOptions': clarificationOptions,
     'pendingAction': pendingAction,
     'responseKind': responseKind,
     'answeredBy': answeredBy,
     'suggestions': suggestions,
-    'nudge': nudge,
     'visual': visual,
     'trace': trace,
     'sections': sections,
     'evidence': evidence,
     'actions': actions,
     'latencyMs': latencyMs,
-    'intent': intent,
     'speech': speech?.toJson(),
     'isActionExecuted': isActionExecuted,
   };
@@ -227,8 +197,6 @@ class ChatMessage {
       role: role,
       createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? ''),
       status: status,
-      actionPayload: _map(json['actionPayload']),
-      statsPayload: _map(json['statsPayload']),
       // `lowStockItemsPayload` is the name this was stored under before it
       // carried reorder plans and bulk targets too.
       itemsPayload: _list(json['itemsPayload'] ?? json['lowStockItemsPayload']),
@@ -237,7 +205,6 @@ class ChatMessage {
       responseKind: json['responseKind'] as String?,
       answeredBy: json['answeredBy'] as String?,
       suggestions: _list(json['suggestions']),
-      nudge: json['nudge'] as String?,
       visual: _map(json['visual']),
       trace: _list(json['trace']),
       sections: _list(json['sections']),
@@ -248,7 +215,6 @@ class ChatMessage {
           : (json['latency_ms'] is num
                 ? (json['latency_ms'] as num).toInt()
                 : null),
-      intent: json['intent'] as String?,
       speech: NovaSpeech.fromJson(json['speech']),
       isActionExecuted: json['isActionExecuted'] == true,
     );

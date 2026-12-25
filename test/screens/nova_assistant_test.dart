@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/chat_message.dart';
+import 'package:stock_management/models/product_model.dart';
+import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/screens/ai/ai_chat_screen.dart';
 import 'package:stock_management/screens/ai/ask_ai_launcher.dart';
 import 'package:stock_management/screens/ai/nova_voice_sheet.dart';
@@ -12,6 +14,9 @@ import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/services/nova_voices.dart';
 import 'package:stock_management/services/rag_api_service.dart';
 import 'package:stock_management/widgets/ai/autonomous_dashboard_widget.dart';
+
+import '../helpers/firebase_test_setup.dart';
+import '../helpers/tips_shop.dart';
 
 /// In-memory fake voice engine so widget tests exercise full voice/hold UX
 /// without touching Android platform channels.
@@ -219,7 +224,6 @@ print("hidden");
             body: NovaVoiceSheet(
               startListening: false,
               voiceService: voice,
-              canUseQuickCommand: true,
               contextBuilder: (_) async => '',
               askStream:
                   (
@@ -235,7 +239,6 @@ print("hidden");
                         '**Apples** are running low with 4 left.\n\n'
                         '| Product | Stock |\n| --- | --- |\n| Apples | 4 |\n\n'
                         '> **Heads-up:** 3 batches expire soon.',
-                        null,
                       ),
                     };
                   },
@@ -335,7 +338,6 @@ print("hidden");
               startListening: false,
               question: 'milk kitna hai',
               voiceService: voice,
-              canUseQuickCommand: false,
               contextBuilder: (_) async => '',
               askStream:
                   (
@@ -350,11 +352,10 @@ print("hidden");
                       'response': asked.length == 1
                           ? const RagResponse(
                               '**Milk** ke **6** hain. **40** mangwa loon?',
-                              null,
                               expectsReply: true,
                               speech: NovaSpeech('Milk के 6 हैं।', 'hi-IN'),
                             )
-                          : const RagResponse('Ho gaya!', null),
+                          : const RagResponse('Ho gaya!'),
                     };
                   },
             ),
@@ -382,6 +383,69 @@ print("hidden");
       await tester.pump(const Duration(seconds: 2));
     });
 
+    testWidgets('a change that is said waits for a yes on a card', (
+      tester,
+    ) async {
+      final voice = _FakeVoiceService();
+      addTearDown(voice.dispose);
+      final asked = <(String, String?)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: NovaVoiceSheet(
+              startListening: false,
+              question: 'add 20 apples',
+              voiceService: voice,
+              contextBuilder: (_) async => '',
+              askStream:
+                  (
+                    q, {
+                    String context = '',
+                    List<Map<String, String>> history = const [],
+                    String? actionId,
+                  }) async* {
+                    asked.add((q, actionId));
+                    yield {
+                      'type': 'done',
+                      'response': actionId == null
+                          ? const RagResponse(
+                              'Shall I add **20** Apples?',
+                              pendingAction: {
+                                'action_id': 'a1',
+                                'tool': 'update_stock',
+                                'product_name': 'Apples',
+                                'args': {'qty_change': 20},
+                                'preview': {
+                                  'before': 4,
+                                  'after': 24,
+                                  'unit': 'pcs',
+                                },
+                              },
+                            )
+                          : const RagResponse('Done.'),
+                    };
+                  },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asked, [('add 20 apples', null)]);
+      final card = find.byType(ChatConfirmCard);
+      expect(card, findsOneWidget);
+
+      await tester.tap(
+        find.descendant(of: card, matching: find.byType(FilledButton)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asked.last, ('confirm', 'a1'));
+      expect(card, findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
     for (final brightness in Brightness.values) {
       testWidgets('fits a 360dp phone in ${brightness.name} mode', (
         tester,
@@ -398,17 +462,12 @@ print("hidden");
                 ? AppTheme.darkTheme
                 : AppTheme.lightTheme,
             home: Scaffold(
-              body: NovaVoiceSheet(
-                startListening: false,
-                voiceService: voice,
-                canUseQuickCommand: true,
-              ),
+              body: NovaVoiceSheet(startListening: false, voiceService: voice),
             ),
           ),
         );
         await tester.pump();
         expect(find.byType(NovaOrb), findsOneWidget);
-        expect(find.text('Do it'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -437,7 +496,7 @@ print("hidden");
                   sent = q;
                   yield {
                     'type': 'done',
-                    'response': const RagResponse('Stock looks good.', null),
+                    'response': const RagResponse('Stock looks good.'),
                   };
                 },
           ),
@@ -467,50 +526,78 @@ print("hidden");
   });
 
   group('AutonomousDashboardWidget', () {
-    testWidgets('says in words what to look at, the worst first', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
+    setUpAll(setupFirebaseForTests);
+
+    Future<void> show(
+      WidgetTester tester,
+      TipsShop shop, {
+      bool onTop = true,
+      ThemeData? theme,
+    }) => tester.pumpWidget(
+      shop.around(
         MaterialApp(
-          theme: AppTheme.darkTheme,
+          theme: theme ?? AppTheme.lightTheme,
           home: Scaffold(
             body: SingleChildScrollView(
-              child: AutonomousDashboardWidget(
-                loader: () async => NovaInsightsData(
-                  anomalies: const [
-                    {
-                      'product_name': 'Milk 1L',
-                      'description': 'Unexpected drop of 20 units',
-                      'severity': 'CRITICAL',
-                    },
-                    {
-                      'product_name': 'Sugar 1kg',
-                      'description': 'Went out at midnight',
-                      'severity': 'WARNING',
-                    },
-                  ],
-                  reorders: [
-                    for (final name in ['Rice 5kg', 'Salt 1kg', 'Tea 250g'])
-                      {
-                        'product_name': name,
-                        'current_stock': 3,
-                        'weekly_sales_velocity': 12,
-                        'suggested_reorder_qty': 25,
-                      },
-                  ],
-                ),
+              child: TickerMode(
+                enabled: onTop,
+                child: const AutonomousDashboardWidget(),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+
+    /// Lets it slide in, so that no timer is left.
+    Future<void> settle(WidgetTester tester) async {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    TipsShop twoThings() =>
+        TipsShop([
+            TipsShop.product('Maggi', at: {'Main Store': 0}),
+            TipsShop.product('Salt 1kg', at: {'Main Store': 6}),
+            TipsShop.product('Rice 5kg', at: {'Main Store': 900}),
+          ])
+          ..sold = [
+            ...TipsShop.sells('Maggi', 3),
+            ...TipsShop.sells('Salt 1kg', 3),
+            ...TipsShop.sells('Rice 5kg', 3),
+          ];
+
+    testWidgets('says in words what to look at, the worst first', (
+      tester,
+    ) async {
+      final shop =
+          TipsShop([
+              TipsShop.product('Milk 1L', at: {'Main Store': 0}),
+              TipsShop.product('Sugar 1kg', at: {'Main Store': 0}, price: 2),
+              for (final (left, name) in [
+                (3, 'Rice 5kg'),
+                (7, 'Salt 1kg'),
+                (12, 'Tea 250g'),
+              ])
+                TipsShop.product(name, at: {'Main Store': left}),
+            ])
+            ..sold = [
+              for (final name in [
+                'Milk 1L',
+                'Sugar 1kg',
+                'Rice 5kg',
+                'Salt 1kg',
+                'Tea 250g',
+              ])
+                ...TipsShop.sells(name, 3),
+            ];
+      await show(tester, shop, theme: AppTheme.darkTheme);
+      await settle(tester);
 
       expect(find.text('5 things to look at'), findsOneWidget);
-      expect(find.text('Check now'), findsOneWidget);
-      expect(find.text('3 left. You sell 12 a week.'), findsNWidgets(2));
-      expect(find.text('Buy 25'), findsNWidgets(2));
+      expect(find.text('Finished. You sell about 3 a day.'), findsNWidgets(2));
+      expect(find.text('3 left. You sell about 3 a day.'), findsOneWidget);
+      expect(find.textContaining('Buy '), findsNWidgets(4));
       // One of each kind before the second of any.
       final milk = tester.getTopLeft(find.text('Milk 1L')).dy;
       final rice = tester.getTopLeft(find.text('Rice 5kg')).dy;
@@ -524,46 +611,138 @@ print("hidden");
       expect(find.text('Show less'), findsOneWidget);
     });
 
-    testWidgets('never renders a load error as all clear', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: AutonomousDashboardWidget(
-              loader: () async => const NovaInsightsData(
-                loadError: 'Could not reach the assistant service.',
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.text('Nova could not look just now'), findsOneWidget);
-      expect(
-        find.textContaining('does not mean everything is fine'),
-        findsOneWidget,
-      );
+    testWidgets('is there in the first frame, and changes with the stock', (
+      tester,
+    ) async {
+      final shop = twoThings();
+      await show(tester, shop);
+      expect(find.text('2 things to look at'), findsOneWidget);
       expect(find.byKey(const ValueKey('all-clear')), findsNothing);
-    });
 
-    testWidgets('says all good when healthy and synced', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: AutonomousDashboardWidget(
-              loader: () async => const NovaInsightsData(),
-            ),
-          ),
-        ),
-      );
+      shop
+        ..products = [
+          for (final p in shop.products)
+            TipsShop.product(p.name, at: {'Main Store': 900}),
+        ]
+        ..tell();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
       expect(find.text('All good'), findsOneWidget);
       expect(find.byKey(const ValueKey('all-clear')), findsOneWidget);
+      expect(shop.loads, isEmpty, reason: 'nothing had to be asked for');
+      await settle(tester);
+    });
+
+    testWidgets('does not say all is good when nobody wrote down a sale', (
+      tester,
+    ) async {
+      for (final products in [
+        <ProductModel>[],
+        [TipsShop.product('Maggi')],
+      ]) {
+        await show(tester, TipsShop(products));
+        await settle(tester);
+        expect(find.text('Nothing to look at yet'), findsOneWidget);
+        expect(find.byKey(const ValueKey('all-clear')), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('is looking only while the list is on its way', (tester) async {
+      final all = twoThings();
+      final shop = TipsShop([])
+        ..loading = true
+        ..letGo = true;
+      await show(tester, shop);
+      expect(find.text('Nova is looking at your stock…'), findsOneWidget);
+
+      // The first part of a big shop is enough to begin with.
+      shop
+        ..products = [...all.products.take(1)]
+        ..sold = all.sold
+        ..tell();
+      await tester.pump();
+      expect(find.text('1 thing to look at'), findsOneWidget);
+
+      shop
+        ..products = all.products
+        ..loading = false
+        ..letGo = false
+        ..tell();
+      await tester.pump();
+      expect(find.text('2 things to look at'), findsOneWidget);
+      await settle(tester);
+    });
+
+    testWidgets('reads the list again when asked, and keeps what it said', (
+      tester,
+    ) async {
+      final shop = twoThings();
+      await show(tester, shop);
+      await settle(tester);
+      await tester.tap(find.byTooltip('Look again'));
+      await tester.pump();
+      expect(shop.loads, [true]);
+      expect(find.text('2 things to look at'), findsOneWidget);
+      expect(find.text('Nova is looking at your stock…'), findsNothing);
+      // Once is enough.
+      await tester.tap(find.byTooltip('Look again'));
+      await tester.pump();
+      expect(shop.loads, hasLength(1));
+    });
+
+    testWidgets('does not go by an old list after goods came in', (
+      tester,
+    ) async {
+      final order = PurchaseOrderModel(
+        id: 'o',
+        vendorId: 'v',
+        status: POStatus.sent,
+        items: [POItem(productId: 'Maggi', quantity: 200)],
+        expectedDate: TipsShop.day(0),
+        createdAt: TipsShop.day(-3),
+        updatedAt: TipsShop.day(-3),
+      );
+      final shop = twoThings()..orders = [order];
+      await show(tester, shop);
+      expect(find.text('Finished. 200 are on the way.'), findsOneWidget);
+
+      // Received: the order is done at once, the list of products was dropped
+      // and still says there are none.
+      shop
+        ..orders = [order.copyWith(status: POStatus.received)]
+        ..letGo = true
+        ..tell();
+      await tester.pump();
+      await tester.pump();
+      expect(shop.loads, [false], reason: 'somebody has to read it again');
+      expect(find.text('Finished. 200 are on the way.'), findsOneWidget);
+
+      shop
+        ..products = [
+          TipsShop.product('Maggi', at: {'Main Store': 200}),
+          ...shop.products.skip(1),
+        ]
+        ..letGo = false
+        ..loading = false
+        ..tell();
+      await tester.pump();
+      expect(find.text('1 thing to look at'), findsOneWidget);
+      expect(find.text('Maggi'), findsNothing);
+      await settle(tester);
+    });
+
+    testWidgets('waits while another page lies over it', (tester) async {
+      final shop = twoThings();
+      await show(tester, shop);
+      await show(tester, shop, onTop: false);
+      shop
+        ..products = [...shop.products.skip(1)]
+        ..tell();
+      await tester.pump();
+      expect(find.text('2 things to look at'), findsOneWidget);
+      await show(tester, shop);
+      expect(find.text('1 thing to look at'), findsOneWidget);
+      await settle(tester);
     });
   });
 }

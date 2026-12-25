@@ -617,6 +617,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
         .where((m) => m.pendingAction != null && !m.isActionExecuted)
         .firstOrNull;
     if (live == null || !_runsHere(live)) return false;
+    // "Accha" to an answer that came after the card is not about the card. The
+    // server asks once more.
+    if (novaSaidMaybe(question) && _messages.last != live) return false;
     _controller.clear();
     yes ? unawaited(_carryOut(live)) : _dropCard(live);
     return true;
@@ -631,7 +634,25 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void _dropCard(ChatMessage card) {
     setState(() => _settleCard(card, confirmed: false));
     unawaited(_saveHistory());
-    unawaited(RagApiService.actionDone());
+    unawaited(RagApiService.actionDone().then(_goOn));
+  }
+
+  /// The card for the other thing that was asked for in the same breath.
+  void _goOn(RagResponse? next) {
+    if (next == null || !mounted || _isGenerating) return;
+    final reply = next.toMessage();
+    setState(() => _messages.add(reply));
+    _scrollToBottom(force: true);
+    unawaited(_saveHistory());
+    if (_lastSentByVoice) {
+      unawaited(
+        _voice.speak(
+          spokenAnswer(reply),
+          messageId: reply.id,
+          speech: reply.speech,
+        ),
+      );
+    }
   }
 
   Future<void> _carryOut(ChatMessage card) async {
@@ -641,10 +662,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (!mounted) return;
     setState(() {
       _runningCard = null;
-      // Refused outright, nothing was written: leave the card up to try again.
-      if (outcome.ok || outcome.wroteSome) _settleCard(card, confirmed: true);
+      if (!outcome.changedNothing) _settleCard(card, confirmed: true);
     });
     _report(outcome);
+    _goOn(outcome.next);
   }
 
   Future<void> _undoFrom(ChatMessage message) async {
@@ -671,7 +692,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom(force: true);
     unawaited(_saveHistory());
     _announce(outcome.message.replaceAll('*', ''));
-    if (_lastSentByVoice) {
+    // One voice at a time: what comes next is the thing to answer.
+    if (_lastSentByVoice && outcome.next == null) {
       unawaited(_voice.speak(outcome.message, messageId: reply.id));
     }
   }
@@ -854,33 +876,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
           if (!response.failed && response.pendingAction != null) {
             _resolveOpenPreviews();
           }
-          final realTrace =
-              (response.trace != null && response.trace!.isNotEmpty)
-              ? response.trace
-              : (_steps.steps.isNotEmpty
-                    ? [for (final s in _steps.steps) s.toJson()]
-                    : null);
-          completedReply = placeholder.copyWith(
-            text: response.text,
-            status: response.failed ? ChatStatus.failed : ChatStatus.complete,
-            actionPayload: response.actionPayload,
-            statsPayload: response.statsPayload,
-            itemsPayload: response.items,
-            clarificationOptions: response.clarificationOptions,
-            pendingAction: response.pendingAction,
-            responseKind: response.responseKind,
-            answeredBy: response.answeredBy,
-            suggestions: response.suggestions,
-            nudge: response.nudge,
-            visual: response.visual,
-            trace: realTrace,
-            sections: response.sections,
-            evidence: response.evidence,
-            actions: response.actions,
-            latencyMs: response.latencyMs,
-            intent: response.intent,
-            speech: response.speech,
-            expectsReply: response.expectsReply,
+          completedReply = response.toMessage(
+            waiting: placeholder,
+            steps: _steps.steps.isEmpty
+                ? null
+                : [for (final s in _steps.steps) s.toJson()],
           );
           _messages[index] = completedReply!;
           if (!response.failed) _triggerHappy();
@@ -1061,11 +1061,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final isBulk = m.pendingAction?['tool'] == '__bulk__';
 
     final cards = <Widget>[
-      if (m.statsPayload != null) ChatStatsCard(stats: m.statsPayload!),
       if (_showsVisual(m)) ChatVisualCard(visual: m.visual!),
       if (!isBulk && _showsItemCards(m))
         ChatItemListCard(items: m.itemsPayload!, kind: m.responseKind),
-      if (m.responseKind == 'no_history') const ChatNoHistoryCard(),
       if (m.pendingAction != null)
         if (isBulk)
           ChatBulkConfirmCard(

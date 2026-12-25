@@ -1,16 +1,20 @@
 .venv
 venv
-chroma_db
 __pycache__
 *.pyc
 .env
 .DS_Store
 .git
 .gitignore
+.pytest_cache
+.ruff_cache
 fly.toml
 DEPLOY_INDIA.md
-*.db
-inventory_db.json
-*.bak
 *service-account*.json
 *-credentials*.json
+# Not needed to answer anybody
+tests
+evals
+tools
+replies_for_app.json
+demand_cases.json

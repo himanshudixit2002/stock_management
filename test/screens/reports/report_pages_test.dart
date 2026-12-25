@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
+import 'package:stock_management/models/purchase_order_model.dart';
+import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/screens/billing/billing_reports_screen.dart';
 import 'package:stock_management/screens/billing/billing_settings_screen.dart';
 import 'package:stock_management/screens/inventory/stock_forecast_screen.dart';
@@ -19,6 +21,7 @@ import 'package:stock_management/screens/reports/sales_by_screen.dart';
 import 'package:stock_management/screens/reports/stock_ledger_screen.dart';
 import 'package:stock_management/screens/reports/valuation_trends_screen.dart';
 import 'package:stock_management/screens/reports/vendor_scorecard_screen.dart';
+import 'package:stock_management/services/stock_plan.dart';
 import 'package:stock_management/utils/hidden_amounts.dart';
 import 'package:stock_management/utils/report_range.dart';
 
@@ -219,16 +222,127 @@ void main() {
     expect(shop.opened.last, (AppRoutes.invoiceDetail, '201'));
   });
 
+  for (final (left, warned) in [(30, true), (900, false)]) {
+    testWidgets('Best sellers names a star that will not last: $left left', (
+      tester,
+    ) async {
+      final shop = ReportShop();
+      // Seven a day. Thirty is far over the limit of ten, and soon gone.
+      shop
+        ..products = [shop.products.first.copyWith(quantity: left)]
+        ..bills = [
+          for (final b in shop.bills)
+            if (b.items.every((i) => i.productId == 'a')) b,
+        ];
+      await shop.pump(tester, const AbcAnalysisScreen());
+      expect(find.text('1 item brings most of your money'), findsOneWidget);
+      expect(
+        find.textContaining('one of your stars, and it is running low.'),
+        warned ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   test('a stock that lasts is told in words people use', () {
     final shop = ReportShop();
-    final rows = StockLasts.of(shop.products, shop.stock, now: DateTime.now());
+    final rows = StockPlan.of(shop.products, shop.stock).lines;
     final biscuit = rows.firstWhere((r) => r.product.id == 'a');
     expect(biscuit.speed, startsWith('About '));
     // 63 went in the nine days since the shop began, and 83 are left.
-    expect(biscuit.days, inInclusiveRange(9, 14));
+    expect(biscuit.daysLeft, inInclusiveRange(9, 14));
     // Finished comes first, what never sells last.
     expect(rows.first.product.id, 'c');
     expect(rows.last.product.id, 'd');
-    expect(rows.last.days, isNull);
+    expect(rows.last.daysLeft, isNull);
+  });
+
+  testWidgets('How long stock lasts says what to buy, and what can wait', (
+    tester,
+  ) async {
+    final shop = ReportShop();
+    final today = DateTime.now();
+    DateTime day(int ago) =>
+        DateTime(today.year, today.month, today.day - ago, 11);
+    shop
+      ..products = [
+        for (final (name, left, age) in [
+          ('Gone', 0, 200),
+          ('Soon', 6, 200),
+          ('Ordered', 5, 200),
+          ('Plenty', 900, 200),
+          ('Still', 30, 200),
+          ('Added today', 30, 0),
+        ])
+          shop.products.first.copyWith(
+            id: name,
+            name: name,
+            quantity: left,
+            createdAt: day(age),
+          ),
+      ]
+      ..stock = [
+        for (var ago = 1; ago <= 60; ago++)
+          for (final name in ['Gone', 'Soon', 'Ordered', 'Plenty'])
+            StockTransactionModel(
+              id: '$name$ago',
+              productId: name,
+              type: TransactionType.stockOut,
+              quantity: 3,
+              userId: 'u1',
+              date: day(ago),
+            ),
+      ]
+      ..orders = [
+        PurchaseOrderModel(
+          id: 'o',
+          vendorId: 'v',
+          status: POStatus.sent,
+          items: [POItem(productId: 'Ordered', quantity: 200)],
+          expectedDate: today,
+          createdAt: day(1),
+          updatedAt: day(1),
+        ),
+      ];
+    await shop.pump(
+      tester,
+      const StockForecastScreen(),
+      size: const Size(390, 2000),
+    );
+    expect(
+      find.text('1 item that sells is finished, and 2 will be this week'),
+      findsOneWidget,
+    );
+    expect(find.text('Going by what you sold lately.'), findsOneWidget);
+    final buy = StockPlan.of(shop.products, shop.stock)['Soon']!;
+    expect(
+      find.text('About 3 a day · 6 left · buy ${buy.demand.quantity}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('About 3 a day · 5 left · 200 on the way'),
+      findsOneWidget,
+    );
+    expect(find.text('This week (2)'), findsOneWidget);
+    expect(find.text('Buy these now.'), findsNothing, reason: 'not both');
+    expect(find.text('About 3 a day · 900 left'), findsOneWidget);
+    expect(find.text('Not selling now (1)'), findsOneWidget);
+    expect(find.text('Not selling · 30 left'), findsOneWidget);
+    // It had no time to sell. That is not the same as not selling.
+    expect(find.text('Too early to say (1)'), findsOneWidget);
+    expect(find.text('30 left'), findsOneWidget);
+    await tester.tap(find.text('Buy again'));
+    await tester.pumpAndSettle();
+    expect(shop.opened.single.$1, AppRoutes.reorderSuggestions);
+  });
+
+  testWidgets('and offers to buy only when there is something to buy', (
+    tester,
+  ) async {
+    final shop = ReportShop();
+    // What sells well is there, and the rest has settled.
+    shop.products = [shop.products.first.copyWith(quantity: 900)];
+    await shop.pump(tester, const StockForecastScreen());
+    expect(find.text('Nothing will finish this week'), findsOneWidget);
+    expect(find.text('Buy again'), findsNothing);
   });
 }

@@ -1,7 +1,7 @@
 name: stock_management
 description: "Stock Management App - Simple inventory management for everyone"
 publish_to: 'none'
-version: 1.0.41+46
+version: 1.0.42+47
 
 environment:
   sdk: ^3.10.7

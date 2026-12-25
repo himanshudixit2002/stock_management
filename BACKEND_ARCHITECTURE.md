@@ -1,260 +1,141 @@
-# SmartShelfKart — Inventory Agent Backend
+# The assistant's server (`rag_backend/`)
 
-## Authorization
+A small FastAPI service on Cloud Run in Mumbai. It answers the questions people ask
+Nova, reads photos of bills and shelves, and listens in the setup talk. The rest of the
+app talks to Firestore by itself and keeps working when this server does not.
 
-Two checks, both in `auth.py`, and both required because this service writes
-through the Firebase **Admin SDK** — which bypasses `firestore.rules` entirely.
-Whatever the rules withhold has to be withheld again here, or the assistant
-becomes a way around them.
+How Nova understands and answers is in [docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md).
+This page is about what is around that.
 
-1. **Membership.** The `Authorization: Bearer <idToken>` header is verified and
-   the uid checked against `companies/{cid}/members/{uid}` — the same
-   server-side record the rules use via `hasMemberDoc()`. The `x-company-id`
-   header alone proves nothing. *(This closed the original gap where any client
-   could read any tenant by spoofing that header.)*
+The folder is still called `rag_backend` because the scripts, the build and the Cloud Run
+service know it by that name. There is no retrieval in it. A shop's records are rows, and
+looking up a row beats finding one that looks alike.
 
-2. **Permission.** Membership is not enough to write. `require_permission(...)`
-   resolves the caller's grants exactly as the rules' `hasPermission()` does —
-   admin/owner short-circuits, then `companies/{cid}/roles/{roleId}`, then
-   per-user overrides — and gates every mutating route. Inside the agent,
-   `nodes.may_run_tool` applies the same check at the single choke point every
-   chat-driven write passes through, mapping each write tool to the
-   `AppPermissions` key the Flutter client uses.
+## Who may do what
 
-   Without this, a viewer denied `canStockIn` in the app could ask the assistant
-   to add 500 units and have it succeed.
+This service uses the Firebase **Admin SDK**, which does not look at `firestore.rules`.
+Whatever the rules withhold has to be withheld again here (`auth.py`), or Nova becomes a
+way around every permission in the app.
 
-Both fail closed: if grants cannot be read, writes are refused rather than
-allowed. Permission lookups are cached for 30s — far shorter than the 300s
-membership TTL, because a stale permission would keep granting a power that was
-just revoked.
+1. **Is this person in this shop?** The sign-in token is verified and looked up in
+   `companies/{cid}/members/{uid}`, the record the rules use. The `x-company-id` header by
+   itself proves nothing.
+2. **May they do this?** `require_permission(...)` works out what they were granted exactly
+   as `hasPermission()` does in the rules. It is asked again when a card is carried out,
+   because a permission can be taken away while the card is open.
+3. **What may they see?** `who.py` holds that for the length of a request. Buying prices
+   and profit are taken out of the shop before anything is answered (`facts.for_asker`):
+   what is not there cannot slip out, whichever way it is asked for.
 
-Run the tests with:
+| To see or do | Permission, as in the app |
+| :--- | :--- |
+| Bills, sales, who owes what | View Invoices |
+| Profit | View Reports |
+| Buying prices | View Reports or Edit Products |
+| Expenses | View Expenses or Manage Expenses |
+| Goods in, goods out, a corrected count | Stock In, Stock Out, Correct stock |
+
+When the records about members and permissions cannot be read, nobody gets in and nobody
+is thrown out: the app hears "try again" (503), and not that this person was let go.
+Membership is kept for 5 minutes, permissions for 30 seconds: a stale permission would go
+on granting what was just taken away.
+
+A talk belongs to whoever is signed in: its key is made from the uid, so nobody can name
+somebody else's.
+
+## Reading the shop (`facts.py`)
+
+One snapshot for each shop, shared by everything that answers.
+
+| What | How far back | Read again |
+| :--- | :--- | :--- |
+| Products, customers, suppliers, batches, orders, unpaid bills | all | when the snapshot is 45 seconds old, or something was changed here |
+| Stock moves and bills of the last 3 days | 3 days | the same |
+| Older moves and bills | 120 and 400 days | every 30 minutes, and whatever changed in between |
+| Expenses | 400 days | only when somebody asks for them |
+
+In a test shop with 800 bills and 1,500 stock changes the first question reads 2,485
+documents and the ones after it 243.
+
+`sums.py` follows the app's Reports page: drafts and cancelled bills are not sales, returns
+are taken off, tax is not income, goods that left without a bill are counted apart. For
+what to buy, the server uses the newest 2,000 stock changes, because that is what a phone
+holds; with more, the two would disagree in a busy shop.
+
+## Changing the shop (`writes.py`, `bills.py`)
+
+- **All or nothing.** Every change is one transaction, and so is a whole supplier's bill
+  with its new products and its history. Half a bill would be worse than none: nobody can
+  tell which half.
+- **The answer of the database can get lost after it has written.** So after an error the
+  server looks whether it is there. It then says "done", "nothing was changed", or, when
+  it cannot look, "I can't tell, please check first". It never guesses.
+- **A question that arrives twice is worked on once.** The app sends the same `request_id`
+  with every try, and the second gets the reply to the first (`chat_api._once`). Without
+  that, a "haan" that had arrived would be a yes to the next card.
+- Goods always stand in some place, because the app adds up the places to get the total.
+
+## Asking a model (`model.py`)
+
+The only door to Google. It is a plain web call; there is no framework.
+
+| | Model | Used for |
+| :--- | :--- | :--- |
+| `AGENT_MODEL` | `gemini-3.5-flash-lite` | what somebody means, advice in words, bills, shelves, setup |
+| `HEAVY_MODEL` | `gemini-3.5-flash` | a bill or shelf the quick one could not make sense of |
+
+When Google says "too many" or does not answer, the next model in `MODEL_FALLBACKS` is
+tried. After three failures in a row nobody is asked for a minute, so that nobody waits
+for nothing. All models have to be served in `GCP_LOCATION`; `/health` says whether one
+answers.
+
+## Photos
+
+- **A supplier's bill** (`bill_reader`, `bill_sums`, `bill_units`, `bill_match`, `bills`): the
+  model copies what is printed. Then the bill checks itself: quantity times rate is the
+  line, the lines are the total. Only where that fails does the stronger model look again,
+  told what does not fit. A row that still does not add up is marked for the owner. What a
+  supplier calls a product is remembered once the owner has matched it.
+- **A shelf** (`shop_scan.py`): see [docs/SHOP_SCAN.md](docs/SHOP_SCAN.md).
+
+Photos are held in memory for the length of the request. They are not stored or logged.
+
+## Settings
+
+| Name | Default | |
+| :--- | :--- | :--- |
+| `GCP_PROJECT`, `GCP_LOCATION` | the live project, `asia-south1` | where the models and the database are |
+| `AGENT_MODEL`, `HEAVY_MODEL`, `MODEL_FALLBACKS` | see above | |
+| `GEMINI_API_KEY` | none | goes through the Gemini API instead of signing in to Vertex |
+| `NOVA_CLOUD_VOICE` | off | the natural voice, for example `Sulafat` |
+| `FACTS_TTL_SECONDS`, `FACTS_PAST_SECONDS` | 45, 1800 | how long a snapshot, and its older part, is kept |
+| `READER_TIMEOUT_SECONDS` | 6 | how long a sentence may take to read |
+| `SHOP_SCAN_MONTHLY_PHOTOS` | 300 | photos of shelves for each shop and month |
+| `OFFLINE_MODE` | off | made-up shops, no database, no Google. **Every permission is granted then: never set it for a whole test run** |
+
+## The log
+
+One line of JSON for each thing that was asked, in Cloud Logging. It says what kind of
+thing, by whom it was answered (code or model), how long it took, how many tokens and what
+that cost. A shop is a short code there, and what was said is not in it.
 
 ```bash
-rag_backend/venv/bin/python -m pytest rag_backend/test_auth_permissions.py -q
+gcloud logging read 'resource.labels.service_name="rag-backend" AND jsonPayload.event="turn"' \
+  --limit 50 --format='value(timestamp,jsonPayload.did,jsonPayload.by,jsonPayload.ms,jsonPayload.usd)'
 ```
 
-The assistant answers questions about live inventory, and executes stock changes
-on request. It is built around one principle: **inventory is structured,
-relational, numeric data, so the agent queries it rather than retrieving it.**
+`event="old_app"` shows who still uses an app from before 1.0.42. When nobody does, delete
+`old_apps.py`.
 
-Vector search is deliberately absent from the request path. Embedding a stock
-table and hoping cosine similarity surfaces the right row is strictly worse than
-reading the row. A small optional doc store remains available for genuine prose
-(policies, how-tos) — the one thing retrieval is actually good at here.
+## Running it
 
----
-
-## 1. Request flow
-
-```mermaid
-graph TD
-    A[Request] --> B{Answer cache<br/>keyed on inventory fingerprint}
-    B -->|hit| Z[Response]
-    B -->|miss| C{Deterministic answer bank}
-    C -->|match: 0 tokens, ~1ms| Z
-    C -->|no match| D[Router]
-    D -->|regex tiers, 0 tokens| E[Fact layer]
-    D -->|ambiguous tail: flash-lite| E
-    E --> F{Intent}
-    F -->|EXECUTION| G[Execution agent]
-    F -->|ANALYTICS| H[Analytics agent]
-    F -->|KNOWLEDGE| I[Knowledge agent]
-    G --> J[Preview -> confirm -> Firestore write]
-    H --> Z
-    I --> Z
-    J --> Z
+```bash
+cd rag_backend
+python3 -m venv venv && venv/bin/pip install -r requirements.txt pytest ruff
+OFFLINE_MODE=1 venv/bin/uvicorn main:app --port 8787
 ```
 
----
-
-## 2. The fact layer (`facts.py`)
-
-Everything the agent says is grounded in an `InventoryFacts` snapshot, built per
-company and TTL-cached (45s by default).
-
-**Sources** — pulled from Firestore in parallel:
-- `companies/{id}/products` — live stock, held quantity, thresholds, prices
-- `companies/{id}/transactions` — the last 90 days of stock movements
-- `companies/{id}/vendors` — real supplier lead times
-
-**Derived per product:**
-
-| Field | How |
-| :--- | :--- |
-| `daily_burn_rate` | stock-out units over the window ÷ window days |
-| `demand_std_dev` | true σ of daily out-quantities, zero-days included |
-| `days_of_supply` | quantity ÷ burn rate |
-| `available_qty` | quantity − heldQuantity (stock the app has already reserved) |
-| `lead_time_days` | joined from the product's preferred vendor |
-| `safety_stock` | Z × σ × √(lead time), Z = 1.65 for a 95% fill rate |
-| `reorder_point` | burn × lead time + safety stock |
-| `health` | at_risk / dead_stock / overstocked / optimal |
-
-The burn-rate and health math deliberately mirrors
-`lib/services/report_analytics_service.dart::computeInventoryHealthForecasts`,
-so the assistant and the app's Reports screen quote identical numbers.
-`test_facts.py` asserts that parity.
-
-> Before this existed, `sales_velocity` was read from a product field the app
-> never writes, so it was `0.0` for every SKU. Every forecast, reorder
-> suggestion, ABC classification and stockout projection was computed on zeros.
-
-**Fingerprint.** Each snapshot carries a content hash of the inventory state.
-The answer cache keys on it, so any stock change rotates the key on every
-instance at once — staleness is structurally impossible rather than
-TTL-dependent.
-
----
-
-## 3. Product resolution (`resolver.py`)
-
-One ranked matcher shared by chat, voice, and visual audit: exact barcode →
-exact name → normalised name → IDF-weighted token overlap → fuzzy ratio.
-
-**Ambiguity is a first-class outcome.** When two products score within a hair of
-each other, the agent asks which one rather than guessing. Words that nearly
-every product shares ("standard", "basic") carry no identifying weight.
-
-> The three matchers this replaced each picked the first product whose name
-> contained a query word — which is how "add 50 cannula" silently updated
-> Cannula 18G when the user meant 20G.
-
----
-
-## 4. Answering, cheapest path first
-
-1. **Answer cache** — fingerprint-keyed, so hits are frequent and never stale.
-2. **Deterministic bank** (`deterministic.py`) — audits, reorder lists, low
-   stock, dead stock, valuations, stockout projections, top-N, single-SKU
-   lookups. Zero tokens, about a millisecond, cannot hallucinate a number. In
-   practice this serves the large majority of real questions.
-3. **Router** — regex tiers cost nothing; only the genuinely ambiguous tail
-   reaches a flash-lite classifier, and those classifications are cached.
-4. **Agents** — `gemini-3.5-flash-lite` with structured tools over the fact layer.
-
-### Model tiers (`llm.py`, all env-overridable)
-
-| Tier | Default | Used for |
-| :--- | :--- | :--- |
-| `ROUTER_MODEL` | `gemini-3.5-flash-lite` | intent classification, disambiguation |
-| `AGENT_MODEL` | `gemini-3.5-flash-lite` | analytics, execution, tool calling |
-| `HEAVY_MODEL` | `gemini-3.5-flash` | opt-in, multi-step strategic asks |
-
-`GET /api/cache/stats` reports per-tier call and token counts, and which
-provider actually served requests.
-
-### Context budget
-- History capped at 6 turns with rendered tables stripped (one audit table runs
-  to hundreds of tokens; ten turns of them crowd out the live data).
-- Product context is resolver-bounded, not "the whole catalog".
-
----
-
-## 5. Writes (`writes.py`)
-
-Mutations go straight to Firestore against the product's real document id,
-inside a transaction, so concurrent updates cannot lose each other or drive
-stock negative.
-
-**Confirm before write.** A mutation produces a preview card and a structured
-pending action held server-side against `(company_id, session_id)`. Confirming
-executes exactly what was previewed.
-
-> This replaces a flow that rendered a markdown table and then, on the next
-> turn, scraped its own rendered output back out with regexes to decide what to
-> execute.
-
-Transaction documents are written with the field names the app actually reads
-(`date`, `userId`, `userName`, `reason`) — the previous `timestamp` /
-`performedBy` shape meant AI movements carried the wrong date, no attribution,
-and polluted the ledger the fact layer now derives demand from.
-
-Guardrails (`guardrails.py`) validate quantity ceilings, spend limits and
-negative-stock floors *before* the preview is shown.
-
----
-
-## 6. Streaming
-
-`/api/chat/stream` forwards real model tokens as they arrive via
-`astream_events`, so time-to-first-token is a few hundred milliseconds. The
-graph is async end to end; blocking Firestore reads are pushed off the event
-loop with `asyncio.to_thread`.
-
-Deterministic answers and confirmation previews never touch a model, so they are
-emitted directly. `[STATS:…]` and similar machine-readable trailers are kept out
-of the visible token stream and delivered only in the final `answer`.
-
----
-
-## 7. Tests
-
-| Suite | Covers |
-| :--- | :--- |
-| `test_facts.py` | burn rate, σ, days of cover, health quadrants, ATP, fingerprints — asserts Dart parity |
-| `test_resolver.py` | ambiguity, barcode precedence, natural phrasing, rejection of nonsense |
-| `test_cache.py` | hits, fingerprint invalidation, tenant isolation, mutations never cached |
-| `test_pipeline.py` | routing, execution context, deterministic answers, confirm/cancel flow |
-| `test_api_server.py` | endpoint contracts, SSE, guardrail rejection |
-| `test_phase2/3/4` | swarm, predictive ML, voice and visual audit |
-
-`deploy_backend.sh` runs the first five and aborts the deploy on failure.
-
----
-
-## 8. Deployment
-
-Cloud Run, `asia-south1`, `--min-instances=1` (no cold starts) and `--cpu-boost`.
-Set `GEMINI_API_KEY` explicitly rather than relying on the fall-through to
-Vertex, so provider attribution is unambiguous.
-
-## Super admin
-
-Platform-wide administration (the `/super-admin` dashboard) is gated on a
-document existing at:
-
-```
-superAdmins/{uid}
-```
-
-The document's contents are irrelevant — the security rules only test that it
-exists (`isSuperAdmin()` in `firestore.rules`). Any field will do, e.g.
-`{ note: 'founder' }`.
-
-**Nothing in the app can create this document.** `/superAdmins` is
-`allow write: if false` for every client, including existing super admins, so
-the only ways to grant it are the Firebase console or the Admin SDK. That is
-deliberate: it is the one privilege that crosses the tenant boundary, so it
-must not be grantable by anything a compromised session could reach.
-
-To grant it, add the document by hand in the console under the user's auth uid.
-To revoke, delete the document — it takes effect on their next request, with no
-sign-out required.
-
-A super admin holds full read/write over every company, via a single scoped
-wildcard (`match /companies/{companyId}/{document=**}`) at the end of the
-companies block. That rule sits outside `companyActive()`, so a suspended
-workspace can always be reactivated.
-
-## Company lifecycle and plans
-
-Company docs carry two fields the app treats as optional, because every company
-created before this feature has neither:
-
-- `status` — `active` (default when absent) | `suspended` | `deleted`.
-  `companyActive()` in the rules blocks **writes** for anything not active.
-  Reads are deliberately left alone: rules `get()` calls are billed as document
-  reads, and gating reads too would be a large across-the-board cost for a
-  control that only needs to stop new data. A suspended tenant keeps read
-  access to its own books and is shown the reason.
-- `plan` — `{ planId, status, startedAt, note }`, defaulting to the free plan
-  when absent. **Nothing enforces a plan today**; `PlanDefinition.limits` is
-  carried but read by nothing. Paid tiers are added to `PlanCatalog`
-  (`lib/models/company_plan_model.dart`) and need no data migration.
-
-Deleting a company from the dashboard is a *soft* delete (sets `status`), which
-is reversible. The irreversible purge is a separate action, only reachable once
-a workspace is already deleted, and both require typing the workspace name.
-There are no backups configured on this project.
+Checking it, and what to do after a change, is in
+[docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md#checking). `./deploy_backend.sh` runs the
+tests and the exam before it deploys. The other way to host it is in
+[rag_backend/DEPLOY_INDIA.md](rag_backend/DEPLOY_INDIA.md).

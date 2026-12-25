@@ -7,10 +7,8 @@ class AiBackend {
     defaultValue: 'https://rag-backend-647731796550.asia-south1.run.app',
   );
 
-  static Future<Map<String, String>> headers([
-    String? companyIdOverride,
-  ]) async {
-    final companyId = companyIdOverride ?? DatabaseService().companyId;
+  static Future<Map<String, String>> headers() async {
+    final companyId = DatabaseService().companyId;
     if (companyId.isEmpty) {
       throw StateError('Workspace not ready: companyId is missing.');
     }

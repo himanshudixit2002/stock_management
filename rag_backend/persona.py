@@ -14,11 +14,10 @@ House rules:
 from __future__ import annotations
 
 import contextvars
-import naming
-import re
-from collections import Counter
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
+
+import money
 
 _TURN: contextvars.ContextVar = contextvars.ContextVar("nova_turn", default=0)
 _NAME: contextvars.ContextVar = contextvars.ContextVar("nova_name", default="")
@@ -75,12 +74,6 @@ def ask_product(op: str, quantity: Optional[int], hinglish: bool) -> str:
     )
 
 
-def ask_operation(product: str, hinglish: bool) -> str:
-    if hinglish:
-        return f"**{product}** ka kya karun: add, kam, ya order?"
-    return f"What should I do with **{product}**: add, take out, or order?"
-
-
 def ask_which(said: str, hinglish: bool) -> str:
     if hinglish:
         return pick((f"**{said}** mein se kaunsa?", f"**{said}** toh kai hain! Kaunsa wala?"))
@@ -92,6 +85,14 @@ def not_found(said: str, hinglish: bool) -> str:
     if hinglish:
         return pick((f"**{said}** apni shop mein nahi mila. Ek baar phir naam boliye?", f"Hmm, **{said}** list mein nahi hai. Kuch aur naam se hai kya?"))
     return pick((f"I can't find **{said}** in your shop. What else could it be called?", f"No **{said}** on your shelves. Say the name once more?"))
+
+
+def not_quite(said: str, near: str, hinglish: bool) -> str:
+    """Nothing is called that, only something that sounds like it."""
+    said = " ".join(w[:1].upper() + w[1:] for w in said.split())
+    if hinglish:
+        return f"**{said}** aapki list mein nahi mila. Kya aapka matlab **{near}** hai?"
+    return f"I can't find **{said}** in your list. Do you mean **{near}**?"
 
 
 def try_again(hinglish: bool) -> str:
@@ -134,9 +135,9 @@ def done(op: str, product: str, quantity: int, now: Any, hinglish: bool) -> str:
     who = ji(hinglish)
     if op == "order":
         return (
-            pick((f"Ho gaya{who}! **{quantity} {product}** ka order ready hai.", f"Done{who}! **{quantity} {product}** order mein daal diya."))
+            f"Ho gaya{who}! **{quantity} {product}** ka order ban gaya. Supplier ko **Purchase Orders** se bhej dijiye."
             if hinglish
-            else pick((f"Done{who}! Order for **{quantity} {product}** is ready.", f"All set{who}. **{quantity} {product}** on order."))
+            else f"Done{who}! The order for **{quantity} {product}** is written. Send it to the supplier from **Purchase Orders**."
         )
     if hinglish:
         return pick((
@@ -150,9 +151,7 @@ def done(op: str, product: str, quantity: int, now: Any, hinglish: bool) -> str:
 
 
 def _amount(value: Any) -> str:
-    import money
-
-    return money.money(float(value or 0))
+    return money.rupees(float(value or 0))
 
 
 def card(action: str, args: Dict[str, Any], title: str, hinglish: bool) -> str:
@@ -168,7 +167,7 @@ def card(action: str, args: Dict[str, Any], title: str, hinglish: bool) -> str:
     if action == "add_expense":
         amount, label = _amount(args.get("amount")), str(args.get("label") or "").lower()
         return (
-            f"**{amount}** {label + ' ka ' if label else ''}kharcha likh doon?"
+            f"**{amount}** ka kharcha{', ' + label if label else ''}. Likh doon?"
             if hinglish
             else f"**{amount}** spent{' on ' + label if label else ''}. Shall I note it?"
         )
@@ -204,39 +203,6 @@ def card(action: str, args: Dict[str, Any], title: str, hinglish: bool) -> str:
     return f"**{title}**. {go_ahead(hinglish)}"
 
 
-_ASKS_HI: Dict[Tuple[str, str], str] = {
-    ("record_payment", "customer"): "Kisne payment diya?",
-    ("record_payment", "amount"): "**{customer}** ne kitne diye?",
-    ("remind_customer", "customer"): "Kisko yaad dilana hai?",
-    ("add_expense", "amount"): "Kitna kharcha hua?",
-    ("add_expense", "label"): "Yeh kharcha kis cheez ka tha?",
-    ("set_credit", "customer"): "Kaunsa customer?",
-    ("set_credit", "limit"): "**{customer}** ki limit kitni rakhni hai?",
-    ("change_price", "amount"): "Naya rate kitna rakhna hai?",
-    ("change_price", "products"): "Kis cheez ka rate badalna hai?",
-    ("report_damage", "products"): "Kya kharab hua?",
-    ("report_damage", "quantity"): "Kitne kharab hue?",
-    ("report_damage", "location"): "Kahan pe kharab hua?",
-    ("add_customer", "name"): "Customer ka naam?",
-    ("add_customer", "phone"): "**{name}** ka phone number?",
-    ("add_supplier", "name"): "Supplier ka naam?",
-    ("add_supplier", "phone"): "**{name}** ka phone number?",
-    ("add_category", "name"): "Category ka naam kya rakhein?",
-    ("set_supplier", "supplier"): "Kaunsa supplier?",
-}
-
-
-def action_ask(action: str, slot: str, slots: Dict[str, Any], english: str, hinglish: bool) -> str:
-    """The question an action still needs answered. Figures in it stay below."""
-    line = _ASKS_HI.get((action, slot)) if hinglish else None
-    if line is None:
-        return english
-    try:
-        return line.format(**{k: v for k, v in slots.items() if v})
-    except KeyError:
-        return english
-
-
 def ready(hinglish: bool) -> str:
     """A yes, or an "ok", with nothing waiting for one."""
     if hinglish:
@@ -261,53 +227,6 @@ def dropped(hinglish: bool) -> str:
     if hinglish:
         return pick(("Theek hai, cancel kar diya. Kuch nahi badla.", "Koi baat nahi, cancel! Sab waisa hi hai."))
     return pick(("No problem, cancelled. Nothing was changed.", "Okay, cancelled. Nothing was changed."))
-
-
-# ---------------------------------------------------------------------------
-# Saying things the way people say them
-# ---------------------------------------------------------------------------
-
-# "₹60.00" is said "₹60". The 1.00 of "Rice 1.00 kg" is part of a name.
-_PAISE = re.compile(r"(\d)\.00\b(?!\s*(?:kg|gm?|ml|l|ltr)\b)", re.IGNORECASE)
-
-
-def _names(facts: Any) -> Dict[str, str]:
-    """What each product is called aloud, where that is not its whole name.
-
-    "Can't Hurt Me (Paperback)" is "Can't Hurt Me", unless two products would
-    then be called the same thing.
-    """
-    cached = getattr(facts, "_short_names", None)
-    if cached is None:
-        said = {p.name: naming.spoken_name(p.name) for p in facts.products}
-        count = Counter(naming.spoken_name(p.name) for p in facts.products)
-        cached = {full: short for full, short in said.items() if short != full and count[short] == 1}
-        try:
-            facts._short_names = cached
-        except Exception:
-            pass
-    return cached
-
-
-def naturally(text: str) -> str:
-    """The opening of an answer without the paise, as people say it.
-
-    Only the first paragraph. Tables and cards below it keep the paise, because
-    that is where someone checks before saying yes. Names are left exactly as
-    they were saved: "Floor Cleaner 1 L" is not "Floor Cleaner".
-    """
-    parts = text.split("\n\n")
-    at = next((i for i, part in enumerate(parts) if part.strip() and not part.startswith(("#", "|", ">"))), None)
-    if at is not None:
-        parts[at] = _PAISE.sub(r"\1", parts[at])
-    return "\n\n".join(parts)
-
-
-def in_short(line: str, facts: Any) -> str:
-    """[line] with its products called what people call them."""
-    for full, short in _names(facts).items():
-        line = line.replace(full, short)
-    return line
 
 
 # ---------------------------------------------------------------------------

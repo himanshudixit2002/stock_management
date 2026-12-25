@@ -11,6 +11,9 @@ import 'package:stock_management/services/nova_voice_service.dart';
 import 'package:stock_management/services/nova_voices.dart';
 import 'package:stock_management/widgets/ai/autonomous_dashboard_widget.dart';
 
+import '../helpers/firebase_test_setup.dart';
+import '../helpers/tips_shop.dart';
+
 class _StubVoiceService extends NovaVoiceService {
   _StubVoiceService({
     this.listening = false,
@@ -75,7 +78,6 @@ List<ChatMessage> _richMessages() => [
         '| Fresh Organic Apples (1kg box) | 4 | 30 |\n'
         '| Whole Milk Tetra Pack 1L | 0 | 48 |\n',
     role: ChatRole.assistant,
-    statsPayload: const {'total': 42, 'low': 7, 'out': 2, 'pending': 4},
     itemsPayload: const [
       {'name': 'Fresh Organic Apples (1kg box)', 'stock': 4, 'threshold': 15},
       {'name': 'Whole Milk Tetra Pack 1L', 'stock': 0, 'threshold': 20},
@@ -99,42 +101,34 @@ List<ChatMessage> _richMessages() => [
   ),
 ];
 
-NovaInsightsData _richInsights() => const NovaInsightsData(
-  anomalies: [
-    {
-      'product_name': 'Milk Tetra Pack 1L (Premium)',
-      'description':
-          'Unexpected stock drop of 24 units compared with 14-day trend',
-      'severity': 'CRITICAL',
-    },
-  ],
-  reorders: [
-    {
-      'product_name': 'Basmati Rice 5kg Family Bag',
-      'current_stock': 3,
-      'weekly_sales_velocity': 14,
-      'suggested_reorder_qty': 30,
-    },
-  ],
-  transfers: [
-    {
-      'product_name': 'Cold Pressed Mustard Oil 1L',
-      'suggested_transfer_qty': 12,
-      'from_location': 'Main Warehouse',
-      'to_location': 'Front Counter Store',
-    },
-  ],
-  forecasts: [
-    {
-      'product_name': 'Cooking Butter 500g',
-      'projected_30d_demand': 88,
-      'daily_sales_rate': 2.9,
-      'days_until_stockout': 4,
-    },
-  ],
-);
+/// One tip of each kind, with names that do not fit.
+TipsShop _richShop() {
+  const names = [
+    'Milk Tetra Pack 1L (Premium)',
+    'Tata Salt Vacuum Evaporated Iodised 1kg',
+    'Basmati Rice 5kg Family Bag',
+    'Cooking Butter 500g',
+    'Cold Pressed Mustard Oil 1L',
+  ];
+  return TipsShop([
+      TipsShop.product(names[0], at: {'Main Warehouse': 0}),
+      TipsShop.product(names[1], at: {'Main Warehouse': 90000}, cost: 24),
+      TipsShop.product(names[2], at: {'Main Warehouse': 3}),
+      TipsShop.product(names[3], at: {'Main Warehouse': 123456}),
+      TipsShop.product(
+        names[4],
+        at: {'Front Counter Store': 2, 'Main Warehouse': 123456},
+      ),
+    ])
+    ..sold = [
+      for (final name in names.take(4)) ...TipsShop.sells(name, 14),
+      ...TipsShop.sells(names[4], 14, at: 'Front Counter Store'),
+    ]
+    ..batches = [TipsShop.batch(names[3], 123456, 9)];
+}
 
 void main() {
+  setUpAll(setupFirebaseForTests);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final (label, size) in _viewports) {
@@ -238,7 +232,6 @@ void main() {
                       alignment: Alignment.bottomCenter,
                       child: NovaVoiceSheet(
                         startListening: false,
-                        canUseQuickCommand: true,
                         voiceService: voice,
                         seedMessages: [
                           ChatMessage(
@@ -294,8 +287,8 @@ void main() {
                   child: Scaffold(
                     body: SingleChildScrollView(
                       padding: const EdgeInsets.all(16),
-                      child: AutonomousDashboardWidget(
-                        loader: () async => _richInsights(),
+                      child: _richShop().around(
+                        const AutonomousDashboardWidget(),
                       ),
                     ),
                   ),
@@ -309,6 +302,12 @@ void main() {
               isNull,
               reason: 'hub $label ${brightness.name} $textScale',
             );
+            expect(find.text('5 things to look at'), findsOneWidget);
+            await tester.ensureVisible(find.text('Show all 5'));
+            await tester.tap(find.text('Show all 5'));
+            await tester.pump();
+            expect(find.textContaining('Move '), findsOneWidget);
+            expect(tester.takeException(), isNull);
           },
         );
       }

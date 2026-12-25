@@ -16,11 +16,10 @@ import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/debouncer.dart';
-import '../../utils/product_pace.dart';
 import '../../utils/product_tidy.dart';
+import '../../utils/shop_plan.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/floating_nav_padding.dart';
@@ -722,13 +721,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
   ];
 
   void _sort(String by) {
-    final sold = by == ProductSort.sellsMost
-        ? soldLately(
-            context.read<StockProvider>().recentTransactions,
-            now: DateTime.now(),
-          )
-        : const <String, int>{};
-    context.read<ProductProvider>().sortProducts(by, soldLately: sold);
+    final products = context.read<ProductProvider>();
+    final bySales = by == ProductSort.sellsMost;
+    products.sortProducts(
+      by,
+      perDay: {
+        if (bySales)
+          for (final line in shopPlan(context, listen: false).lines)
+            line.product.id: line.perDay,
+      },
+    );
+    if (!bySales || products.isFullCatalogLoaded) return;
+    // The plan knows only the products that are here, and the rest would stay
+    // at the end of the list. So it is asked again when they have come.
+    products.loadAnalytics().then((_) {
+      if (mounted && products.isFullCatalogLoaded && products.sortBy == by) {
+        _sort(by);
+      }
+    });
   }
 
   Widget _countAndSort(BuildContext context, ProductProvider products) {

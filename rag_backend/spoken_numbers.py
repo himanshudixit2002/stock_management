@@ -37,10 +37,12 @@ with open(os.path.join(os.path.dirname(__file__), "number_words.json"), encoding
     _SMALL = {_same_letters(w): int(n) for n, words in json.load(_handle).items() for w in words.split()}
 _HUNDRED = _word_set("hundred sau सौ हंड्रेड")
 _THOUSAND = _word_set("thousand hazaar hazar hajar हज़ार हजार थाउजेंड")
+_LAKH = _word_set("lakh lakhs lac lacs लाख")
+_CRORE = _word_set("crore crores karod करोड़ करोड")
 _DOZEN = _word_set("dozen dozens darjan darzan दर्जन दरजन डजन")
 _FRACTION = {
     w: value
-    for value, words in ((1.5, "dedh ded डेढ़ डेढ"), (2.5, "dhai adhai ढाई अढ़ाई"), (1.25, "sava सवा"), (0.5, "half aadha adha आधा हाफ"))
+    for value, words in ((1.5, "dedh ded derh डेढ़ डेढ"), (2.5, "dhai adhai ढाई अढ़ाई"), (1.25, "sava sawa सवा"), (0.5, "half aadha adha आधा हाफ"))
     for w in _word_set(words)
 }
 _AND_HALF = _word_set("saadhe sadhe sarhe saade sade साढ़े साढे")
@@ -62,7 +64,7 @@ COUNTED = _word_set(
 
 
 def _scale(word: str) -> int:
-    return 100 if word in _HUNDRED else 1000 if word in _THOUSAND else 12 if word in _DOZEN else 0
+    return 100 if word in _HUNDRED else 1000 if word in _THOUSAND else 100000 if word in _LAKH else 10000000 if word in _CRORE else 12 if word in _DOZEN else 0
 
 
 def _small(word: str) -> Optional[float]:
@@ -73,8 +75,9 @@ def _small(word: str) -> Optional[float]:
 
 # "do" is two, unless it is the end of "kar do" or the start of "do you have".
 _NOT_TWO_AFTER = _word_set(
-    "kar de rehne jaane chhod chhor rakh likh daal dal bata hata bana laga jod i you we they to can could please how "
-    "कर दे रहने जाने छोड़ छोड रख लिख डाल बता हटा बना लगा जोड़"
+    "kar de rehne jaane chhod chhor rakh likh daal dal bata hata bana laga jod nikaal nikal bhej bech mangwa manga badha ghata dikha khol chadha utha "
+    "i you we they to can could please how "
+    "कर दे रहने जाने छोड़ छोड रख लिख डाल बता हटा बना लगा जोड़ निकाल भेज बेच मंगवा मंगा बढ़ा घटा दिखा खोल चढ़ा उठा"
 )
 _NOT_TWO_BEFORE = _word_set("na naa ना not you i we it this that have know")
 
@@ -101,6 +104,7 @@ def words_of(said: str) -> List[str]:
     """[said] as words in one spelling, digits of any Indian script as 0-9."""
     text = "".join(str(int(ch)) if ch.isdigit() else ch for ch in said).replace("₹", " rs ").replace("/-", " rs ")
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    text = re.sub(r"(?<=\d)[kK]\b", " hazaar", text)              # "5k", as it is typed
     return [_same_letters(w) for w in re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+(?:[\u0900-\u0D7F]+[^\W\d_]*)*", text)]
 
 
@@ -135,13 +139,19 @@ def numbers_in(words: List[str]) -> List[Number]:
     i = 0
     while i < len(words):
         word, after = words[i], words[i + 1] if i + 1 < len(words) else ""
-        if word in _AND_HALF or word in _LESS_QUARTER:
+        # "Saadhe teen sau" is 350, "paune do sau" 175, "sava do hazaar" 2,250.
+        extra = 0.5 if word in _AND_HALF else -0.25 if word in _LESS_QUARTER else 0.25 if _FRACTION.get(word) == 1.25 else 0
+        if extra:
             base = _number_at(words, i + 1)
             if base is not None:
                 scale = _scale(words[i + 2]) if i + 2 < len(words) else 0
                 end = i + (3 if scale else 2)
-                keep((base + (0.5 if word in _AND_HALF else -0.25)) * (scale or 1), i, end)
+                keep((base + extra) * (scale or 1), i, end)
                 i = end
+                continue
+            if word in _LESS_QUARTER and _scale(after):
+                keep(0.75 * _scale(after), i, i + 2)              # "paune sau" is 75
+                i += 2
                 continue
         if word in _FRACTION:
             if _scale(after):
@@ -151,7 +161,7 @@ def numbers_in(words: List[str]) -> List[Number]:
             keep(_FRACTION[word], i, i + 1)
             i += 1
             continue
-        total, current, start = 0.0, None, i
+        total, current, start, last = 0.0, None, i, 0
         while i < len(words):
             n, scale = _number_at(words, i), _scale(words[i])
             if n is not None:
@@ -165,8 +175,9 @@ def numbers_in(words: List[str]) -> List[Number]:
                     break
             elif scale == 100 and (current or 0) < 100:
                 current = (current or 1) * 100
-            elif scale == 1000 and not total:
-                total, current = (current or 1) * 1000, None
+            elif scale >= 1000 and (not last or scale < last):
+                # "Ek lakh bees hazaar": each word for thousands is smaller than the one before.
+                total, current, last = total + (current or 1) * scale, None, scale
             elif scale == 12:
                 current = (current or 1) * 12
                 i += 1

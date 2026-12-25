@@ -12,6 +12,7 @@ import '../providers/customer_provider.dart';
 import '../providers/vendor_provider.dart';
 import '../services/billing_pdf_service.dart';
 import 'dialogs.dart';
+import 'shop_plan.dart';
 import 'whatsapp_share.dart';
 import '../widgets/show_sheet.dart';
 
@@ -245,9 +246,12 @@ Future<void> shareLowStockNudgeOnWhatsApp(
   final resolvedPhone = phone.isNotEmpty
       ? phone
       : vendorPhoneForProduct(context, products.first);
+  final lines = [
+    for (final p in products) productPlan(context, p, listen: false),
+  ];
   return _runShare(context, (language) async {
     final message = WhatsAppShare.buildLowStockNudgeMessages(
-      products: products,
+      lines: lines,
       bs: bs,
       language: language,
     );

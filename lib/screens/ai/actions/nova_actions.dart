@@ -12,6 +12,7 @@ import '../../../models/price_history_model.dart';
 import '../../../models/product_model.dart';
 import '../../../models/vendor_model.dart';
 import '../../../services/database_service.dart';
+import '../../../services/rag_api_service.dart';
 import '../../../utils/currency.dart';
 import '../../../utils/error_helpers.dart';
 
@@ -23,11 +24,13 @@ class NovaOutcome {
     this.wroteSome = false,
     this.undo,
     this.productIds = const [],
+    this.next,
   });
 
   const NovaOutcome.failed(this.message, {this.wroteSome = false})
     : ok = false,
       undo = null,
+      next = null,
       productIds = const [];
 
   /// Said in the chat afterwards.
@@ -42,6 +45,21 @@ class NovaOutcome {
 
   /// Products whose on-screen copies are now out of date.
   final List<String> productIds;
+
+  /// What Nova says next, when more was asked for in the same breath.
+  final RagResponse? next;
+
+  /// Nothing was written: the card can stay up, to be tried again.
+  bool get changedNothing => !ok && !wroteSome;
+
+  NovaOutcome followedBy(RagResponse? next) => NovaOutcome(
+    message,
+    ok: ok,
+    wroteSome: wroteSome,
+    undo: undo,
+    productIds: productIds,
+    next: next,
+  );
 }
 
 /// Carries out the cards Nova proposes (`rag_backend/actions.py`).

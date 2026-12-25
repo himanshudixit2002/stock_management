@@ -27,6 +27,24 @@ List<String> _tabled(WidgetTester tester) => [
     row.product.id,
 ];
 
+/// Has only its first products, until all of them are asked for.
+class _SlowProducts extends TestProducts {
+  _SlowProducts(super.items, {required this.rest});
+
+  final List<ProductModel> rest;
+  bool _full = false;
+
+  @override
+  bool get isFullCatalogLoaded => _full;
+
+  @override
+  Future<void> loadAnalytics({bool force = false}) async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    _full = true;
+    debugLoad([...analyticsProducts, ...rest]);
+  }
+}
+
 void main() {
   setUpAll(setupFirebaseForTests);
 
@@ -139,24 +157,46 @@ void main() {
   });
 
   group('sorting', () {
+    StockTransactionModel out(String id, int n) => StockTransactionModel(
+      id: '$id$n',
+      productId: id,
+      type: TransactionType.stockOut,
+      quantity: n,
+      userId: 'u',
+      date: DateTime.now().subtract(const Duration(days: 2)),
+    );
+
+    Future<void> bySales(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Change the order'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sells most'));
+      await tester.pump();
+    }
+
     testWidgets('by what sells most', (tester) async {
-      StockTransactionModel out(String id, int n) => StockTransactionModel(
-        id: '$id$n',
-        productId: id,
-        type: TransactionType.stockOut,
-        quantity: n,
-        userId: 'u',
-        date: DateTime.now().subtract(const Duration(days: 2)),
-      );
       final app = ProductTestApp(
         history: [out('coffee', 9), out('chai', 4), out('coffee', 3)],
       );
       await app.pump(tester, const ProductListScreen());
-      await tester.tap(find.byTooltip('Change the order'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sells most'));
+      await bySales(tester);
       await tester.pumpAndSettle();
       expect(_shown(tester).take(2), ['coffee', 'chai']);
+    });
+
+    testWidgets('by what sells most, also of what loads later', (tester) async {
+      final app = ProductTestApp(
+        products: _SlowProducts(
+          [shopProduct('chai', 'Chai'), shopProduct('salt', 'Salt')],
+          rest: [shopProduct('milk', 'Milk')],
+        ),
+        history: [out('chai', 4), out('milk', 30)],
+      );
+      await app.pump(tester, const ProductListScreen());
+      await bySales(tester);
+      expect(_shown(tester), ['chai', 'salt']);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['milk', 'chai', 'salt']);
     });
 
     test('every order is steady and complete', () {
