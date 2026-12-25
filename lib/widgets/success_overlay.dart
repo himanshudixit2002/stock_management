@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
+import 'desk/marigold_key.dart';
 
 class _CheckPainter extends CustomPainter {
   final double progress;
@@ -102,6 +103,7 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
   @override
   void initState() {
     super.initState();
+    MarigoldKey.tickShows();
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
@@ -150,6 +152,7 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
 
   @override
   void dispose() {
+    MarigoldKey.tickGoes();
     _dismissTimer?.cancel();
     _controller.dispose();
     _checkController.dispose();

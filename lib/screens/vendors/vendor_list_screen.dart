@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -8,16 +9,23 @@ import '../../config/theme.dart';
 import '../../models/vendor_model.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/billing_provider.dart';
+import '../../providers/billing_settings_provider.dart';
+import '../../providers/product_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
-import '../../widgets/scroll_to_top_button.dart';
+import '../../widgets/show_sheet.dart';
 
 // Vendor routes registered in app.dart onGenerateRoute
 
@@ -74,6 +82,8 @@ class _VendorListScreenState extends State<VendorListScreen> {
       _statusFilter != _StatusFilter.all || _minRating > 0;
 
   List<VendorModel> _applyFiltersAndSort(List<VendorModel> vendors) {
+    // A computer sorts with the headings of the table.
+    final sort = Desk.of(context) ? _VendorSort.nameAsc : _sort;
     var result = vendors.where((v) {
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
@@ -95,7 +105,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
     }).toList();
 
     result.sort(
-      (a, b) => switch (_sort) {
+      (a, b) => switch (sort) {
         _VendorSort.nameAsc => a.name.toLowerCase().compareTo(
           b.name.toLowerCase(),
         ),
@@ -116,7 +126,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
     var tempStatus = _statusFilter;
     var tempRating = _minRating;
 
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -136,16 +146,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppTheme.dividerC(context),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+                    Center(child: const SheetHandle(width: 36)),
                     const SizedBox(height: 16),
                     Row(
                       children: [
@@ -259,36 +260,49 @@ class _VendorListScreenState extends State<VendorListScreen> {
     final nothingYet =
         filtered.isEmpty && _searchQuery.isEmpty && !_hasActiveFilters;
     final side = Responsive.horizontalPadding(context);
+    final desk = Desk.of(context);
+    final search = TextField(
+      decoration: InputDecoration(
+        hintText: 'Search by name or phone',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: desk,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      onChanged: (v) => setState(() => _searchQuery = v),
+    );
 
     return AppScreenScaffold(
       icon: Icons.store_rounded,
       title: 'Suppliers (${vendors.length})',
-      actions: [
-        PopupMenuButton<_VendorSort>(
-          icon: const Icon(Icons.swap_vert_rounded),
-          tooltip: 'Sort',
-          onSelected: (v) => setState(() => _sort = v),
-          itemBuilder: (_) => [
-            _sortMenuItem(_VendorSort.nameAsc),
-            _sortMenuItem(_VendorSort.nameDesc),
-            const PopupMenuDivider(),
-            _sortMenuItem(_VendorSort.ratingHigh),
-            _sortMenuItem(_VendorSort.ratingLow),
-            const PopupMenuDivider(),
-            _sortMenuItem(_VendorSort.leadShort),
-            _sortMenuItem(_VendorSort.leadLong),
-          ],
-        ),
-        IconButton(
-          icon: Badge(
-            isLabelVisible: _hasActiveFilters,
-            smallSize: 8,
-            child: const Icon(Icons.tune_rounded),
-          ),
-          tooltip: 'Filter',
-          onPressed: _showFilterSheet,
-        ),
-      ],
+      // On a computer the headings sort, and the choices stand over the table.
+      actions: desk
+          ? null
+          : [
+              PopupMenuButton<_VendorSort>(
+                icon: const Icon(Icons.swap_vert_rounded),
+                tooltip: 'Sort',
+                onSelected: (v) => setState(() => _sort = v),
+                itemBuilder: (_) => [
+                  _sortMenuItem(_VendorSort.nameAsc),
+                  _sortMenuItem(_VendorSort.nameDesc),
+                  const PopupMenuDivider(),
+                  _sortMenuItem(_VendorSort.ratingHigh),
+                  _sortMenuItem(_VendorSort.ratingLow),
+                  const PopupMenuDivider(),
+                  _sortMenuItem(_VendorSort.leadShort),
+                  _sortMenuItem(_VendorSort.leadLong),
+                ],
+              ),
+              IconButton(
+                icon: Badge(
+                  isLabelVisible: _hasActiveFilters,
+                  smallSize: 8,
+                  child: const Icon(Icons.tune_rounded),
+                ),
+                tooltip: 'Filter',
+                onPressed: _showFilterSheet,
+              ),
+            ],
       body: Column(
         children: [
           if (vendorProvider.errorMessage != null)
@@ -305,18 +319,14 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 8),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Search by name or phone',
-                prefixIcon: Icon(Icons.search_rounded),
-                contentPadding: EdgeInsets.symmetric(vertical: 12),
-              ),
-              onChanged: (v) => setState(() => _searchQuery = v),
+          if (desk) ...[
+            if (vendorProvider.isLoading || !nothingYet) _tools(search),
+          ] else
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+              child: search,
             ),
-          ),
-          if (_hasActiveFilters || _sort != _VendorSort.nameAsc)
+          if (!desk && (_hasActiveFilters || _sort != _VendorSort.nameAsc))
             _ActiveFilterChips(
               statusFilter: _statusFilter,
               minRating: _minRating,
@@ -356,32 +366,183 @@ class _VendorListScreenState extends State<VendorListScreen> {
                             .companyId,
                       );
                     },
-                    child: RecordList(
+                    child: Records<VendorModel>(
                       controller: _scrollController,
-                      count: filtered.length,
-                      card: (_, i) => _VendorCard(vendor: filtered[i]),
+                      records: filtered,
+                      idOf: (vendor) => vendor.id,
+                      onOpen: (vendor) => _open(context, vendor),
+                      columns: desk ? _columns(context) : const [],
+                      card: (_, vendor) => _VendorCard(vendor: vendor),
                     ),
                   ),
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          ScrollToTopButton(controller: _scrollController),
-          if (canAdd && (vendorProvider.isLoading || !nothingYet)) ...[
-            const SizedBox(height: 8),
-            FloatingActionButton.extended(
+      toTop: _scrollController,
+      floatingActionButton: canAdd && (vendorProvider.isLoading || !nothingYet)
+          ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addVendor),
               tooltip: 'Add Supplier',
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add Supplier'),
-            ),
-          ],
-        ],
-      ),
+            )
+          : null,
     );
+  }
+
+  static void _open(BuildContext context, VendorModel vendor) => openRecord(
+    context,
+    AppRoutes.vendorDetail,
+    arguments: vendor,
+    id: vendor.id,
+  );
+
+  /// What the sheet with the filters has, in one line beside the search.
+  Widget _tools(Widget search) => ListTools(
+    search: search,
+    chips: [
+      for (final status in _StatusFilter.values)
+        ChoiceChip(
+          label: Text(status.label),
+          selected: _statusFilter == status,
+          onSelected: (_) => setState(() => _statusFilter = status),
+        ),
+    ],
+    end: PopupMenuButton<int>(
+      tooltip: 'How good they are',
+      onSelected: (stars) => setState(() => _minRating = stars),
+      itemBuilder: (_) => [
+        for (var stars = 0; stars <= 5; stars++)
+          CheckedPopupMenuItem(
+            value: stars,
+            checked: stars == _minRating,
+            child: Text(_starsLabel(stars)),
+          ),
+      ],
+      child: MenuChoice(_starsLabel(_minRating)),
+    ),
+  );
+
+  static String _starsLabel(int stars) =>
+      stars == 0 ? 'Any number of stars' : _starsOrMore(stars);
+
+  List<RecordColumn<VendorModel>> _columns(BuildContext context) {
+    // What is owed to each, and when they last sent something with a bill.
+    final owed = <String, double>{};
+    final last = <String, DateTime>{};
+    final bills =
+        context.watch<BillingSettingsProvider>().billingEnabled &&
+        FeatureVisibility.watch(context).allowsId('invoices');
+    if (bills) {
+      for (final bill in context.watch<BillingProvider>().invoices) {
+        if (!bill.isPurchase) continue;
+        final id = bill.vendorId;
+        owed[id] = (owed[id] ?? 0) + bill.outstanding;
+        if (bill.isDraft || bill.isCancelled) continue;
+        final before = last[id];
+        if (before == null || bill.invoiceDate.isAfter(before)) {
+          last[id] = bill.invoiceDate;
+        }
+      }
+    }
+    // Of their goods, how many are at their limit.
+    final low = <String, int>{};
+    for (final p in context.watch<ProductProvider>().analyticsProducts) {
+      if (p.preferredVendorId.isEmpty || !p.needsReorder) continue;
+      low[p.preferredVendorId] = (low[p.preferredVendorId] ?? 0) + 1;
+    }
+    final symbol = Money.symbolOf(context);
+    return [
+      RecordColumn(
+        'Supplier',
+        flex: 3,
+        by: (v) => v.name.trim().toLowerCase(),
+        cell: (context, v) => NameCell(
+          v.name.trim().isEmpty ? 'No name' : v.name,
+          picture: LetterBlock(v.name, size: 36),
+          line: [
+            if (!v.isActive) 'Not active',
+            if (!Records.roomFor(context, 1000)) v.contactName,
+            if (!Records.roomFor(context, 720)) v.phone,
+          ].where((s) => s.trim().isNotEmpty).join(', '),
+        ),
+      ),
+      RecordColumn(
+        'Talk to',
+        from: 1000,
+        by: (v) => v.contactName.isEmpty ? null : v.contactName.toLowerCase(),
+        cell: (_, v) => TextCell(v.contactName),
+      ),
+      RecordColumn(
+        'Phone',
+        width: 112,
+        from: 720,
+        by: (v) => v.phone.isEmpty ? null : v.phone,
+        cell: (_, v) => TextCell(v.phone),
+      ),
+      RecordColumn(
+        'Address',
+        flex: 3,
+        from: 1400,
+        by: (v) => v.address.trim().isEmpty ? null : v.address.toLowerCase(),
+        cell: (_, v) => TextCell(v.address.replaceAll('\n', ', ')),
+      ),
+      RecordColumn(
+        'Stars',
+        width: 84,
+        from: 860,
+        by: (v) => v.rating <= 0 ? null : -v.rating,
+        cell: (_, v) => v.rating.round() <= 0
+            ? const TextCell('')
+            : SupplierStars(v.rating.round(), size: 15),
+      ),
+      RecordColumn(
+        'Comes in',
+        width: 74,
+        from: 600,
+        by: (v) => v.leadTimeDays <= 0 ? null : v.leadTimeDays,
+        cell: (_, v) => TextCell(switch (v.leadTimeDays) {
+          <= 0 => '',
+          1 => '1 day',
+          final days => '$days days',
+        }),
+      ),
+      if (bills)
+        RecordColumn(
+          'Last bill',
+          width: 96,
+          from: 1100,
+          by: (v) => last[v.id],
+          cell: (_, v) => TextCell(switch (last[v.id]) {
+            null => '',
+            final day => AppDates.day.format(day),
+          }),
+        ),
+      if (low.isNotEmpty)
+        RecordColumn(
+          'Running low',
+          width: 86,
+          end: true,
+          by: (v) => low[v.id] ?? 0,
+          cell: (context, v) => FigureCell(
+            low[v.id] == null ? null : '${low[v.id]}',
+            color: AppTheme.warning(context),
+          ),
+        ),
+      if (bills)
+        RecordColumn(
+          'You owe',
+          width: 108,
+          end: true,
+          by: (v) => owed[v.id] ?? 0,
+          cell: (context, v) => FigureCell(
+            (owed[v.id] ?? 0) > 0
+                ? Money.withSymbol(symbol, owed[v.id]!, decimals: 0)
+                : null,
+            color: AppTheme.danger(context),
+          ),
+        ),
+    ];
   }
 
   PopupMenuEntry<_VendorSort> _sortMenuItem(_VendorSort sort) => PopupMenuItem(
@@ -490,7 +651,7 @@ class _VendorCard extends StatelessWidget {
       ],
       onTap: () {
         HapticFeedback.lightImpact();
-        context.pushAppRoute(AppRoutes.vendorDetail, extra: vendor);
+        _VendorListScreenState._open(context, vendor);
       },
     );
   }

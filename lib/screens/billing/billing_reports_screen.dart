@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,7 +12,10 @@ import '../../services/aging_service.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/tax_name.dart';
+import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../reports/aging_screen.dart' show lateParts;
 import '../reports/report_data.dart';
@@ -31,9 +36,11 @@ class BillingReportsScreen extends StatelessWidget {
     final billing = context.watch<BillingProvider>();
     final report = watchReports(context).report;
     final symbol = Money.symbolOf(context);
+    final page = MediaQuery.sizeOf(context).width;
+    final desk = ReportPage.onDesk(context) && page >= 860;
     return ReportPage(
       title: 'Bills and payments',
-      maxWidth: 980,
+      maxWidth: desk ? ReportPage.widest : 980,
       actions: [
         const HideAmountsButton(),
         IconButton(
@@ -47,7 +54,38 @@ class BillingReportsScreen extends StatelessWidget {
           ProviderErrorBanner(message: billing.errorMessage!),
         if (billing.isLoading && billing.invoices.isEmpty)
           const ShimmerLoading(itemCount: 4)
-        else ...[
+        else if (desk) ...[
+          _sales(context, report, symbol),
+          if (page >= 1400)
+            // What is open, by whom, and what came in with its tax.
+            ReportColumns(
+              shares: const [5, 5, 4],
+              [
+                [_owed(context, billing.invoices, symbol)],
+                [..._who(context, billing.invoices, symbol)],
+                [
+                  _received(context, report, symbol),
+                  _tax(context, report, symbol),
+                  _bought(context, billing.invoices, report, symbol),
+                ],
+              ],
+            )
+          else
+            ReportColumns(
+              shares: const [5, 4],
+              [
+                [
+                  _owed(context, billing.invoices, symbol),
+                  ..._who(context, billing.invoices, symbol),
+                ],
+                [
+                  _received(context, report, symbol),
+                  _tax(context, report, symbol),
+                  _bought(context, billing.invoices, report, symbol),
+                ],
+              ],
+            ),
+        ] else ...[
           _sales(context, report, symbol),
           _owed(context, billing.invoices, symbol),
           LayoutBuilder(
@@ -189,6 +227,70 @@ class BillingReportsScreen extends StatelessWidget {
     );
   }
 
+  /// The biggest names behind those two sums. On a phone they are one page
+  /// further, under "See who".
+  List<Widget> _who(
+    BuildContext context,
+    List<InvoiceModel> invoices,
+    String symbol,
+  ) {
+    const service = AgingService();
+    final now = DateTime.now();
+    final vis = FeatureVisibility.watch(context);
+    if (!vis.allowsId('aging')) return const [];
+    Widget card(String title, List<PartyAging> rows, {required bool sales}) {
+      final late = {
+        for (final r in rows)
+          r.partyId: r.invoices
+              .map((i) => now.difference(i.dueDate).inDays)
+              .fold(0, math.max),
+      };
+      return ReportCard(
+        title: title,
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+        child: Column(
+          children: [
+            for (final r in rows.take(6))
+              _Who(
+                name: r.partyName,
+                amount: reportMoney(symbol, r.total),
+                late: late[r.partyId]!,
+                onTap:
+                    sales &&
+                        vis.allowsId('customers') &&
+                        r.invoices.first.partyId.isNotEmpty
+                    ? () => openRecord(
+                        context,
+                        AppRoutes.customerDetail,
+                        arguments: r.partyId,
+                        id: r.partyId,
+                      )
+                    : null,
+              ),
+            if (rows.length > 6)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
+                child: AnswerLine(
+                  'And ${rows.length - 6} more',
+                  reportMoney(
+                    symbol,
+                    rows.skip(6).fold(0.0, (a, r) => a + r.total),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final collect = service.build(invoices, sales: true, asOf: now);
+    final pay = service.build(invoices, sales: false, asOf: now);
+    return [
+      if (collect.isNotEmpty) card('Who owes you', collect, sales: true),
+      if (pay.isNotEmpty) card('Whom you owe', pay, sales: false),
+    ];
+  }
+
   Widget _received(BuildContext context, ShopReport report, String symbol) {
     final parts = paymentsByName(report.received);
     return ReportCard(
@@ -284,6 +386,71 @@ class BillingReportsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Somebody with open bills, how late, and how much.
+class _Who extends StatelessWidget {
+  const _Who({
+    required this.name,
+    required this.amount,
+    required this.late,
+    this.onTap,
+  });
+
+  final String name;
+  final String amount;
+  final int late;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(0, 7, 8, 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: NameCell(
+              name.trim().isEmpty ? 'No name' : name,
+              picture: LetterBlock(name, size: 36),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              AmountText(
+                amount,
+                cap: 150,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTheme.tabular,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+              Text(
+                late <= 0
+                    ? 'not late'
+                    : late == 1
+                    ? '1 day late'
+                    : '$late days late',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: late > 60
+                      ? AppTheme.danger(context)
+                      : late > 0
+                      ? AppTheme.warning(context)
+                      : AppTheme.textTer(context),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// `18%`, not `18.0%`.

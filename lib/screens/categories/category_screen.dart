@@ -13,11 +13,14 @@ import '../../widgets/not_found_state.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/success_overlay.dart';
 import '../../config/theme.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../config/permissions.dart';
 import '../../utils/debouncer.dart';
 
@@ -29,6 +32,9 @@ class CategoryScreen extends StatefulWidget {
 }
 
 class _CategoryScreenState extends State<CategoryScreen> {
+  /// Few and short columns. Wider, a name and its figure are far apart.
+  static const double _deskWidth = 1064;
+
   final _searchController = TextEditingController();
   String _searchQuery = '';
   final _searchDebounce = Debouncer();
@@ -62,11 +68,35 @@ class _CategoryScreenState extends State<CategoryScreen> {
         : categories
               .where((c) => c.name.toLowerCase().contains(_searchQuery))
               .toList();
-    final side = Responsive.sideInPage(context, 860);
+    final desk = Desk.of(context);
+    final side = desk
+        ? Responsive.horizontalPadding(context)
+        : Responsive.sideInPage(context, 860);
+    final search = TextField(
+      controller: _searchController,
+      onChanged: _onSearchChanged,
+      decoration: InputDecoration(
+        hintText: 'Search categories...',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.clear_rounded),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              )
+            : null,
+        isDense: desk,
+        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
+      ),
+    );
 
     return AppScreenScaffold(
       icon: Icons.category_rounded,
       title: 'Categories (${categories.length})',
+      maxWidth: _deskWidth,
       shimmerLayout: ShimmerLayout.listTile,
       isLoading: categoryProvider.isLoading,
       isEmpty: categories.isEmpty,
@@ -86,32 +116,18 @@ class _CategoryScreenState extends State<CategoryScreen> {
               onPressed: () => _showAddEditDialog(context),
               tooltip: 'Add Category',
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add'),
+              label: Text(desk ? 'Add category' : 'Add'),
             )
           : null,
       body: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 12, side, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              decoration: InputDecoration(
-                hintText: 'Search categories...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.clear_rounded),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-              ),
+          if (desk)
+            ListTools(search: search)
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 12, side, 8),
+              child: search,
             ),
-          ),
           Expanded(
             child: filtered.isEmpty
                 ? NotFoundState(
@@ -126,35 +142,123 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       );
                       await Future.delayed(const Duration(milliseconds: 500));
                     },
-                    child: ListView.builder(
-                      padding: EdgeInsets.fromLTRB(side, 4, side, 96),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        final cat = filtered[index];
-                        return AnimatedListItem(
-                          index: index,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _CategoryCard(
-                              category: cat,
-                              products: productCounts[cat.name] ?? 0,
-                              onEdit: canManageCategories
-                                  ? () => _showAddEditDialog(
-                                      context,
-                                      category: cat,
-                                    )
-                                  : null,
-                              onDelete: canManageCategories
-                                  ? () => _confirmDelete(context, cat)
-                                  : null,
-                            ),
+                    child: desk
+                        ? _table(filtered, productCounts, canManageCategories)
+                        : ListView.builder(
+                            padding: EdgeInsets.fromLTRB(side, 4, side, 96),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final cat = filtered[index];
+                              return AnimatedListItem(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _CategoryCard(
+                                    category: cat,
+                                    products: productCounts[cat.name] ?? 0,
+                                    onEdit: canManageCategories
+                                        ? () => _showAddEditDialog(
+                                            context,
+                                            category: cat,
+                                          )
+                                        : null,
+                                    onDelete: canManageCategories
+                                        ? () => _confirmDelete(context, cat)
+                                        : null,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _table(
+    List<CategoryModel> categories,
+    Map<String, int> counts,
+    bool canManage,
+  ) {
+    // Of the goods in each, how many are at their limit.
+    final low = <String, int>{};
+    for (final p in context.watch<ProductProvider>().analyticsProducts) {
+      if (p.needsReorder) {
+        low[p.categoryName] = (low[p.categoryName] ?? 0) + 1;
+      }
+    }
+    return Records<CategoryModel>(
+      top: 4,
+      records: categories,
+      idOf: (cat) => cat.id,
+      onOpen: canManage
+          ? (cat) => _showAddEditDialog(context, category: cat)
+          : null,
+      columns: [
+        RecordColumn(
+          'Category',
+          flex: 2,
+          by: (cat) => cat.name.toLowerCase(),
+          cell: (context, cat) => NameCell(
+            cat.name,
+            picture: ProductAvatar(
+              look: ProductLook.named(cat.name, category: cat.name),
+              size: 36,
+            ),
+            line: Records.roomFor(context, 720) ? null : cat.description,
+          ),
+        ),
+        if (categories.any((cat) => cat.description.isNotEmpty))
+          RecordColumn(
+            'What is in it',
+            flex: 3,
+            from: 720,
+            cell: (_, cat) => TextCell(cat.description),
+          ),
+        RecordColumn(
+          'Added on',
+          width: 100,
+          from: 900,
+          by: (cat) => cat.createdAt,
+          cell: (_, cat) => TextCell(AppDates.day.format(cat.createdAt)),
+        ),
+        RecordColumn(
+          'Products',
+          width: 76,
+          end: true,
+          by: (cat) => counts[cat.name] ?? 0,
+          cell: (_, cat) => FigureCell('${counts[cat.name] ?? 0}'),
+        ),
+        if (low.isNotEmpty)
+          RecordColumn(
+            'Running low',
+            width: 90,
+            end: true,
+            by: (cat) => low[cat.name] ?? 0,
+            cell: (context, cat) => FigureCell(
+              low[cat.name] == null ? null : '${low[cat.name]}',
+              color: AppTheme.warning(context),
+            ),
+          ),
+        if (canManage)
+          RecordColumn(
+            '',
+            width: 40,
+            cell: (_, cat) => _CategoryMenu(
+              onEdit: () => _showAddEditDialog(context, category: cat),
+              onDelete: () => _confirmDelete(context, cat),
+            ),
+          ),
+      ],
+      card: (_, cat) => _CategoryCard(
+        category: cat,
+        products: counts[cat.name] ?? 0,
+        onEdit: canManage
+            ? () => _showAddEditDialog(context, category: cat)
+            : null,
+        onDelete: canManage ? () => _confirmDelete(context, cat) : null,
       ),
     );
   }
@@ -428,43 +532,50 @@ class _CategoryCard extends StatelessWidget {
     note: products == 1 ? 'product' : 'products',
     trailing: onEdit == null
         ? null
-        : PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'edit') {
-                onEdit?.call();
-              } else if (value == 'delete') {
-                onDelete?.call();
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Edit'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delete_rounded,
-                      size: 18,
-                      color: AppTheme.danger(context),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Delete',
-                      style: TextStyle(color: AppTheme.danger(context)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        : _CategoryMenu(onEdit: onEdit, onDelete: onDelete),
+  );
+}
+
+class _CategoryMenu extends StatelessWidget {
+  const _CategoryMenu({required this.onEdit, required this.onDelete});
+
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    onSelected: (value) {
+      if (value == 'edit') {
+        onEdit?.call();
+      } else if (value == 'delete') {
+        onDelete?.call();
+      }
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(
+        value: 'edit',
+        child: Row(
+          children: [
+            Icon(Icons.edit_rounded, size: 18),
+            SizedBox(width: 8),
+            Text('Edit'),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: 'delete',
+        child: Row(
+          children: [
+            Icon(
+              Icons.delete_rounded,
+              size: 18,
+              color: AppTheme.danger(context),
+            ),
+            const SizedBox(width: 8),
+            Text('Delete', style: TextStyle(color: AppTheme.danger(context))),
+          ],
+        ),
+      ),
+    ],
   );
 }

@@ -41,7 +41,11 @@ enum ShopDetail {
 /// The shop's own card: how much of it is filled in, and the next thing to add.
 /// It goes away once everything is there.
 class ShopCard extends StatelessWidget {
-  const ShopCard({super.key});
+  const ShopCard({super.key, this.onOpen});
+
+  /// Opens the settings of bills at the part with the next detail. Without it
+  /// they open as a page over this one.
+  final void Function(String anchor)? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -68,15 +72,19 @@ class ShopCard extends StatelessWidget {
           child: InkWell(
             key: const Key('shop-card'),
             borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-            onTap: () => Navigator.pushNamed(
-              context,
-              AppRoutes.billingSettings,
-              arguments: switch (next) {
+            onTap: () {
+              final anchor = switch (next) {
                 ShopDetail.upi => 'billing.bank',
                 ShopDetail.taxNumber => 'billing.tax',
                 _ => 'billing.business',
-              },
-            ),
+              };
+              if (onOpen case final onOpen?) return onOpen(anchor);
+              Navigator.pushNamed(
+                context,
+                AppRoutes.billingSettings,
+                arguments: anchor,
+              );
+            },
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
               child: Row(

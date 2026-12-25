@@ -1202,7 +1202,11 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: dividerColor),
         ),
-        todayForegroundColor: WidgetStateProperty.all(peacock),
+        // On its own circle, which is peacock too, it could not be read.
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? Colors.white : peacock,
+        ),
         todayBorder: const BorderSide(color: peacock, width: 1.2),
         dayForegroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
@@ -1781,7 +1785,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: darkDividerStrong),
         ),
-        todayForegroundColor: WidgetStateProperty.all(primaryLight),
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? darkBg : primaryLight,
+        ),
         todayBorder: const BorderSide(color: primaryLight, width: 1.2),
         dayForegroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return darkBg;

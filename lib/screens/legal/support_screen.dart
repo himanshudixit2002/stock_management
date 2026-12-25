@@ -4,7 +4,11 @@ import '../../utils/responsive.dart';
 import '../../utils/url_helper.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/nova_says.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import '../help/open_answers.dart';
+import '../settings/settings_page_shell.dart';
 import 'legal_widgets.dart';
 
 class SupportScreen extends StatelessWidget {
@@ -12,39 +16,59 @@ class SupportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final contact = [
+      const NovaSays(
+        title: 'We are here to help',
+        text: 'Ask us, tell us what is wrong, or what you wish for.',
+      ),
+      const SizedBox(height: 12),
+      FadeSlideIn(index: 1, child: _buildContactSection(context)),
+    ];
+    const asked = SectionHeader(title: 'What people ask');
+    return PageScaffold(
+      maxWidth: settingsWidth,
       appBar: AppBar(title: const Text('Support')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 12,
-              ),
-              physics: Responsive.scrollPhysics(context),
-              children: [
-                const NovaSays(
-                  title: 'We are here to help',
-                  text: 'Ask us, tell us what is wrong, or what you wish for.',
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                maxWidth: settingsWidth,
+                sideWidth: 360,
+                main: const [
+                  asked,
+                  SizedBox(height: 4),
+                  OpenAnswers(_faqItems),
+                ],
+                side: [
+                  ...contact,
+                  const SizedBox(height: 24),
+                  legalFooter(context),
+                ],
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  child: ListView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Responsive.horizontalPadding(context),
+                      vertical: 12,
+                    ),
+                    physics: Responsive.scrollPhysics(context),
+                    children: [
+                      ...contact,
+                      const SizedBox(height: 16),
+                      asked,
+                      const SizedBox(height: 4),
+                      FadeSlideIn(index: 2, child: _buildFaqSection(context)),
+                      const SizedBox(height: 24),
+                      FadeSlideIn(index: 3, child: legalFooter(context)),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                FadeSlideIn(index: 1, child: _buildContactSection(context)),
-                const SizedBox(height: 16),
-                const SectionHeader(title: 'What people ask'),
-                const SizedBox(height: 4),
-                FadeSlideIn(index: 2, child: _buildFaqSection(context)),
-                const SizedBox(height: 24),
-                FadeSlideIn(index: 3, child: legalFooter(context)),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }

@@ -16,12 +16,14 @@ import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../utils/desk.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/product_tidy.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/floating_nav_padding.dart';
+import '../../widgets/page_scaffold.dart' show PageHead;
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/shimmer_loading.dart';
@@ -342,7 +344,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
     ProductModel? open,
   ) {
     final rights = ProductRights.watch(context);
-    final pad = layout == ProductListLayout.rows ? 16.0 : 24.0;
+    // On a computer in line with every other page.
+    final pad = Desk.hasMenu(context)
+        ? 32.0
+        : layout == ProductListLayout.rows
+        ? 16.0
+        : 24.0;
     final modes = QuickStockMode.allowed(
       context.watch<AuthProvider>().currentUser,
     );
@@ -398,12 +405,17 @@ class _ProductListScreenState extends State<ProductListScreen> {
       placement: FeaturePlacement.tabShortcut,
     );
     final wide = layout != ProductListLayout.rows;
-    final title = AppTheme.display(20, color: AppTheme.textPri(context));
+    final desk = Desk.hasMenu(context);
+    final title = AppTheme.display(
+      desk ? 24 : 20,
+      color: AppTheme.textPri(context),
+    );
     return SliverAppBar(
       pinned: true,
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: AppTheme.surface(context),
+      toolbarHeight: desk ? PageHead.height : kToolbarHeight,
+      backgroundColor: desk ? AppTheme.bg(context) : AppTheme.surface(context),
       surfaceTintColor: Colors.transparent,
       titleSpacing: Navigator.canPop(context) || _picking ? 0 : pad,
       leading: _picking
@@ -469,7 +481,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     ),
                 ],
               ),
-              SizedBox(width: wide ? 12 : 0),
+              SizedBox(width: desk ? 24 : (wide ? 12 : 0)),
             ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(62),

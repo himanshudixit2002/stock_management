@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../utils/invoice_print_format.dart';
 import '../utils/responsive.dart';
+import 'show_sheet.dart';
 
 /// Lets the shopkeeper pick A4, 58mm, or 80mm before a counter print.
 Future<InvoicePrintFormat?> showInvoicePrintFormatSheet(
@@ -11,7 +12,7 @@ Future<InvoicePrintFormat?> showInvoicePrintFormatSheet(
   bool includeA4 = true,
   String title = 'Print format',
 }) {
-  return showModalBottomSheet<InvoicePrintFormat>(
+  return showSheet<InvoicePrintFormat>(
     context: context,
     backgroundColor: AppTheme.surface(context),
     constraints: Responsive.sheetConstraints(context),
@@ -55,16 +56,7 @@ class InvoicePrintFormatSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 48,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppTheme.dividerStrongC(context),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
+            Center(child: const SheetHandle(width: 48)),
             const SizedBox(height: 14),
             Text(
               title,

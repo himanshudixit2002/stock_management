@@ -11,8 +11,13 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/brand/nova_says.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/show_sheet.dart';
 import '../../config/app_navigation.dart';
+import '../settings/settings_page_shell.dart';
+import 'open_answers.dart';
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
@@ -136,38 +141,59 @@ class HelpScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
+    final start = [
+      const NovaSays(
+        title: 'New here?',
+        text: 'Do these four things, and your shop is ready.',
+      ),
+      const SizedBox(height: 12),
+      FadeSlideIn(child: _buildQuickStartSection(context)),
+    ];
+    final stuck = [
+      const SectionHeader(title: 'Still stuck?'),
+      const SizedBox(height: 4),
+      _buildContactSection(context),
+    ];
+    const asked = SectionHeader(title: 'What shops ask most');
 
-    return Scaffold(
+    return PageScaffold(
+      maxWidth: settingsWidth,
       appBar: AppBar(title: const Text('Help & Support')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
-              physics: Responsive.scrollPhysics(context),
-              children: [
-                const NovaSays(
-                  title: 'New here?',
-                  text: 'Do these four things, and your shop is ready.',
+        child: FormSides.fitsIn(context)
+            ? FormSides(
+                maxWidth: settingsWidth,
+                sideWidth: 360,
+                main: [
+                  asked,
+                  const SizedBox(height: 4),
+                  OpenAnswers([
+                    for (final item in _faqItems) (item.question, item.answer),
+                  ]),
+                ],
+                side: [...start, const SizedBox(height: 16), ...stuck],
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+                    physics: Responsive.scrollPhysics(context),
+                    children: [
+                      ...start,
+                      const SizedBox(height: 16),
+                      asked,
+                      const SizedBox(height: 4),
+                      FadeSlideIn(index: 1, child: _buildFaqSection(context)),
+                      const SizedBox(height: 16),
+                      ...stuck,
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                FadeSlideIn(child: _buildQuickStartSection(context)),
-                const SizedBox(height: 16),
-                const SectionHeader(title: 'What shops ask most'),
-                const SizedBox(height: 4),
-                FadeSlideIn(index: 1, child: _buildFaqSection(context)),
-                const SizedBox(height: 16),
-                const SectionHeader(title: 'Still stuck?'),
-                const SizedBox(height: 4),
-                _buildContactSection(context),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }
@@ -258,7 +284,7 @@ class HelpScreen extends StatelessWidget {
 /// Firestore via [FeedbackService]; if that write fails (e.g. rules not yet
 /// deployed) the user is offered an email fallback so feedback is never lost.
 Future<void> showFeedbackSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

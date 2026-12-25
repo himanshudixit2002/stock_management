@@ -25,13 +25,17 @@ import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/product_look.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../utils/upi_payment_helper.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/upi_qr_view.dart';
@@ -42,6 +46,7 @@ import '../../widgets/sheet_fields.dart';
 import '../../widgets/success_overlay.dart';
 import 'record_payment_sheet.dart';
 import 'widgets/row_amount.dart';
+import '../../widgets/show_sheet.dart';
 import '../../utils/currency.dart';
 
 class InvoiceDetailScreen extends StatelessWidget {
@@ -58,7 +63,7 @@ class InvoiceDetailScreen extends StatelessWidget {
 
     if (invoice == null) {
       if (billing.isLoading) {
-        return Scaffold(
+        return PageScaffold(
           appBar: AppBar(title: const Text('Invoice')),
           body: ListView(
             padding: EdgeInsets.fromLTRB(
@@ -71,7 +76,7 @@ class InvoiceDetailScreen extends StatelessWidget {
           ),
         );
       }
-      return Scaffold(
+      return PageScaffold(
         appBar: AppBar(title: const Text('Invoice')),
         body: billing.errorMessage != null
             ? EmptyStateWidget(
@@ -107,10 +112,22 @@ class InvoiceDetailScreen extends StatelessWidget {
     final canCreate =
         user?.hasPermission(AppPermissions.createInvoices) ?? false;
 
+    // A draft takes no payment: the button ended in an error.
+    final takesPayment =
+        !invoice.isPaid &&
+        !invoice.isDraft &&
+        !invoice.isCancelled &&
+        !invoice.isCreditNote &&
+        !invoice.isDebitNote &&
+        !invoice.isNonTaxDocument &&
+        bs.enablePaymentTracking &&
+        canRecordPayments;
+
     return PermissionGate(
       permission: AppPermissions.viewInvoices,
       featureName: 'Invoice',
-      child: Scaffold(
+      child: PageScaffold(
+        maxWidth: FormSides.widest,
         appBar: AppBar(
           // The whole number, in smaller letters when it is long. It stands
           // nowhere else on the page.
@@ -259,116 +276,123 @@ class InvoiceDetailScreen extends StatelessWidget {
         ),
         body: Container(
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.formMaxWidth(context),
-              ),
-              child: ListView(
-                // The payment bar is a bottomNavigationBar, so the body already
-                // ends above it; the extra 80 px only left an empty band.
-                padding: EdgeInsets.fromLTRB(
-                  Responsive.horizontalPadding(context),
-                  12,
-                  Responsive.horizontalPadding(context),
-                  24,
-                ),
-                children: [
-                  _buildLeadPanel(context, invoice, bs, sym),
-                  const SizedBox(height: 12),
-                  _buildBillPanel(context, invoice, bs, sym),
-                  if (_shouldShowUpiQr(invoice, bs)) ...[
-                    const SizedBox(height: 12),
-                    _buildUpiPaymentCard(context, invoice, bs, sym),
-                  ] else if (_shouldShowPaymentReminder(invoice)) ...[
-                    const SizedBox(height: 12),
-                    _buildPaymentReminderCard(context, invoice, bs),
-                  ],
-                  if (invoice.irn.isNotEmpty ||
-                      invoice.eWayBillNumber.isNotEmpty ||
-                      invoice.vehicleNumber.isNotEmpty ||
-                      invoice.transporterName.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _buildComplianceCard(context, invoice),
-                  ],
-                  if (invoice.notes.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    GlassSectionCard(
-                      title: 'Notes',
-                      child: Text(
-                        invoice.notes,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.45,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (invoice.linkedSalesOrderId.isNotEmpty ||
-                      invoice.linkedPurchaseOrderId.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _buildLinkedOrders(context, invoice),
-                  ],
-                  const SizedBox(height: 8),
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: invoice.id));
-                        showInfoSnackBar(context, 'Document ID copied');
-                      },
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('Copy document ID'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: _buildParts(
+            context,
+            invoice,
+            bs,
+            sym,
+            // Beside the bill where there are two halves, else under the thumb.
+            payment: FormSides.fitsIn(context) && takesPayment
+                ? _paymentButton(context, invoice, sym)
+                : null,
           ),
         ),
-        bottomNavigationBar:
-            // A draft takes no payment: the button ended in an error.
-            (!invoice.isPaid &&
-                !invoice.isDraft &&
-                !invoice.isCancelled &&
-                !invoice.isCreditNote &&
-                !invoice.isDebitNote &&
-                !invoice.isNonTaxDocument &&
-                bs.enablePaymentTracking &&
-                canRecordPayments)
-            ? SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    8,
-                    Responsive.horizontalPadding(context),
-                    8,
-                  ),
-                  // As wide as the invoice above it, not the whole window.
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: Responsive.formMaxWidth(context),
-                      ),
-                      child: ShimmerButton.child(
-                        onPressed: () => _showPaymentSheet(context, invoice),
-                        // Drawn smaller before it is cut: the amount is at
-                        // the end.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Record payment, '
-                            '${Money.withSymbol(sym, invoice.amountDue)} due',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+        bottomNavigationBar: takesPayment && !FormSides.fitsIn(context)
+            ? BottomActionBar(
+                // As wide as the invoice above it, not the whole window.
+                maxWidth: Responsive.formMaxWidth(context),
+                minimum: EdgeInsets.symmetric(
+                  horizontal: Responsive.horizontalPadding(context),
+                  vertical: 8,
                 ),
+                child: _paymentButton(context, invoice, sym),
               )
             : null,
       ),
+    );
+  }
+
+  Widget _paymentButton(
+    BuildContext context,
+    InvoiceModel invoice,
+    String sym,
+  ) => ShimmerButton.child(
+    onPressed: () => _showPaymentSheet(context, invoice),
+    // Drawn smaller before it is cut: the amount is at the end.
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        'Record payment, ${Money.withSymbol(sym, invoice.amountDue)} due',
+      ),
+    ),
+  );
+
+  /// The paper on the left, and on the right who it is for, what is still to
+  /// pay and how to ask for it.
+  Widget _buildParts(
+    BuildContext context,
+    InvoiceModel invoice,
+    BillingSettings bs,
+    String sym, {
+    required Widget? payment,
+  }) {
+    const gap = SizedBox(height: 12);
+    final lead = _buildLeadPanel(context, invoice, bs, sym);
+    final bill = _buildBillPanel(context, invoice, bs, sym);
+    final ask = _shouldShowUpiQr(invoice, bs)
+        ? _buildUpiPaymentCard(context, invoice, bs, sym)
+        : _shouldShowPaymentReminder(invoice)
+        ? _buildPaymentReminderCard(context, invoice, bs)
+        : null;
+    final rest = <Widget>[
+      if (invoice.irn.isNotEmpty ||
+          invoice.eWayBillNumber.isNotEmpty ||
+          invoice.vehicleNumber.isNotEmpty ||
+          invoice.transporterName.isNotEmpty) ...[
+        gap,
+        _buildComplianceCard(context, invoice),
+      ],
+      if (invoice.notes.isNotEmpty) ...[
+        gap,
+        GlassSectionCard(
+          title: 'Notes',
+          child: Text(
+            invoice.notes,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+        ),
+      ],
+      if (invoice.linkedSalesOrderId.isNotEmpty ||
+          invoice.linkedPurchaseOrderId.isNotEmpty) ...[
+        gap,
+        _buildLinkedOrders(context, invoice),
+      ],
+      const SizedBox(height: 8),
+      Center(
+        child: TextButton.icon(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: invoice.id));
+            showInfoSnackBar(context, 'Document ID copied');
+          },
+          icon: const Icon(Icons.copy_rounded, size: 16),
+          label: const Text('Copy document ID'),
+        ),
+      ),
+    ];
+    return FormSides(
+      padding: EdgeInsets.fromLTRB(
+        Responsive.horizontalPadding(context),
+        12,
+        Responsive.horizontalPadding(context),
+        24,
+      ),
+      main: [bill, ...rest],
+      side: [
+        lead,
+        if (payment != null) ...[gap, payment],
+        if (ask != null) ...[gap, ask],
+      ],
+      narrow: [
+        lead,
+        gap,
+        bill,
+        if (ask != null) ...[gap, ask],
+        ...rest,
+      ],
     );
   }
 
@@ -441,7 +465,7 @@ class InvoiceDetailScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (Responsive.isMobile(context)) ...[
+          if (Responsive.isMobile(context) || Desk.of(context)) ...[
             amount,
             line,
             party,
@@ -1359,18 +1383,20 @@ class InvoiceDetailScreen extends StatelessWidget {
         }
         break;
       case 'cancel':
+        // Its own context: beside the list the page has another navigator, and the
+        // answer closed the bill in place of the question.
         final confirm = await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
+          builder: (question) => AlertDialog(
             title: const Text('Cancel Invoice?'),
             content: const Text('You cannot undo this.'),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(question, false),
                 child: const Text('No'),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(question, true),
                 child: const Text('Yes, Cancel'),
               ),
             ],
@@ -1394,16 +1420,16 @@ class InvoiceDetailScreen extends StatelessWidget {
       case 'delete':
         final confirm = await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
+          builder: (question) => AlertDialog(
             title: const Text('Delete Invoice?'),
             content: const Text('This draft invoice will be deleted forever.'),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(question, false),
                 child: const Text('No'),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(question, true),
                 child: Text(
                   'Delete',
                   style: TextStyle(color: AppTheme.danger(context)),
@@ -1439,7 +1465,7 @@ class InvoiceDetailScreen extends StatelessWidget {
       text: invoice.distanceKm > 0 ? '${invoice.distanceKm}' : '',
     );
 
-    final action = await showModalBottomSheet<String>(
+    final action = await showSheet<String>(
       context: context,
       isScrollControlled: true,
       constraints: Responsive.sheetConstraints(context),
@@ -1668,7 +1694,7 @@ class InvoiceDetailScreen extends StatelessWidget {
   }
 
   void _showPaymentSheet(BuildContext context, InvoiceModel invoice) {
-    showModalBottomSheet(
+    showSheet(
       context: context,
       constraints: Responsive.sheetConstraints(context),
       isScrollControlled: true,

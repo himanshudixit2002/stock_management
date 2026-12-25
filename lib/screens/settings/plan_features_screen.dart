@@ -16,7 +16,10 @@ import '../../utils/date_formats.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/brand/toy_elephant.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import 'settings_page_shell.dart';
 
 /// Formats a plan price.
 ///
@@ -79,7 +82,48 @@ class PlanFeaturesScreen extends StatelessWidget {
         )
         .length;
 
-    return Scaffold(
+    final card = _PlanCard(
+      plan: plan,
+      productCount: productCount,
+      available: available,
+      total: FeatureMap.all.length,
+    );
+    final features = [
+      Text('What you can use', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 2),
+      Text(
+        'Tap a line to see what is in it.',
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+      ),
+      const SizedBox(height: 10),
+      GlassPanel(
+        useContentVariant: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+          child: Column(
+            children: [
+              for (final (i, category)
+                  in FeatureCategory.values
+                      .where(grouped.containsKey)
+                      .indexed) ...[
+                if (i > 0) const Divider(),
+                _CategoryBlock(
+                  category: category,
+                  entries: grouped[category]!,
+                  permissions: permissions,
+                  gates: gates,
+                  plan: plan,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+    final side = Responsive.horizontalPadding(context);
+
+    return PageScaffold(
+      maxWidth: settingsWidth,
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.workspace_premium_rounded,
@@ -88,67 +132,12 @@ class PlanFeaturesScreen extends StatelessWidget {
         ),
       ),
       body: SafeArea(
-        // Settings-page width and padding, like the other settings pages.
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                Responsive.horizontalPadding(context),
-                12,
-                Responsive.horizontalPadding(context),
-                32,
-              ),
-              children: [
-                _PlanCard(
-                  plan: plan,
-                  productCount: productCount,
-                  available: available,
-                  total: FeatureMap.all.length,
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  'What you can use',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Tap a line to see what is in it.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                GlassPanel(
-                  useContentVariant: true,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                    child: Column(
-                      children: [
-                        for (final (i, category)
-                            in FeatureCategory.values
-                                .where(grouped.containsKey)
-                                .indexed) ...[
-                          if (i > 0) const Divider(),
-                          _CategoryBlock(
-                            category: category,
-                            entries: grouped[category]!,
-                            permissions: permissions,
-                            gates: gates,
-                            plan: plan,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        child: FormSides(
+          maxWidth: settingsWidth,
+          padding: EdgeInsets.fromLTRB(side, 12, side, 32),
+          main: features,
+          side: [card],
+          narrow: [card, const SizedBox(height: 22), ...features],
         ),
       ),
     );

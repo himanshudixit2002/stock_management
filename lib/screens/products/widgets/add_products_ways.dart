@@ -5,6 +5,7 @@ import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/app_list_row.dart';
+import '../../../widgets/show_sheet.dart';
 import '../../bills/bill_scan_flow.dart';
 
 /// Every way to get products in, easiest first.
@@ -114,16 +115,17 @@ Future<void> showAddProductsSheet(BuildContext context) async {
     await Navigator.pushNamed(context, AppRoutes.addProduct);
     return;
   }
-  await showModalBottomSheet<void>(
+  await showSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     constraints: Responsive.sheetConstraints(context),
     builder: (sheet) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppTheme.spacingMD,
-          0,
+          // Where a phone has the handle.
+          SheetInMiddle.isHere(sheet) ? AppTheme.spacingLG : 0,
           AppTheme.spacingMD,
           AppTheme.spacingLG,
         ),

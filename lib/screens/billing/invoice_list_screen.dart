@@ -10,14 +10,16 @@ import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../utils/invoice_search.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/desk/record_pane.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../utils/currency.dart';
@@ -262,22 +264,131 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       );
     }
 
-    return RecordList(
+    return Records<InvoiceModel>(
       // The totals are for every bill of the chosen kind. Over a list of only
       // the late ones they would be read as the total of the late ones.
       head: _statusFilter == null && _searchQuery.isEmpty
           ? _buildTotals(billing, sym)
           : null,
-      count: invoices.length,
+      records: invoices,
+      idOf: (invoice) => invoice.id,
+      onOpen: (invoice) => _open(context, invoice),
+      columns: _columns(sym),
       top: 4,
       bottom: bottomPad,
-      card: (context, i) => _InvoiceCard(
-        invoice: invoices[i],
+      card: (context, invoice) => _InvoiceCard(
+        invoice: invoice,
         symbol: sym,
-        statusColor: _statusColor(context, invoices[i].status),
+        badges: _badges(context, invoice),
       ),
     );
   }
+
+  List<RecordColumn<InvoiceModel>> _columns(String sym) => [
+    RecordColumn(
+      _typeFilter == InvoiceType.purchase ||
+              _typeFilter == InvoiceType.debitNote
+          ? 'Supplier'
+          : 'Customer',
+      flex: 3,
+      by: (i) => i.partyName.trim().toLowerCase(),
+      cell: (context, i) {
+        final name = i.partyName.trim();
+        return NameCell(
+          name.isEmpty ? 'No name' : name,
+          picture: LetterBlock(name.isEmpty ? i.invoiceNumber : name, size: 36),
+          line: [
+            if (_typeFilter == null && !i.isSales) i.typeLabel,
+            if (!Records.roomFor(context, 720)) i.invoiceNumber,
+          ].join(' '),
+        );
+      },
+    ),
+    RecordColumn(
+      'Number',
+      width: 104,
+      from: 720,
+      by: (i) => i.invoiceNumber,
+      cell: (_, i) => TextCell(i.invoiceNumber),
+    ),
+    RecordColumn(
+      'Date',
+      width: 100,
+      from: 600,
+      by: (i) => i.invoiceDate,
+      cell: (_, i) => TextCell(AppDates.day.format(i.invoiceDate)),
+    ),
+    RecordColumn(
+      'Pay by',
+      width: 100,
+      from: 1060,
+      by: (i) => i.dueDate,
+      cell: (_, i) => TextCell(
+        i.isPaid || i.isCancelled || i.isNonTaxDocument || i.isCreditNote
+            ? ''
+            : AppDates.day.format(i.dueDate),
+      ),
+    ),
+    RecordColumn(
+      'State',
+      width: 116,
+      by: (i) => i.statusLabel,
+      cell: (context, i) => _badges(context, i, kind: false).last,
+    ),
+    RecordColumn(
+      'Left to pay',
+      width: 112,
+      end: true,
+      from: 820,
+      by: _due,
+      cell: (context, i) => FigureCell(
+        _due(i) <= 0 ? null : Money.withSymbol(sym, _due(i)),
+        color: AppTheme.danger(context),
+      ),
+    ),
+    RecordColumn(
+      'Total',
+      width: 112,
+      end: true,
+      by: (i) => i.grandTotal,
+      cell: (_, i) => FigureCell(Money.withSymbol(sym, i.grandTotal)),
+    ),
+  ];
+
+  /// A cancelled bill still carries what it once asked for. Nobody owes it.
+  static double _due(InvoiceModel invoice) =>
+      invoice.isCancelled ? 0 : invoice.amountDue;
+
+  List<Widget> _badges(
+    BuildContext context,
+    InvoiceModel invoice, {
+    bool kind = true,
+  }) {
+    // A credit note is money we owe back. It cannot be paid late to us.
+    final daysLate = invoice.isCreditNote ? 0 : invoice.overdueDays;
+    return [
+      // Nearly every bill is a sale, so only another kind is worth a word.
+      if (kind && !invoice.isSales)
+        StatusBadge(invoice.typeLabel, color: AppTheme.textSec(context)),
+      if (!invoice.isOverdue || daysLate == 0)
+        StatusBadge(
+          invoice.statusLabel,
+          color: _statusColor(context, invoice.status),
+        ),
+      if (daysLate > 0)
+        StatusBadge(
+          daysLate == 1 ? '1 day late' : '$daysLate days late',
+          color: AppTheme.danger(context),
+        ),
+    ];
+  }
+
+  static void _open(BuildContext context, InvoiceModel invoice) => openRecord(
+    context,
+    AppRoutes.invoiceDetail,
+    arguments: invoice.id,
+    id: invoice.id,
+  );
 
   Widget _buildTotals(BillingProvider billing, String sym) {
     List<InvoiceModel> source = billing.invoices;
@@ -292,6 +403,37 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         .fold(0.0, (s, i) => s + i.amountPaid);
     return _Totals(symbol: sym, billed: invoiced, paid: received);
   }
+
+  /// One line: search, the states, and what kind of bill.
+  Widget _tools(Widget search) => ListTools(
+    search: search,
+    chips: [
+      ChoiceChip(
+        label: const Text('All'),
+        selected: _statusFilter == null,
+        onSelected: (_) => setState(() => _statusFilter = null),
+      ),
+      for (final status in InvoiceStatus.values)
+        ChoiceChip(
+          label: Text(InvoiceModel.labelFor(status)),
+          selected: _statusFilter == status,
+          onSelected: (_) => setState(() => _statusFilter = status),
+        ),
+    ],
+    end: PopupMenuButton<(String, InvoiceType?)>(
+      tooltip: 'What kind of bill',
+      onSelected: (kind) => setState(() => _typeFilter = kind.$2),
+      itemBuilder: (_) => [
+        for (final kind in _kinds)
+          CheckedPopupMenuItem(
+            value: kind,
+            checked: kind.$2 == _typeFilter,
+            child: Text(kind.$1),
+          ),
+      ],
+      child: MenuChoice(_kinds.firstWhere((kind) => kind.$2 == _typeFilter).$1),
+    ),
+  );
 
   Widget _buildFilters() {
     final hPad = Responsive.horizontalPadding(context);
@@ -316,6 +458,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       ),
       onChanged: (v) => setState(() => _searchQuery = v.trim()),
     );
+    if (Desk.of(context)) return _tools(search);
     final kinds = _Choices<InvoiceType?>(
       options: _kinds,
       chosen: _typeFilter,
@@ -355,7 +498,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   }
 }
 
-/// One line of choices, which can be pulled sideways when it is too long.
+/// One line of choices, which can be pulled sideways when it is too long. A
+/// phone has two of them; on a computer the kinds are a list that opens.
 class _Choices<T> extends StatelessWidget {
   const _Choices({
     required this.options,
@@ -465,22 +609,19 @@ class _Totals extends StatelessWidget {
 class _InvoiceCard extends StatelessWidget {
   final InvoiceModel invoice;
   final String symbol;
-  final Color statusColor;
+  final List<Widget> badges;
 
   const _InvoiceCard({
     required this.invoice,
     required this.symbol,
-    required this.statusColor,
+    required this.badges,
   });
 
   @override
   Widget build(BuildContext context) {
     final name = invoice.partyName.trim();
     final date = AppDates.day.format(invoice.invoiceDate);
-    // A cancelled bill still carries what it once asked for. Nobody owes it.
-    final due = invoice.isCancelled ? 0.0 : invoice.amountDue;
-    // A credit note is money we owe back. It cannot be paid late to us.
-    final daysLate = invoice.isCreditNote ? 0 : invoice.overdueDays;
+    final due = _InvoiceListScreenState._due(invoice);
     return RecordCard(
       leading: LetterBlock(name.isEmpty ? invoice.invoiceNumber : name),
       title: name.isEmpty ? invoice.invoiceNumber : name,
@@ -492,23 +633,8 @@ class _InvoiceCard extends StatelessWidget {
           ? 'Due ${Money.withSymbol(symbol, due)}'
           : 'Not paid',
       noteColor: AppTheme.danger(context),
-      badges: [
-        // Nearly every bill is a sale, so only another kind is worth a word.
-        if (!invoice.isSales)
-          StatusBadge(invoice.typeLabel, color: AppTheme.textSec(context)),
-        if (!invoice.isOverdue || daysLate == 0)
-          StatusBadge(invoice.statusLabel, color: statusColor),
-        if (daysLate > 0)
-          StatusBadge(
-            daysLate == 1 ? '1 day late' : '$daysLate days late',
-            color: AppTheme.danger(context),
-          ),
-      ],
-      onTap: () => Navigator.pushNamed(
-        context,
-        AppRoutes.invoiceDetail,
-        arguments: invoice.id,
-      ),
+      badges: badges,
+      onTap: () => _InvoiceListScreenState._open(context, invoice),
     );
   }
 }

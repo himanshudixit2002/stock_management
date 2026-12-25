@@ -22,6 +22,7 @@ import '../../widgets/form_section.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/product_visuals.dart';
+import '../../widgets/records.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -30,6 +31,7 @@ import '../../widgets/animated_list_item.dart';
 import '../../widgets/animations.dart';
 import '../../config/app_navigation.dart';
 import '../../services/unit_conversion_planner.dart';
+import '../stock/widgets/stock_desk.dart';
 import 'bulk_edit_validation.dart';
 
 class BulkEditScreen extends StatefulWidget {
@@ -65,6 +67,9 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
   final _thresholdController = TextEditingController();
 
   bool _isApplying = false;
+
+  /// On a computer: the table shows the chosen ones and no others.
+  late bool _onlyChosen = widget.initialIds.isNotEmpty;
 
   @override
   void initState() {
@@ -226,13 +231,23 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       final updated = written == 1
           ? '1 product updated'
           : '$written products updated';
-      showSuccessOverlay(
-        context,
-        message: awaitingConversion == 0
-            ? updated
-            : '$updated · $awaitingConversion to convert in Settings › '
-                  'Unit conversions',
-      );
+      final done = awaitingConversion == 0
+          ? updated
+          : '$updated · $awaitingConversion to convert in Settings › '
+                'Unit conversions';
+      if (widget.initialIds.isEmpty && tableFitsBeside(context)) {
+        // On a computer it is ready for the next ones at once.
+        showSaved(context, done);
+        setState(() {
+          _selectedProductIds.clear();
+          _selectedFields.clear();
+          _newCategory = _newCompany = _newSize = null;
+          _thresholdController.clear();
+          _onlyChosen = false;
+        });
+      } else {
+        showSuccessOverlay(context, message: done);
+      }
     } catch (e) {
       if (!mounted) return;
       showErrorSnackBar(
@@ -280,26 +295,236 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
         onButtonPressed: () => context.pushAppRoute(AppRoutes.addProduct),
       ),
       // Nothing to act on until the catalog is here.
-      bottomNavigationBar: (isEmpty || loading) ? null : _buildBottomBar(),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final side = math.max(
-            Responsive.horizontalPadding(context),
-            (box.maxWidth - _maxWidth) / 2,
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, 8, side, 12),
-                child: _buildStepIndicator(),
-              ),
-              Expanded(child: _buildStepContent(products, side)),
-            ],
-          );
-        },
-      ),
+      bottomNavigationBar: isEmpty || loading || tableFitsBeside(context)
+          ? null
+          : _buildBottomBar(),
+      body: tableFitsBeside(context)
+          ? _buildDesk(context, products)
+          : LayoutBuilder(
+              builder: (context, box) {
+                final side = math.max(
+                  Responsive.horizontalPadding(context),
+                  (box.maxWidth - _maxWidth) / 2,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(side, 8, side, 12),
+                      child: _buildStepIndicator(),
+                    ),
+                    Expanded(child: _buildStepContent(products, side)),
+                  ],
+                );
+              },
+            ),
     );
+  }
+
+  /// On a computer nothing needs steps: the products are a table, what changes
+  /// stands beside them, and the new value is seen in the rows before saving.
+  Widget _buildDesk(BuildContext context, List<ProductModel> products) {
+    final found = [
+      for (final p in _found(products))
+        if (!_onlyChosen || _selectedProductIds.contains(p.id)) p,
+    ];
+    final count = _selectedProducts.length;
+    final ready = count > 0 && _fieldsMissingValues().isEmpty;
+    final room = Responsive.horizontalPadding(context);
+    final quiet = TextStyle(
+      fontSize: 13.5,
+      height: 1.4,
+      color: AppTheme.textTer(context),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: Column(
+            children: [
+              ListTools(
+                search: _searchField(),
+                searchWidth: 280,
+                chips: [
+                  FilterChip(
+                    label: const Text('Only chosen'),
+                    selected: _onlyChosen,
+                    onSelected: (on) => setState(() => _onlyChosen = on),
+                  ),
+                ],
+                end: Row(
+                  spacing: 4,
+                  children: [
+                    _chosenCount(context),
+                    _allButton({for (final p in found) p.id}),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: found.isEmpty
+                    ? Center(
+                        child: Text(
+                          _onlyChosen && _selectedProductIds.isEmpty
+                              ? 'None chosen yet'
+                              : 'No product has this name.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      )
+                    : Records<ProductModel>(
+                        records: found,
+                        idOf: (p) => p.id,
+                        top: 0,
+                        columns: _columns,
+                        onOpen: (p) => _choose(p.id),
+                        // Two halves are wide enough for the table.
+                        card: (context, p) => ListTile(title: _productName(p)),
+                      ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: 340 + room,
+          child: ListView(
+            primary: false,
+            padding: EdgeInsets.fromLTRB(0, 4, room, 32),
+            children: [
+              DeskPanel(
+                title: 'What to change',
+                gap: 16,
+                children: [
+                  Text(
+                    'Only what you fill in changes. The rest stays as it is.',
+                    style: quiet,
+                  ),
+                  ..._valueFields(context, all: true),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ShimmerButton(
+                label: _isApplying ? 'Saving…' : _applyLabel(),
+                icon: Icons.check_rounded,
+                onPressed: _isApplying || !ready || _selectedFields.isEmpty
+                    ? null
+                    : _askAndApply,
+              ),
+              if (count == 0 || _selectedFields.isEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  count == 0
+                      ? 'Choose at least one product'
+                      : 'Choose at least one thing to change',
+                  textAlign: TextAlign.center,
+                  style: quiet,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _choose(String id) => setState(() {
+    if (!_selectedProductIds.remove(id)) _selectedProductIds.add(id);
+  });
+
+  /// What the last step of the phone shows: what is written, and to how many.
+  Future<void> _askAndApply() async {
+    final n = _selectedProducts.length;
+    final sure = await showConfirmDialog(
+      context,
+      title: n == 1 ? 'Change 1 product?' : 'Change $n products?',
+      message: [
+        for (final (label, value) in _changes) '$label: $value',
+      ].join('\n'),
+      confirmLabel: 'Change',
+      icon: Icons.edit_note_rounded,
+      iconColor: AppTheme.indigoColor,
+    );
+    if (sure && mounted) await _apply();
+  }
+
+  List<RecordColumn<ProductModel>> get _columns {
+    // In a chosen row the new value stands where the old one was.
+    Widget cell(ProductModel p, String field, String now, String? then) {
+      final changes =
+          then != null &&
+          then.isNotEmpty &&
+          _selectedFields.contains(field) &&
+          _selectedProductIds.contains(p.id) &&
+          then != now;
+      return Builder(
+        builder: (context) => TextCell(
+          changes ? then : now,
+          strong: changes,
+          color: changes ? AppTheme.primaryText(context) : null,
+        ),
+      );
+    }
+
+    return [
+      RecordColumn(
+        'Product',
+        flex: 4,
+        by: (p) => p.name.toLowerCase(),
+        cell: (context, p) => Row(
+          children: [
+            Checkbox(
+              value: _selectedProductIds.contains(p.id),
+              onChanged: (_) => _choose(p.id),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: NameCell(
+                p.name,
+                picture: ProductAvatar.of(p, size: 36),
+                line: Records.roomFor(context, 860)
+                    ? null
+                    : p.formatQuantity(p.quantity),
+              ),
+            ),
+          ],
+        ),
+      ),
+      RecordColumn(
+        'Category',
+        by: (p) => p.categoryName.isEmpty ? null : p.categoryName.toLowerCase(),
+        cell: (_, p) => cell(p, 'category', p.categoryName, _newCategory),
+      ),
+      RecordColumn(
+        'Company / Brand',
+        from: 700,
+        by: (p) => p.company.isEmpty ? null : p.company.toLowerCase(),
+        cell: (_, p) => cell(p, 'company', p.company, _newCompany),
+      ),
+      RecordColumn(
+        'Sub-Category',
+        from: 800,
+        by: (p) => p.size.isEmpty ? null : p.size.toLowerCase(),
+        cell: (_, p) => cell(p, 'size', p.size, _newSize),
+      ),
+      RecordColumn(
+        'In stock',
+        width: 100,
+        end: true,
+        from: 860,
+        by: (p) => p.quantity,
+        cell: (_, p) => FigureCell(p.formatQuantity(p.quantity), strong: false),
+      ),
+      RecordColumn(
+        'Low stock limit',
+        width: 104,
+        end: true,
+        by: (p) => p.lowStockThreshold,
+        cell: (_, p) => cell(
+          p,
+          'threshold',
+          '${p.lowStockThreshold}',
+          _thresholdController.text,
+        ),
+      ),
+    ];
   }
 
   Widget _buildStepIndicator() {
@@ -409,74 +634,84 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
   );
 
-  Widget _buildStep1(List<ProductModel> products, double side) {
+  List<ProductModel> _found(List<ProductModel> products) {
     final lower = _searchController.text.trim().toLowerCase();
-    final filtered = lower.isEmpty
-        ? products
-        : products
-              .where(
-                (p) =>
-                    p.name.toLowerCase().contains(lower) ||
-                    p.categoryName.toLowerCase().contains(lower),
-              )
-              .toList();
-    final chosen = _selectedProductIds.length;
-    // "All" is all that is in view: after a search for soap it means the soaps,
-    // and not the whole shop.
-    final shown = {for (final p in filtered) p.id};
+    if (lower.isEmpty) return products;
+    return [
+      for (final p in products)
+        if (p.name.toLowerCase().contains(lower) ||
+            p.categoryName.toLowerCase().contains(lower))
+          p,
+    ];
+  }
+
+  Widget _searchField() => TextField(
+    // Kept for the way back to this step: the list stayed narrowed by a word
+    // that was no longer in the field.
+    controller: _searchController,
+    decoration: InputDecoration(
+      hintText: 'Search products...',
+      prefixIcon: const Icon(Icons.search_rounded),
+      suffixIcon: _searchController.text.trim().isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.close_rounded, size: 18),
+              onPressed: () => setState(_searchController.clear),
+            ),
+      isDense: true,
+    ),
+    onChanged: (_) => setState(() {}),
+  );
+
+  /// "All" is all that is in view: after a search for soap it means the soaps,
+  /// and not the whole shop.
+  Widget _allButton(Set<String> shown) {
     final all = shown.isNotEmpty && _selectedProductIds.containsAll(shown);
+    return TextButton(
+      onPressed: shown.isEmpty
+          ? null
+          : () => setState(() {
+              if (all) {
+                _selectedProductIds.removeAll(shown);
+              } else {
+                _selectedProductIds.addAll(shown);
+              }
+            }),
+      child: Text(all ? 'Choose none' : 'Choose all'),
+    );
+  }
+
+  Widget _chosenCount(BuildContext context) {
+    final chosen = _selectedProductIds.length;
+    return Text(
+      chosen == 0 ? 'None chosen yet' : '$chosen chosen',
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: chosen == 0
+            ? AppTheme.textSec(context)
+            : AppTheme.primary(context),
+      ),
+    );
+  }
+
+  Widget _buildStep1(List<ProductModel> products, double side) {
+    final filtered = _found(products);
+    final shown = {for (final p in filtered) p.id};
 
     return Column(
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: side),
-          child: TextField(
-            // Kept for the way back to this step: the list stayed narrowed by a
-            // word that was no longer in the field.
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Search products...',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: lower.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () => setState(_searchController.clear),
-                    ),
-              isDense: true,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
+          child: _searchField(),
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(side + 2, 2, side, 2),
           child: Row(
             children: [
-              Expanded(
-                child: Text(
-                  chosen == 0 ? 'None chosen yet' : '$chosen chosen',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: chosen == 0
-                        ? AppTheme.textSec(context)
-                        : AppTheme.primary(context),
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: shown.isEmpty
-                    ? null
-                    : () => setState(() {
-                        if (all) {
-                          _selectedProductIds.removeAll(shown);
-                        } else {
-                          _selectedProductIds.addAll(shown);
-                        }
-                      }),
-                child: Text(all ? 'Choose none' : 'Choose all'),
-              ),
+              Expanded(child: _chosenCount(context)),
+              _allButton(shown),
             ],
           ),
         ),
@@ -572,7 +807,10 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     if (!_selectedFields.remove(key)) _selectedFields.add(key);
   });
 
-  Widget _buildStep3(double side) {
+  /// A field for the new value of each of [_selectedFields]. On a computer all
+  /// four stand there ([all]), and what has a value is what changes.
+  List<Widget> _valueFields(BuildContext context, {bool all = false}) {
+    bool shows(String key) => all || _selectedFields.contains(key);
     final settings = context.watch<SettingsProvider>();
     final categories = context.watch<CategoryProvider>().categories;
 
@@ -585,13 +823,14 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
     /// on "missing values" forever with no indication of where to go. That is
     /// a dead end on every fresh workspace.
     Widget valueField({
+      required String key,
       required String label,
       required String pickerTitle,
       required IconData icon,
       required Widget Function(String option) picture,
       required List<String> options,
       required String? current,
-      required ValueChanged<String> onPicked,
+      required ValueChanged<String?> onPicked,
       required String emptyMessage,
       required VoidCallback onConfigure,
     }) {
@@ -622,16 +861,29 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
                 .map((o) => PickerItem(value: o, label: o, leading: picture(o)))
                 .toList(),
           );
-          if (result != null) onPicked(result);
+          if (result == null || !mounted) return;
+          setState(() {
+            onPicked(result);
+            _selectedFields.add(key);
+          });
         },
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
             prefixIcon: Icon(icon),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
+            suffixIcon: all && current != null
+                ? IconButton(
+                    tooltip: 'Leave it as it is',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () => setState(() {
+                      onPicked(null);
+                      _selectedFields.remove(key);
+                    }),
+                  )
+                : const Icon(Icons.arrow_drop_down),
           ),
           child: Text(
-            current ?? 'Tap to select',
+            current ?? (all ? 'Stays as it is' : 'Tap to select'),
             style: TextStyle(
               color: current != null
                   ? AppTheme.textPri(context)
@@ -642,6 +894,78 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
       );
     }
 
+    return [
+      if (shows('category'))
+        valueField(
+          key: 'category',
+          label: 'New Category',
+          pickerTitle: 'Category',
+          icon: Icons.category_rounded,
+          picture: (o) => ProductAvatar(look: ProductLook.named(o), size: 36),
+          options: categories.map((c) => c.name).toList(),
+          current: _newCategory,
+          onPicked: (v) => _newCategory = v,
+          emptyMessage: 'No categories yet. Tap to add one.',
+          onConfigure: () => context.pushAppRoute(AppRoutes.categories),
+        ),
+      if (shows('company'))
+        valueField(
+          key: 'company',
+          label: 'New Company / Brand',
+          pickerTitle: 'Company / Brand',
+          icon: Icons.business_rounded,
+          picture: (o) => LetterBlock(o, size: 36),
+          options: settings.companies,
+          current: _newCompany,
+          onPicked: (v) => _newCompany = v,
+          emptyMessage: 'No companies yet. Tap to add one.',
+          // The literal rather than ManageListAction.companies: that
+          // constant lives in a settings screen the router loads
+          // deferred, and importing it here would pull it into this
+          // screen's bundle.
+          onConfigure: () => context.pushAppRoute(
+            AppRoutes.settingsCatalog,
+            extra: 'companies',
+          ),
+        ),
+      if (shows('size'))
+        valueField(
+          key: 'size',
+          label: 'New Sub-Category',
+          pickerTitle: 'Sub-Category',
+          icon: Icons.label_rounded,
+          picture: (o) => LetterBlock(o, size: 36),
+          options: settings.sizes,
+          current: _newSize,
+          onPicked: (v) => _newSize = v,
+          emptyMessage: 'No sub-categories yet. Tap to add one.',
+          onConfigure: () =>
+              context.pushAppRoute(AppRoutes.settingsCatalog, extra: 'sizes'),
+        ),
+      if (shows('threshold'))
+        TextFormField(
+          controller: _thresholdController,
+          decoration: const InputDecoration(
+            labelText: 'New low stock limit',
+            helperText: 'We tell you when only this many are left.',
+            prefixIcon: Icon(Icons.warning_amber_rounded),
+          ),
+          keyboardType: TextInputType.number,
+          // A number keyboard is a hint, not a constraint: on web and
+          // with a hardware keyboard anything could be typed, and
+          // int.tryParse then dropped the field without a word.
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (text) => setState(() {
+            if (!all) return;
+            text.isEmpty
+                ? _selectedFields.remove('threshold')
+                : _selectedFields.add('threshold');
+          }),
+        ),
+    ];
+  }
+
+  Widget _buildStep3(double side) {
     return ListView(
       padding: EdgeInsets.fromLTRB(side, 4, side, 16),
       children: [
@@ -650,88 +974,28 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
               ? 'For 1 product'
               : 'For ${_selectedProductIds.length} products',
           gap: 16,
-          children: [
-            if (_selectedFields.contains('category'))
-              valueField(
-                label: 'New Category',
-                pickerTitle: 'Category',
-                icon: Icons.category_rounded,
-                picture: (o) =>
-                    ProductAvatar(look: ProductLook.named(o), size: 36),
-                options: categories.map((c) => c.name).toList(),
-                current: _newCategory,
-                onPicked: (v) => setState(() => _newCategory = v),
-                emptyMessage: 'No categories yet. Tap to add one.',
-                onConfigure: () => context.pushAppRoute(AppRoutes.categories),
-              ),
-            if (_selectedFields.contains('company'))
-              valueField(
-                label: 'New Company / Brand',
-                pickerTitle: 'Company / Brand',
-                icon: Icons.business_rounded,
-                picture: (o) => LetterBlock(o, size: 36),
-                options: settings.companies,
-                current: _newCompany,
-                onPicked: (v) => setState(() => _newCompany = v),
-                emptyMessage: 'No companies yet. Tap to add one.',
-                // The literal rather than ManageListAction.companies: that
-                // constant lives in a settings screen the router loads
-                // deferred, and importing it here would pull it into this
-                // screen's bundle.
-                onConfigure: () => context.pushAppRoute(
-                  AppRoutes.settingsCatalog,
-                  extra: 'companies',
-                ),
-              ),
-            if (_selectedFields.contains('size'))
-              valueField(
-                label: 'New Sub-Category',
-                pickerTitle: 'Sub-Category',
-                icon: Icons.label_rounded,
-                picture: (o) => LetterBlock(o, size: 36),
-                options: settings.sizes,
-                current: _newSize,
-                onPicked: (v) => setState(() => _newSize = v),
-                emptyMessage: 'No sub-categories yet. Tap to add one.',
-                onConfigure: () => context.pushAppRoute(
-                  AppRoutes.settingsCatalog,
-                  extra: 'sizes',
-                ),
-              ),
-            if (_selectedFields.contains('threshold'))
-              TextFormField(
-                controller: _thresholdController,
-                decoration: const InputDecoration(
-                  labelText: 'New low stock limit',
-                  helperText: 'We tell you when only this many are left.',
-                  prefixIcon: Icon(Icons.warning_amber_rounded),
-                ),
-                keyboardType: TextInputType.number,
-                // A number keyboard is a hint, not a constraint: on web and
-                // with a hardware keyboard anything could be typed, and
-                // int.tryParse then dropped the field without a word.
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) => setState(() {}),
-              ),
-          ],
+          children: _valueFields(context),
         ),
       ],
     );
   }
 
+  /// What will be written, in words.
+  List<(String, String)> get _changes => [
+    if (_selectedFields.contains('category') && _newCategory != null)
+      ('Category', _newCategory!),
+    if (_selectedFields.contains('company') && _newCompany != null)
+      ('Company / Brand', _newCompany!),
+    if (_selectedFields.contains('size') && _newSize != null)
+      ('Sub-Category', _newSize!),
+    if (_selectedFields.contains('threshold') &&
+        _thresholdController.text.isNotEmpty)
+      ('Low stock limit', _thresholdController.text),
+  ];
+
   Widget _buildStep4(double side) {
     final selected = _selectedProducts;
-    final changes = [
-      if (_selectedFields.contains('category') && _newCategory != null)
-        ('Category', _newCategory!),
-      if (_selectedFields.contains('company') && _newCompany != null)
-        ('Company / Brand', _newCompany!),
-      if (_selectedFields.contains('size') && _newSize != null)
-        ('Sub-Category', _newSize!),
-      if (_selectedFields.contains('threshold') &&
-          _thresholdController.text.isNotEmpty)
-        ('Low stock limit', _thresholdController.text),
-    ];
+    final changes = _changes;
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -808,7 +1072,11 @@ class _BulkEditScreenState extends State<BulkEditScreen> {
   /// written: an id whose product is gone counts for neither.
   String _applyLabel() {
     final n = _selectedProducts.length;
-    return n == 1 ? 'Change 1 product' : 'Change $n products';
+    return n == 0
+        ? 'Change products'
+        : n == 1
+        ? 'Change 1 product'
+        : 'Change $n products';
   }
 
   Widget _buildBottomBar() {

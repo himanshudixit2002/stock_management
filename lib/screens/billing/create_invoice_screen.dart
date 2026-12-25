@@ -33,13 +33,18 @@ import '../../utils/unit_conversion.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/searchable_picker.dart'
     show showSearchablePicker, PickerItem;
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
+import '../orders/widgets/order_desk.dart' show OrderFindField;
 
 class _LineItem {
   String? productId;
@@ -64,7 +69,11 @@ class _LineItem {
     unitsPerPack: unitsPerPack,
   );
 
+  /// Where the cursor goes when the product has been picked.
+  final qtyFocus = FocusNode(debugLabel: 'how many');
+
   void dispose() {
+    qtyFocus.dispose();
     qtyCtrl.dispose();
     pieceCtrl.dispose();
     priceCtrl.dispose();
@@ -105,6 +114,7 @@ class CreateInvoiceScreen extends StatefulWidget {
 class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   final _formKey = GlobalKey<FormState>();
   final _scrollController = ScrollController();
+  final _goodsFocus = FocusNode(debugLabel: 'goods search');
   final _partySectionKey = GlobalKey();
   final _itemsSectionKey = GlobalKey();
   late InvoiceType _invoiceType;
@@ -169,7 +179,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   bool get _isDirty =>
       _selectedCustomerId != null ||
       _selectedVendorId != null ||
-      _notesCtrl.text.trim().isNotEmpty ||
+      // The usual words were there before anybody typed.
+      _notesCtrl.text.trim() !=
+          context
+              .read<BillingSettingsProvider>()
+              .settings
+              .defaultNotes
+              .trim() ||
       _items.any((i) => i.productId != null);
 
   InvoiceTotals get _totals {
@@ -376,6 +392,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _goodsFocus.dispose();
     _notesCtrl.dispose();
     _discountPctCtrl.dispose();
     _discountAmtCtrl.dispose();
@@ -675,7 +692,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         );
         if (discard && context.mounted) Navigator.pop(context);
       },
-      child: Scaffold(
+      child: PageScaffold(
+        maxWidth: FormSides.widest,
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.receipt_long_rounded,
@@ -687,64 +705,79 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
           child: Form(
             key: _formKey,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        controller: _scrollController,
-                        padding: EdgeInsets.fromLTRB(
-                          Responsive.horizontalPadding(context),
-                          12,
-                          Responsive.horizontalPadding(context),
-                          24,
-                        ),
-                        children: [
-                          // A purchase bill needs a vendor, so the choice is only
-                          // offered while vendors are switched on and visible.
-                          if (widget.salesOrderId == null &&
-                              widget.purchaseOrderId == null &&
-                              _canBillPurchases(context)) ...[
-                            _buildKindChips(),
-                            const SizedBox(height: 8),
-                          ],
-                          KeyedSubtree(
-                            key: _partySectionKey,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                isSales
-                                    ? _buildCustomerSection()
-                                    : _buildVendorSection(),
-                                _SectionError(message: _partyError),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          KeyedSubtree(
-                            key: _itemsSectionKey,
-                            child: _buildItemsSection(bs),
-                          ),
-                          _SectionError(message: _itemsError),
-                          const SizedBox(height: 14),
-                          _buildTotals(sym, bs),
-                          const SizedBox(height: 14),
-                          _buildDetails(bs),
-                        ],
+            child: Column(
+              children: [
+                Expanded(child: _buildParts(isSales, bs, sym)),
+                if (!FormSides.fitsIn(context))
+                  Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: Responsive.formMaxWidth(context),
                       ),
+                      child: _buildBottomBar(),
                     ),
-                    _buildBottomBar(),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildParts(bool isSales, BillingSettings bs, String sym) {
+    const gap = SizedBox(height: 14);
+    // A purchase bill needs a vendor, so the choice is only offered while
+    // vendors are switched on and visible.
+    final kinds =
+        widget.salesOrderId == null &&
+            widget.purchaseOrderId == null &&
+            _canBillPurchases(context)
+        ? [_buildKindChips(), const SizedBox(height: 8)]
+        : const <Widget>[];
+    final party = KeyedSubtree(
+      key: _partySectionKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          isSales ? _buildCustomerSection() : _buildVendorSection(),
+          _SectionError(message: _partyError),
+        ],
+      ),
+    );
+    final goods = [
+      KeyedSubtree(key: _itemsSectionKey, child: _buildItemsSection(bs)),
+      _SectionError(message: _itemsError),
+    ];
+    return FormSides(
+      controller: _scrollController,
+      padding: EdgeInsets.fromLTRB(
+        Responsive.horizontalPadding(context),
+        12,
+        Responsive.horizontalPadding(context),
+        24,
+      ),
+      main: [...kinds, party, gap, ...goods],
+      side: [
+        _buildTotals(sym, bs),
+        gap,
+        _mainButton(),
+        const SizedBox(height: 10),
+        _draftButton(),
+        gap,
+        _buildDetails(bs),
+      ],
+      narrow: [
+        ...kinds,
+        party,
+        gap,
+        ...goods,
+        gap,
+        _buildTotals(sym, bs),
+        gap,
+        _buildDetails(bs),
+      ],
     );
   }
 
@@ -812,8 +845,51 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     ),
   );
 
+  /// The field that was just left asks for the cursor once more.
+  void _toGoods() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _goodsFocus.requestFocus();
+  });
+
   Widget _buildVendorSection() {
     final vendors = context.watch<VendorProvider>().activeVendors;
+    void pick(String id) {
+      final v = vendors.firstWhere((v) => v.id == id);
+      setState(() {
+        _selectedVendorId = v.id;
+        _selectedVendorName = v.name;
+        _selectedVendorGstin = v.gstin;
+        _selectedVendorState = v.state;
+        _placeOfSupply = GstHelpers.stateCodeOf(
+          v.state.isNotEmpty ? v.state : v.gstin,
+        );
+      });
+    }
+
+    if (FormSides.fitsIn(context)) {
+      return _section('Supplier', [
+        OrderFindField(
+          label: 'Name',
+          icon: Icons.storefront_rounded,
+          hint: 'Type a name or a phone number',
+          autofocus: _selectedVendorId == null,
+          selected: _selectedVendorId,
+          name: _selectedVendorName,
+          items: [
+            for (final v in vendors)
+              PickerItem(value: v.id, label: v.name, subtitle: v.phone),
+          ],
+          onPicked: (id) {
+            pick(id);
+            _toGoods();
+          },
+        ),
+        _addPartyLink(
+          label: 'Add new supplier',
+          permission: AppPermissions.addVendors,
+          onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
+        ),
+      ]);
+    }
     return _section('Supplier', [
       _PickField(
         hint: 'Select supplier',
@@ -831,18 +907,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             selectedValue: _selectedVendorId,
             title: 'Select Supplier',
           );
-          if (value != null && mounted) {
-            final v = vendors.firstWhere((v) => v.id == value);
-            setState(() {
-              _selectedVendorId = v.id;
-              _selectedVendorName = v.name;
-              _selectedVendorGstin = v.gstin;
-              _selectedVendorState = v.state;
-              _placeOfSupply = GstHelpers.stateCodeOf(
-                v.state.isNotEmpty ? v.state : v.gstin,
-              );
-            });
-          }
+          if (value != null && mounted) pick(value);
         },
       ),
       _addPartyLink(
@@ -855,6 +920,47 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
   Widget _buildCustomerSection() {
     final customers = context.watch<CustomerProvider>().activeCustomers;
+    void pick(String id) {
+      final c = customers.firstWhere((c) => c.id == id);
+      setState(() {
+        _selectedCustomerId = c.id;
+        _selectedCustomerName = c.name;
+        _selectedCustomerPhone = c.phone;
+        _selectedCustomerAddress = c.address;
+        _selectedCustomerGstin = c.gstin;
+        _selectedCustomerState = c.state;
+        _placeOfSupply = GstHelpers.stateCodeOf(
+          c.state.isNotEmpty ? c.state : c.gstin,
+        );
+      });
+    }
+
+    if (FormSides.fitsIn(context)) {
+      return _section('Customer', [
+        OrderFindField(
+          label: 'Name',
+          icon: Icons.person_rounded,
+          hint: 'Type a name or a phone number',
+          autofocus: _selectedCustomerId == null,
+          selected: _selectedCustomerId,
+          name: _selectedCustomerName,
+          detail: _selectedCustomerPhone,
+          items: [
+            for (final c in customers)
+              PickerItem(value: c.id, label: c.name, subtitle: c.phone),
+          ],
+          onPicked: (id) {
+            pick(id);
+            _toGoods();
+          },
+        ),
+        _addPartyLink(
+          label: 'Add new customer',
+          permission: AppPermissions.addCustomers,
+          onTap: () => Navigator.pushNamed(context, AppRoutes.addCustomer),
+        ),
+      ]);
+    }
     return _section('Customer', [
       _PickField(
         hint: 'Select customer',
@@ -873,20 +979,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             selectedValue: _selectedCustomerId,
             title: 'Select Customer',
           );
-          if (value != null && mounted) {
-            final c = customers.firstWhere((c) => c.id == value);
-            setState(() {
-              _selectedCustomerId = c.id;
-              _selectedCustomerName = c.name;
-              _selectedCustomerPhone = c.phone;
-              _selectedCustomerAddress = c.address;
-              _selectedCustomerGstin = c.gstin;
-              _selectedCustomerState = c.state;
-              _placeOfSupply = GstHelpers.stateCodeOf(
-                c.state.isNotEmpty ? c.state : c.gstin,
-              );
-            });
-          }
+          if (value != null && mounted) pick(value);
         },
       ),
       _addPartyLink(
@@ -1057,6 +1150,19 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           );
     if (product == null || !mounted) return;
 
+    final (line, grew) = _addProduct(product, bs);
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    showSuccessSnackBar(
+      context,
+      grew
+          ? '${product.name} quantity updated to ${line.qtyCtrl.text}'
+          : 'Added ${product.name}',
+    );
+  }
+
+  /// Puts [product] on the bill, or one more of it when it is there already.
+  (_LineItem, bool grew) _addProduct(ProductModel product, dynamic bs) {
     final existingIndex = indexOfInvoiceLineForProduct(
       _items.map((i) => i.productId).toList(),
       product.id,
@@ -1065,24 +1171,18 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       final item = _items[existingIndex];
       final current = double.tryParse(item.qtyCtrl.text.trim()) ?? 0;
       final next = current + 1;
-      final nextText = next == next.roundToDouble()
-          ? '${next.round()}'
-          : '$next';
-      setState(() => item.qtyCtrl.text = nextText);
-      HapticFeedback.selectionClick();
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      showSuccessSnackBar(
-        context,
-        '${product.name} quantity updated to $nextText',
+      setState(
+        () => item.qtyCtrl.text = next == next.roundToDouble()
+            ? '${next.round()}'
+            : '$next',
       );
-      return;
+      return (item, true);
     }
-
+    final emptyIndex = _items.indexWhere((i) => i.productId == null);
+    final line = emptyIndex != -1
+        ? _items[emptyIndex]
+        : (_LineItem()..taxCtrl.text = bs.defaultTaxRate.toString());
     setState(() {
-      final emptyIndex = _items.indexWhere((i) => i.productId == null);
-      final line = emptyIndex != -1
-          ? _items[emptyIndex]
-          : (_LineItem()..taxCtrl.text = bs.defaultTaxRate.toString());
       if (emptyIndex == -1) _items.add(line);
       if (line.taxCtrl.text.isEmpty) {
         line.taxCtrl.text = bs.defaultTaxRate.toString();
@@ -1090,12 +1190,100 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       if (line.qtyCtrl.text.trim().isEmpty) line.qtyCtrl.text = '1';
       _applyProductToLine(line, product);
     });
-    HapticFeedback.selectionClick();
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    showSuccessSnackBar(context, 'Added ${product.name}');
+    return (line, false);
   }
 
+  void _removeLine(int index) => setState(() {
+    _items[index].dispose();
+    _items.removeAt(index);
+    // The rest of the form counts on one line being there.
+    if (_items.isEmpty) _items.add(_LineItem());
+  });
+
+  /// The goods as a table: a product by its name or code, then how many, then
+  /// the next one, without leaving the keys.
+  Widget _buildGoodsTable(dynamic bs) {
+    final lines = [
+      for (final (i, item) in _items.indexed)
+        if (item.productId != null) (i, item),
+    ];
+    final packed = lines.any((l) => l.$2.unitsPerPack > 1);
+    void changed(String _) => setState(() {});
+    void next() => _goodsFocus.requestFocus();
+    GoodsField field(
+      TextEditingController controller,
+      String label, {
+      bool decimal = false,
+      String? unit,
+      FocusNode? focus,
+    }) => GoodsField(
+      controller: controller,
+      label: label,
+      decimal: decimal,
+      unit: unit,
+      focusNode: focus,
+      onChanged: changed,
+      onDone: next,
+    );
+    return GoodsTable(
+      columns: [
+        const GoodsColumn('Product'),
+        const GoodsColumn('How many', width: 104, end: true),
+        if (packed) const GoodsColumn('Loose', width: 92, end: true),
+        const GoodsColumn('Price', width: 96, end: true),
+        if (bs.enableDiscounts)
+          const GoodsColumn('Disc %', width: 68, end: true),
+        if (bs.enableTax) const GoodsColumn('Tax %', width: 68, end: true),
+        const GoodsColumn('Amount', width: 104, end: true),
+      ],
+      count: lines.length,
+      keyOf: (i) => ObjectKey(lines[i].$2),
+      onRemove: (i) => _removeLine(lines[i].$1),
+      cells: (context, i) {
+        final item = lines[i].$2;
+        final many = item.unitsPerPack > 1;
+        return [
+          GoodsName(item.productName),
+          field(
+            item.qtyCtrl,
+            'How many',
+            unit: many ? item.packUnit : item.baseUnit,
+            focus: item.qtyFocus,
+          ),
+          if (packed)
+            many
+                ? field(item.pieceCtrl, 'Loose', unit: item.baseUnit)
+                : const SizedBox.shrink(),
+          field(item.priceCtrl, 'Price', decimal: true),
+          if (bs.enableDiscounts) field(item.discCtrl, 'Disc %', decimal: true),
+          if (bs.enableTax) field(item.taxCtrl, 'Tax %', decimal: true),
+          FigureCell(Money.of(context, _lineAmount(item))),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _goodsFocus,
+        onScan: () => _scanItem(bs),
+        products: context.watch<ProductProvider>().analyticsProducts,
+        onPicked: (product) {
+          final (line, _) = _addProduct(product, bs);
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => line.qtyFocus.requestFocus(),
+          );
+        },
+      ),
+    );
+  }
+
+  /// What a line comes to before tax, less its own discount.
+  static double _lineAmount(_LineItem item) =>
+      item.baseQuantity *
+      (double.tryParse(item.priceCtrl.text) ?? 0) *
+      (1 - (double.tryParse(item.discCtrl.text) ?? 0) / 100);
+
   Widget _buildItemsSection(dynamic bs) {
+    if (FormSides.fitsIn(context)) {
+      return _section('Items', [_buildGoodsTable(bs)]);
+    }
     final beside = OutlinedButton.styleFrom(
       minimumSize: const Size.fromHeight(48),
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1135,7 +1323,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
   Widget _buildItemRow(int index, dynamic bs) {
     final item = _items[index];
-    final products = context.watch<ProductProvider>().allProducts;
+    final products = context.watch<ProductProvider>().analyticsProducts;
     return Column(
       // So that a row keeps its fields, and the cursor in one of them, when the
       // one above is taken away.
@@ -1378,45 +1566,41 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         top: false,
         child: Row(
           children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _isSaving ? null : () => _save(asDraft: true),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                ),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('Save Draft'),
-                ),
-              ),
-            ),
+            Expanded(child: _draftButton()),
             const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: ShimmerButton.child(
-                onPressed: _isSaving ? null : () => _save(asDraft: false),
-                child: _isSaving
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(switch (_invoiceType) {
-                          InvoiceType.purchase => 'Create Bill',
-                          InvoiceType.deliveryChallan => 'Create Challan',
-                          InvoiceType.proforma => 'Create Proforma',
-                          InvoiceType.debitNote => 'Create Debit Note',
-                          _ => 'Create Invoice',
-                        }),
-                      ),
-              ),
-            ),
+            Expanded(flex: 2, child: _mainButton()),
           ],
         ),
       ),
     );
   }
+
+  Widget _draftButton() => OutlinedButton(
+    onPressed: _isSaving ? null : () => _save(asDraft: true),
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+    ),
+    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Save Draft')),
+  );
+
+  Widget _mainButton() => ShimmerButton.child(
+    onPressed: _isSaving ? null : () => _save(asDraft: false),
+    child: _isSaving
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(switch (_invoiceType) {
+              InvoiceType.purchase => 'Create Bill',
+              InvoiceType.deliveryChallan => 'Create Challan',
+              InvoiceType.proforma => 'Create Proforma',
+              InvoiceType.debitNote => 'Create Debit Note',
+              _ => 'Create Invoice',
+            }),
+          ),
+  );
 }
 
 /// Looks like the text fields around it, and opens a list to choose from.

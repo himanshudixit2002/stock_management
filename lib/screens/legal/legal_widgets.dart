@@ -1,7 +1,41 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
+import '../settings/settings_page_shell.dart';
+
+/// A page of text to read. On a computer its lines stop where the eye still
+/// finds the next one.
+class LegalPage extends StatelessWidget {
+  const LegalPage({super.key, required this.title, required this.children});
+
+  static const double _width = 784;
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    maxWidth: _width,
+    appBar: AppBar(title: Text(title)),
+    body: Container(
+      decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
+      child: PageWidth(
+        width: _width,
+        child: ListView(
+          padding: EdgeInsets.symmetric(
+            horizontal: Responsive.horizontalPadding(context),
+            vertical: 12,
+          ),
+          physics: Responsive.scrollPhysics(context),
+          children: children,
+        ),
+      ),
+    ),
+  );
+}
 
 /// What the document is for and from when it is. Its name is the page's title.
 Widget legalHero(

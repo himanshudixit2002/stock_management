@@ -16,9 +16,14 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
+import '../stock/widgets/stock_desk.dart'
+    show DeskGoodsSearch, DeskLabel, DeskPanel, tableFitsBeside;
+import 'label_picture.dart';
 
 /// Composes a printable sheet of barcode / shelf labels.
 class LabelPrintScreen extends StatefulWidget {
@@ -37,6 +42,30 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
   LabelOptions _options = const LabelOptions();
   bool _busy = false;
 
+  // On a computer the numbers are typed in a table.
+  final _searchFocus = FocusNode(debugLabel: 'product for a label');
+  final _counts = <String, ({TextEditingController text, FocusNode focus})>{};
+
+  /// The field of a product, made when it is first needed.
+  ({TextEditingController text, FocusNode focus}) _countOf(LabelRequest r) =>
+      _counts.putIfAbsent(
+        r.product.id,
+        () => (
+          text: TextEditingController(text: '${r.copies}'),
+          focus: FocusNode(debugLabel: 'how many labels'),
+        ),
+      );
+
+  @override
+  void dispose() {
+    _searchFocus.dispose();
+    for (final field in _counts.values) {
+      field.text.dispose();
+      field.focus.dispose();
+    }
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +81,10 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
       title: 'Labels for which product?',
     );
     if (picked == null || !mounted) return;
+    _add(picked);
+  }
+
+  void _add(ProductModel picked) {
     setState(() {
       final idx = _requests.indexWhere((r) => r.product.id == picked.id);
       if (idx == -1) {
@@ -92,6 +125,33 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     });
   }
 
+  /// Typed in the table. An empty field is none for the moment, and the product
+  /// stays; the cross takes it away.
+  void _typedCopies(int index, int copies) => setState(
+    () => _requests[index] = _requests[index].copyWith(copies: copies),
+  );
+
+  void _takeOut(int index) {
+    final field = _counts.remove(_requests[index].product.id);
+    _setCopies(index, 0);
+    // When its line is gone from the page.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      field?.text.dispose();
+      field?.focus.dispose();
+    });
+  }
+
+  /// Found by typing: the cursor goes to how many.
+  void _typedProduct(ProductModel product) {
+    _add(product);
+    final request = _requests.firstWhere((r) => r.product.id == product.id);
+    final field = _countOf(request);
+    field.text.text = '${request.copies}';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) field.focus.requestFocus();
+    });
+  }
+
   Future<void> _run(
     Future<void> Function() action,
     String failureMessage,
@@ -125,6 +185,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     final labels = LabelPdfService.labelCount(_requests);
     final pages = LabelPdfService.pageCount(_requests, options.layout);
     final width = MediaQuery.sizeOf(context).width;
+    final desk = tableFitsBeside(context);
     // With room enough the choices stand beside the products.
     final wide = width >= 1000;
     final column = wide ? 1100.0 : 860.0;
@@ -141,14 +202,15 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
       iconColor: AppTheme.violetColor,
       // Before there is a product, the page itself says to add one.
       actions: [
-        if (_requests.isNotEmpty)
+        if (_requests.isNotEmpty && !desk)
           IconButton(
             onPressed: _addProduct,
             icon: const Icon(Icons.add_rounded),
             tooltip: 'Add product',
           ),
       ],
-      bottomNavigationBar: _requests.isEmpty
+      maxWidth: FormSides.widest,
+      bottomNavigationBar: _requests.isEmpty || desk
           ? null
           // The bar goes across the whole window, the page does not.
           : _printBar(
@@ -159,21 +221,23 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
                 (width - column) / 2,
               ),
             ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(side, 8, side, 24),
-        children: wide
-            ? [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
-                  children: [
-                    Expanded(flex: 3, child: _products(options)),
-                    Expanded(flex: 2, child: Column(children: choices)),
-                  ],
-                ),
-              ]
-            : [_products(options), ...choices],
-      ),
+      body: desk
+          ? _buildDesk(options, labels)
+          : ListView(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 24),
+              children: wide
+                  ? [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 16,
+                        children: [
+                          Expanded(flex: 3, child: _products(options)),
+                          Expanded(flex: 2, child: Column(children: choices)),
+                        ],
+                      ),
+                    ]
+                  : [_products(options), ...choices],
+            ),
     );
   }
 
@@ -342,6 +406,165 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     ],
   );
 
+  bool get _noLabels => LabelPdfService.labelCount(_requests) == 0;
+
+  Widget _saveButton(LabelOptions options) => OutlinedButton(
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+    ),
+    onPressed: _busy || _noLabels
+        ? null
+        : () => _run(
+            () => LabelPdfService.shareSheet(
+              requests: _requests,
+              options: options,
+            ),
+            'Could not make the PDF. Try again.',
+          ),
+    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Save PDF')),
+  );
+
+  Widget _printButton(LabelOptions options, int labels) => ShimmerButton.child(
+    onPressed: _busy || _noLabels
+        ? null
+        : () => _run(
+            () => LabelPdfService.printSheet(
+              requests: _requests,
+              options: options,
+            ),
+            'Could not open the printer. Try again.',
+          ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        _busy
+            ? 'One moment...'
+            : labels == 1
+            ? 'Print 1 label'
+            : 'Print $labels labels',
+      ),
+    ),
+  );
+
+  /// On a computer: type a product, how many labels, Enter, the next. Beside it
+  /// the button, and a label as it will come out.
+  Widget _buildDesk(LabelOptions options, int labels) {
+    const gap = SizedBox(height: 14);
+    final low = TextButton(
+      onPressed: _addLowStock,
+      child: const Text('Add low stock'),
+    );
+    return FormSides(
+      main: [
+        DeskPanel(
+          title: 'Products',
+          trailing: low,
+          children: [
+            GoodsTable(
+              columns: const [
+                GoodsColumn('Product'),
+                GoodsColumn('Price', width: 100, end: true),
+                GoodsColumn('How many labels', width: 176, end: true),
+              ],
+              count: _requests.length,
+              keyOf: (i) => ValueKey(_requests[i].product.id),
+              onRemove: _takeOut,
+              cells: (context, i) => _deskCells(context, i, options),
+              empty:
+                  'What needs a label? Add a product, or everything that is '
+                  'low on stock.',
+              foot: DeskLabel(
+                'Add product',
+                child: DeskGoodsSearch(
+                  products: context.watch<ProductProvider>().analyticsProducts,
+                  focusNode: _searchFocus,
+                  autofocus: _requests.isEmpty,
+                  showPrice: true,
+                  hint: 'Type its name, or scan it',
+                  onPicked: _typedProduct,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      side: [
+        if (_requests.isNotEmpty) ...[
+          LabelPicture(product: _requests.last.product, options: options),
+          gap,
+          _printButton(options, labels),
+          const SizedBox(height: 10),
+          _saveButton(options),
+          gap,
+        ],
+        _paper(options),
+        _whatToPrint(options),
+      ],
+    );
+  }
+
+  List<Widget> _deskCells(BuildContext context, int i, LabelOptions options) {
+    final request = _requests[i];
+    final field = _countOf(request);
+    void step(int by) {
+      final copies = request.copies + by;
+      if (copies < 1) return;
+      field.text.text = '$copies';
+      _typedCopies(i, copies);
+    }
+
+    return [
+      GoodsName(
+        request.product.name,
+        line: _codeWords(request.product, options.symbology),
+      ),
+      Text(
+        LabelPdfService.priceFor(request.product, options),
+        style: TextStyle(
+          fontSize: 14,
+          fontFeatures: AppTheme.tabular,
+          color: AppTheme.textSec(context),
+        ),
+      ),
+      Row(
+        children: [
+          ExcludeFocus(
+            child: IconButton(
+              onPressed: request.copies > 1 ? () => step(-1) : null,
+              icon: const Icon(Icons.remove_circle_outline_rounded),
+              tooltip: 'One fewer',
+            ),
+          ),
+          Expanded(
+            child: GoodsField(
+              controller: field.text,
+              focusNode: field.focus,
+              label: 'How many labels',
+              onChanged: (text) => _typedCopies(i, int.tryParse(text) ?? 0),
+              onDone: _searchFocus.requestFocus,
+            ),
+          ),
+          ExcludeFocus(
+            child: IconButton(
+              onPressed: () => step(1),
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              tooltip: 'One more',
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  static String _codeWords(ProductModel product, LabelSymbology symbology) {
+    final code = LabelPdfService.codeFor(product, symbology);
+    return code == null
+        ? 'Without a barcode'
+        : product.barcode.trim().isEmpty
+        ? 'No barcode yet, we print our own'
+        : code;
+  }
+
   Widget _printBar(LabelOptions options, int labels, double side) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(side, 10, side, 14),
@@ -349,54 +572,8 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
         children: [
-          Expanded(
-            flex: 2,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 13,
-                ),
-              ),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                      () => LabelPdfService.shareSheet(
-                        requests: _requests,
-                        options: options,
-                      ),
-                      'Could not make the PDF. Try again.',
-                    ),
-              child: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('Save PDF'),
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: ShimmerButton.child(
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                      () => LabelPdfService.printSheet(
-                        requests: _requests,
-                        options: options,
-                      ),
-                      'Could not open the printer. Try again.',
-                    ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _busy
-                      ? 'One moment...'
-                      : labels == 1
-                      ? 'Print 1 label'
-                      : 'Print $labels labels',
-                ),
-              ),
-            ),
-          ),
+          Expanded(flex: 2, child: _saveButton(options)),
+          Expanded(flex: 3, child: _printButton(options, labels)),
         ],
       ),
     ),
@@ -441,7 +618,6 @@ class _LabelRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final product = request.product;
-    final code = LabelPdfService.codeFor(product, symbology);
     final words = Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,11 +635,7 @@ class _LabelRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            code == null
-                ? 'Without a barcode'
-                : product.barcode.trim().isEmpty
-                ? 'No barcode yet, we print our own'
-                : code,
+            _LabelPrintScreenState._codeWords(product, symbology),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

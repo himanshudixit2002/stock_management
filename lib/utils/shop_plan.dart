@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../config/theme.dart';
 import '../models/product_model.dart';
 import '../providers/product_provider.dart';
 import '../providers/purchase_order_provider.dart';
@@ -28,6 +29,16 @@ ProductPlan productPlan(
 }) =>
     shopPlan(context, listen: listen)[product.id] ??
     _planOf(context, [product], listen).lines.single;
+
+extension PlanColor on ProductPlan {
+  /// Red for what finishes this week, amber for this month. The same on every
+  /// page that says how long something lasts.
+  Color color(BuildContext context) => switch (daysLeft) {
+    null || > 30 => AppTheme.success(context),
+    <= 7 => AppTheme.danger(context),
+    _ => AppTheme.warning(context),
+  };
+}
 
 StockPlan _planOf(
   BuildContext context,

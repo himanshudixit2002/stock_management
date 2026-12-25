@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/bill_scan_model.dart';
+import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/screens/bills/bill_review_screen.dart';
 import 'package:stock_management/services/bill_scan_service.dart';
+
+import '../helpers/firebase_test_setup.dart';
 
 BillScanResult _scan({
   BillLineStatus apples = BillLineStatus.matched,
@@ -337,6 +341,43 @@ void main() {
     await tester.pump();
     expect(scan.lines.single.createNew, isTrue);
     expect(find.text('Add 1 item to stock'), findsOneWidget);
+  });
+
+  testWidgets('the table of a computer tells the same as the phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await setupFirebaseForTests();
+    final scan = boxes(gstInPrice: false);
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => BillingSettingsProvider(),
+        child: _host(scan),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    // One heading over all lines: this is the table.
+    expect(find.text('Buying price'), findsOneWidget);
+    expect(find.text('Please check this one.'), findsOneWidget);
+    expect(
+      find.text('The buying prices here are without GST.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining(', without GST.'), findsOneWidget);
+
+    await tester.tap(find.text('Kurkure Masala Munch 85g'));
+    await tester.pump();
+    expect(find.text('2 BOX = 24 pcs'), findsOneWidget);
+    expect(find.text('Please check this one.'), findsNothing);
+
+    // Chosen wrongly: that can be taken back here too.
+    await tester.tap(find.text('Not this one?'));
+    await tester.pump();
+    expect(find.text('Which of your products is it?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('whether the bill adds up is told once, at the top', (

@@ -17,9 +17,12 @@ import '../../utils/product_hints.dart';
 import '../../utils/product_tidy.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/burst.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../pos/widgets/pos_ui.dart';
+import '../stock/widgets/stock_desk.dart' show DeskPanel;
 import 'widgets/price_sheet.dart';
 
 /// "Fix them one by one": one product, one question, the next product.
@@ -41,6 +44,9 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
   bool _saving = false;
   bool _cheered = false;
   String? _error;
+
+  /// Clicked in the list beside it, on a computer. Else it is the first one.
+  String? _wanted;
 
   Future<void> _save(TidyTask task, ProductModel changed) async {
     if (_saving) return;
@@ -102,62 +108,159 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
       for (final t in tidy.tasks)
         if (!_skipped.contains(t.key)) t,
     ];
-    final task = left.firstOrNull;
+    final task =
+        left.where((t) => t.key == _wanted).firstOrNull ?? left.firstOrNull;
     if (task == null && _fixed > 0 && !_cheered) {
       _cheered = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showBurst(this.context);
       });
     }
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    final answer = AnimatedSwitcher(
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0.12, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: task == null
+          ? _Finished(
+              key: const ValueKey('finished'),
+              fixed: _fixed,
+              leftOver: tidy.tasks.length,
+              onAgain: () => setState(() {
+                _skipped.clear();
+                _fixed = 0;
+                _cheered = false;
+              }),
+            )
+          : _question(context, task),
+    );
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       appBar: AppBar(title: const Text('Fix your list')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                  child: _progress(context, tidy, left.length),
-                ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: reduceMotion(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 260),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween(
-                          begin: const Offset(0.12, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
-                    child: task == null
-                        ? _Finished(
-                            key: const ValueKey('finished'),
-                            fixed: _fixed,
-                            leftOver: tidy.tasks.length,
-                            onAgain: () => setState(() {
-                              _skipped.clear();
-                              _fixed = 0;
-                              _cheered = false;
-                            }),
-                          )
-                        : _question(context, task),
+      body: FormSides.fitsIn(context)
+          ? FormSides(
+              main: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: answer,
                   ),
                 ),
               ],
+              side: [
+                DeskPanel(children: [_progress(context, tidy, left.length)]),
+                if (left.length > 1) ...[
+                  const SizedBox(height: 14),
+                  _stillToDo(context, left, task),
+                ],
+              ],
+            )
+          : SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                        child: _progress(context, tidy, left.length),
+                      ),
+                      Expanded(child: answer),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// What is left, with what each one needs. Whoever knows an answer now can
+  /// give that one first.
+  Widget _stillToDo(BuildContext context, List<TidyTask> left, TidyTask? task) {
+    const most = 9;
+    return DeskPanel(
+      title: 'Still to do',
+      gap: 0,
+      children: [
+        for (final t in left.take(most))
+          Material(
+            color: t.key == task?.key
+                ? AppTheme.primaryTint(context)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              hoverColor: AppTheme.hoverTint(context),
+              onTap: _saving
+                  ? null
+                  : () => setState(() {
+                      _wanted = t.key;
+                      _error = null;
+                    }),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                child: Row(
+                  children: [
+                    ProductAvatar.of(t.product, size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        t.product.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        switch (t.kind) {
+                          TidyKind.noPrice => 'No price',
+                          TidyKind.noCost => 'No buying price',
+                          TidyKind.belowCost => 'Below cost',
+                          TidyKind.aboveMrp => 'Above MRP',
+                          TidyKind.noCategory => 'No category',
+                        },
+                        maxLines: 1,
+                        textAlign: TextAlign.end,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textTer(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        if (left.length > most)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: Text(
+              'and ${left.length - most} more',
+              style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
+            ),
+          ),
+      ],
     );
   }
 

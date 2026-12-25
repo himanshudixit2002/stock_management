@@ -11,11 +11,13 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/success_overlay.dart';
 import '../customers/form_check.dart';
+import 'permission_panels.dart';
 
 class RoleEditorScreen extends StatefulWidget {
   final RoleModel? role;
@@ -31,6 +33,7 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
   late Map<String, bool> _permissions;
   bool _saving = false;
   final _formKey = GlobalKey<FormState>();
+  final _parts = <String, GlobalKey>{};
 
   bool get _isEditing => widget.role != null;
   bool get _isOwnerRole => widget.role?.id == RoleModel.ownerRoleId;
@@ -66,75 +69,144 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
         title: _isEditing ? 'Edit Role' : 'New Role',
         subtitle: _isReadOnly ? 'This one cannot be changed' : null,
         constrainWidth: false,
-        bottomNavigationBar: _isReadOnly ? null : _buildSaveBar(),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
-            ),
-            child: Form(
-              key: _formKey,
-              // Not a ListView: that lets go of the name field when it is out of
-              // sight, and then nobody checks that there is a name.
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  Responsive.horizontalPadding(context),
-                  8,
-                  Responsive.horizontalPadding(context),
-                  32,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildNameSection(),
-                    FadeSlideIn(index: 1, child: _buildPermissionSections()),
-                  ],
+        maxWidth: FormSides.widest,
+        bottomNavigationBar: _isReadOnly || FormSides.fitsIn(context)
+            ? null
+            : _buildSaveBar(),
+        body: FormSides.fitsIn(context)
+            ? _buildSides()
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    // Not a ListView: that lets go of the name field when it is out of
+                    // sight, and then nobody checks that there is a name.
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        32,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildNameSection(),
+                          FadeSlideIn(
+                            index: 1,
+                            child: _buildPermissionSections(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
+
+  /// A computer has room for all switches at once. What they come to stands
+  /// beside them, with the button.
+  Widget _buildSides() {
+    bool allows(PermissionDef perm) => _permissions[perm.key] ?? false;
+    GlobalKey keyOf(PermissionGroup group) =>
+        _parts.putIfAbsent(group.id, GlobalKey.new);
+    return Form(
+      key: _formKey,
+      child: FormSides(
+        sideWidth: 300,
+        // One child: a list lets go of the name field when it is out of sight,
+        // and then nobody checks that there is a name.
+        main: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildNameSection(),
+              PermissionPanels(
+                allows: allows,
+                keyOf: keyOf,
+                onChanged: _isReadOnly
+                    ? null
+                    : (perm, value) =>
+                          setState(() => _permissions[perm.key] = value),
+                onChangedAll: _isReadOnly ? null : _setAll,
+              ),
+            ],
+          ),
+        ],
+        side: [
+          _buildPermissionsTitle(),
+          if (!_isReadOnly) ...[
+            const SizedBox(height: 8),
+            _buildSaveButton(),
+            const SizedBox(height: 12),
+          ],
+          PermissionIndex(allows: allows, keyOf: keyOf),
+        ],
+      ),
+    );
+  }
+
+  void _setAll(List<PermissionDef> perms, bool value) => setState(() {
+    for (final p in perms) {
+      _permissions[p.key] = value;
+    }
+  });
 
   Widget _buildSaveBar() {
     return BottomActionBar(
       maxWidth: Responsive.formMaxWidth(context),
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: ShimmerButton(
-        label: _saving
-            ? 'Saving…'
-            : (_isEditing ? 'Save Changes' : 'Create Role'),
-        icon: _saving ? null : Icons.check_rounded,
-        onPressed: _saving ? null : _save,
-      ),
+      child: _buildSaveButton(),
     );
   }
 
+  Widget _buildSaveButton() => ShimmerButton(
+    label: _saving ? 'Saving…' : (_isEditing ? 'Save Changes' : 'Create Role'),
+    icon: _saving ? null : Icons.check_rounded,
+    onPressed: _saving ? null : _save,
+  );
+
   Widget _buildNameSection() {
+    final name = TextFormField(
+      controller: _nameController,
+      readOnly: _isReadOnly,
+      decoration: const InputDecoration(
+        labelText: 'Role Name',
+        hintText: 'e.g. Warehouse Manager',
+      ),
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? 'Role name is required' : null,
+    );
+    final wide = FormSides.fitsIn(context);
     return FormSection(
       title: 'About this role',
       icon: Icons.badge_rounded,
       children: [
-        TextFormField(
-          controller: _nameController,
-          readOnly: _isReadOnly,
-          decoration: const InputDecoration(
-            labelText: 'Role Name',
-            hintText: 'e.g. Warehouse Manager',
-          ),
-          validator: (v) =>
-              (v == null || v.trim().isEmpty) ? 'Role name is required' : null,
-        ),
+        if (wide && !_isReadOnly)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Expanded(child: name),
+              Expanded(child: _buildCopyFromRole()),
+            ],
+          )
+        else
+          name,
         TextFormField(
           controller: _descriptionController,
           readOnly: _isReadOnly,
           decoration: const InputDecoration(labelText: 'What this role is for'),
+          minLines: wide ? 1 : null,
           maxLines: 2,
         ),
-        if (!_isReadOnly) _buildCopyFromRole(),
+        if (!wide && !_isReadOnly) _buildCopyFromRole(),
       ],
     );
   }
@@ -164,43 +236,45 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
     );
   }
 
-  Widget _buildPermissionSections() {
+  /// How many things they can do, and all or none of them at once.
+  Widget _buildPermissionsTitle() {
     final all = AppPermissions.all;
     final allowed = all.where((p) => _permissions[p.key] ?? false).length;
-    final groups = [
-      for (final group in AppPermissions.groups)
-        (group, AppPermissions.byGroup(group.id)),
-    ].where((g) => g.$2.isNotEmpty).toList();
+    return Row(
+      children: [
+        Expanded(
+          child: SectionHeader(
+            title: 'What they can do',
+            subtitle: allowed == all.length
+                ? 'Everything'
+                : '$allowed of ${all.length} things',
+            animate: false,
+          ),
+        ),
+        if (!_isReadOnly) ...[
+          TextButton(
+            onPressed: () => setState(() {
+              _permissions = AppPermissions.allTrue();
+            }),
+            child: const Text('All'),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _permissions = AppPermissions.allFalse();
+            }),
+            child: const Text('None'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPermissionSections() {
+    final groups = permissionParts();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: SectionHeader(
-                title: 'What they can do',
-                subtitle: allowed == all.length
-                    ? 'Everything'
-                    : '$allowed of ${all.length} things',
-                animate: false,
-              ),
-            ),
-            if (!_isReadOnly) ...[
-              TextButton(
-                onPressed: () => setState(() {
-                  _permissions = AppPermissions.allTrue();
-                }),
-                child: const Text('All'),
-              ),
-              TextButton(
-                onPressed: () => setState(() {
-                  _permissions = AppPermissions.allFalse();
-                }),
-                child: const Text('None'),
-              ),
-            ],
-          ],
-        ),
+        _buildPermissionsTitle(),
         const SizedBox(height: 4),
         GlassPanel(
           useContentVariant: true,
@@ -218,13 +292,7 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
                     onChanged: (key, value) {
                       setState(() => _permissions[key] = value);
                     },
-                    onToggleAll: (value) {
-                      setState(() {
-                        for (final p in perms) {
-                          _permissions[p.key] = value;
-                        }
-                      });
-                    },
+                    onToggleAll: (value) => _setAll(perms, value),
                   ),
                 ],
               ],
@@ -361,11 +429,7 @@ class _PermissionGroupSectionState extends State<_PermissionGroupSection> {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        allowed == 0
-                            ? 'Nothing'
-                            : _allEnabled
-                            ? 'Everything'
-                            : '$allowed of ${widget.permissions.length}',
+                        partWords(allowed, widget.permissions.length),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppTheme.textSec(context),

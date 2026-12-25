@@ -10,6 +10,7 @@ import '../../providers/serial_provider.dart';
 import '../../providers/service_job_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
@@ -20,6 +21,7 @@ import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import 'register_serials_sheet.dart';
 import 'serial_detail_sheet.dart';
 
@@ -144,7 +146,48 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
     final serials = _filtered(provider.serials);
     final counts = provider.statusCounts;
     final loaded = provider.serials.length;
-    final side = Responsive.sideInPage(context, 860);
+    final desk = Desk.of(context);
+    final side = desk
+        ? Responsive.horizontalPadding(context)
+        : Responsive.sideInPage(context, 860);
+    final search = TextField(
+      controller: _search,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _searchRemote(),
+      decoration: InputDecoration(
+        hintText: 'Search serial or product',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.clear_rounded),
+                onPressed: () => setState(_search.clear),
+              ),
+        isDense: desk,
+        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
+      ),
+    );
+    final chips = [
+      FilterChip(
+        label: const Text('All'),
+        selected: _statusFilter == null,
+        onSelected: (_) => setState(() => _statusFilter = null),
+      ),
+      for (final status in SerialStatus.values)
+        if ((counts[status] ?? 0) > 0)
+          FilterChip(
+            label: Text(
+              '${SerialModel.statusLabelOf(status)} '
+              '(${counts[status]})',
+            ),
+            selected: _statusFilter == status,
+            onSelected: (_) => setState(
+              () => _statusFilter = _statusFilter == status ? null : status,
+            ),
+          ),
+    ];
 
     return AppScreenScaffold(
       icon: Icons.qr_code_2_rounded,
@@ -194,59 +237,37 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
               message: provider.errorMessage!,
               onDismiss: provider.clearError,
             ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-            child: TextField(
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _searchRemote(),
-              decoration: InputDecoration(
-                hintText: 'Search serial or product',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.clear_rounded),
-                        onPressed: () => setState(_search.clear),
-                      ),
-              ),
+          if (desk)
+            ListTools(search: search, chips: chips)
+          else ...[
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
+              child: search,
             ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: side, vertical: 6),
-            child: Row(
-              spacing: 8,
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _statusFilter == null,
-                  onSelected: (_) => setState(() => _statusFilter = null),
-                ),
-                for (final status in SerialStatus.values)
-                  if ((counts[status] ?? 0) > 0)
-                    FilterChip(
-                      label: Text(
-                        '${SerialModel.statusLabelOf(status)} '
-                        '(${counts[status]})',
-                      ),
-                      selected: _statusFilter == status,
-                      onSelected: (_) => setState(
-                        () => _statusFilter = _statusFilter == status
-                            ? null
-                            : status,
-                      ),
-                    ),
-              ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 6),
+              child: Row(spacing: 8, children: chips),
             ),
-          ),
+          ],
           Expanded(
             child: serials.isEmpty
                 ? _NoMatches(
                     query: _search.text.trim(),
                     onSearchRemote: _searchRemote,
+                  )
+                : desk
+                ? Records<SerialModel>(
+                    top: 4,
+                    records: serials,
+                    idOf: (serial) => serial.id,
+                    onOpen: _open,
+                    columns: _columns(serials),
+                    card: (_, serial) => _SerialCard(
+                      serial: serial,
+                      index: 0,
+                      onTap: () => _open(serial),
+                    ),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.fromLTRB(side, 4, side, 96),
@@ -266,6 +287,77 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
     );
   }
 }
+
+/// What nobody filled in for any of the units gets no column.
+List<RecordColumn<SerialModel>> _columns(List<SerialModel> serials) => [
+  RecordColumn(
+    'Serial number',
+    flex: 3,
+    by: (s) => s.serialKey,
+    cell: (context, s) => NameCell(
+      s.serialNumber,
+      picture: ProductAvatar(look: ProductLook.named(s.productName), size: 36),
+      line: [
+        if (!Records.roomFor(context, 640)) s.productName,
+        if (!Records.roomFor(context, 800)) s.location,
+      ].where((w) => w.isNotEmpty).join(', '),
+    ),
+  ),
+  RecordColumn(
+    'Product',
+    flex: 3,
+    from: 640,
+    by: (s) => s.productName.isEmpty ? null : s.productName.toLowerCase(),
+    cell: (_, s) => TextCell(s.productName),
+  ),
+  RecordColumn(
+    'State',
+    width: 104,
+    by: (s) => s.statusLabel,
+    cell: (_, s) =>
+        StatusBadge(s.statusLabel, color: serialStatusColor(s.status)),
+  ),
+  RecordColumn(
+    'Place',
+    from: 800,
+    by: (s) => s.location.isEmpty ? null : s.location.toLowerCase(),
+    cell: (_, s) => TextCell(s.location),
+  ),
+  RecordColumn(
+    'Warranty until',
+    width: 110,
+    from: 720,
+    by: (s) => s.warrantyUntil,
+    cell: (context, s) => TextCell(
+      s.warrantyUntil == null ? '' : AppDates.day.format(s.warrantyUntil!),
+      // Over: worth seeing before a repair is promised for free.
+      color: s.isUnderWarranty ? null : AppTheme.danger(context),
+    ),
+  ),
+  if (serials.any((s) => s.batchNumber.isNotEmpty))
+    RecordColumn(
+      'Batch',
+      width: 110,
+      from: 1100,
+      by: (s) => s.batchNumber.isEmpty ? null : s.batchNumber.toLowerCase(),
+      cell: (_, s) => TextCell(s.batchNumber),
+    ),
+  if (serials.any((s) => s.referenceLabel.isNotEmpty))
+    RecordColumn(
+      'Last document',
+      width: 130,
+      from: 960,
+      by: (s) => s.referenceLabel.isEmpty ? null : s.referenceLabel,
+      cell: (_, s) => TextCell(s.referenceLabel),
+    ),
+  RecordColumn(
+    'Changed on',
+    width: 100,
+    from: 1240,
+    by: (s) => s.updatedAt,
+    cell: (_, s) => TextCell(AppDates.day.format(s.updatedAt)),
+  ),
+];
 
 class _NoMatches extends StatelessWidget {
   const _NoMatches({required this.query, required this.onSearchRemote});

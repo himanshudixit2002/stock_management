@@ -17,7 +17,9 @@ import '../../providers/settings_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/entity_picker_field.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/pack_quantity_field.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -27,17 +29,20 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../config/app_navigation.dart';
+import '../stock/widgets/stock_desk.dart';
 import 'bulk_stock_in_gate.dart';
 
 class _BulkRow {
   ProductModel? product;
   final TextEditingController qtyController;
+  final qtyFocus = FocusNode(debugLabel: 'how many came in');
   String? location;
 
   _BulkRow() : qtyController = TextEditingController();
 
   void dispose() {
     qtyController.dispose();
+    qtyFocus.dispose();
   }
 }
 
@@ -48,10 +53,14 @@ class BulkStockInScreen extends StatefulWidget {
   State<BulkStockInScreen> createState() => _BulkStockInScreenState();
 }
 
-class _BulkStockInScreenState extends State<BulkStockInScreen> {
+class _BulkStockInScreenState extends State<BulkStockInScreen>
+    with StockByKeys {
   final _formKey = GlobalKey<FormState>();
   final List<_BulkRow> _rows = [];
   bool _isSubmitting = false;
+
+  /// Where all of it goes, chosen once on a computer. A line can say otherwise.
+  String? _place;
 
   @override
   void initState() {
@@ -74,7 +83,8 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
 
   /// With one place there is nothing to choose, as in the other stock forms.
   _BulkRow _newRow() =>
-      _BulkRow()..location = onlyPlace(context.read<SettingsProvider>());
+      _BulkRow()
+        ..location = _place ?? onlyPlace(context.read<SettingsProvider>());
 
   void _addRow() {
     setState(() => _rows.add(_newRow()));
@@ -161,12 +171,16 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
     if (successCount == asked) {
       context.read<ProductProvider>().refreshProducts();
       HapticFeedback.mediumImpact();
-      showSuccessOverlay(
-        context,
-        message: successCount == 1
-            ? '1 item added'
-            : '$successCount items added',
-      );
+      final done = successCount == 1
+          ? '1 item added'
+          : '$successCount items added';
+      if (tableFitsBeside(context)) {
+        // On a computer it is ready for the next delivery at once.
+        showSaved(context, done);
+        cursorTo(searchFocus);
+      } else {
+        showSuccessOverlay(context, message: done);
+      }
     } else if (successCount > 0) {
       context.read<ProductProvider>().refreshProducts();
       showInfoSnackBar(
@@ -260,58 +274,238 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
               buttonText: 'Add Product',
               onButtonPressed: () => context.pushAppRoute(AppRoutes.addProduct),
             ),
-      bottomNavigationBar: (isEmpty || loading) ? null : _buildActionBar(),
+      maxWidth: FormSides.widest,
+      bottomNavigationBar: isEmpty || loading || tableFitsBeside(context)
+          ? null
+          : _buildActionBar(),
       body: Form(
         key: _formKey,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final side = math.max(
-              Responsive.horizontalPadding(context),
-              (box.maxWidth - _maxWidth) / 2,
-            );
-            final oneLine = box.maxWidth - side * 2 >= 760;
-            // On a small phone, or with large letters, "Location" beside "How
-            // many" was cut to "Loc…".
-            final stacked =
-                box.maxWidth < MediaQuery.textScalerOf(context).scale(340);
-            return ListView.builder(
-              padding: EdgeInsets.fromLTRB(side, 8, side, 24),
-              itemCount: _rows.length + 1,
-              itemBuilder: (context, index) => index == _rows.length
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        style: oneLine
-                            ? OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 48),
-                              )
-                            : null,
-                        onPressed: _isSubmitting ? null : _addRow,
-                        icon: const Icon(Icons.add_rounded, size: 20),
-                        label: const Text('Add Another Item'),
-                      ),
-                    )
-                  : AnimatedListItem(
-                      // What was typed and what is wrong with it go with the
-                      // row, also when one above it is taken out.
-                      key: ObjectKey(_rows[index]),
-                      index: index,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _buildRow(
-                          context,
-                          index,
-                          locations,
-                          oneLine: oneLine,
-                          stacked: stacked,
-                        ),
-                      ),
-                    ),
-            );
-          },
-        ),
+        child: tableFitsBeside(context)
+            ? _buildDesk(context, lastKnown(products), locations)
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final side = math.max(
+                    Responsive.horizontalPadding(context),
+                    (box.maxWidth - _maxWidth) / 2,
+                  );
+                  final oneLine = box.maxWidth - side * 2 >= 760;
+                  // On a small phone, or with large letters, "Location" beside "How
+                  // many" was cut to "Loc…".
+                  final stacked =
+                      box.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(340);
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(side, 8, side, 24),
+                    itemCount: _rows.length + 1,
+                    itemBuilder: (context, index) => index == _rows.length
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              style: oneLine
+                                  ? OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                    )
+                                  : null,
+                              onPressed: _isSubmitting ? null : _addRow,
+                              icon: const Icon(Icons.add_rounded, size: 20),
+                              label: const Text('Add Another Item'),
+                            ),
+                          )
+                        : AnimatedListItem(
+                            // What was typed and what is wrong with it go with the
+                            // row, also when one above it is taken out.
+                            key: ObjectKey(_rows[index]),
+                            index: index,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _buildRow(
+                                context,
+                                index,
+                                locations,
+                                oneLine: oneLine,
+                                stacked: stacked,
+                              ),
+                            ),
+                          ),
+                  );
+                },
+              ),
       ),
     );
+  }
+
+  /// On a computer the delivery is a table: a name, how many, Enter, the next.
+  Widget _buildDesk(
+    BuildContext context,
+    List<ProductModel> products,
+    List<String> places,
+  ) {
+    const gap = SizedBox(height: 14);
+    final rows = [
+      for (final row in _rows)
+        if (row.product != null) row,
+    ];
+    return FormSides(
+      main: [
+        DeskPanel(
+          title: 'What came in',
+          children: [
+            GoodsTable(
+              columns: [
+                const GoodsColumn('Product'),
+                GoodsColumn(
+                  'How many',
+                  width: LineHowMany.widthFor(rows.map((r) => r.product)),
+                  end: true,
+                ),
+                const GoodsColumn('Location', width: 168),
+              ],
+              count: rows.length,
+              keyOf: (i) => ObjectKey(rows[i]),
+              onRemove: (i) => _isSubmitting ? null : _takeOut(rows[i]),
+              cells: (context, i) => _deskCells(context, rows[i], places),
+              empty: 'Nothing here yet. Type a name below.',
+              foot: DeskGoodsSearch(
+                products: products,
+                focusNode: searchFocus,
+                autofocus: true,
+                onPicked: _typedProduct,
+              ),
+            ),
+          ],
+        ),
+      ],
+      side: [
+        if (places.length > 1) ...[
+          DeskPanel(
+            children: [
+              StockPlaces(
+                label: 'Where all of it goes',
+                places: places,
+                chosen: _place,
+                onChosen: _allGoTo,
+                help: 'You can change it in a line.',
+                many: DropdownButtonFormField<String>(
+                  initialValue: _place,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Where all of it goes',
+                  ),
+                  items: _placeItems(places),
+                  onChanged: _allGoTo,
+                ),
+              ),
+            ],
+          ),
+          gap,
+        ],
+        ShimmerButton(
+          label: _isSubmitting
+              ? 'Saving…'
+              : rows.isEmpty
+              ? 'Save'
+              : rows.length == 1
+              ? 'Save 1 item'
+              : 'Save all ${rows.length} items',
+          icon: Icons.check_rounded,
+          onPressed: _isSubmitting || rows.isEmpty ? null : _submitAll,
+        ),
+        gap,
+        const StockChanges(),
+      ],
+    );
+  }
+
+  List<Widget> _deskCells(
+    BuildContext context,
+    _BulkRow row,
+    List<String> places,
+  ) {
+    final product = row.product!;
+    final came = int.tryParse(row.qtyController.text) ?? 0;
+    final now = product.formatQuantity(product.quantity);
+    return [
+      GoodsName(
+        product.name,
+        line: came > 0
+            ? '$now now, ${product.formatQuantity(product.quantity + came)} '
+                  'after'
+            : '$now now',
+      ),
+      LineHowMany(
+        controller: row.qtyController,
+        focusNode: row.qtyFocus,
+        product: product,
+        onChanged: () => setState(() {}),
+        onDone: searchFocus.requestFocus,
+        validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? '' : null,
+      ),
+      DropdownButtonFormField<String>(
+        initialValue: row.location,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          isDense: true,
+          hintText: 'Choose a place',
+          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          errorStyle: TextStyle(fontSize: 0, height: .01),
+        ),
+        items: _placeItems(places),
+        onChanged: (v) => setState(() => row.location = v),
+        validator: (v) => v == null || v.isEmpty ? '' : null,
+      ),
+    ];
+  }
+
+  static List<DropdownMenuItem<String>> _placeItems(List<String> places) => [
+    for (final place in places)
+      DropdownMenuItem(
+        value: place,
+        child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+  ];
+
+  void _allGoTo(String? place) => setState(() {
+    _place = place;
+    if (place == null) return;
+    for (final row in _rows) {
+      row.location = place;
+    }
+  });
+
+  /// What is there already for the same place is not put there twice: the cursor
+  /// goes to its number.
+  void _typedProduct(ProductModel product) {
+    final fresh = _newRow();
+    var row = _rows
+        .where(
+          (r) => r.product?.id == product.id && r.location == fresh.location,
+        )
+        .firstOrNull;
+    if (row != null) {
+      fresh.dispose();
+    } else {
+      row = fresh..product = product;
+      setState(() {
+        // The form of a phone starts with an empty line.
+        final empty = _rows.where((r) => r.product == null).toList();
+        for (final r in empty) {
+          _rows.remove(r);
+          r.dispose();
+        }
+        _rows.add(fresh);
+      });
+    }
+    cursorTo(row.qtyFocus);
+  }
+
+  void _takeOut(_BulkRow row) {
+    if (_rows.length > 1) return _removeRow(_rows.indexOf(row));
+    setState(() {
+      _rows
+        ..remove(row)
+        ..add(_newRow());
+      row.dispose();
+    });
   }
 
   /// Wide enough for one item on one line, and not wider.
@@ -418,13 +612,7 @@ class _BulkStockInScreenState extends State<BulkStockInScreen> {
       initialValue: row.location,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'Location *', isDense: true),
-      items: [
-        for (final place in locations)
-          DropdownMenuItem(
-            value: place,
-            child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-      ],
+      items: _placeItems(locations),
       onChanged: (v) => setState(() => row.location = v),
       validator: (v) {
         if (v == null || v.isEmpty) {

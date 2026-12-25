@@ -14,6 +14,7 @@ import '../services/billing_pdf_service.dart';
 import 'dialogs.dart';
 import 'shop_plan.dart';
 import 'whatsapp_share.dart';
+import '../widgets/show_sheet.dart';
 
 const _languagePrefKey = 'whatsapp_share_language';
 
@@ -25,7 +26,7 @@ Future<WhatsAppShareLanguage?> chooseWhatsAppLanguage(
   final saved = prefs.getString(_languagePrefKey);
   if (!context.mounted) return null;
 
-  final picked = await showModalBottomSheet<WhatsAppShareLanguage>(
+  final picked = await showSheet<WhatsAppShareLanguage>(
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(

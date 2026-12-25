@@ -90,7 +90,13 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
       title: 'Select Supplier',
     );
     if (value == null || !mounted) return;
-    final v = vendors.firstWhere((v) => v.id == value);
+    _pick(value);
+  }
+
+  void _pick(String id) {
+    final v = context.read<VendorProvider>().activeVendors.firstWhere(
+      (v) => v.id == id,
+    );
     setState(() {
       _selectedVendorId = v.id;
       _selectedVendorName = v.name;
@@ -112,7 +118,22 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     }
     final outstanding = totalBilled - totalPaid;
 
+    // As [outstanding] is worked out.
+    double leftOf(InvoiceModel inv) => inv.grandTotal - inv.amountPaid;
+    final owes = <String, double>{};
+    for (final inv in billing.invoices) {
+      if (!inv.isPurchase || inv.isCancelled) continue;
+      owes[inv.vendorId] = (owes[inv.vendorId] ?? 0) + leftOf(inv);
+    }
+
     return StatementView(
+      people: [
+        for (final v in parties.activeVendors)
+          (id: v.id, name: v.name, phone: v.phone, owes: owes[v.id] ?? 0),
+      ],
+      chosenId: _selectedVendorId,
+      onPick: _pick,
+      leftOf: leftOf,
       title: 'Supplier Statement',
       partyName: _selectedVendorName,
       icon: Icons.local_shipping_rounded,

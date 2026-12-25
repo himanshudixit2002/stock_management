@@ -647,6 +647,8 @@ class PeopleShop {
     double height = 800,
     double text = 1,
     bool dark = false,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = Size(width, height);
@@ -678,30 +680,32 @@ class PeopleShop {
             create: (_) => _PurchaseOrders(),
           ),
         ],
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(text),
-              disableAnimations: true,
+        child:
+            app ??
+            MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(text),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              onGenerateRoute: (route) {
+                if (route.name == '/') {
+                  return MaterialPageRoute<void>(
+                    settings: route,
+                    builder: (_) => page,
+                  );
+                }
+                opened.add((route.name!, route.arguments));
+                return MaterialPageRoute<void>(
+                  settings: route,
+                  builder: (_) => const Scaffold(body: Text('another page')),
+                );
+              },
             ),
-            child: child!,
-          ),
-          onGenerateRoute: (route) {
-            if (route.name == '/') {
-              return MaterialPageRoute<void>(
-                settings: route,
-                builder: (_) => page,
-              );
-            }
-            opened.add((route.name!, route.arguments));
-            return MaterialPageRoute<void>(
-              settings: route,
-              builder: (_) => const Scaffold(body: Text('another page')),
-            );
-          },
-        ),
       ),
     );
     await tester.pumpAndSettle();

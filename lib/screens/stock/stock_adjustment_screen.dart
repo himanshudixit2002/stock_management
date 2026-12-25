@@ -16,6 +16,8 @@ import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/form_sides.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/success_overlay.dart';
@@ -25,6 +27,7 @@ import '../../widgets/record_card.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../config/permissions.dart';
 import 'stock_words.dart';
+import 'widgets/stock_desk.dart';
 
 class StockAdjustmentScreen extends StatefulWidget {
   final ProductModel? product;
@@ -34,7 +37,8 @@ class StockAdjustmentScreen extends StatefulWidget {
   State<StockAdjustmentScreen> createState() => _StockAdjustmentScreenState();
 }
 
-class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
+class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
+    with StockByKeys {
   final _formKey = GlobalKey<FormState>();
   final _actualPackCtrl = TextEditingController();
   final _actualCountCtrl = TextEditingController();
@@ -45,6 +49,11 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
 
   /// Filled in by the form because there is only one place.
   String? _givenPlace;
+
+  /// Where the last one was counted, on a computer. One counts a whole shelf, so
+  /// it stays chosen for the next product.
+  String? _keptPlace;
+  final _piecesFocus = FocusNode(debugLabel: 'loose pieces');
   bool _saving = false;
 
   bool get _hasUnsavedChanges =>
@@ -52,7 +61,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
       _actualCountCtrl.text.trim().isNotEmpty ||
       _reasonCtrl.text.trim().isNotEmpty ||
       (_selectedProduct != null && widget.product == null) ||
-      (_selectedLocation != null && _selectedLocation != _givenPlace);
+      (_selectedLocation != null &&
+          _selectedLocation != _givenPlace &&
+          _selectedLocation != _keptPlace);
 
   int get _currentStock {
     if (_selectedProduct == null || _selectedLocation == null) return 0;
@@ -88,6 +99,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     super.initState();
     if (widget.product != null) {
       _selectedProduct = widget.product;
+      cursorAfterProduct(() => _selectedLocation == null);
     }
     _actualPackCtrl.addListener(_onChanged);
     _actualCountCtrl.addListener(_onChanged);
@@ -104,10 +116,12 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     _actualPackCtrl.dispose();
     _actualCountCtrl.dispose();
     _reasonCtrl.dispose();
+    _piecesFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_selectedProduct == null || _selectedLocation == null) return;
     if (_difference == 0) {
@@ -146,13 +160,17 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
 
     if (success) {
       context.read<ProductProvider>().refreshProducts();
-      if (mounted) {
-        showSuccessOverlay(
-          context,
-          message:
-              'Counted ${_selectedProduct?.formatQuantity(_actualQuantity) ?? '$_actualQuantity units'} '
-              'at $_selectedLocation',
-        );
+      final counted =
+          'Counted ${_selectedProduct?.formatQuantity(_actualQuantity) ?? '$_actualQuantity units'} '
+          'at $_selectedLocation';
+      if (widget.product == null && FormSides.fitsIn(context)) {
+        // On a computer it is ready for the next product at once.
+        showSaved(context, counted);
+        _keptPlace = _selectedLocation;
+        _otherProduct();
+        _reasonCtrl.clear();
+      } else {
+        showSuccessOverlay(context, message: counted);
       }
     } else {
       showErrorSnackBar(
@@ -169,14 +187,27 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
       selectedProductId: _selectedProduct?.id,
     );
     if (p == null || !mounted) return;
-    setState(() {
-      _selectedProduct = p;
-      _selectedLocation = null;
-      // Both boxes: a packs figure left from the last product still counted
-      // (hidden, ×1) when the new one has no pack.
-      _actualPackCtrl.clear();
-      _actualCountCtrl.clear();
-    });
+    _take(p);
+  }
+
+  void _take(ProductModel? p) => setState(() {
+    _selectedProduct = p;
+    _selectedLocation = _keptPlace;
+    // Both boxes: a packs figure left from the last product still counted
+    // (hidden, ×1) when the new one has no pack.
+    _actualPackCtrl.clear();
+    _actualCountCtrl.clear();
+  });
+
+  /// Typed or scanned right in the page, on a computer.
+  void _typedProduct(ProductModel p) {
+    _take(p);
+    cursorAfterProduct(() => _selectedLocation == null);
+  }
+
+  void _otherProduct() {
+    _take(null);
+    cursorTo(searchFocus);
   }
 
   /// The product was converted to count in another unit while this form was
@@ -202,8 +233,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
         auth.currentUser?.hasPermission(AppPermissions.adjustStock) ?? false;
 
     if (!canAdjust) {
-      return Scaffold(
-        backgroundColor: AppTheme.bg(context),
+      return PageScaffold(
         appBar: AppBar(
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
@@ -221,7 +251,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
 
     final productProvider = context.watch<ProductProvider>();
     final settings = context.watch<SettingsProvider>();
-    final products = productProvider.allProducts;
+    final products = productProvider.analyticsProducts;
     final locations = settings.locations;
     _givenPlace = onlyPlace(settings, _selectedProduct);
     _selectedLocation ??= _givenPlace;
@@ -243,8 +273,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     }
 
     if (locations.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppTheme.bg(context),
+      return PageScaffold(
         appBar: AppBar(
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
@@ -381,8 +410,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
           Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
-        backgroundColor: AppTheme.bg(context),
+      child: PageScaffold(
+        maxWidth: FormSides.widest,
         appBar: AppBar(
           title: const AppBarTitleRow(
             icon: Icons.tune_rounded,
@@ -402,6 +431,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                 onButtonPressed: () =>
                     Navigator.pushNamed(context, AppRoutes.addProduct),
               )
+            : FormSides.fitsIn(context)
+            ? _buildDesk(context, lastKnown(products), allLocations, save: save)
             : SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -435,6 +466,97 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+
+  /// On a computer: type the product, the count, Enter, and the next one on the
+  /// shelf.
+  Widget _buildDesk(
+    BuildContext context,
+    List<ProductModel> products,
+    List<String> places, {
+    required Widget save,
+  }) {
+    const gap = SizedBox(height: 14);
+    final product = _selectedProduct;
+    return Form(
+      key: _formKey,
+      child: FormSides(
+        main: [
+          DeskPanel(
+            title: 'What you counted',
+            children: [
+              StockProductField(
+                product: product,
+                products: products,
+                focusNode: searchFocus,
+                onPicked: _typedProduct,
+                onClear: widget.product == null ? _otherProduct : null,
+              ),
+              StockPlaces(
+                label: 'Where you counted *',
+                places: places,
+                chosen: _selectedLocation,
+                focusNode: placeFocus,
+                line: (place) => switch (product?.locationQuantities[place]) {
+                  final count? => product!.formatQuantity(count),
+                  null => null,
+                },
+                onChosen: (place) {
+                  setState(() {
+                    // Kept when the product is chosen after the place.
+                    _selectedLocation = _keptPlace = place;
+                    _actualPackCtrl.clear();
+                    _actualCountCtrl.clear();
+                  });
+                  if (place != null) cursorTo(quantityFocus);
+                },
+                many: product == null
+                    ? const DeskLabel(
+                        'Where you counted *',
+                        child: Text('Choose the product first.'),
+                      )
+                    : _buildLocationField(context, product, places),
+              ),
+            ],
+          ),
+          gap,
+          DeskPanel(
+            title: 'Your count',
+            children: [
+              if (product == null || _selectedLocation == null)
+                Text(
+                  product == null
+                      ? 'Choose the product and the place first.'
+                      : 'Choose the place first.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                )
+              else ...[
+                _buildCount(context, product),
+                TextFormField(
+                  controller: _reasonCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason (optional)',
+                    hintText: 'e.g. counted by hand',
+                  ),
+                  textCapitalization: TextCapitalization.sentences,
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+              ],
+            ],
+          ),
+        ],
+        side: [
+          StockAhead(
+            product: product,
+            change: {if (_hasCount) ?_selectedLocation: _difference},
+          ),
+          gap,
+          save,
+          gap,
+          StockChanges(product: product),
+        ],
       ),
     );
   }
@@ -536,6 +658,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                   _actualPackCtrl,
                   label: 'You counted',
                   unit: product.packUnit,
+                  focus: quantityFocus,
+                  onDone: _piecesFocus.requestFocus,
                 ),
               ),
               const SizedBox(width: 10),
@@ -546,6 +670,8 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
                 label: product.hasPackUnit ? '+ loose' : 'You counted',
                 unit: product.baseUnit,
                 validator: (_) => _hasCount ? null : 'Enter your count',
+                focus: product.hasPackUnit ? _piecesFocus : quantityFocus,
+                onDone: _submit,
               ),
             ),
           ],
@@ -577,9 +703,15 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen> {
     TextEditingController controller, {
     required String label,
     required String unit,
+    required FocusNode focus,
+    required VoidCallback onDone,
     FormFieldValidator<String>? validator,
   }) => TextFormField(
     controller: controller,
+    focusNode: focus,
+    // On a computer Enter goes on. On a phone it puts the keyboard away.
+    onEditingComplete: FormSides.fitsIn(context) ? () {} : null,
+    onFieldSubmitted: FormSides.fitsIn(context) ? (_) => onDone() : null,
     keyboardType: TextInputType.number,
     style: AppTheme.display(
       24,

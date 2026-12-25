@@ -17,17 +17,21 @@ import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/metric_card.dart';
 import '../../widgets/not_found_state.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../config/routes.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/whatsapp_share_ui.dart';
+import '../inventory/widgets/panel_table.dart';
 
 class CustomerDetailScreen extends StatelessWidget {
   final String customerId;
@@ -40,7 +44,8 @@ class CustomerDetailScreen extends StatelessWidget {
       customerId,
     );
     if (customer == null) {
-      return Scaffold(
+      return PageScaffold(
+        maxWidth: FormSides.widest,
         appBar: AppBar(title: const Text('Customer')),
         body: NotFoundState(
           icon: Icons.person_off_rounded,
@@ -70,7 +75,8 @@ class CustomerDetailScreen extends StatelessWidget {
       ],
     );
 
-    return Scaffold(
+    return PageScaffold(
+      maxWidth: FormSides.widest,
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const Text('Customer'),
@@ -109,33 +115,40 @@ class CustomerDetailScreen extends StatelessWidget {
             ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              if (orders.isEmpty)
-                about
-              else if (Responsive.isDesktop(context))
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
-                  children: [
-                    Expanded(child: about),
-                    Expanded(child: _OrdersCard(orders: orders)),
-                  ],
-                )
-              else ...[
-                about,
-                const SizedBox(height: 12),
-                _OrdersCard(orders: orders),
+      body: FormSides(
+        padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+        main: [
+          if (billingOn) _BillsTable(customer: customer),
+          if (billingOn && orders.isNotEmpty) const SizedBox(height: 12),
+          if (!billingOn || orders.isNotEmpty) _OrdersTable(orders: orders),
+        ],
+        side: [
+          _AboutCard(customer: customer),
+          const SizedBox(height: 12),
+          _Totals(customer: customer, billingOn: billingOn),
+          if (billingOn) ...[
+            const SizedBox(height: 14),
+            _NewBillButton(customer: customer),
+          ],
+        ],
+        narrow: [
+          if (orders.isEmpty)
+            about
+          else if (Responsive.isDesktop(context))
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
+              children: [
+                Expanded(child: about),
+                Expanded(child: _OrdersCard(orders: orders)),
               ],
-            ],
-          ),
-        ),
+            )
+          else ...[
+            about,
+            const SizedBox(height: 12),
+            _OrdersCard(orders: orders),
+          ],
+        ],
       ),
     );
   }
@@ -369,20 +382,135 @@ class _Totals extends StatelessWidget {
         );
 }
 
+Color _billColor(BuildContext context, InvoiceStatus status) =>
+    switch (status) {
+      InvoiceStatus.sent => AppTheme.info(context),
+      InvoiceStatus.partiallyPaid => AppTheme.warning(context),
+      InvoiceStatus.paid => AppTheme.success(context),
+      InvoiceStatus.overdue => AppTheme.danger(context),
+      InvoiceStatus.refunded => AppTheme.indigo(context),
+      InvoiceStatus.draft ||
+      InvoiceStatus.cancelled => Theme.of(context).colorScheme.outline,
+    };
+
+class _NewBillButton extends StatelessWidget {
+  const _NewBillButton({required this.customer});
+
+  final CustomerModel customer;
+
+  @override
+  Widget build(BuildContext context) => ShimmerButton(
+    label: 'New invoice',
+    icon: Icons.add_rounded,
+    onPressed: () => context.pushAppRoute(
+      AppRoutes.createInvoice,
+      extra: <String, dynamic>{
+        'type': InvoiceType.sales,
+        'customerId': customer.id,
+        'customerName': customer.name,
+      },
+    ),
+  );
+}
+
+/// All their bills, on a computer: what each came to and what is still open
+/// stand under each other.
+class _BillsTable extends StatelessWidget {
+  const _BillsTable({required this.customer});
+
+  final CustomerModel customer;
+
+  static double _due(InvoiceModel bill) =>
+      bill.isPaid || bill.isCancelled || bill.amountDue <= 0
+      ? 0
+      : bill.amountDue;
+
+  @override
+  Widget build(BuildContext context) {
+    final bills = context.watch<BillingProvider>().invoicesForCustomer(
+      customer.id,
+    );
+    final symbol = Money.symbolOf(context);
+    return GlassSectionCard(
+      title: bills.isEmpty ? 'Bills' : 'Bills (${bills.length})',
+      trailing: TextButton(
+        onPressed: () => context.pushAppRoute(AppRoutes.customerStatement),
+        child: const Text('Statement'),
+      ),
+      child: bills.isEmpty
+          ? const _Quiet('No bills yet.')
+          : PanelTable<InvoiceModel>(
+              records: bills,
+              idOf: (bill) => bill.id,
+              onOpen: (bill) => openFromPage(
+                context,
+                AppRoutes.invoiceDetail,
+                arguments: bill.id,
+                id: bill.id,
+              ),
+              columns: [
+                RecordColumn(
+                  'Number',
+                  by: (b) => b.invoiceNumber,
+                  cell: (context, b) => TextCell(
+                    b.invoiceNumber,
+                    strong: true,
+                    color: AppTheme.textPri(context),
+                  ),
+                ),
+                RecordColumn(
+                  'Date',
+                  width: 96,
+                  by: (b) => b.invoiceDate,
+                  cell: (_, b) => TextCell(AppDates.day.format(b.invoiceDate)),
+                ),
+                RecordColumn(
+                  'Pay by',
+                  width: 96,
+                  from: 600,
+                  by: (b) => b.dueDate,
+                  cell: (_, b) => TextCell(
+                    b.isPaid || b.isCancelled
+                        ? ''
+                        : AppDates.day.format(b.dueDate),
+                  ),
+                ),
+                RecordColumn(
+                  'State',
+                  width: 104,
+                  by: (b) => b.statusLabel,
+                  cell: (context, b) => StatusBadge(
+                    b.statusLabel,
+                    color: _billColor(context, b.status),
+                  ),
+                ),
+                RecordColumn(
+                  'Left to pay',
+                  width: 100,
+                  end: true,
+                  by: _due,
+                  cell: (context, b) => FigureCell(
+                    _due(b) > 0 ? Money.short(symbol, _due(b)) : null,
+                    color: AppTheme.danger(context),
+                  ),
+                ),
+                RecordColumn(
+                  'Total',
+                  width: 104,
+                  end: true,
+                  by: (b) => b.grandTotal,
+                  cell: (_, b) => FigureCell(Money.short(symbol, b.grandTotal)),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
 class _BillsCard extends StatelessWidget {
   const _BillsCard({required this.customer});
 
   final CustomerModel customer;
-
-  Color _color(BuildContext context, InvoiceStatus status) => switch (status) {
-    InvoiceStatus.sent => AppTheme.info(context),
-    InvoiceStatus.partiallyPaid => AppTheme.warning(context),
-    InvoiceStatus.paid => AppTheme.success(context),
-    InvoiceStatus.overdue => AppTheme.danger(context),
-    InvoiceStatus.refunded => AppTheme.indigo(context),
-    InvoiceStatus.draft ||
-    InvoiceStatus.cancelled => Theme.of(context).colorScheme.outline,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -399,11 +527,7 @@ class _BillsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (all.isEmpty)
-            Text(
-              'No bills yet.',
-              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
-            ),
+          if (all.isEmpty) const _Quiet('No bills yet.'),
           for (final (i, bill) in all.take(5).indexed) ...[
             if (i > 0) const Divider(height: 1),
             _Line(
@@ -415,27 +539,117 @@ class _BillsCard extends StatelessWidget {
               amount: Money.short(symbol, bill.grandTotal),
               badge: StatusBadge(
                 bill.statusLabel,
-                color: _color(context, bill.status),
+                color: _billColor(context, bill.status),
               ),
               onTap: () =>
                   context.pushAppRoute(AppRoutes.invoiceDetail, extra: bill.id),
             ),
           ],
           const SizedBox(height: 14),
-          ShimmerButton(
-            label: 'New invoice',
-            icon: Icons.add_rounded,
-            onPressed: () => context.pushAppRoute(
-              AppRoutes.createInvoice,
-              extra: <String, dynamic>{
-                'type': InvoiceType.sales,
-                'customerId': customer.id,
-                'customerName': customer.name,
-              },
-            ),
-          ),
+          _NewBillButton(customer: customer),
         ],
       ),
+    );
+  }
+}
+
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
+  );
+}
+
+Color _orderColor(BuildContext context, SOStatus status) => switch (status) {
+  SOStatus.draft => Theme.of(context).colorScheme.outline,
+  SOStatus.confirmed => AppTheme.primary(context),
+  SOStatus.dispatched => AppTheme.indigo(context),
+  SOStatus.delivered => AppTheme.success(context),
+  SOStatus.cancelled => AppTheme.danger(context),
+};
+
+/// "Toor Dal 1kg and 2 more". What was in it says more than a number that
+/// nobody gave it.
+String _whatIn(SalesOrderModel order) {
+  final names = [
+    for (final item in order.items)
+      if (item.productName.trim().isNotEmpty) item.productName.trim(),
+  ];
+  final count = order.items.length;
+  if (names.isEmpty) return count == 1 ? '1 item' : '$count items';
+  return count == 1 ? names.first : '${names.first} and ${count - 1} more';
+}
+
+/// With the product at hand its category helps to find the toy.
+ProductLook _lookOf(BuildContext context, SalesOrderModel order) {
+  if (order.items.isEmpty) return ProductLook.named('');
+  final SOItem(:productId, :productName) = order.items.first;
+  final product = context.read<ProductProvider>().productById(productId);
+  return product == null
+      ? ProductLook.named(productName)
+      : ProductLook.of(product);
+}
+
+class _OrdersTable extends StatelessWidget {
+  const _OrdersTable({required this.orders});
+
+  final List<SalesOrderModel> orders;
+
+  @override
+  Widget build(BuildContext context) {
+    final symbol = Money.symbolOf(context);
+    return GlassSectionCard(
+      title: orders.isEmpty ? 'Orders' : 'Orders (${orders.length})',
+      child: orders.isEmpty
+          ? const _Quiet('No orders yet.')
+          : PanelTable<SalesOrderModel>(
+              records: orders,
+              idOf: (order) => order.id,
+              onOpen: (order) => openFromPage(
+                context,
+                AppRoutes.salesOrderDetail,
+                arguments: order.id,
+                id: order.id,
+              ),
+              columns: [
+                RecordColumn(
+                  'What',
+                  by: (o) => _whatIn(o).toLowerCase(),
+                  cell: (context, o) => NameCell(
+                    _whatIn(o),
+                    picture: ProductAvatar(look: _lookOf(context, o), size: 34),
+                  ),
+                ),
+                RecordColumn(
+                  'Date',
+                  width: 96,
+                  by: (o) => o.createdAt,
+                  cell: (_, o) => TextCell(AppDates.day.format(o.createdAt)),
+                ),
+                RecordColumn(
+                  'State',
+                  width: 104,
+                  by: (o) => o.statusLabel,
+                  cell: (context, o) => StatusBadge(
+                    o.statusLabel,
+                    color: _orderColor(context, o.status),
+                  ),
+                ),
+                RecordColumn(
+                  'Total',
+                  width: 104,
+                  end: true,
+                  by: (o) => o.totalAmount,
+                  cell: (_, o) =>
+                      FigureCell(Money.short(symbol, o.totalAmount)),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -444,36 +658,6 @@ class _OrdersCard extends StatelessWidget {
   const _OrdersCard({required this.orders});
 
   final List<SalesOrderModel> orders;
-
-  Color _color(BuildContext context, SOStatus status) => switch (status) {
-    SOStatus.draft => Theme.of(context).colorScheme.outline,
-    SOStatus.confirmed => AppTheme.primary(context),
-    SOStatus.dispatched => AppTheme.indigo(context),
-    SOStatus.delivered => AppTheme.success(context),
-    SOStatus.cancelled => AppTheme.danger(context),
-  };
-
-  /// "Toor Dal 1kg and 2 more". What was in it says more than a number that
-  /// nobody gave it.
-  String _what(SalesOrderModel order) {
-    final names = [
-      for (final item in order.items)
-        if (item.productName.trim().isNotEmpty) item.productName.trim(),
-    ];
-    final count = order.items.length;
-    if (names.isEmpty) return count == 1 ? '1 item' : '$count items';
-    return count == 1 ? names.first : '${names.first} and ${count - 1} more';
-  }
-
-  /// With the product at hand its category helps to find the toy.
-  ProductLook _look(BuildContext context, SalesOrderModel order) {
-    if (order.items.isEmpty) return ProductLook.named('');
-    final SOItem(:productId, :productName) = order.items.first;
-    final product = context.read<ProductProvider>().productById(productId);
-    return product == null
-        ? ProductLook.named(productName)
-        : ProductLook.of(product);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -486,13 +670,13 @@ class _OrdersCard extends StatelessWidget {
           for (final (i, order) in orders.take(10).indexed) ...[
             if (i > 0) const Divider(height: 1),
             _Line(
-              leading: ProductAvatar(look: _look(context, order), size: 40),
-              title: _what(order),
+              leading: ProductAvatar(look: _lookOf(context, order), size: 40),
+              title: _whatIn(order),
               subtitle: AppDates.day.format(order.createdAt),
               amount: Money.short(symbol, order.totalAmount),
               badge: StatusBadge(
                 order.statusLabel,
-                color: _color(context, order.status),
+                color: _orderColor(context, order.status),
               ),
               onTap: () => context.pushAppRoute(
                 AppRoutes.salesOrderDetail,

@@ -9,10 +9,12 @@ import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/responsive.dart';
 import '../../utils/upi_payment_helper.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../pos/widgets/pos_ui.dart';
 import '../settings/settings_focus.dart';
@@ -84,6 +86,18 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     final provider = context.watch<BillingSettingsProvider>();
     final bs = provider.settings;
     final side = Responsive.horizontalPadding(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final desk = Desk.of(context);
+    // The bill stays in view while the settings scroll past it.
+    final wide = width >= (desk ? 800 : 940);
+    // On a big screen the groups stand in two columns: each is a short panel
+    // that is read by itself.
+    final two = desk && width >= 1200;
+    final most = two
+        ? 1500.0
+        : wide
+        ? 1120.0
+        : 640 + 2 * side;
     if (provider.isInitialized && !_focused) {
       _focused = true;
       focusAfterLayout(widget.focusId ?? settingsAnchorOf(context));
@@ -95,8 +109,8 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
               AppPermissions.manageCompanySettings,
             ) ??
             false);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    return PageScaffold(
+      maxWidth: most,
       appBar: AppBar(
         title: Text('Bills and ${bs.taxLabel.isEmpty ? 'tax' : bs.taxLabel}'),
       ),
@@ -107,60 +121,90 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
                 padding: EdgeInsets.all(side),
                 child: const ShimmerLoading(layout: ShimmerLayout.detail),
               )
-            : LayoutBuilder(
-                builder: (context, box) {
-                  final wide = box.maxWidth >= 940;
-                  final preview = BillPreview(
-                    settings: bs,
-                    products: context
-                        .watch<ProductProvider>()
-                        .analyticsProducts,
-                  );
-                  final rows = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 14,
-                    children: [
-                      if (!canEdit)
-                        const PosNotice(
-                          'Only the owner, or someone allowed to change the '
-                          'shop\'s settings, can change these.',
-                        ),
-                      if (!wide) preview,
-                      ..._sections(context, bs, canEdit),
-                    ],
-                  );
-                  Widget page(Widget child, double left, double right) =>
-                      SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(left, 12, right, 40),
-                        child: child,
-                      );
-                  if (!wide) {
-                    return page(
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 640),
-                          child: rows,
-                        ),
-                      ),
-                      side,
-                      side,
-                    );
-                  }
-                  // The bill stays in view while the settings scroll past it.
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: page(rows, side, 20)),
-                          SizedBox(width: 380, child: page(preview, 0, side)),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+            : _buildPage(
+                context,
+                bs,
+                canEdit: canEdit,
+                side: side,
+                most: most,
+                wide: wide,
+                two: two,
               ),
+      ),
+    );
+  }
+
+  Widget _buildPage(
+    BuildContext context,
+    BillingSettings bs, {
+    required bool canEdit,
+    required double side,
+    required double most,
+    required bool wide,
+    required bool two,
+  }) {
+    final preview = BillPreview(
+      settings: bs,
+      products: context.watch<ProductProvider>().analyticsProducts,
+    );
+    final sections = _sections(context, bs, canEdit);
+    Widget column(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: children,
+    );
+    final rows = column([
+      if (!canEdit)
+        const PosNotice(
+          'Only the owner, or someone allowed to change the '
+          'shop\'s settings, can change these.',
+        ),
+      if (!wide) preview,
+      if (!two)
+        ...sections
+      else
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 20,
+          children: [
+            // The shop, its tax and the counter: what is set on the first day.
+            // Then money, words, numbers and orders. Both are about as long.
+            for (final part in const [
+              [0, 1, 4],
+              [2, 3, 5, 6],
+            ])
+              Expanded(child: column([for (final i in part) sections[i]])),
+          ],
+        ),
+    ]);
+    Widget page(Widget child, double left, double right) =>
+        SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(left, 12, right, 40),
+          child: child,
+        );
+    if (!wide) {
+      return page(
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: rows,
+          ),
+        ),
+        side,
+        side,
+      );
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: most),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: page(rows, side, 20)),
+            SizedBox(width: 380, child: page(preview, 0, side)),
+          ],
+        ),
       ),
     );
   }

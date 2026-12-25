@@ -16,6 +16,7 @@ import '../../utils/responsive.dart';
 import '../../utils/variant_helpers.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -182,222 +183,275 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
         ? 'Item'
         : _baseNameCtrl.text.trim();
 
+    final about = GlassPanel(
+      borderRadius: 16,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ProductAvatar(
+                look: ProductLook.named(_baseNameCtrl.text),
+                size: 52,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _baseNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Product name',
+                    hintText: 'Cotton T-shirt',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Write the name of the product'
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: categories.any((c) => c.id == _selectedCategoryId)
+                ? _selectedCategoryId
+                : null,
+            decoration: const InputDecoration(
+              labelText: 'What kind of product is it?',
+            ),
+            items: [
+              for (final c in categories)
+                DropdownMenuItem(value: c.id, child: Text(c.name)),
+            ],
+            onChanged: (v) => setState(() => _selectedCategoryId = v),
+          ),
+          const SizedBox(height: 12),
+          ResponsiveFormRow(
+            stackedSpacing: 12,
+            children: [
+              TextFormField(
+                controller: _costCtrl,
+                decoration: InputDecoration(
+                  labelText: 'You buy at',
+                  prefixText: '${Money.symbolOf(context)} ',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              TextFormField(
+                controller: _priceCtrl,
+                decoration: InputDecoration(
+                  labelText: 'You sell at',
+                  prefixText: '${Money.symbolOf(context)} ',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ResponsiveFormRow(
+            stackedSpacing: 12,
+            children: [
+              TextFormField(
+                controller: _hsnCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'HSN / SAC (if you know it)',
+                ),
+              ),
+              TextFormField(
+                controller: _lowStockCtrl,
+                decoration: const InputDecoration(labelText: 'Low stock limit'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final kinds = GlassPanel(
+      borderRadius: 16,
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Sizes and colours',
+            style: AppTheme.display(17, color: AppTheme.textPri(context)),
+          ),
+          const SizedBox(height: 10),
+          ResponsiveFormRow(
+            stackedSpacing: 12,
+            children: [
+              TextFormField(
+                controller: _attr1KeyCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'What is different?',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              TextFormField(
+                controller: _attr1ValsCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Write them with commas: S, M, L',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ResponsiveFormRow(
+            stackedSpacing: 12,
+            children: [
+              TextFormField(
+                controller: _attr2KeyCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'And what else? (if you want)',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              TextFormField(
+                controller: _attr2ValsCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Write them with commas: Red, Blue',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final button = ShimmerButton(
+      label: _saving
+          ? 'Saving…'
+          : combos.isEmpty
+          ? 'Add sizes and colours'
+          : 'Add ${combos.length} products',
+      icon: Icons.add_rounded,
+      onPressed: _saving ? null : _generate,
+    );
+
     return AppScreenScaffold(
       icon: Icons.grid_view_rounded,
       title: 'Product sizes and colours',
       subtitle: 'Add many sizes and colours at once',
       iconColor: AppTheme.successColor,
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            Responsive.horizontalPadding(context),
-            12,
-            Responsive.horizontalPadding(context),
-            32,
-          ),
-          children: [
-            GlassPanel(
-              borderRadius: 16,
-              useContentVariant: true,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: FormSides.fitsIn(context)
+            // What comes of it is seen while it is typed.
+            ? FormSides(
+                main: [about, const SizedBox(height: 14), kinds],
+                side: [
+                  _namesPanel(context, baseName, combos),
+                  const SizedBox(height: 14),
+                  button,
+                ],
+              )
+            : ListView(
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  12,
+                  Responsive.horizontalPadding(context),
+                  32,
+                ),
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ProductAvatar(
-                        look: ProductLook.named(_baseNameCtrl.text),
-                        size: 52,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _baseNameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Product name',
-                            hintText: 'Cotton T-shirt',
+                  about,
+                  const SizedBox(height: 14),
+                  kinds,
+                  if (combos.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    GlassPanel(
+                      borderRadius: 16,
+                      useContentVariant: true,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'You will get ${combos.length} products',
+                            style: AppTheme.display(
+                              17,
+                              color: AppTheme.textPri(context),
+                            ),
                           ),
-                          onChanged: (_) => setState(() {}),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Write the name of the product'
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue:
-                        categories.any((c) => c.id == _selectedCategoryId)
-                        ? _selectedCategoryId
-                        : null,
-                    decoration: const InputDecoration(
-                      labelText: 'What kind of product is it?',
-                    ),
-                    items: [
-                      for (final c in categories)
-                        DropdownMenuItem(value: c.id, child: Text(c.name)),
-                    ],
-                    onChanged: (v) => setState(() => _selectedCategoryId = v),
-                  ),
-                  const SizedBox(height: 12),
-                  ResponsiveFormRow(
-                    stackedSpacing: 12,
-                    children: [
-                      TextFormField(
-                        controller: _costCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'You buy at',
-                          prefixText: '${Money.symbolOf(context)} ',
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                      ),
-                      TextFormField(
-                        controller: _priceCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'You sell at',
-                          prefixText: '${Money.symbolOf(context)} ',
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ResponsiveFormRow(
-                    stackedSpacing: 12,
-                    children: [
-                      TextFormField(
-                        controller: _hsnCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'HSN / SAC (if you know it)',
-                        ),
-                      ),
-                      TextFormField(
-                        controller: _lowStockCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Low stock limit',
-                        ),
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final c in combos)
+                                Chip(
+                                  label: Text(
+                                    VariantHelpers.variantSkuName(baseName, c),
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            GlassPanel(
-              borderRadius: 16,
-              useContentVariant: true,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Sizes and colours',
-                    style: AppTheme.display(
-                      17,
-                      color: AppTheme.textPri(context),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ResponsiveFormRow(
-                    stackedSpacing: 12,
-                    children: [
-                      TextFormField(
-                        controller: _attr1KeyCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'What is different?',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      TextFormField(
-                        controller: _attr1ValsCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Write them with commas: S, M, L',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ResponsiveFormRow(
-                    stackedSpacing: 12,
-                    children: [
-                      TextFormField(
-                        controller: _attr2KeyCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'And what else? (if you want)',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      TextFormField(
-                        controller: _attr2ValsCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Write them with commas: Red, Blue',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (combos.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              GlassPanel(
-                borderRadius: 16,
-                useContentVariant: true,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'You will get ${combos.length} products',
-                      style: AppTheme.display(
-                        17,
-                        color: AppTheme.textPri(context),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final c in combos)
-                          Chip(
-                            label: Text(
-                              VariantHelpers.variantSkuName(baseName, c),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                      ],
                     ),
                   ],
+                  const SizedBox(height: 20),
+                  button,
+                ],
+              ),
+      ),
+    );
+  }
+
+  /// On a computer: the names one below the other, as they come into the list.
+  Widget _namesPanel(
+    BuildContext context,
+    String baseName,
+    List<Map<String, String>> combos,
+  ) {
+    const most = 10;
+    final quiet = TextStyle(fontSize: 13.5, color: AppTheme.textTer(context));
+    return GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            combos.isEmpty
+                ? 'What you will get'
+                : 'You will get ${combos.length} products',
+            style: AppTheme.display(17, color: AppTheme.textPri(context)),
+          ),
+          const SizedBox(height: 8),
+          if (combos.isEmpty)
+            Text(
+              'Write what is different, and here stand all the products.',
+              style: quiet,
+            ),
+          for (final c in combos.take(most))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Text(
+                VariantHelpers.variantSkuName(baseName, c),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textPri(context),
                 ),
               ),
-            ],
-            const SizedBox(height: 20),
-            ShimmerButton(
-              label: _saving
-                  ? 'Saving…'
-                  : combos.isEmpty
-                  ? 'Add sizes and colours'
-                  : 'Add ${combos.length} products',
-              icon: Icons.add_rounded,
-              onPressed: _saving ? null : _generate,
             ),
-          ],
-        ),
+          if (combos.length > most)
+            Text('and ${combos.length - most} more', style: quiet),
+        ],
       ),
     );
   }

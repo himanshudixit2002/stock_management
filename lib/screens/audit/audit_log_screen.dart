@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/audit_log_model.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
@@ -16,6 +17,7 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/empty_state_widget.dart';
 
@@ -74,7 +76,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     }
   }
 
-  List<AuditLogModel> _filteredLogs(List<AuditLogModel> all) {
+  List<AuditLogModel> _filteredLogs(List<AuditLogModel> all, {int? most}) {
     Iterable<AuditLogModel> result = all;
 
     if (_selectedEntity != 'All') {
@@ -96,7 +98,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
       );
     }
 
-    return result.take(_visibleCount).toList();
+    return result.take(most ?? _visibleCount).toList();
   }
 
   IconData _actionIcon(String action) {
@@ -160,7 +162,13 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<AuditLogProvider>();
-    final logs = _filteredLogs(provider.logs);
+    // In a table all of them at once, or only the first few would be put in
+    // order by a click on a heading.
+    final desk = Desk.of(context);
+    final logs = _filteredLogs(
+      provider.logs,
+      most: desk ? provider.logs.length : null,
+    );
     // Only kinds that are in the log. The fixed choices there were never found
     // anything, four out of six: nothing is stored under those names.
     final kinds = <String, String>{};
@@ -169,6 +177,94 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
       kinds.putIfAbsent(kind.toLowerCase(), () => _kindName(kind));
     }
     final side = Responsive.horizontalPadding(context);
+
+    final search = TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: 'Search a product, a person or a change',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _visibleCount = 50;
+                  });
+                },
+              )
+            : null,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      onChanged: (v) => setState(() {
+        _searchQuery = v;
+        _visibleCount = 50;
+      }),
+    );
+    final chips = [
+      // One kind is nothing to choose from.
+      if (kinds.length > 1 || _selectedEntity != 'All')
+        for (final MapEntry(key: filter, value: label) in {
+          'All': 'All',
+          ...kinds,
+        }.entries)
+          ChoiceChip(
+            label: Text(label),
+            selected: _selectedEntity == filter,
+            onSelected: (_) => setState(() {
+              _selectedEntity = filter;
+              _visibleCount = 50;
+            }),
+          ),
+    ];
+    final list =
+        provider.isLoading ||
+            (!provider.hasLoaded && provider.errorMessage == null)
+        ? const ShimmerLoading(layout: ShimmerLayout.listTile)
+        : provider.logs.isEmpty && provider.errorMessage != null
+        ? EmptyStateWidget(
+            icon: Icons.cloud_off_rounded,
+            title: 'The audit log did not load',
+            subtitle: provider.errorMessage!,
+            buttonText: 'Try again',
+            onButtonPressed: () => _load(context),
+          )
+        : logs.isEmpty
+        ? EmptyStateWidget(
+            icon: Icons.history_rounded,
+            title: provider.logs.isEmpty ? 'Nothing yet' : 'Nothing found',
+            subtitle: provider.logs.isEmpty
+                ? 'Who changed what in this business shows here.'
+                : 'Try other words, or choose All.',
+          )
+        : RefreshIndicator(
+            color: AppTheme.primary(context),
+            onRefresh: () async {
+              final companyId = context
+                  .read<AuthProvider>()
+                  .currentUser!
+                  .companyId;
+              context.read<AuditLogProvider>().initialize(companyId: companyId);
+            },
+            child: desk ? _table(logs) : _cards(logs, side),
+          );
+
+    if (desk) {
+      return AppScreenScaffold(
+        icon: Icons.history_edu_rounded,
+        iconColor: AppTheme.indigoColor,
+        title: 'Audit Log',
+        maxWidth: 1440,
+        body: Column(
+          children: [
+            ListTools(search: search, chips: chips),
+            Expanded(child: list),
+          ],
+        ),
+      );
+    }
 
     return AppScreenScaffold(
       icon: Icons.history_edu_rounded,
@@ -184,141 +280,169 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
             children: [
               Padding(
                 padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search a product, a person or a change',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() {
-                                _searchQuery = '';
-                                _visibleCount = 50;
-                              });
-                            },
-                          )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onChanged: (v) => setState(() {
-                    _searchQuery = v;
-                    _visibleCount = 50;
-                  }),
-                ),
+                child: search,
               ),
-              // One kind is nothing to choose from.
-              if (kinds.length > 1 || _selectedEntity != 'All')
+              if (chips.isNotEmpty)
                 SizedBox(
                   width: double.infinity,
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.symmetric(horizontal: side),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        for (final MapEntry(key: filter, value: label) in {
-                          'All': 'All',
-                          ...kinds,
-                        }.entries)
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: _selectedEntity == filter,
-                            onSelected: (_) => setState(() {
-                              _selectedEntity = filter;
-                              _visibleCount = 50;
-                            }),
-                          ),
-                      ],
-                    ),
+                    child: Row(spacing: 8, children: chips),
                   ),
                 ),
-              Expanded(
-                child:
-                    provider.isLoading ||
-                        (!provider.hasLoaded && provider.errorMessage == null)
-                    ? const ShimmerLoading(layout: ShimmerLayout.listTile)
-                    : provider.logs.isEmpty && provider.errorMessage != null
-                    ? EmptyStateWidget(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'The audit log did not load',
-                        subtitle: provider.errorMessage!,
-                        buttonText: 'Try again',
-                        onButtonPressed: () => _load(context),
-                      )
-                    : logs.isEmpty
-                    ? EmptyStateWidget(
-                        icon: Icons.history_rounded,
-                        title: provider.logs.isEmpty
-                            ? 'Nothing yet'
-                            : 'Nothing found',
-                        subtitle: provider.logs.isEmpty
-                            ? 'Who changed what in this business shows here.'
-                            : 'Try other words, or choose All.',
-                      )
-                    : RefreshIndicator(
-                        color: AppTheme.primary(context),
-                        onRefresh: () async {
-                          final companyId = context
-                              .read<AuthProvider>()
-                              .currentUser!
-                              .companyId;
-                          context.read<AuditLogProvider>().initialize(
-                            companyId: companyId,
-                          );
-                        },
-                        child: ListView.builder(
-                          controller: _scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(side, 4, side, 32),
-                          itemCount: logs.length,
-                          itemBuilder: (context, i) {
-                            final day = _dayOf(logs[i].timestamp);
-                            final tile = Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (i == 0 ||
-                                    day != _dayOf(logs[i - 1].timestamp))
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    child: Text(
-                                      day,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleLarge,
-                                    ),
-                                  ),
-                                _AuditLogTile(
-                                  // Else the next entry to stand here would
-                                  // be open in its place.
-                                  key: ValueKey(logs[i].id),
-                                  log: logs[i],
-                                  icon: _actionIcon(logs[i].action),
-                                  color: _actionColor(logs[i].action),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                            );
-                            // Animate only the first items so long logs stay
-                            // smooth while scrolling.
-                            return i < 15
-                                ? AnimatedListItem(index: i, child: tile)
-                                : tile;
-                          },
-                        ),
-                      ),
-              ),
+              Expanded(child: list),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _cards(List<AuditLogModel> logs, double side) => ListView.builder(
+    controller: _scrollController,
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: EdgeInsets.fromLTRB(side, 4, side, 32),
+    itemCount: logs.length,
+    itemBuilder: (context, i) {
+      final day = _dayOf(logs[i].timestamp);
+      final tile = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (i == 0 || day != _dayOf(logs[i - 1].timestamp))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(day, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          _tile(logs[i]),
+          const SizedBox(height: 8),
+        ],
+      );
+      // Animate only the first items so long logs stay
+      // smooth while scrolling.
+      return i < 15 ? AnimatedListItem(index: i, child: tile) : tile;
+    },
+  );
+
+  Widget _tile(AuditLogModel log) => _AuditLogTile(
+    // Else the next entry to stand here would
+    // be open in its place.
+    key: ValueKey(log.id),
+    log: log,
+    icon: _actionIcon(log.action),
+    color: _actionColor(log.action),
+  );
+
+  /// The entries whose details are shown in full.
+  final Set<String> _whole = {};
+
+  /// Who did what to which thing, day by day. What is behind an arrow on a phone
+  /// has a column of its own.
+  Widget _table(List<AuditLogModel> logs) => Records<AuditLogModel>(
+    records: logs,
+    idOf: (log) => log.id,
+    groupOf: (log) => _dayOf(log.timestamp),
+    top: 4,
+    // Two lines of details are enough to know which one it was.
+    onOpen: (log) => setState(
+      () =>
+          _whole.contains(log.id) ? _whole.remove(log.id) : _whole.add(log.id),
+    ),
+    card: (_, log) => _tile(log),
+    columns: [
+      RecordColumn(
+        'What',
+        flex: 3,
+        by: (log) => log.entityName.toLowerCase(),
+        cell: (context, log) => NameCell(
+          log.entityName.isEmpty ? _plain(log.action) : log.entityName,
+          picture: _picture(
+            context,
+            log,
+            icon: _actionIcon(log.action),
+            color: _actionColor(log.action),
+            size: 36,
+          ),
+          line: _kindName(log.entityType),
+        ),
+      ),
+      RecordColumn(
+        'Change',
+        width: 170,
+        by: (log) => _plain(log.action),
+        cell: (_, log) => TextCell(_plain(log.action), strong: true),
+      ),
+      RecordColumn(
+        'Details',
+        flex: 4,
+        from: 700,
+        cell: (context, log) {
+          final details = _details(log);
+          if (details.isEmpty) return const TextCell('');
+          final whole = _whole.contains(log.id);
+          return Text.rich(
+            TextSpan(
+              children: [
+                for (final (i, (label, value)) in details.indexed) ...[
+                  if (i > 0) TextSpan(text: whole ? '\n' : ', '),
+                  TextSpan(
+                    text: '$label ',
+                    style: TextStyle(color: AppTheme.textTer(context)),
+                  ),
+                  TextSpan(text: value),
+                ],
+              ],
+            ),
+            maxLines: whole ? null : 2,
+            overflow: whole ? null : TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppTheme.textSec(context),
+            ),
+          );
+        },
+      ),
+      RecordColumn(
+        'Who',
+        width: 130,
+        from: 600,
+        by: (log) => log.userName.toLowerCase(),
+        cell: (_, log) =>
+            TextCell(log.userName.isEmpty ? 'The app' : log.userName),
+      ),
+      RecordColumn(
+        'When',
+        width: 116,
+        by: (log) => log.timestamp,
+        cell: (_, log) =>
+            TextCell(AppDates.of('d MMM, h:mm a').format(log.timestamp)),
+      ),
+    ],
+  );
+}
+
+/// What was written down with an entry, leaving out what is empty.
+List<(String, String)> _details(AuditLogModel log) => [
+  for (final MapEntry(:key, :value) in log.changes.entries)
+    if ('${value ?? ''}'.trim().isNotEmpty) (_plain(key), '$value'),
+];
+
+Widget _picture(
+  BuildContext context,
+  AuditLogModel log, {
+  required IconData icon,
+  required Color color,
+  double size = 44,
+}) {
+  if (log.entityType.toLowerCase() != 'product' || log.entityName.isEmpty) {
+    return ToyBlock(icon: icon, color: color, size: size);
+  }
+  // With the product at hand its category helps to find the toy.
+  final product = context.read<ProductProvider>().productById(log.entityId);
+  return product == null
+      ? ProductAvatar(look: ProductLook.named(log.entityName), size: size)
+      : ProductAvatar.of(product, size: size);
 }
 
 class _AuditLogTile extends StatefulWidget {
@@ -340,28 +464,14 @@ class _AuditLogTile extends StatefulWidget {
 class _AuditLogTileState extends State<_AuditLogTile> {
   bool _expanded = false;
 
-  Widget _picture(AuditLogModel log) {
-    if (log.entityType.toLowerCase() != 'product' || log.entityName.isEmpty) {
-      return ToyBlock(icon: widget.icon, color: widget.color, size: 44);
-    }
-    // With the product at hand its category helps to find the toy.
-    final product = context.read<ProductProvider>().productById(log.entityId);
-    return product == null
-        ? ProductAvatar(look: ProductLook.named(log.entityName))
-        : ProductAvatar.of(product);
-  }
-
   @override
   Widget build(BuildContext context) {
     final log = widget.log;
     final done = _plain(log.action);
-    final details = [
-      for (final MapEntry(:key, :value) in log.changes.entries)
-        if ('${value ?? ''}'.trim().isNotEmpty) (_plain(key), '$value'),
-    ];
+    final details = _details(log);
 
     return RecordCard(
-      leading: _picture(log),
+      leading: _picture(context, log, icon: widget.icon, color: widget.color),
       title: log.entityName.isEmpty ? done : log.entityName,
       subtitle: [
         if (log.entityName.isNotEmpty) done,

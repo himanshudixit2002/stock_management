@@ -11,8 +11,10 @@ import '../../utils/dialogs.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../utils/responsive.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
@@ -242,8 +244,91 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
     final heading = Theme.of(context).textTheme.titleLarge;
     final excelWorks = _reportType == 'products' || _reportType == 'full';
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+    final reports = RowPanel(
+      children: [
+        for (final (i, report) in _reports.indexed)
+          MergeSemantics(
+            child: Semantics(
+              inMutuallyExclusiveGroup: true,
+              checked: _reportType == report.id,
+              child: AppListRow(
+                index: i,
+                icon: report.icon,
+                accent: report.color,
+                title: report.title,
+                subtitle: report.about,
+                trailing: _Chosen(_reportType == report.id),
+                onTap: _isExporting ? null : () => _choose(report: report.id),
+              ),
+            ),
+          ),
+      ],
+    );
+    final kinds = [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('CSV file'),
+            selected: _format == 'csv',
+            onSelected: _isExporting ? null : (_) => _choose(format: 'csv'),
+          ),
+          ChoiceChip(
+            label: const Text('Excel file'),
+            selected: _format == 'excel',
+            onSelected: excelWorks && !_isExporting
+                ? (_) => _choose(format: 'excel')
+                : null,
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _format == 'csv'
+            ? 'Opens in Excel, Google Sheets and most other apps.'
+            : excelWorks
+            ? 'Opens in Excel and Google Sheets.'
+            : 'Only "Products" and "Everything" can be an Excel '
+                  'file. This one is saved as CSV.',
+        style: TextStyle(
+          fontSize: 13,
+          color: _format == 'excel' && !excelWorks
+              ? AppTheme.warning(context)
+              : AppTheme.textSec(context),
+        ),
+      ),
+    ];
+    final makeIt = [
+      if (_error != null) ...[
+        PosNotice(_error!, tone: PosTone.danger),
+        const SizedBox(height: 14),
+      ],
+      if (_isExporting)
+        const LoadingWidget(message: 'Making your file...')
+      else if (_exportResult case final file?) ...[
+        _ReadyFile(file.fileName),
+        const SizedBox(height: 14),
+        ShimmerButton(
+          label: 'Save or share it',
+          icon: Icons.share_rounded,
+          onPressed: _shareFile,
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: _export,
+          child: const Text('Make another file'),
+        ),
+      ] else
+        ShimmerButton(
+          label: 'Make the file',
+          icon: Icons.download_rounded,
+          onPressed: _export,
+        ),
+    ];
+
+    return PageScaffold(
+      maxWidth: _deskWidth,
       appBar: AppBar(
         title: AppBarTitleRow(
           icon: Icons.file_download_rounded,
@@ -253,113 +338,61 @@ class _ExcelExportScreenState extends State<ExcelExportScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _onPullRefreshCatalog,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: Responsive.formMaxWidth(context),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+        child: FormSides.fitsIn(context)
+            // What is chosen, and beside it the kind of file with the button.
+            ? FormSides(
+                maxWidth: _deskWidth,
+                main: [
                   Text('What do you want in the file?', style: heading),
                   const SizedBox(height: 10),
-                  RowPanel(
-                    children: [
-                      for (final (i, report) in _reports.indexed)
-                        MergeSemantics(
-                          child: Semantics(
-                            inMutuallyExclusiveGroup: true,
-                            checked: _reportType == report.id,
-                            child: AppListRow(
-                              index: i,
-                              icon: report.icon,
-                              accent: report.color,
-                              title: report.title,
-                              subtitle: report.about,
-                              trailing: _Chosen(_reportType == report.id),
-                              onTap: _isExporting
-                                  ? null
-                                  : () => _choose(report: report.id),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
+                  reports,
+                ],
+                side: [
                   Text('Which kind of file?', style: heading),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('CSV file'),
-                        selected: _format == 'csv',
-                        onSelected: _isExporting
-                            ? null
-                            : (_) => _choose(format: 'csv'),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Excel file'),
-                        selected: _format == 'excel',
-                        onSelected: excelWorks && !_isExporting
-                            ? (_) => _choose(format: 'excel')
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _format == 'csv'
-                        ? 'Opens in Excel, Google Sheets and most other apps.'
-                        : excelWorks
-                        ? 'Opens in Excel and Google Sheets.'
-                        : 'Only "Products" and "Everything" can be an Excel '
-                              'file. This one is saved as CSV.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _format == 'excel' && !excelWorks
-                          ? AppTheme.warning(context)
-                          : AppTheme.textSec(context),
+                  GlassPanel(
+                    useContentVariant: true,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: kinds,
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  if (_error != null) ...[
-                    PosNotice(_error!, tone: PosTone.danger),
-                    const SizedBox(height: 14),
-                  ],
-                  if (_isExporting)
-                    const LoadingWidget(message: 'Making your file...')
-                  else if (_exportResult case final file?) ...[
-                    _ReadyFile(file.fileName),
-                    const SizedBox(height: 14),
-                    ShimmerButton(
-                      label: 'Save or share it',
-                      icon: Icons.share_rounded,
-                      onPressed: _shareFile,
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton(
-                      onPressed: _export,
-                      child: const Text('Make another file'),
-                    ),
-                  ] else
-                    ShimmerButton(
-                      label: 'Make the file',
-                      icon: Icons.download_rounded,
-                      onPressed: _export,
-                    ),
+                  const SizedBox(height: 16),
+                  ...makeIt,
                 ],
+              )
+            : SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.formMaxWidth(context),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('What do you want in the file?', style: heading),
+                        const SizedBox(height: 10),
+                        reports,
+                        const SizedBox(height: 22),
+                        Text('Which kind of file?', style: heading),
+                        const SizedBox(height: 10),
+                        ...kinds,
+                        const SizedBox(height: 24),
+                        ...makeIt,
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
+
+  /// Four choices and a button need no more on a computer.
+  static const double _deskWidth = 1040;
 }
 
 /// Says which one of a few is chosen.

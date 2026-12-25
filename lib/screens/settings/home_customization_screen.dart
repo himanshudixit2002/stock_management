@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +17,7 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/setting_rows.dart';
 
@@ -212,36 +215,48 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
             label: const Text('Reset'),
           ),
       ],
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.formMaxWidth(context),
-          ),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              Responsive.horizontalPadding(context),
-              12,
-              Responsive.horizontalPadding(context),
-              24,
+      maxWidth: FormSides.widest,
+      body: _buildBody(context, vis, isAdmin: isAdmin),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    FeatureVisibility vis, {
+    required bool isAdmin,
+  }) {
+    final sections = _buildSectionsSection(vis, isAdmin: isAdmin);
+    final shortcuts = _hiddenSections.contains(HomeSection.quickActions)
+        ? const <Widget>[]
+        : [
+            _buildSelectedSection(vis),
+            const SizedBox(height: 20),
+            _buildAvailableSection(
+              vis,
+              // The switches are company settings, so whoever may change
+              // those can turn one on from here, not only admins.
+              canManage: vis.has(AppPermissions.manageCompanySettings),
             ),
-            children: [
-              _buildSectionsSection(vis, isAdmin: isAdmin),
-              if (!_hiddenSections.contains(HomeSection.quickActions)) ...[
-                const SizedBox(height: 20),
-                _buildSelectedSection(vis),
-                const SizedBox(height: 20),
-                _buildAvailableSection(
-                  vis,
-                  // The switches are company settings, so whoever may change
-                  // those can turn one on from here, not only admins.
-                  canManage: vis.has(AppPermissions.manageCompanySettings),
-                ),
-              ],
-            ],
-          ),
-        ),
+          ];
+    final page = MediaQuery.sizeOf(context).width;
+    return FormSides(
+      // Two halves: neither is more than the other.
+      sideWidth:
+          math.min(page, FormSides.widest) / 2 -
+          Responsive.horizontalPadding(context) -
+          10,
+      padding: EdgeInsets.fromLTRB(
+        Responsive.horizontalPadding(context),
+        12,
+        Responsive.horizontalPadding(context),
+        24,
       ),
+      main: [sections],
+      side: shortcuts,
+      narrow: [
+        sections,
+        if (shortcuts.isNotEmpty) ...[const SizedBox(height: 20), ...shortcuts],
+      ],
     );
   }
 

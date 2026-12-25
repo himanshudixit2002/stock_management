@@ -11,8 +11,11 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/goods_table.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/success_overlay.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../utils/date_formats.dart';
@@ -25,11 +28,15 @@ class AddBatchScreen extends StatefulWidget {
 }
 
 class _AddBatchScreenState extends State<AddBatchScreen> {
+  /// Seven short fields: wider than this they are only longer, not better.
+  static const double _deskWidth = 784;
+
   final _formKey = GlobalKey<FormState>();
   final _batchNumberController = TextEditingController();
   final _quantityController = TextEditingController();
   final _locationController = TextEditingController();
   final _notesController = TextEditingController();
+  final _batchNumberFocus = FocusNode();
 
   ProductModel? _selectedProduct;
   DateTime? _expiryDate;
@@ -43,6 +50,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
     _quantityController.dispose();
     _locationController.dispose();
     _notesController.dispose();
+    _batchNumberFocus.dispose();
     super.dispose();
   }
 
@@ -129,7 +137,8 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
-    final products = context.watch<ProductProvider>().allProducts;
+    final desk = Desk.of(context);
+    final products = context.watch<ProductProvider>().analyticsProducts;
     final filtered = _productSearch.isEmpty
         ? products
         : products
@@ -141,7 +150,8 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: Scaffold(
+      child: PageScaffold(
+        maxWidth: _deskWidth,
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const AppBarTitleRow(
@@ -153,14 +163,14 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
         body: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.formMaxWidth(context),
+              maxWidth: desk ? _deskWidth : Responsive.formMaxWidth(context),
             ),
             child: Form(
               key: _formKey,
               child: ListView(
                 padding: EdgeInsets.symmetric(
                   horizontal: Responsive.horizontalPadding(context),
-                  vertical: 16,
+                  vertical: desk ? 4 : 16,
                 ),
                 children: [
                   FormSection(
@@ -174,6 +184,18 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                             _selectedProduct = null;
                             _productSearch = '';
                           }),
+                        )
+                      else if (desk)
+                        // A name or a code, Enter, and on to what the pack says.
+                        GoodsSearch(
+                          products: products,
+                          hint: 'Type its name, or scan it',
+                          showPrice: false,
+                          autofocus: true,
+                          onPicked: (p) {
+                            setState(() => _selectedProduct = p);
+                            _batchNumberFocus.requestFocus();
+                          },
                         )
                       else
                         TextField(
@@ -200,6 +222,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                     children: [
                       TextFormField(
                         controller: _batchNumberController,
+                        focusNode: _batchNumberFocus,
                         decoration: const InputDecoration(
                           labelText: 'Batch number *',
                           prefixIcon: Icon(Icons.tag_rounded),

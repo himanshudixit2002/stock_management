@@ -20,6 +20,7 @@ import '../../providers/sales_order_provider.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/rag_api_service.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../bills/bill_scan_flow.dart';
 import 'actions/nova_action_launcher.dart';
@@ -1177,6 +1178,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         titleSpacing: 4,
+        leading: switch (PaneScope.maybeOf(context)) {
+          // Beside a page of a computer.
+          final beside? => IconButton(
+            tooltip: 'Close',
+            onPressed: beside.close,
+            icon: const Icon(Icons.close_rounded),
+          ),
+          null => null,
+        },
         title: Row(
           children: [
             NovaOrb(size: 30, mood: _headerMood, showAura: false),

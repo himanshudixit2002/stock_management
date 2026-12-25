@@ -5,6 +5,7 @@ import '../../../config/theme.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/show_sheet.dart';
 
 /// Everything about a product that is usually right already, for the times it
 /// is not.
@@ -13,7 +14,7 @@ Future<void> showScanDetails(
   required ShopScanController controller,
   required ShopScanItem item,
   required ShopScanWords words,
-}) => showModalBottomSheet<void>(
+}) => showSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

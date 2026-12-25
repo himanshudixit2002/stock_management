@@ -13,9 +13,11 @@ import '../../providers/settings_provider.dart';
 import '../../services/shop_settings.dart';
 import '../../services/unsent_changes.dart';
 import '../../services/workspace_needs.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/form_sides.dart';
 import '../settings/settings_page_shell.dart';
 import '../settings/settings_search_field.dart';
 import '../setup/widgets/need_preview_sheet.dart';
@@ -83,60 +85,82 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
         ? _putAway(vis, WorkspaceNeeds(settings, billing))
         : const <_PutAway>[];
 
+    final desk = Desk.of(context);
+    final guides = [
+      AppListRow(
+        icon: Icons.slideshow_rounded,
+        accent: AppTheme.primaryColor,
+        title: 'See each one, with pictures',
+        subtitle: 'What it is, how it works and where to find it',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.setupEverything),
+      ),
+      AppListRow(
+        icon: Icons.checklist_rounded,
+        accent: AppTheme.accentColor,
+        title: 'Set up with me',
+        subtitle: 'One question at a time, stop any time',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.setupGuide),
+      ),
+    ];
+
+    final showGuides = canManage && _query.isEmpty;
+    final search = SettingsSearchField(
+      controller: _search,
+      hintText: 'What do you want to do?',
+      onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+    );
+
     return AppScreenScaffold(
       icon: Icons.apps_rounded,
       title: 'All features',
+      maxWidth: FormSides.widest,
+      constrainWidth: !desk,
       body: SettingsPageBody(
+        width: FormSides.widest,
         children: [
-          SettingsSearchField(
-            controller: _search,
-            hintText: 'What do you want to do?',
-            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-          ),
-          if (canManage && _query.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
-              child: RowPanel(
-                children: [
-                  AppListRow(
-                    icon: Icons.slideshow_rounded,
-                    accent: AppTheme.primaryColor,
-                    title: 'See each one, with pictures',
-                    subtitle: 'What it is, how it works and where to find it',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.setupEverything),
-                  ),
-                  AppListRow(
-                    icon: Icons.checklist_rounded,
-                    accent: AppTheme.accentColor,
-                    title: 'Set up with me',
-                    subtitle: 'One question at a time, stop any time',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.setupGuide),
-                  ),
-                ],
-              ),
-            ),
-          for (final (category, entries) in inUse)
-            SettingsGroup(
-              title: FeatureMap.categoryMeta[category]!.title,
+          if (desk)
+            // On the lines of the columns below.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 20,
               children: [
-                for (final e in entries)
-                  AppListRow(
-                    icon: e.icon,
-                    accent: FeatureMap.categoryColor(category, context),
-                    title: e.label,
-                    subtitle: e.subtitle,
-                    onTap: () => Navigator.pushNamed(context, e.route),
-                  ),
+                Expanded(child: search),
+                for (final guide in guides)
+                  Expanded(child: showGuides ? guide : const SizedBox.shrink()),
               ],
-            ),
-          if (putAway.isNotEmpty)
-            SettingsGroup(
-              title: 'More you can switch on',
-              subtitle: 'Off for now, so they stay out of your way',
-              children: [for (final item in putAway) _putAwayRow(item)],
-            ),
+            )
+          else ...[
+            search,
+            if (showGuides)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
+                child: RowPanel(children: guides),
+              ),
+          ],
+          SettingsColumns(
+            children: [
+              for (final (category, entries) in inUse)
+                SettingsGroup(
+                  title: FeatureMap.categoryMeta[category]!.title,
+                  children: [
+                    for (final e in entries)
+                      AppListRow(
+                        icon: e.icon,
+                        accent: FeatureMap.categoryColor(category, context),
+                        title: e.label,
+                        subtitle: e.subtitle,
+                        onTap: () => Navigator.pushNamed(context, e.route),
+                      ),
+                  ],
+                ),
+              if (putAway.isNotEmpty)
+                SettingsGroup(
+                  title: 'More you can switch on',
+                  subtitle: 'Off for now, so they stay out of your way',
+                  children: [for (final item in putAway) _putAwayRow(item)],
+                ),
+            ],
+          ),
           if (inUse.isEmpty && putAway.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
+import '../../config/theme.dart';
+import '../../models/product_model.dart';
 import '../../models/purchase_order_model.dart';
 import '../../models/vendor_model.dart';
 import '../../providers/purchase_order_provider.dart';
@@ -18,8 +20,11 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_section.dart';
+import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/goods_table.dart';
 import '../../widgets/product_picker.dart';
+import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
@@ -63,6 +68,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   final _notesController = TextEditingController();
   DateTime _expectedDate = DateTime.now().add(const Duration(days: 7));
   final List<_ItemRow> _items = [_ItemRow()];
+  final _cursor = OrderCursor();
   bool _isLoading = false;
 
   double get _totalAmount {
@@ -78,6 +84,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   @override
   void dispose() {
     _notesController.dispose();
+    _cursor.dispose();
     for (final item in _items) {
       item.dispose();
     }
@@ -106,7 +113,13 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   }
 
   Future<void> _saveOrder({required bool asDraft}) async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      // In a table a field turns red, and has no room to say why.
+      if (FormSides.fitsIn(context)) {
+        showErrorSnackBar(context, 'Write how many. The empty ones are red.');
+      }
+      return;
+    }
     if (_selectedVendorId == null) {
       showErrorSnackBar(context, 'Choose a supplier first.');
       return;
@@ -173,31 +186,54 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   }
 
   Future<void> _showProductPicker(int itemIndex) async {
-    final products = context.read<ProductProvider>().allProducts;
+    final products = context.read<ProductProvider>().analyticsProducts;
     final p = await showProductPicker(
       context: context,
       products: products,
       selectedProductId: _items[itemIndex].productId,
     );
     if (p == null || !mounted) return;
-    setState(() {
-      _items[itemIndex].productId = p.id;
-      _items[itemIndex].productName = p.name;
-      _items[itemIndex].baseUnit = p.baseUnit;
-      _items[itemIndex].packUnit = p.unitsPerPack > 1 ? p.packUnit : p.baseUnit;
-      _items[itemIndex].unitsPerPack = p.unitsPerPack;
-      if (_items[itemIndex].priceController.text.isEmpty) {
-        double price = p.costPrice;
-        if (_selectedVendorId != null &&
-            p.vendorPrices.containsKey(_selectedVendorId)) {
-          price = p.vendorPrices[_selectedVendorId!] ?? price;
-        }
-        if (price > 0) {
-          _items[itemIndex].priceController.text = price.toStringAsFixed(2);
-        }
-      }
-    });
+    setState(() => _fill(_items[itemIndex], p));
   }
+
+  void _fill(_ItemRow item, ProductModel p) {
+    item.productId = p.id;
+    item.productName = p.name;
+    item.baseUnit = p.baseUnit;
+    item.packUnit = p.unitsPerPack > 1 ? p.packUnit : p.baseUnit;
+    item.unitsPerPack = p.unitsPerPack;
+    if (item.priceController.text.isEmpty) {
+      double price = p.costPrice;
+      if (_selectedVendorId != null &&
+          p.vendorPrices.containsKey(_selectedVendorId)) {
+        price = p.vendorPrices[_selectedVendorId!] ?? price;
+      }
+      if (price > 0) item.priceController.text = price.toStringAsFixed(2);
+    }
+  }
+
+  /// Found by typing on a computer: a new line with one of it, or one more where
+  /// it is on the order already. Then the cursor stands in how many.
+  void _put(ProductModel p) {
+    var item = _items.where((i) => i.productId == p.id).firstOrNull;
+    setState(() {
+      if (item == null) {
+        item = _items.where((i) => i.productId == null).firstOrNull;
+        if (item == null) _items.add(item = _ItemRow());
+        _fill(item!, p);
+      }
+      final many = item!.qtyController;
+      many.text = '${(int.tryParse(many.text) ?? 0) + 1}';
+    });
+    _cursor.toMany(item!);
+  }
+
+  /// The table of a computer shows no empty line, but the form counts on one.
+  void _take(_ItemRow item) => setState(() {
+    _items.remove(item);
+    item.dispose();
+    if (_items.isEmpty) _items.add(_ItemRow());
+  });
 
   void _fillWithLowStock() {
     // The same goods, and as many of each, as on "Buy again".
@@ -248,25 +284,32 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     );
   }
 
-  Future<void> _pickVendor(List<VendorModel> vendors) async {
-    final result = await showSearchablePicker(
+  static const _addVendor = '__create_new__';
+
+  static List<PickerItem> _choices(List<VendorModel> vendors) => [
+    for (final v in vendors)
+      PickerItem(
+        value: v.id,
+        label: v.name,
+        leading: LetterBlock(v.name, size: 36),
+      ),
+  ];
+
+  Future<void> _pickVendor(List<VendorModel> vendors) async => _setVendor(
+    await showSearchablePicker(
       context: context,
       title: 'Supplier',
       selectedValue: _selectedVendorId,
       addNewLabel: 'Add a new supplier',
-      addNewValue: '__create_new__',
-      items: [
-        for (final v in vendors)
-          PickerItem(
-            value: v.id,
-            label: v.name,
-            leading: LetterBlock(v.name, size: 36),
-          ),
-      ],
-    );
+      addNewValue: _addVendor,
+      items: _choices(vendors),
+    ),
+  );
+
+  Future<void> _setVendor(String? result) async {
     if (!mounted) return;
     var id = result;
-    if (result == '__create_new__') {
+    if (result == _addVendor) {
       final added = await Navigator.pushNamed(context, AppRoutes.addVendor);
       id = added is String && added.isNotEmpty ? added : null;
     }
@@ -276,6 +319,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       _selectedVendorId = id;
       _selectedVendorName = vendor?.name ?? '';
     });
+    _cursor.toGoods();
   }
 
   @override
@@ -293,91 +337,212 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
     final side = Responsive.horizontalPadding(context);
     final count = _items.where((i) => i.productId != null).length;
 
+    final total = GlassPanel(
+      useContentVariant: true,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      child: OrderSum(
+        // The button for low stock can bring in dozens.
+        count > 1 ? 'Total of $count items' : 'Total',
+        Money.withSymbol(symbol, _totalAmount),
+        strong: true,
+      ),
+    );
+    final send = ShimmerButton(
+      label: _isLoading ? 'Sending…' : 'Send',
+      icon: Icons.send_rounded,
+      onPressed: _isLoading ? null : () => _saveOrder(asDraft: false),
+    );
+    final draft = OutlinedButton.icon(
+      onPressed: _isLoading ? null : () => _saveOrder(asDraft: true),
+      icon: const Icon(Icons.save_outlined),
+      label: const Text('Save draft'),
+    );
+    final date = OrderDateField(
+      label: 'Expected date *',
+      date: _expectedDate,
+      onTap: _pickDate,
+    );
+    final lowStock = TextButton.icon(
+      onPressed: _fillWithLowStock,
+      icon: const Icon(Icons.playlist_add_rounded, size: 20),
+      label: const Text('Fill with low stock items'),
+    );
+
     return AppScreenScaffold(
       icon: Icons.add_shopping_cart_rounded,
       title: 'New purchase order',
+      maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
-        child: ResponsiveBody(
-          useFormWidth: true,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            children: [
-              FormSection(
-                title: 'Order details',
-                icon: Icons.shopping_cart_rounded,
-                children: [
-                  OrderPickField(
-                    label: 'Supplier *',
-                    icon: Icons.local_shipping_rounded,
-                    name: _selectedVendorName,
-                    hint: 'Choose a supplier',
-                    onTap: () => _pickVendor(vendors),
-                  ),
-                  OrderDateField(
-                    label: 'Expected date *',
-                    date: _expectedDate,
-                    onTap: _pickDate,
-                  ),
-                  TextFormField(
-                    controller: _notesController,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
+        child: FormSides(
+          sideWidth: orderSideWidth(context),
+          main: orderApart([
+            OrderPanel(
+              children: [
+                OrderFieldRow(
+                  flex: const [5, 3],
+                  children: [
+                    OrderFindField(
+                      label: 'Supplier *',
+                      icon: Icons.local_shipping_rounded,
+                      hint: 'Type a name',
+                      selected: _selectedVendorId,
+                      name: _selectedVendorName,
+                      autofocus: true,
+                      items: [
+                        ..._choices(vendors),
+                        const PickerItem(
+                          value: _addVendor,
+                          label: 'Add a new supplier',
+                          isAction: true,
+                        ),
+                      ],
+                      onPicked: _setVendor,
                     ),
-                    minLines: 1,
-                    maxLines: 3,
-                  ),
-                ],
-              ),
-              FormSection(
-                title: 'Items',
-                icon: Icons.inventory_2_rounded,
-                index: 1,
-                children: [
-                  for (var i = 0; i < _items.length; i++) ...[
-                    if (i > 0) const Divider(height: 9),
-                    _buildItem(i, symbol),
+                    date,
                   ],
-                  OutlinedButton.icon(
-                    onPressed: _addItem,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add another item'),
+                ),
+              ],
+            ),
+            OrderPanel(
+              title: 'Items',
+              trailing: lowStock,
+              children: [_buildTable(symbol)],
+            ),
+          ]),
+          side: orderApart([
+            total,
+            send,
+            draft,
+            OrderPanel(
+              children: [
+                TextFormField(
+                  controller: _notesController,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (optional)',
+                    alignLabelWithHint: true,
                   ),
-                  TextButton.icon(
-                    onPressed: _fillWithLowStock,
-                    icon: const Icon(Icons.playlist_add_rounded, size: 20),
-                    label: const Text('Fill with low stock items'),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ]),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          narrow: [
+            FormSection(
+              title: 'Order details',
+              icon: Icons.shopping_cart_rounded,
+              children: [
+                OrderPickField(
+                  label: 'Supplier *',
+                  icon: Icons.local_shipping_rounded,
+                  name: _selectedVendorName,
+                  hint: 'Choose a supplier',
+                  onTap: () => _pickVendor(vendors),
+                ),
+                date,
+                TextFormField(
+                  controller: _notesController,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (optional)',
                   ),
+                  minLines: 1,
+                  maxLines: 3,
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Items',
+              icon: Icons.inventory_2_rounded,
+              index: 1,
+              children: [
+                for (var i = 0; i < _items.length; i++) ...[
+                  if (i > 0) const Divider(height: 9),
+                  _buildItem(i, symbol),
                 ],
-              ),
-              GlassPanel(
-                useContentVariant: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 12,
+                OutlinedButton.icon(
+                  onPressed: _addItem,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add another item'),
                 ),
-                child: OrderSum(
-                  // The button for low stock can bring in dozens.
-                  count > 1 ? 'Total of $count items' : 'Total',
-                  Money.withSymbol(symbol, _totalAmount),
-                  strong: true,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ShimmerButton(
-                label: _isLoading ? 'Sending…' : 'Send',
-                icon: Icons.send_rounded,
-                onPressed: _isLoading ? null : () => _saveOrder(asDraft: false),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _isLoading ? null : () => _saveOrder(asDraft: true),
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save draft'),
-              ),
-            ],
-          ),
+                lowStock,
+              ],
+            ),
+            total,
+            const SizedBox(height: 20),
+            send,
+            const SizedBox(height: 12),
+            draft,
+          ],
         ),
+      ),
+    );
+  }
+
+  /// The goods as a table: a product by its name or its code, how many, Enter,
+  /// and the next one.
+  Widget _buildTable(String symbol) {
+    final products = context.watch<ProductProvider>().analyticsProducts;
+    final lines = _items.where((i) => i.productId != null).toList();
+    final packed = lines.any((i) => i.unitsPerPack > 1);
+    return OrderTable(
+      columns: [
+        const OrderColumn.name(),
+        OrderCountFields.column(packed: packed),
+        const OrderColumn('Cost of 1', width: 100),
+        const OrderColumn('Amount', width: 108, from: 480),
+      ],
+      count: lines.length,
+      keyOf: (i) => ObjectKey(lines[i]),
+      onRemove: (i) => _take(lines[i]),
+      cells: (context, i) {
+        final item = lines[i];
+        final product = products
+            .where((p) => p.id == item.productId)
+            .firstOrNull;
+        final price = double.tryParse(item.priceController.text) ?? 0;
+        return [
+          GoodsName(
+            item.productName,
+            // What is left tells how many to buy.
+            line: product == null
+                ? null
+                : '${product.formatQuantity(product.quantity)} in stock',
+            lineColor: product == null
+                ? null
+                : AppTheme.stockColorFor(
+                    context,
+                    product.quantity,
+                    threshold: product.lowStockThreshold,
+                  ),
+          ),
+          OrderCountFields(
+            packs: item.qtyController,
+            pieces: item.pieceController,
+            packUnit: item.packUnit,
+            baseUnit: item.baseUnit,
+            inPacks: item.unitsPerPack > 1,
+            besidePacks: packed,
+            focusNode: _cursor.many(item),
+            validator: (_) => item.baseQuantity <= 0 ? 'Required' : null,
+            onChanged: () => setState(() {}),
+            onDone: _cursor.toGoods,
+          ),
+          GoodsField(
+            controller: item.priceController,
+            label: 'Cost of 1 ${item.baseUnit}',
+            decimal: true,
+            onChanged: (_) => setState(() {}),
+            onDone: _cursor.toGoods,
+          ),
+          FigureCell(Money.withSymbol(symbol, item.baseQuantity * price)),
+        ];
+      },
+      foot: GoodsSearch(
+        focusNode: _cursor.goods,
+        products: products,
+        showPrice: false,
+        onPicked: _put,
       ),
     );
   }
