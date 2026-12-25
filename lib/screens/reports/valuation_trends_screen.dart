@@ -11,9 +11,11 @@ import '../../models/product_model.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/product_search.dart';
 import '../../utils/responsive.dart';
+import '../../utils/stock_places.dart';
 import '../../utils/tax_name.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
@@ -39,12 +41,12 @@ class StockWorthSums {
     Iterable<ProductModel> products,
     BillingSettings settings,
   ) {
-    var cost = 0.0, selling = 0.0, profit = 0.0;
-    var pieces = 0, items = 0, withoutCost = 0;
+    var cost = 0.0, selling = 0.0, profit = 0.0, fair = 0.0;
+    var items = 0, withoutCost = 0;
     for (final p in products) {
       if (p.quantity <= 0) continue;
       items++;
-      pieces += p.quantity;
+      fair += fairCount(p.baseUnit, p.quantity);
       cost += p.totalCostValue;
       selling += p.totalStockValue;
       if (p.costPrice <= 0) {
@@ -64,7 +66,7 @@ class StockWorthSums {
       cost: cost,
       selling: selling,
       profit: profit,
-      pieces: pieces,
+      pieces: roundCount(fair),
       items: items,
       withoutCost: withoutCost,
     );
@@ -102,7 +104,11 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.viewReports,
-    child: ReportScope(builder: _page),
+    child: PermissionGate(
+      permission: AppPermissions.viewCosts,
+      featureName: 'Stock value',
+      child: ReportScope(builder: _page),
+    ),
   );
 
   Widget _page(BuildContext context) {
@@ -120,7 +126,9 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
     for (final p in held) {
       kinds[p.kindLabel] = (kinds[p.kindLabel] ?? 0) + p.totalCostValue;
       p.locationQuantities.forEach((place, q) {
-        if (q > 0) places[place] = (places[place] ?? 0) + q * p.costPrice;
+        if (q <= 0) return;
+        final name = placeWords(place);
+        places[name] = (places[name] ?? 0) + q * p.costPrice;
       });
     }
     final noCost = sums.withoutCost > 0
@@ -252,8 +260,8 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
                         math.max(1, held.first.totalCostValue),
                     value: reportMoney(symbol, p.totalCostValue),
                     hint:
-                        '${p.quantity} ${p.baseUnit} at '
-                        '${reportPrice(symbol, p.costPrice)}',
+                        '${goodsCount(p.baseUnit, p.quantity, pieces: true)} '
+                        'at ${reportPrice(symbol, p.costPrice)}',
                     onTap: () => _open(context, p),
                   ),
               ],

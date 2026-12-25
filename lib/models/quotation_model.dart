@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/date_formats.dart';
+import '../utils/invoice_totals.dart';
 import '../utils/parse_helpers.dart';
 
 /// Lifecycle of a priced offer to a customer.
@@ -104,6 +105,19 @@ class QuotationModel {
   /// twice into two orders for one piece of work.
   final String convertedSalesOrderId;
 
+  /// The same, once it becomes a bill. When that bill is cancelled the quote can
+  /// become another one.
+  final String convertedInvoiceId;
+
+  /// How the shop charged when this was written: with GST at all, with GST inside
+  /// its prices, and rounded to the rupee. A quote is a promise, so it keeps this
+  /// when the shop's settings change, and its bill comes to the same.
+  ///
+  /// One from before this was kept has GST on top and no rounding.
+  final bool taxEnabled;
+  final bool taxInclusive;
+  final bool roundsOff;
+
   final String createdBy;
   final String createdByName;
   final DateTime createdAt;
@@ -124,20 +138,44 @@ class QuotationModel {
     this.decidedAt,
     this.decisionNote = '',
     this.convertedSalesOrderId = '',
+    this.convertedInvoiceId = '',
+    this.taxEnabled = true,
+    this.taxInclusive = false,
+    this.roundsOff = false,
     this.createdBy = '',
     this.createdByName = '',
     required this.createdAt,
     required this.updatedAt,
   });
 
-  double get subtotal => lines.fold(0.0, (acc, l) => acc + l.gross);
+  /// What it comes to, added up as a bill is.
+  late final InvoiceTotals sums = calculateInvoiceTotals(
+    lines: [
+      for (final line in lines)
+        InvoiceTotalsLineInput(
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          lineDiscountPercent: line.discountPercent,
+          lineTaxRate: line.taxRate,
+        ),
+    ],
+    taxEnabled: taxEnabled,
+    taxInclusive: taxInclusive,
+    enableRoundOff: roundsOff,
+  );
 
-  double get totalDiscount =>
-      lines.fold(0.0, (acc, l) => acc + l.discountAmount);
+  double get subtotal => sums.subtotal;
 
-  double get totalTax => lines.fold(0.0, (acc, l) => acc + l.taxAmount);
+  double get totalDiscount => sums.totalDiscount;
 
-  double get grandTotal => lines.fold(0.0, (acc, l) => acc + l.total);
+  double get totalTax => sums.totalTax;
+
+  double get grandTotal => sums.grandTotal;
+
+  /// What [line] comes to here. A line does not know whether its price has GST
+  /// in it.
+  double amountOf(QuotationLine line) =>
+      taxInclusive || !taxEnabled ? line.taxable : line.total;
 
   int get totalUnits =>
       lines.fold(0, (acc, l) => acc + (l.quantity > 0 ? l.quantity : 0));
@@ -178,17 +216,26 @@ class QuotationModel {
   bool get canConvert =>
       status == QuotationStatus.accepted && convertedSalesOrderId.isEmpty;
 
+  /// It can become a bill straight away, also after a no: people change their
+  /// minds. Whether a bill it became still stands, the bill says.
+  bool get canBill => convertedSalesOrderId.isEmpty && lines.isNotEmpty;
+
   bool get canDelete => status == QuotationStatus.draft;
 
-  String get statusLabel => statusLabelOf(effectiveStatus);
+  String get statusLabel =>
+      status == QuotationStatus.converted && convertedInvoiceId.isNotEmpty
+      ? 'Bill made'
+      : status == QuotationStatus.converted
+      ? 'Ordered'
+      : statusLabelOf(effectiveStatus);
 
   static String statusLabelOf(QuotationStatus s) => switch (s) {
-    QuotationStatus.draft => 'Draft',
+    QuotationStatus.draft => 'Not sent yet',
     QuotationStatus.sent => 'Sent',
-    QuotationStatus.accepted => 'Accepted',
-    QuotationStatus.declined => 'Declined',
-    QuotationStatus.expired => 'Expired',
-    QuotationStatus.converted => 'Ordered',
+    QuotationStatus.accepted => 'Said yes',
+    QuotationStatus.declined => 'Said no',
+    QuotationStatus.expired => 'Too old',
+    QuotationStatus.converted => 'Taken',
   };
 
   static QuotationStatus statusFromString(String s) => switch (s) {
@@ -235,6 +282,10 @@ class QuotationModel {
           : safeTimestamp(map['decidedAt']),
       decisionNote: safeString(map['decisionNote']),
       convertedSalesOrderId: safeString(map['convertedSalesOrderId']),
+      convertedInvoiceId: safeString(map['convertedInvoiceId']),
+      taxEnabled: safeBool(map['taxEnabled'], true),
+      taxInclusive: safeBool(map['taxInclusive']),
+      roundsOff: safeBool(map['roundsOff']),
       createdBy: safeString(map['createdBy']),
       createdByName: safeString(map['createdByName']),
       createdAt: safeTimestamp(map['createdAt']),
@@ -256,6 +307,10 @@ class QuotationModel {
     if (decidedAt != null) 'decidedAt': Timestamp.fromDate(decidedAt!),
     'decisionNote': decisionNote,
     'convertedSalesOrderId': convertedSalesOrderId,
+    if (convertedInvoiceId.isNotEmpty) 'convertedInvoiceId': convertedInvoiceId,
+    'taxEnabled': taxEnabled,
+    'taxInclusive': taxInclusive,
+    'roundsOff': roundsOff,
     'createdBy': createdBy,
     'createdByName': createdByName,
     'createdAt': Timestamp.fromDate(createdAt),
@@ -281,6 +336,10 @@ class QuotationModel {
     DateTime? decidedAt,
     String? decisionNote,
     String? convertedSalesOrderId,
+    String? convertedInvoiceId,
+    bool? taxEnabled,
+    bool? taxInclusive,
+    bool? roundsOff,
     String? createdBy,
     String? createdByName,
     DateTime? createdAt,
@@ -300,6 +359,10 @@ class QuotationModel {
     decidedAt: decidedAt ?? this.decidedAt,
     decisionNote: decisionNote ?? this.decisionNote,
     convertedSalesOrderId: convertedSalesOrderId ?? this.convertedSalesOrderId,
+    convertedInvoiceId: convertedInvoiceId ?? this.convertedInvoiceId,
+    taxEnabled: taxEnabled ?? this.taxEnabled,
+    taxInclusive: taxInclusive ?? this.taxInclusive,
+    roundsOff: roundsOff ?? this.roundsOff,
     createdBy: createdBy ?? this.createdBy,
     createdByName: createdByName ?? this.createdByName,
     createdAt: createdAt ?? this.createdAt,

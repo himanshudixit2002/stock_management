@@ -55,7 +55,9 @@ class ProductPlan {
   bool get tooEarly => !sells && (daysKnown < 3 || soldToday);
 
   /// `about 2 a day`, `about 3 a week`: never a tenth of a biscuit.
-  String get speed {
+  String get speed => speedOf(perDay);
+
+  static String speedOf(double perDay) {
     if (perDay <= 0) return 'Not selling';
     if (perDay >= 1) return 'About ${perDay.round()} a day';
     final week = perDay * 7;

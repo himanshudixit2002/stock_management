@@ -11,6 +11,7 @@ import '../../services/tally_export_service.dart';
 import '../../services/tax_summary_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/hidden_amounts.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -73,8 +74,8 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewTaxReports,
-      featureName: 'Tax Summary',
-      child: Builder(builder: _buildContent),
+      featureName: 'Tax summary',
+      child: ReportScope(builder: _buildContent),
     );
   }
 
@@ -93,7 +94,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
 
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
-      title: 'Tax Summary',
+      title: 'Tax summary',
       // On a computer it stands right under the title already.
       subtitle: desk ? null : _period.label,
       iconColor: AppTheme.infoColor,
@@ -102,6 +103,7 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
           : null,
       isLoading: billing.isLoading && billing.invoices.isEmpty,
       actions: [
+        const HideAmountsButton(),
         PopupMenuButton<String>(
           tooltip: 'Export tax reports',
           icon: desk ? null : const Icon(Icons.download_rounded),
@@ -205,6 +207,11 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
   }
 }
 
+/// To the paisa with both places, as on a form, or dots while amounts are hidden.
+String _money(String symbol, double value) => HiddenAmounts.instance.value
+    ? '$symbol ${HiddenAmounts.dots}'
+    : Money.withSymbol(symbol, value);
+
 /// Sold and bought beside each other, for they are read against each other, and
 /// what comes of it at the side.
 class _Sides extends StatelessWidget {
@@ -218,7 +225,7 @@ class _Sides extends StatelessWidget {
     final room = Responsive.horizontalPadding(context);
     final payable = summary.netPayable;
     final back = payable < 0;
-    String money(double v) => Money.withSymbol(symbol, v);
+    String money(double v) => _money(symbol, v);
     Widget rates(String title, String hint, TaxSide side) => ReportCard(
       title: title,
       hint: hint,
@@ -466,7 +473,7 @@ class _Totals extends StatelessWidget {
             Expanded(
               child: MetricCard(
                 label: 'Collected',
-                value: Money.withSymbol(symbol, summary.netOutputTax),
+                value: _money(symbol, summary.netOutputTax),
                 icon: Icons.trending_up_rounded,
                 color: AppTheme.success(context),
                 caption: 'On ${summary.output.documentCount} bills',
@@ -477,7 +484,7 @@ class _Totals extends StatelessWidget {
             Expanded(
               child: MetricCard(
                 label: 'Paid to suppliers',
-                value: Money.withSymbol(symbol, summary.netInputTax),
+                value: _money(symbol, summary.netInputTax),
                 icon: Icons.trending_down_rounded,
                 color: AppTheme.indigo(context),
                 caption:
@@ -491,7 +498,7 @@ class _Totals extends StatelessWidget {
         const SizedBox(height: 12),
         MetricCard(
           label: isRefund ? 'Comes back to you' : 'To pay the government',
-          value: Money.withSymbol(symbol, payable.abs()),
+          value: _money(symbol, payable.abs()),
           icon: isRefund
               ? Icons.account_balance_wallet_rounded
               : Icons.account_balance_rounded,
@@ -507,7 +514,7 @@ class _Totals extends StatelessWidget {
               Expanded(
                 child: _SplitMini(
                   label: 'CGST collected',
-                  value: Money.withSymbol(
+                  value: _money(
                     symbol,
                     summary.output.cgst - summary.credits.cgst,
                   ),
@@ -516,7 +523,7 @@ class _Totals extends StatelessWidget {
               Expanded(
                 child: _SplitMini(
                   label: 'SGST collected',
-                  value: Money.withSymbol(
+                  value: _money(
                     symbol,
                     summary.output.sgst - summary.credits.sgst,
                   ),
@@ -525,7 +532,7 @@ class _Totals extends StatelessWidget {
               Expanded(
                 child: _SplitMini(
                   label: 'IGST collected',
-                  value: Money.withSymbol(
+                  value: _money(
                     symbol,
                     summary.output.igst - summary.credits.igst,
                   ),
@@ -635,7 +642,7 @@ class _SlabTable extends StatelessWidget {
                             ),
                             DataCell(
                               Text(
-                                Money.withSymbol(symbol, slab.taxableValue),
+                                _money(symbol, slab.taxableValue),
                                 style: const TextStyle(
                                   fontFeatures: AppTheme.tabular,
                                 ),
@@ -643,7 +650,7 @@ class _SlabTable extends StatelessWidget {
                             ),
                             DataCell(
                               Text(
-                                Money.withSymbol(symbol, slab.taxAmount),
+                                _money(symbol, slab.taxAmount),
                                 style: const TextStyle(
                                   fontFeatures: AppTheme.tabular,
                                 ),
@@ -669,7 +676,7 @@ class _SlabTable extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Total taxable ${Money.withSymbol(symbol, side.taxableValue)}',
+                      'Total taxable ${_money(symbol, side.taxableValue)}',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -678,7 +685,7 @@ class _SlabTable extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    Money.withSymbol(symbol, side.taxAmount),
+                    _money(symbol, side.taxAmount),
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,

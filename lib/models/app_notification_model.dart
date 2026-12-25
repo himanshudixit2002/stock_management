@@ -7,7 +7,14 @@ class AppNotificationModel {
   final String type;
   final String title;
   final String message;
+
+  /// Read by the person who is signed in.
   final bool isRead;
+
+  /// Who has read it. The alerts belong to the whole shop, and "Mark all read"
+  /// by a helper took them away from the owner. Rows from before have only
+  /// [isRead], which then means everybody.
+  final List<String> readBy;
   final String entityType;
   final String entityId;
   final DateTime timestamp;
@@ -23,6 +30,7 @@ class AppNotificationModel {
     required this.title,
     this.message = '',
     this.isRead = false,
+    this.readBy = const [],
     this.entityType = '',
     this.entityId = '',
     required this.timestamp,
@@ -36,6 +44,10 @@ class AppNotificationModel {
       title: safeString(map['title']),
       message: safeString(map['message']),
       isRead: safeBool(map['isRead']),
+      readBy: [
+        if (map['readBy'] case final List<dynamic> ids)
+          for (final id in ids) '$id',
+      ],
       entityType: safeString(map['entityType']),
       entityId: safeString(map['entityId']),
       timestamp: safeTimestamp(map['timestamp']),
@@ -49,6 +61,10 @@ class AppNotificationModel {
     'warning' => AlertSeverity.warning,
     _ => AlertSeverity.info,
   };
+
+  /// The same alert as [userId] sees it.
+  AppNotificationModel seenBy(String userId) =>
+      !isRead && readBy.contains(userId) ? copyWith(isRead: true) : this;
 
   Map<String, dynamic> toMap() => {
     'type': type,
@@ -78,6 +94,7 @@ class AppNotificationModel {
       title: title ?? this.title,
       message: message ?? this.message,
       isRead: isRead ?? this.isRead,
+      readBy: readBy,
       entityType: entityType ?? this.entityType,
       entityId: entityId ?? this.entityId,
       timestamp: timestamp ?? this.timestamp,

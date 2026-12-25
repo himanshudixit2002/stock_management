@@ -17,9 +17,11 @@ import '../../../providers/settings_provider.dart';
 import '../../../providers/stock_provider.dart';
 import '../../../utils/default_location.dart';
 import '../../../utils/dialogs.dart';
+import '../../../utils/finished.dart';
 import '../../../widgets/burst.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../pos/widgets/pos_ui.dart';
+import '../../stock/widgets/kept_short_notice.dart';
 
 /// What happened to the stock.
 enum QuickStockMode {
@@ -192,17 +194,16 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
 
   List<String> _allPlaces() {
     final settings = context.read<SettingsProvider>();
-    final names = <String>{
-      ..._product.locationQuantities.keys,
-      ...settings.locations,
-    };
+    final names = <String>{..._product.shelves.keys, ...settings.locations};
     return names.isEmpty ? [defaultStockLocation(settings)] : names.toList();
   }
 
-  /// Things go out of the place that has most. They come into the place already
-  /// used, or the first one.
+  /// The place this phone or the shop goes by, when it has some. Else the place
+  /// that has most, and for goods that lie nowhere yet the usual one again.
   String _bestPlace(QuickStockMode mode) {
-    var best = _places.first;
+    final usual = defaultStockLocation(context.read<SettingsProvider>());
+    if (_at(usual) > 0) return usual;
+    var best = _places.contains(usual) ? usual : _places.first;
     for (final place in _places) {
       if (_at(place) > _at(best)) best = place;
     }
@@ -212,9 +213,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
   int _at(String place) => _product.locationQuantities[place] ?? 0;
 
   /// The most that can go out of [_place]: not what is kept aside for others.
-  int get _free => _product
-      .availableForDispatchAtLocation(_place)
-      .clamp(0, _product.availableAtLocation(_place));
+  int get _free => _product.availableAtLocation(_place);
 
   int get _typed => int.tryParse(_count.text) ?? 0;
 
@@ -230,8 +229,15 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
   bool get _canSave =>
       !_saving &&
       _count.text.isNotEmpty &&
-      _change != 0 &&
+      (_change != 0 || _isRight) &&
       (_mode != QuickStockMode.went || _typed <= _free);
+
+  /// Somebody said that it is finished, and it was counted: the app is right.
+  bool get _isRight =>
+      _mode == QuickStockMode.counted &&
+      _change == 0 &&
+      _typed > 0 &&
+      isSaidFinished(_product, context.read<StockProvider>().allTransactions);
 
   void _startCount() {
     final start = switch (_mode) {
@@ -287,6 +293,22 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
     final stock = context.read<StockProvider>();
     final products = context.read<ProductProvider>();
     final user = context.read<AuthProvider>().currentUser;
+    if (_isRight) {
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      // Nothing moved, so there is nothing for the history. Only the mark goes.
+      final off = await products.sayFinished(_product, by: null);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            off
+                ? 'So ${_product.name} is not finished.'
+                : products.errorMessage ?? 'Could not write this down.',
+          ),
+        ),
+      );
+      return;
+    }
     final change = _change;
     final saved = switch (_mode) {
       QuickStockMode.came => await stock.addStock(
@@ -430,6 +452,14 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
               tone: PosTone.warning,
             ),
           ],
+          // The answer to pressing the button says the same.
+          if (_mode == QuickStockMode.counted && _error == null)
+            KeptShortNotice(
+              _product,
+              place: _place,
+              counted: _typed,
+              padding: const EdgeInsets.only(top: 12),
+            ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             PosNotice(_error!, tone: PosTone.danger),
@@ -560,6 +590,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
     final label = switch (_mode) {
       QuickStockMode.came => 'Add $amount',
       QuickStockMode.went => 'Take out $amount',
+      QuickStockMode.counted when _isRight => 'The app is right: $amount',
       QuickStockMode.counted =>
         _change == 0 ? 'Same as now' : 'Save count: $amount',
     };

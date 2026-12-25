@@ -18,11 +18,13 @@ import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/purchase_order_provider.dart';
+import 'package:stock_management/providers/return_provider.dart';
 import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/services/database_service.dart';
+import 'package:stock_management/services/give_back_service.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import '../products/product_test_app.dart';
@@ -177,12 +179,6 @@ class MovesStock extends StockProvider {
   @override
   List<StockHoldModel> get activeHolds => holds;
   @override
-  List<String> get activeChallans => {
-    for (final hold in holds)
-      if (hold.challanNumber.isNotEmpty) hold.challanNumber,
-  }.toList()..sort();
-
-  @override
   Future<bool> addStock({
     required String productId,
     required String productName,
@@ -223,19 +219,6 @@ class MovesStock extends StockProvider {
   }) async => _send('damage $productId $quantity $location', productId);
 
   @override
-  Future<bool> transferStock({
-    required String productId,
-    required String productName,
-    required int quantity,
-    required String fromLocation,
-    required String toLocation,
-    required String userId,
-    required String userName,
-    String reason = '',
-    String? expectedBaseUnit,
-  }) async => _send('move $productId $quantity $fromLocation to $toLocation');
-
-  @override
   Future<bool> recordAdjustment({
     required String productId,
     required String productName,
@@ -247,39 +230,6 @@ class MovesStock extends StockProvider {
     String reason = '',
     String? expectedBaseUnit,
   }) async => _send('count $productId $countedQuantity $location');
-
-  @override
-  Future<bool> createStockHoldsBatch({
-    required List<StockHoldBatchItem> items,
-    required String userId,
-    required String userName,
-    String challanNumber = '',
-    String reason = '',
-    String notes = '',
-    DateTime? expiresAt,
-  }) async => _send(
-    'aside $challanNumber '
-    '${items.map((e) => '${e.productId} ${e.quantity}').join(', ')}',
-  );
-
-  @override
-  Future<bool> releaseStockHoldQuantity({
-    required String holdId,
-    required int quantity,
-    required String userId,
-    required String userName,
-    String reason = '',
-  }) async => _send('free $holdId $quantity');
-
-  @override
-  Future<bool> dispatchHoldQuantity({
-    required String holdId,
-    required int quantity,
-    required String userId,
-    required String userName,
-    String location = '',
-    String reason = '',
-  }) async => _send('send $holdId $quantity $location');
 }
 
 class _Settings extends SettingsProvider {
@@ -319,6 +269,53 @@ class _Vendors extends VendorProvider {
   @override
   VendorModel? getVendorById(String id) =>
       activeVendors.where((v) => v.id == id).firstOrNull;
+  @override
+  Map<String, VendorModel> getVendorIdMap() => {
+    for (final v in activeVendors) v.id: v,
+  };
+}
+
+/// What goes on the pile of a supplier, written down beside the other moves.
+class _Returns extends ReturnProvider {
+  _Returns(this.calls);
+  final List<String> calls;
+  String? failWith;
+  @override
+  String? get errorMessage => failWith;
+  @override
+  String newLineId() => 's:1';
+  @override
+  Future<bool> layDown({
+    required String supplierId,
+    required String supplierName,
+    required List<ToGiveBack> things,
+    required String startPlace,
+    required String userId,
+    required String userName,
+  }) async {
+    for (final t in things) {
+      calls.add(
+        'back ${t.productId} ${t.quantity} ${t.place} to $supplierId, '
+        '${t.why.name}${t.note.trim().isEmpty ? '' : ', ${t.note.trim()}'}',
+      );
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> takeOff({
+    required String supplierId,
+    required String supplierName,
+    required String lineId,
+    required int pieces,
+    required String startPlace,
+    required String userId,
+    required String userName,
+    bool throwAway = false,
+  }) async {
+    calls.add('$pieces of $lineId on the shelf again');
+    return true;
+  }
 }
 
 class _Orders extends SalesOrderProvider {
@@ -450,8 +447,11 @@ class MovesApp {
             create: (_) => _Categories(),
           ),
           ChangeNotifierProvider<VendorProvider>(create: (_) => _Vendors()),
-          // Nothing is on its way. How long goods last looks at that as well.
+          ChangeNotifierProvider<ReturnProvider>(
+            create: (_) => _Returns(stock.calls),
+          ),
           ChangeNotifierProvider(create: (_) => PurchaseOrderProvider()),
+          // Nothing is on its way. How long goods last looks at that as well.
           ChangeNotifierProvider<SalesOrderProvider>(
             create: (_) =>
                 _Orders(orders, stock.calls, isLoading: ordersLoading),

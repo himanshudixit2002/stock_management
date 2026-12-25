@@ -98,6 +98,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
                 children: [
                   Expanded(
                     child: Semantics(
+                      container: true,
                       header: true,
                       child: Text(
                         'New for you',

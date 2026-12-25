@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,14 +10,24 @@ import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/shop_day_provider.dart';
+import '../../services/day_end.dart';
 import '../../services/day_sales.dart';
+import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
-import '../../widgets/animations.dart';
-import '../../widgets/brand/toy_elephant.dart';
+import '../../utils/date_formats.dart';
 import '../../utils/hidden_amounts.dart';
 import '../../utils/report_range.dart';
+import '../../utils/shop_bills.dart';
+import '../../utils/shop_clock.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/brand/toy_elephant.dart';
+import '../day/widgets/shop_front.dart';
+import '../reports/report_data.dart';
 import '../reports/widgets/report_kit.dart' show HideAmountsButton, reportMoney;
 import '../reports/widgets/share_day_sheet.dart';
 
@@ -31,27 +42,29 @@ class TodayCard extends StatelessWidget {
   static bool shownTo(FeatureVisibility vis) => vis.allowsId('invoices');
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: HiddenAmounts.instance,
-    builder: (context, _, _) => _card(context),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([HiddenAmounts.instance, ShopClock.instance]),
+    builder: (context, _) => _card(context),
   );
+
+  static ReportRange get _today =>
+      ReportRange.of(ReportPreset.today, now: ShopClock.now());
 
   Widget _card(BuildContext context) {
     final vis = FeatureVisibility.watch(context);
-    final billing = context.watch<BillingProvider>();
-    if (!billing.hasLoaded) return const _Loading();
-    final seesProfit = vis.has(AppPermissions.viewReports);
-    final day = DaySales.of(
-      billing.invoices,
-      now: DateTime.now(),
-      products: seesProfit
-          ? {
-              for (final p
-                  in context.watch<ProductProvider>().analyticsProducts)
-                p.id: p,
-            }
-          : const {},
-    );
+    if (!context.watch<BillingProvider>().hasLoaded) return const _Loading();
+    final seesReports = vis.has(AppPermissions.viewReports);
+    // What the shop sells is for those who may see how it stands. A helper sees
+    // what they sold themselves.
+    final me = seesReports
+        ? null
+        : context.select<AuthProvider, String?>((a) => a.currentUser?.uid);
+    final bills = watchShopBills(context);
+    final day = DaySales.of(bills, now: ShopClock.now(), by: me);
+    // The same sum as in the reports, so that no two pages say another profit.
+    final report = vis.has(AppPermissions.viewCosts)
+        ? watchReports(context, range: _today).report
+        : null;
     // Nothing to sell yet: the first steps above already say what comes first.
     final hasProducts = context.select<ProductProvider, bool>(
       (p) => p.totalProducts > 0,
@@ -62,16 +75,20 @@ class TodayCard extends StatelessWidget {
         : vis.has(AppPermissions.createInvoices)
         ? AppRoutes.createInvoice
         : null;
-    final words = _words(context, day, symbol, seesProfit);
-    final scene = _DayScene(day: day, symbol: symbol);
-    final button = _button(context, day, sell, hasProducts, seesProfit);
+    final words = _words(context, day, symbol, report, own: me != null);
+    final all = me == null ? day : DaySales.of(bills, now: ShopClock.now());
+    final scene = _Street(
+      // The shutter goes up with the first sale of the shop, whoever makes it.
+      isMorning: all.bills == 0 && all.everSold,
+      day: _DayScene(day: day, symbol: symbol),
+    );
+    final button = _button(context, day, sell, hasProducts, seesReports);
     return _Panel(
       onTap: () {
         HapticFeedback.selectionClick();
-        Navigator.pushNamed(
-          context,
-          seesProfit ? AppRoutes.reports : AppRoutes.invoices,
-        );
+        seesReports
+            ? openReportsFor(context, ReportPreset.today)
+            : Navigator.pushNamed(context, AppRoutes.invoices);
       },
       child: LayoutBuilder(
         builder: (context, box) {
@@ -140,9 +157,12 @@ class TodayCard extends StatelessWidget {
     DaySales day,
     String? sell,
     bool hasProducts,
-    bool seesProfit,
+    bool seesReports,
   ) {
-    if (day.bills == 0 && sell != null && hasProducts) {
+    if (day.bills == 0 &&
+        sell != null &&
+        hasProducts &&
+        ShopClock.now().hour >= nightEnds) {
       return ShimmerButton(
         key: const Key('today-sell'),
         height: 50,
@@ -151,32 +171,68 @@ class TodayCard extends StatelessWidget {
         label: day.everSold ? 'Make a bill' : 'Make your first bill',
       );
     }
-    // At closing time, the message many owners write by hand.
-    if (seesProfit && day.bills > 0 && DateTime.now().hour >= 18) {
-      return FilledButton.icon(
-        key: const Key('today-share'),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(double.infinity, 46),
-          backgroundColor: AppTheme.peacockDeep,
-          foregroundColor: Colors.white,
-        ),
-        onPressed: () => showShareDay(
-          context,
-          range: ReportRange.of(ReportPreset.today, now: DateTime.now()),
-        ),
-        icon: const Icon(Icons.send_rounded, size: 18),
-        label: const Text('Send today\'s total'),
-      );
+    final now = ShopClock.now();
+    if (!isEvening(now, closingFrom(readShopBills(context), now: now))) {
+      return null;
     }
-    return null;
+    Widget quiet(Key key, IconData icon, String label, VoidCallback onTap) =>
+        FilledButton.icon(
+          key: key,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(double.infinity, 46),
+            backgroundColor: AppTheme.peacockDeep,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: onTap,
+          icon: Icon(icon, size: 18),
+          label: Text(label),
+        );
+    void close() => Navigator.pushNamed(context, AppRoutes.closeDay);
+    if (FeatureVisibility.read(context).allowsId('closeDay')) {
+      final evening = dayToClose(now);
+      final closed =
+          context.watch<ShopDayProvider?>()?.closingOf(evening)?.isClosed ??
+          false;
+      // After midnight there is a day to close only when something was sold on it.
+      final wasOpen = evening == ShopClock.today
+          ? day.bills > 0
+          : day.yesterday > 0;
+      if (closed) {
+        return quiet(
+          const Key('today-closed'),
+          Icons.nights_stay_rounded,
+          'The day is closed',
+          close,
+        );
+      }
+      return !wasOpen
+          ? null
+          : ShimmerButton(
+              key: const Key('today-close'),
+              height: 50,
+              onPressed: close,
+              icon: Icons.nights_stay_rounded,
+              label: 'Close the day',
+            );
+    }
+    // The message many owners write by hand, for whoever may not count.
+    return !seesReports || day.bills == 0
+        ? null
+        : quiet(
+            const Key('today-share'),
+            Icons.send_rounded,
+            'Send today\'s total',
+            () => showShareDay(context, range: _today),
+          );
   }
 
   Widget _words(
     BuildContext context,
     DaySales day,
     String symbol,
-    bool seesProfit,
-  ) {
+    ShopReport? report, {
+    required bool own,
+  }) {
     const quiet = TextStyle(
       fontSize: 14,
       height: 1.45,
@@ -189,7 +245,7 @@ class TodayCard extends StatelessWidget {
         'Yesterday ${reportMoney(symbol, day.yesterday)}',
       if (day.bills == 0 && day.yesterday <= 0) 'No sale yet today',
     ];
-    final earned = seesProfit && day.bills > 0;
+    final first = day.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -197,7 +253,7 @@ class TodayCard extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                'Sold today',
+                own ? 'You sold today' : 'Sold today',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: quiet.copyWith(fontWeight: FontWeight.w600),
@@ -232,14 +288,23 @@ class TodayCard extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(facts.join(' · '), style: quiet),
-        if (earned)
+        // The first sale of the day is said to bring its luck.
+        if (first != null && day.bills == 1 && !own)
           Text(
-            // Too good to be true while buying prices are missing.
-            '${day.salesWithoutCost > 0.5 ? 'You earned up to' : 'You earned'} '
-            '${reportMoney(symbol, day.profit)}',
+            'Bohni at ${AppDates.time.format(first)}',
             style: quiet.copyWith(
               fontWeight: FontWeight.w600,
-              color: day.profit < 0
+              color: AppTheme.marigold,
+            ),
+          ),
+        if (report != null && day.bills > 0)
+          Text(
+            // Too good to be true while buying prices are missing.
+            '${report.profitIsRough ? 'You earned up to' : 'You earned'} '
+            '${reportMoney(symbol, report.grossProfit)}',
+            style: quiet.copyWith(
+              fontWeight: FontWeight.w600,
+              color: report.grossProfit < 0
                   ? const Color(0xFFFFB3BC)
                   : const Color(0xFF9BE8C4),
             ),
@@ -258,6 +323,75 @@ class TodayCard extends StatelessWidget {
 }
 
 const double _floorHeight = 34;
+
+/// The shop before the first sale of the day, with its shutter half down, and the
+/// week once there is one.
+///
+/// No button opens the shop. The first bill does: the shutter goes up in front of
+/// whoever comes back from the counter.
+class _Street extends StatefulWidget {
+  const _Street({required this.isMorning, required this.day});
+
+  final bool isMorning;
+  final Widget day;
+
+  @override
+  State<_Street> createState() => _StreetState();
+}
+
+class _StreetState extends State<_Street> {
+  late bool _shop = widget.isMorning;
+  Timer? _opening;
+
+  @override
+  void didUpdateWidget(_Street old) {
+    super.didUpdateWidget(old);
+    if (widget.isMorning) {
+      _opening?.cancel();
+      _opening = null;
+      _shop = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _opening?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The bill is made on another page. The shutter waits until it is seen.
+    if (_shop && !widget.isMorning && _opening == null) {
+      if (reduceMotion(context)) {
+        _shop = false;
+      } else if (TickerMode.valuesOf(context).enabled) {
+        _opening = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted) setState(() => _shop = false);
+          _opening = null;
+        });
+      }
+    }
+    return AnimatedSwitcher(
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 350),
+      child: _shop
+          ? LayoutBuilder(
+              key: const ValueKey('shop'),
+              builder: (context, box) => ShopFront(
+                name: context.select<BillingSettingsProvider, String>(
+                  (b) => b.settings.businessName,
+                ),
+                isClosed: false,
+                hangs: _opening == null ? .3 : 1,
+                height: box.maxHeight,
+              ),
+            )
+          : KeyedSubtree(key: const ValueKey('week'), child: widget.day),
+    );
+  }
+}
 
 /// The peacock ground the day stands on. The same by day and by night.
 class _Panel extends StatelessWidget {
@@ -294,7 +428,7 @@ class _DayScene extends StatelessWidget {
   Widget build(BuildContext context) {
     final week = day.week;
     final top = week.fold(0.0, math.max);
-    final today = DateTime.now();
+    final today = ShopClock.now();
     return Semantics(
       label:
           'Last seven days. Yesterday ${Money.short(symbol, week[5])}, '

@@ -243,7 +243,15 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                         _Person(
                           small: small,
                           user: user,
-                          chosen: here == AppRoutes.profile,
+                          chosen: const {
+                            AppRoutes.profile,
+                            AppRoutes.userManagement,
+                            AppRoutes.giveKey,
+                            AppRoutes.staffPermissions,
+                            AppRoutes.roles,
+                            AppRoutes.roleEditor,
+                          }.contains(here),
+                          hasPeople: vis.allowsId('userManagement'),
                           navigatorKey: widget.navigatorKey,
                         ),
                       ],
@@ -745,12 +753,16 @@ class _Person extends StatelessWidget {
     required this.small,
     required this.user,
     required this.chosen,
+    required this.hasPeople,
     required this.navigatorKey,
   });
 
   final bool small;
   final UserModel? user;
   final bool chosen;
+
+  /// They say who works here.
+  final bool hasPeople;
   final GlobalKey<NavigatorState> navigatorKey;
 
   Future<void> _logOut(BuildContext context) async {
@@ -789,10 +801,16 @@ class _Person extends StatelessWidget {
           onPressed: () => nav.go(route: AppRoutes.profile),
           child: const Text('Profile'),
         ),
+        if (hasPeople)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.people_rounded, size: 19),
+            onPressed: () => nav.go(route: AppRoutes.userManagement),
+            child: const Text('People'),
+          ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.storefront_rounded, size: 19),
           onPressed: () => nav.go(route: AppRoutes.companySwitcher),
-          child: const Text('Company'),
+          child: const Text('Your shops'),
         ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.apps_rounded, size: 19),

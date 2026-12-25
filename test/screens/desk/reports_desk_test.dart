@@ -3,16 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
-import 'package:stock_management/screens/activity/activity_timeline_screen.dart';
 import 'package:stock_management/screens/audit/audit_log_screen.dart';
 import 'package:stock_management/screens/billing/billing_reports_screen.dart';
 import 'package:stock_management/screens/dashboard/dashboard_screen.dart';
 import 'package:stock_management/screens/reports/abc_analysis_screen.dart';
-import 'package:stock_management/screens/reports/aging_screen.dart';
 import 'package:stock_management/screens/reports/damage_history_screen.dart';
 import 'package:stock_management/screens/reports/day_book_screen.dart';
 import 'package:stock_management/screens/reports/dead_stock_screen.dart';
-import 'package:stock_management/screens/reports/price_history_screen.dart';
 import 'package:stock_management/screens/reports/profit_loss_screen.dart';
 import 'package:stock_management/screens/reports/reports_screen.dart';
 import 'package:stock_management/screens/reports/sales_by_screen.dart';
@@ -24,7 +21,6 @@ import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/records.dart';
 
 import '../../helpers/firebase_test_setup.dart';
-import '../inside/moves_test_app.dart';
 import '../inside/people_test_app.dart' show PeopleShop;
 import '../products/product_test_app.dart' show ProductTestApp;
 import '../reports/report_test_app.dart';
@@ -32,7 +28,7 @@ import '../reports/report_test_app.dart';
 /// Each report, with the headings of its table on a computer.
 const Map<String, (Widget, List<String>)> _pages = {
   'Reports': (ReportsScreen(isTab: false), []),
-  'Dashboard': (DashboardScreen(), []),
+  'My shelves': (DashboardScreen(), []),
   'Profit and loss': (ProfitLossScreen(), []),
   'Bills and payments': (BillingReportsScreen(), []),
   'Tax': (TaxSummaryScreen(), []),
@@ -53,10 +49,6 @@ const Map<String, (Widget, List<String>)> _pages = {
     AbcAnalysisScreen(),
     ['Item', 'Pieces', 'Left', 'Sold', 'Earned', 'Of all sales'],
   ),
-  'Late payments': (
-    AgingScreen(),
-    ['Customer', 'Bills', 'Oldest bill', 'Not due yet', 'Late', 'In all'],
-  ),
   'Damage': (
     DamageHistoryScreen(),
     ['Item', 'When', 'Why', 'Who', 'Pieces', 'Lost'],
@@ -69,10 +61,6 @@ const Map<String, (Widget, List<String>)> _pages = {
   'Stock value': (
     ValuationTrendsScreen(),
     ['Item', 'Left', 'You buy at', 'You paid', 'Will sell for', 'Of all'],
-  ),
-  'Price changes': (
-    PriceHistoryScreen(),
-    ['Item', 'Which price', 'Before', 'Now', 'Change', 'By', 'When'],
   ),
   'Suppliers': (
     VendorScorecardScreen(),
@@ -196,7 +184,7 @@ void main() {
       for (final side in [
         'Item',
         'Category',
-        'Brand',
+        'Company',
         'Customer',
         'Who sold',
         'Bill',
@@ -230,31 +218,6 @@ void main() {
       await tester.tap(find.byKey(const Key('hide-amounts')));
       await tester.pump();
     });
-  });
-
-  testWidgets('late payments brings the bills of a customer to the side', (
-    tester,
-  ) async {
-    final shop = ReportShop();
-    await _show(tester, shop, const AgingScreen());
-    expect(find.byTooltip('Remind on WhatsApp'), findsOneWidget);
-    expect(find.byTooltip('Remind about this bill'), findsNothing);
-    await tester.tap(find.textContaining('Shree Ganesh Tea Stall'));
-    await tester.pump();
-    expect(find.byTooltip('Remind about this bill'), findsOneWidget);
-    expect(find.text('Open this customer'), findsOneWidget);
-    await tester.tap(find.textContaining('INV-201'));
-    await tester.pumpAndSettle();
-    expect(shop.opened.last, (AppRoutes.invoiceDetail, '201'));
-
-    // What the shop owes is a list of its own, never one sum with the other.
-    tester.state<NavigatorState>(find.byType(Navigator)).pop();
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('To pay ₹'));
-    await tester.pump();
-    expect(find.text('To pay to 1 supplier'), findsOneWidget);
-    expect(_heading('Supplier'), findsOneWidget);
-    expect(find.byTooltip('Remind on WhatsApp'), findsNothing);
   });
 
   testWidgets('the day book goes to another day with one click', (
@@ -307,21 +270,6 @@ void main() {
     }
   });
 
-  testWidgets('price changes can be narrowed to one item and back', (
-    tester,
-  ) async {
-    await _show(tester, ReportShop(), const PriceHistoryScreen());
-    await tester.tap(find.byTooltip('Only this item'));
-    await tester.pump();
-    expect(find.byTooltip('Only this item'), findsNothing);
-    await tester.tap(find.byTooltip('Show all items'));
-    await tester.pump();
-    expect(find.byTooltip('Only this item'), findsOneWidget);
-    await tester.tap(find.text('You buy at'));
-    await tester.pump();
-    expect(find.textContaining('No price change found'), findsOneWidget);
-  });
-
   testWidgets('the tax page keeps its months when there is no tax in one', (
     tester,
   ) async {
@@ -350,7 +298,7 @@ void main() {
     );
     expect(find.text('All reports'), findsNothing);
     final total = tester.getTopLeft(find.byKey(const Key('report-total')));
-    final list = tester.getTopLeft(find.text('Late payments'));
+    final list = tester.getTopLeft(find.text('Who owes'));
     expect(list.dx, greaterThan(total.dx + 800));
     expect(list.dy, lessThan(900));
     expect(find.byKey(const Key('share-report')), findsOneWidget);
@@ -415,62 +363,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(_names(tester), ['INV-0051']);
     });
-  });
-
-  testWidgets('the activity timeline has every fact in a column', (
-    tester,
-  ) async {
-    final tea = movesProduct('tea', 'Masala Chai 250g');
-    final gift = movesProduct('gift', longName, at: const {longPlace: 5});
-    MovesApp shop() => MovesApp(
-      [tea, gift],
-      rows: [
-        movesChange(
-          '1',
-          tea,
-          TransactionType.stockOut,
-          3,
-          reason: 'Counted by hand',
-        ),
-        movesChange('2', gift, TransactionType.stockIn, 4, place: longPlace),
-        movesChange(
-          '3',
-          tea,
-          TransactionType.damage,
-          1,
-          date: DateTime.now().subtract(const Duration(days: 3)),
-        ),
-      ],
-    );
-    for (final width in [1028.0, 1216.0, 1696.0, 706.0]) {
-      final app = shop();
-      await app.pump(
-        tester,
-        _desk(const ActivityTimelineScreen()),
-        size: Size(width, 900),
-        still: true,
-      );
-      expect(tester.takeException(), isNull, reason: '$width');
-      expect(_heading('Product'), findsOneWidget);
-      expect(find.text('Went out'), findsOneWidget);
-      if (width == 1216) {
-        expect(find.text('Counted by hand'), findsOneWidget);
-        await tester.tap(_heading('How many'));
-        await tester.pumpAndSettle();
-        expect(_names(tester).first, longName);
-        await tester.tap(find.text(longName));
-        await tester.pumpAndSettle();
-        expect(app.opened.last.$1, AppRoutes.productDetail);
-      }
-      await tester.pumpWidget(const SizedBox());
-    }
-    await shop().pump(
-      tester,
-      _pane(const ActivityTimelineScreen()),
-      size: const Size(480, 900),
-      still: true,
-    );
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an item and its stock history stand side by side', (

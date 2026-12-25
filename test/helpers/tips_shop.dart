@@ -4,6 +4,8 @@ import 'package:stock_management/models/batch_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
+import 'package:stock_management/models/user_model.dart';
+import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/batch_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/purchase_order_provider.dart';
@@ -11,6 +13,8 @@ import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
+
+import 'firebase_test_setup.dart';
 
 class _Products extends ProductProvider {
   _Products(this.shop) {
@@ -49,6 +53,11 @@ class _Orders extends PurchaseOrderProvider {
   final TipsShop shop;
   @override
   List<PurchaseOrderModel> get orders => shop.orders;
+}
+
+class _Owner extends AuthProvider {
+  @override
+  UserModel? get currentUser => testOwner();
 }
 
 class _Batches extends BatchProvider {
@@ -139,6 +148,8 @@ class TipsShop {
 
   Widget around(Widget child) => MultiProvider(
     providers: [
+      // What is sold for less than it cost is only for those who see costs.
+      ChangeNotifierProvider<AuthProvider>(create: (_) => _Owner()),
       ChangeNotifierProvider<ProductProvider>.value(value: _productList),
       ChangeNotifierProvider<StockProvider>.value(value: _stock),
       ChangeNotifierProvider<PurchaseOrderProvider>(

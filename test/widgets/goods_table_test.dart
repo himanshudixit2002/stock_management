@@ -46,9 +46,13 @@ class _BillState extends State<_Bill> {
           controller: lines[i].$2,
           focusNode: lines[i].$3,
           label: 'How many',
+          onChanged: (_) => setState(() {}),
           onDone: search.requestFocus,
         ),
       ],
+      note: (_, i) => (int.tryParse(lines[i].$2.text) ?? 0) > 99
+          ? const Text('Only 99 left.')
+          : null,
       foot: GoodsSearch(
         products: [_soap, _tea],
         focusNode: search,
@@ -83,6 +87,23 @@ void main() {
     expect(bill.lines.single.$3.hasFocus, isTrue);
     await _type(tester, '12');
     expect(bill.lines.single.$2.text, '12');
+    expect(bill.search.hasFocus, isTrue);
+  });
+
+  testWidgets('a note that comes while one types does not take the cursor', (
+    tester,
+  ) async {
+    final bill = await _show(tester);
+    await _type(tester, 'soap');
+    final field = tester.state(find.byType(GoodsField));
+    tester.testTextInput.enterText('300');
+    await tester.pumpAndSettle();
+    expect(find.text('Only 99 left.'), findsOneWidget);
+    expect(tester.state(find.byType(GoodsField)), same(field));
+    expect(bill.lines.single.$3.hasFocus, isTrue);
+    await _type(tester, '30');
+    expect(find.text('Only 99 left.'), findsNothing);
+    expect(bill.lines.single.$2.text, '30');
     expect(bill.search.hasFocus, isTrue);
   });
 

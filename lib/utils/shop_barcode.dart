@@ -28,6 +28,27 @@ bool isEan13(String code) {
   return ean13CheckDigit(digits.sublist(0, 12)) == digits.last;
 }
 
+/// The code of the pack inside, when [code] is that of a whole carton.
+///
+/// A carton has fourteen digits: one from 1 to 8 for how it is packed, the twelve of
+/// the pack, and a last one of its own. A long code on a carton begins with 01 and has
+/// the same fourteen after that. Null for everything else.
+String? packInCarton(String code) {
+  final text = code.trim();
+  final found =
+      RegExp(r'^[1-8]\d{13}$').firstMatch(text)?[0] ??
+      RegExp(r'^(?:\]C1)?(?:\(01\)|01)([1-8]\d{13})').firstMatch(text)?[1];
+  if (found == null) return null;
+  final digits = [for (final c in found.split('')) int.parse(c)];
+  var sum = 0;
+  for (var i = 0; i < 13; i++) {
+    sum += digits[i] * (i.isEven ? 3 : 1);
+  }
+  if ((10 - sum % 10) % 10 != digits.last) return null;
+  final twelve = digits.sublist(1, 13);
+  return '${twelve.join()}${ean13CheckDigit(twelve)}';
+}
+
 /// The kind of barcode that carries [code] so a scanner reads back exactly
 /// [code], or null when no barcode can.
 Barcode? barcodeFor(String code) {

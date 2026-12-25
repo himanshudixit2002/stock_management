@@ -16,11 +16,13 @@ import '../../providers/sales_order_provider.dart';
 import '../../services/customer_sales.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/khata.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
@@ -30,6 +32,7 @@ import '../../utils/currency.dart';
 import '../../widgets/show_sheet.dart';
 
 enum _CustomerSort {
+  owesMost('Who owes most first'),
   nameAsc('Name, A to Z'),
   nameDesc('Name, Z to A'),
   ordersHigh('Those who came most'),
@@ -43,15 +46,11 @@ enum _CustomerSort {
 
 enum _StatusFilter {
   all('All'),
-  activeOnly('Active'),
-  inactiveOnly('Not active');
+  hidden('Hidden');
 
   const _StatusFilter(this.label);
   final String label;
 }
-
-/// What a customer still has to pay, and the day of their last bill or order.
-typedef _Standing = ({double due, DateTime? last});
 
 class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({super.key});
@@ -66,15 +65,11 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   _CustomerSort _sort = _CustomerSort.nameAsc;
   _StatusFilter _statusFilter = _StatusFilter.all;
   bool _hasOrdersOnly = false;
+  bool _owingOnly = false;
   final _scrollController = ScrollController();
 
-  @override
-  void initState() {
-    super.initState();
-  }
-
   bool get _hasActiveFilters =>
-      _statusFilter != _StatusFilter.all || _hasOrdersOnly;
+      _statusFilter != _StatusFilter.all || _hasOrdersOnly || _owingOnly;
 
   @override
   void dispose() {
@@ -92,26 +87,18 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         : CustomerSales.fromOrders(context.watch<SalesOrderProvider>().orders);
   }
 
-  /// The same sums as on the page of a customer, for all of them in one go.
-  Map<String, _Standing> _standingOf(BuildContext context, bool billingOn) {
-    final all = <String, _Standing>{};
-    void add(String id, double due, DateTime? day) {
-      final (due: owed, :last) = all[id] ?? (due: 0, last: null);
-      all[id] = (
-        due: owed + due,
-        last: day != null && (last == null || day.isAfter(last)) ? day : last,
-      );
+  /// The day of the last bill or order of each.
+  Map<String, DateTime> _lastDays(BuildContext context, bool billingOn) {
+    final all = <String, DateTime>{};
+    void add(String id, DateTime day) {
+      final last = all[id];
+      if (last == null || day.isAfter(last)) all[id] = day;
     }
 
     if (billingOn) {
       for (final bill in context.watch<BillingProvider>().invoices) {
-        if (!bill.isSales) continue;
-        final counts = !bill.isDraft && !bill.isCancelled;
-        add(
-          bill.customerId,
-          bill.outstanding,
-          counts ? bill.invoiceDate : null,
-        );
+        if (!bill.isSales || bill.isDraft || bill.isCancelled) continue;
+        add(bill.customerId, bill.invoiceDate);
       }
     } else {
       for (final order in context.watch<SalesOrderProvider>().orders) {
@@ -119,33 +106,49 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
             order.status == SOStatus.cancelled) {
           continue;
         }
-        add(order.customerId, 0, order.createdAt);
+        add(order.customerId, order.createdAt);
       }
     }
     return all;
   }
 
+  /// People write a number with spaces, with +91 or with a nought before it.
+  static String _figures(String text) => text.replaceAll(RegExp(r'\D'), '');
+
+  bool _matches(CustomerModel c) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    if (c.name.toLowerCase().contains(q) ||
+        c.company.toLowerCase().contains(q) ||
+        c.email.toLowerCase().contains(q)) {
+      return true;
+    }
+    var number = _figures(q);
+    if (number.length > 10) number = number.substring(number.length - 10);
+    return number.length >= 3 && _figures(c.phone).contains(number);
+  }
+
   List<CustomerModel> _applyFiltersAndSort(
     List<CustomerModel> customers,
     Map<String, CustomerSales> sales,
+    OweBook? book,
   ) {
     // A computer sorts with the headings of the table.
-    final sort = Desk.of(context) ? _CustomerSort.nameAsc : _sort;
+    final sort = Desk.of(context)
+        ? _CustomerSort.nameAsc
+        : _owingOnly && _sort == _CustomerSort.nameAsc
+        ? _CustomerSort.owesMost
+        : _sort;
     CustomerSales of(CustomerModel c) => sales[c.id] ?? CustomerSales.none;
+    double due(CustomerModel c) => book?.of(c.id) ?? 0;
     var result = customers.where((c) {
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
-        if (!c.name.toLowerCase().contains(q) &&
-            !c.company.toLowerCase().contains(q) &&
-            !c.email.toLowerCase().contains(q) &&
-            !c.phone.toLowerCase().contains(q)) {
-          return false;
-        }
-      }
-      if (_statusFilter == _StatusFilter.activeOnly && !c.isActive) {
-        return false;
-      }
-      if (_statusFilter == _StatusFilter.inactiveOnly && c.isActive) {
+      if (!_matches(c)) return false;
+      if (_owingOnly && due(c) < 0.005) return false;
+      // Whoever is hidden is there for those who look for them, and while they
+      // owe something.
+      if (_statusFilter == _StatusFilter.hidden) {
+        if (c.isActive) return false;
+      } else if (!c.isActive && _searchQuery.trim().isEmpty && !_owingOnly) {
         return false;
       }
       if (_hasOrdersOnly && of(c).times == 0) return false;
@@ -154,6 +157,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
     result.sort(
       (a, b) => switch (sort) {
+        _CustomerSort.owesMost => due(b).compareTo(due(a)),
         _CustomerSort.nameAsc => a.name.toLowerCase().compareTo(
           b.name.toLowerCase(),
         ),
@@ -281,7 +285,14 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final allCustomers = customerProvider.customers;
     final billingOn = context.watch<BillingSettingsProvider>().billingEnabled;
     final sales = _salesOf(context, billingOn);
-    final filtered = _applyFiltersAndSort(allCustomers, sales);
+    // What people owe, for whoever may see their bills.
+    final book = billingOn && KhataRights.of(context).see
+        ? oweBook(context)
+        : null;
+    final filtered = _applyFiltersAndSort(allCustomers, sales, book);
+    final owing = book == null
+        ? 0
+        : allCustomers.where((c) => book.of(c.id) >= 0.005).length;
     final symbol = Money.symbolOf(context);
     final what = billingOn ? 'bill' : 'order';
     final loading = customerProvider.isLoading && allCustomers.isEmpty;
@@ -313,7 +324,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.people_rounded,
-      title: 'Customers (${allCustomers.length})',
+      title: 'Customers (${allCustomers.where((c) => c.isActive).length})',
       // On a computer the headings sort, and the choices stand over the table.
       actions: desk
           ? null
@@ -323,6 +334,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                 tooltip: 'Sort',
                 onSelected: (v) => setState(() => _sort = v),
                 itemBuilder: (_) => [
+                  if (book != null) _sortMenuItem(_CustomerSort.owesMost),
                   _sortMenuItem(_CustomerSort.nameAsc),
                   _sortMenuItem(_CustomerSort.nameDesc),
                   const PopupMenuDivider(),
@@ -335,7 +347,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               ),
               IconButton(
                 icon: Badge(
-                  isLabelVisible: _hasActiveFilters,
+                  isLabelVisible:
+                      _statusFilter != _StatusFilter.all || _hasOrdersOnly,
                   smallSize: 8,
                   child: const Icon(Icons.tune_rounded),
                 ),
@@ -360,13 +373,35 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               ),
             ),
           if (desk) ...[
-            if (loading || !nothingYet) _tools(search),
-          ] else
+            if (loading || !nothingYet) _tools(search, owing),
+          ] else ...[
             Padding(
               padding: EdgeInsets.fromLTRB(side, 8, side, 8),
               child: search,
             ),
-          if (!desk && (_hasActiveFilters || _sort != _CustomerSort.nameAsc))
+            if (owing > 0 || _owingOnly)
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 0, side, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: !_owingOnly,
+                        onSelected: (_) => setState(() => _owingOnly = false),
+                      ),
+                      _owingChip(owing),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          if (!desk &&
+              (_statusFilter != _StatusFilter.all ||
+                  _hasOrdersOnly ||
+                  _sort != _CustomerSort.nameAsc))
             _ActiveFilterChips(
               statusFilter: _statusFilter,
               hasOrdersOnly: _hasOrdersOnly,
@@ -378,6 +413,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               onClearAll: () => setState(() {
                 _statusFilter = _StatusFilter.all;
                 _hasOrdersOnly = false;
+                _owingOnly = false;
                 _sort = _CustomerSort.nameAsc;
               }),
             ),
@@ -393,7 +429,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                         : 'Try other words, or take off the filters.',
                     buttonText: nothingYet && canAdd ? 'Add Customer' : null,
                     onButtonPressed: nothingYet && canAdd
-                        ? () => context.pushAppRoute(AppRoutes.addCustomer)
+                        ? () => _add(context)
                         : null,
                   )
                 : RefreshIndicator(
@@ -412,7 +448,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                       idOf: (customer) => customer.id,
                       onOpen: (customer) => _open(context, customer),
                       columns: desk
-                          ? _columns(context, sales, symbol, billingOn)
+                          ? _columns(context, sales, book, symbol, billingOn)
                           : const [],
                       card: (context, customer) => _buildCustomerCard(
                         context,
@@ -420,6 +456,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                         symbol,
                         sales[customer.id] ??
                             (sales.isEmpty ? null : CustomerSales.none),
+                        book,
                         what,
                       ),
                     ),
@@ -430,7 +467,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       toTop: _scrollController,
       floatingActionButton: canAdd && (loading || !nothingYet)
           ? FloatingActionButton.extended(
-              onPressed: () => context.pushAppRoute(AppRoutes.addCustomer),
+              onPressed: () => _add(context),
               icon: const Icon(Icons.person_add_rounded),
               label: const Text('Add Customer'),
             )
@@ -438,23 +475,47 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     );
   }
 
-  static void _open(BuildContext context, CustomerModel customer) => openRecord(
-    context,
-    AppRoutes.customerDetail,
-    arguments: customer.id,
-    id: customer.id,
+  static void _open(BuildContext context, CustomerModel customer) =>
+      _openId(context, customer.id);
+
+  static void _openId(BuildContext context, String id) =>
+      openRecord(context, AppRoutes.customerDetail, arguments: id, id: id);
+
+  /// Whoever was added, or was here already, comes with an empty page of the
+  /// khata: there the old balance is asked for.
+  static Future<void> _add(BuildContext context) async {
+    final id = await context.pushAppRoute<Object?>(AppRoutes.addCustomer);
+    if (id is String && context.mounted) _openId(context, id);
+  }
+
+  Widget _owingChip(int owing) => ChoiceChip(
+    key: const Key('only-owing'),
+    label: Text('Owe money ($owing)'),
+    selected: _owingOnly,
+    onSelected: (on) {
+      HapticFeedback.selectionClick();
+      setState(() => _owingOnly = on);
+    },
   );
 
   /// What the sheet with the filters has, in one line beside the search.
-  Widget _tools(Widget search) => ListTools(
+  Widget _tools(Widget search, int owing) => ListTools(
     search: search,
     chips: [
-      for (final status in _StatusFilter.values)
+      for (final status in _StatusFilter.values) ...[
         ChoiceChip(
           label: Text(status.label),
-          selected: _statusFilter == status,
-          onSelected: (_) => setState(() => _statusFilter = status),
+          selected:
+              _statusFilter == status &&
+              (status != _StatusFilter.all || !_owingOnly),
+          onSelected: (_) => setState(() {
+            _statusFilter = status;
+            if (status == _StatusFilter.all) _owingOnly = false;
+          }),
         ),
+        if (status == _StatusFilter.all && (owing > 0 || _owingOnly))
+          _owingChip(owing),
+      ],
       FilterChip(
         label: const Text('Only those who bought'),
         selected: _hasOrdersOnly,
@@ -474,16 +535,17 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   List<RecordColumn<CustomerModel>> _columns(
     BuildContext context,
     Map<String, CustomerSales> sales,
+    OweBook? book,
     String symbol,
     bool billingOn,
   ) {
     // Whoever may not see bills gets the names and the numbers to call.
-    final standing = sales.isEmpty
-        ? const <String, _Standing>{}
-        : _standingOf(context, billingOn);
+    final lastDays = sales.isEmpty
+        ? const <String, DateTime>{}
+        : _lastDays(context, billingOn);
     CustomerSales of(CustomerModel c) => sales[c.id] ?? CustomerSales.none;
-    double due(CustomerModel c) => standing[c.id]?.due ?? 0;
-    DateTime? last(CustomerModel c) => standing[c.id]?.last;
+    double due(CustomerModel c) => book?.of(c.id) ?? 0;
+    DateTime? last(CustomerModel c) => lastDays[c.id];
     String money(double amount) =>
         Money.withSymbol(symbol, amount, decimals: 0);
     return [
@@ -495,7 +557,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           c.name.trim().isEmpty ? 'No name' : c.name,
           picture: LetterBlock(c.name, size: 36),
           line: [
-            if (!c.isActive) 'Not active',
+            if (!c.isActive) 'Hidden',
             if (!Records.roomFor(context, 700)) c.phone,
             _companyOf(c),
           ].where((s) => s.isNotEmpty).join(', '),
@@ -547,18 +609,22 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
             strong: !billingOn,
           ),
         ),
-        if (billingOn)
-          RecordColumn(
-            'Left to pay',
-            width: 112,
-            end: true,
-            by: due,
-            cell: (context, c) => FigureCell(
-              due(c) > 0 ? money(due(c)) : null,
-              color: AppTheme.danger(context),
-            ),
-          ),
       ],
+      if (book != null)
+        RecordColumn(
+          'Left to pay',
+          width: 112,
+          end: true,
+          by: due,
+          // Below nought they gave money for later.
+          cell: (context, c) => FigureCell(
+            // To the paisa, as in their khata.
+            due(c).abs() >= 0.005 ? Money.short(symbol, due(c)) : null,
+            color: due(c) > 0
+                ? AppTheme.danger(context)
+                : AppTheme.success(context),
+          ),
+        ),
     ];
   }
 
@@ -567,9 +633,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     CustomerModel customer,
     String symbol,
     CustomerSales? sales,
+    OweBook? book,
     String what,
   ) {
     final company = customer.company.trim();
+    final due = book?.of(customer.id) ?? 0;
+    final owes = due.abs() >= 0.005;
     return RecordCard(
       leading: LetterBlock(customer.name),
       title: customer.name,
@@ -582,17 +651,28 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       ].where((s) => s.isNotEmpty).join('\n'),
       badges: [
         if (!customer.isActive)
-          StatusBadge('Not active', color: AppTheme.textMute(context)),
+          StatusBadge('Hidden', color: AppTheme.textMute(context)),
       ],
-      amount: sales != null && sales.bought > 0
+      // The question people open this list with is who owes how much.
+      amount: owes
+          ? Money.short(symbol, due.abs())
+          : book == null && sales != null && sales.bought > 0
           ? Money.withSymbol(symbol, sales.bought, decimals: 0)
           : null,
-      note: switch (sales?.times) {
-        null => null,
-        0 => 'No ${what}s yet',
-        1 => '1 $what',
-        final n => '$n ${what}s',
-      },
+      amountColor: !owes
+          ? null
+          : due > 0
+          ? AppTheme.danger(context)
+          : AppTheme.success(context),
+      note: owes
+          ? (due > 0 ? 'to pay' : 'with you')
+          : switch (sales?.times) {
+              null => null,
+              0 => 'No ${what}s yet',
+              _ when book != null => 'All paid',
+              1 => '1 $what',
+              final n => '$n ${what}s',
+            },
       onTap: () {
         HapticFeedback.lightImpact();
         _open(context, customer);

@@ -15,6 +15,7 @@ import '../../providers/product_provider.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/desk/record_pane.dart';
@@ -24,13 +25,14 @@ import '../../widgets/product_visuals.dart';
 import '../../widgets/records.dart';
 import 'report_data.dart';
 import 'reports_screen.dart' show RankRow, SoldCard;
+import 'widgets/older_note.dart';
 import 'widgets/report_kit.dart';
 import 'widgets/share_day_sheet.dart';
 
 enum _By {
   products('Item', 'items', Icons.inventory_2_rounded),
   kinds('Category', 'categories', Icons.category_rounded),
-  brands('Brand', 'brands', Icons.sell_rounded),
+  brands('Company', 'companies', Icons.sell_rounded),
   customers('Customer', 'customers', Icons.people_rounded),
   helpers('Who sold', 'people', Icons.badge_rounded),
   bills('Bill', 'bills', Icons.receipt_long_rounded),
@@ -104,7 +106,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
     ]..sort(
       (a, b) => switch (_sort) {
         _Sort.money => b.sold.compareTo(a.sold),
-        _Sort.pieces => b.count.compareTo(a.count),
+        _Sort.pieces => b.pieces.compareTo(a.pieces),
         _Sort.profit => b.profit.compareTo(a.profit),
         _Sort.loss => a.profit.compareTo(b.profit),
       },
@@ -119,10 +121,16 @@ class _SalesByScreenState extends State<SalesByScreen> {
 
   bool get _byTime => _by == _By.hours || _by == _By.weekdays;
 
+  /// What was earned says what the goods cost.
+  bool get _costs =>
+      FeatureVisibility.read(context).has(AppPermissions.viewCosts);
+
   Widget _page(BuildContext context) {
     final book = watchReports(context);
     final report = book.report;
     final desk = ReportPage.onDesk(context);
+    final older = olderNote(context, report);
+    if (!_costs && _sort.index >= _Sort.profit.index) _sort = _Sort.money;
     final sides = [
       for (final b in _By.values)
         _SideChip(
@@ -160,6 +168,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
           : (context, foot) => _table(context, report, foot),
       side: [
         SoldCard(book: book),
+        ?older,
         _earned(context, report),
       ],
       children: [
@@ -168,6 +177,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(spacing: 8, children: sides),
           ),
+        if (!desk || _byTime) ?older,
         if (report.isEmpty)
           const ReportCard(
             child: NothingHere(text: 'Nothing was sold in these days.'),
@@ -217,20 +227,21 @@ class _SalesByScreenState extends State<SalesByScreen> {
     return TileGrid(
       minWidth: 150,
       tiles: [
-        FigureTile(
-          icon: Icons.savings_rounded,
-          label: 'You earned',
-          value: reportMoney(symbol, report.grossProfit),
-          color: report.grossProfit < 0
-              ? AppTheme.danger(context)
-              : AppTheme.success(context),
-          hint: report.profitIsRough
-              ? 'At most. Some buying prices are missing'
-              : '${report.margin.toStringAsFixed(1)}% of sales',
-          onTap: vis.allowsId('profitLoss')
-              ? () => Navigator.pushNamed(context, AppRoutes.profitLoss)
-              : null,
-        ),
+        if (_costs)
+          FigureTile(
+            icon: Icons.savings_rounded,
+            label: 'You earned',
+            value: reportMoney(symbol, report.grossProfit),
+            color: report.grossProfit < 0
+                ? AppTheme.danger(context)
+                : AppTheme.success(context),
+            hint: report.profitIsRough
+                ? 'At most. Some buying prices are missing'
+                : '${report.margin.toStringAsFixed(1)}% of sales',
+            onTap: vis.allowsId('profitLoss')
+                ? () => Navigator.pushNamed(context, AppRoutes.profitLoss)
+                : null,
+          ),
         FigureTile(
           icon: Icons.receipt_long_rounded,
           label: 'Bills',
@@ -323,7 +334,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
                         when !Records.roomFor(context, 620))
                       AppDates.of('d MMM').format(bill.invoiceDate),
                   ].join(', ')
-                : r.costMissing
+                : r.costMissing && _costs
                 ? 'Buying price missing'
                 : null,
           ),
@@ -362,8 +373,8 @@ class _SalesByScreenState extends State<SalesByScreen> {
           width: 64,
           end: true,
           from: byPeople || _by == _By.bills ? 760 : 0,
-          by: (r) => r.count,
-          cell: (_, r) => FigureCell('${r.count}', strong: false),
+          by: (r) => r.pieces,
+          cell: (_, r) => FigureCell(r.amount, strong: false),
         ),
         if (_by == _By.products)
           RecordColumn(
@@ -375,7 +386,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
             cell: (context, r) => switch (products[r.id]) {
               null => const FigureCell(null),
               final p => FigureCell(
-                '${p.quantity}',
+                goodsCount(p.baseUnit, p.quantity),
                 strong: false,
                 color: p.needsReorder ? p.stockLevel.color(context) : null,
               ),
@@ -388,18 +399,19 @@ class _SalesByScreenState extends State<SalesByScreen> {
           by: (r) => r.sold,
           cell: (_, r) => FigureCell(reportMoney(symbol, r.sold)),
         ),
-        RecordColumn(
-          'Earned',
-          width: 100,
-          end: true,
-          by: (r) => r.costMissing ? null : r.profit,
-          cell: (context, r) => FigureCell(
-            r.costMissing ? null : reportMoney(symbol, r.profit),
-            color: r.profit < -0.5
-                ? AppTheme.danger(context)
-                : AppTheme.success(context),
+        if (_costs)
+          RecordColumn(
+            'Earned',
+            width: 100,
+            end: true,
+            by: (r) => r.costMissing ? null : r.profit,
+            cell: (context, r) => FigureCell(
+              r.costMissing ? null : reportMoney(symbol, r.profit),
+              color: r.profit < -0.5
+                  ? AppTheme.danger(context)
+                  : AppTheme.success(context),
+            ),
           ),
-        ),
         if (_by != _By.bills)
           RecordColumn(
             'Of all sales',
@@ -434,7 +446,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
     final top = rows.fold(
       0.0,
       (m, r) => math.max(m, switch (_sort) {
-        _Sort.pieces => r.count.toDouble(),
+        _Sort.pieces => r.pieces,
         _Sort.money => r.sold,
         _ => r.profit.abs(),
       }),
@@ -465,7 +477,8 @@ class _SalesByScreenState extends State<SalesByScreen> {
             onSelected: (s) => setState(() => _sort = s),
             itemBuilder: (_) => [
               for (final s in _Sort.values)
-                PopupMenuItem(value: s, child: Text(s.label)),
+                if (_costs || s.index < _Sort.profit.index)
+                  PopupMenuItem(value: s, child: Text(s.label)),
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -510,13 +523,13 @@ class _SalesByScreenState extends State<SalesByScreen> {
                       share: top <= 0
                           ? 0
                           : switch (_sort) {
-                                  _Sort.pieces => r.count,
+                                  _Sort.pieces => r.pieces,
                                   _Sort.money => r.sold,
                                   _ => r.profit.abs(),
                                 } /
                                 top,
                       value: _sort == _Sort.pieces
-                          ? '${r.count}'
+                          ? r.amount
                           : reportMoney(
                               symbol,
                               _sort == _Sort.money ? r.sold : r.profit,
@@ -575,10 +588,12 @@ class _SalesByScreenState extends State<SalesByScreen> {
       else if (_by == _By.customers || _by == _By.helpers)
         r.bills == 1 ? '1 bill' : '${r.bills} bills'
       else if (_sort != _Sort.pieces)
-        r.count == 1 ? '1 piece' : '${r.count} pieces',
+        r.unit.isEmpty
+            ? piecesText(r.pieces)
+            : goodsCount(r.unit, r.count, pieces: true),
       if (_sort == _Sort.pieces || _sort.index >= _Sort.profit.index)
         'sold ${reportMoney(symbol, r.sold)}',
-      if (_sort.index < _Sort.profit.index || r.costMissing) earned,
+      if (_costs && (_sort.index < _Sort.profit.index || r.costMissing)) earned,
       if (bill == null && share >= 1) '${share.round()}% of sales',
     ].join(' · ');
   }

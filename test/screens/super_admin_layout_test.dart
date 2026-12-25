@@ -60,15 +60,16 @@ class _PopulatedService extends SuperAdminService {
       ]);
 
   @override
-  Stream<List<Map<String, dynamic>>> watchPlatformAuditLogs({int limit = 200}) =>
-      Stream.value([
-        {
-          'id': 'l1',
-          'action': 'plan.set',
-          'targetName': 'A Very Long Workspace Name That Keeps Going',
-          'actorEmail': 'platform.administrator@example-company.test',
-        },
-      ]);
+  Stream<List<Map<String, dynamic>>> watchPlatformAuditLogs({
+    int limit = 200,
+  }) => Stream.value([
+    {
+      'id': 'l1',
+      'action': 'plan.set',
+      'targetName': 'A Very Long Workspace Name That Keeps Going',
+      'actorEmail': 'platform.administrator@example-company.test',
+    },
+  ]);
 }
 
 /// Publishes nothing, so the compiled tiers stand — without touching Firestore.
@@ -133,10 +134,7 @@ void main() {
   }
 
   testWidgets('the overview fits a 360dp phone', (tester) async {
-    await expectNoOverflow(
-      tester,
-      OverviewSection(onOpenWorkspaces: () {}),
-    );
+    await expectNoOverflow(tester, OverviewSection(onOpenWorkspaces: () {}));
   });
 
   testWidgets('the workspace list fits a 360dp phone', (tester) async {

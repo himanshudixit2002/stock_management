@@ -7,9 +7,11 @@ import '../../config/theme.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/neumorphic.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/person_key.dart';
 import '../../utils/validators.dart';
 import 'widgets/auth_frame.dart';
 import 'widgets/shop_front.dart';
+import 'opened_link.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -24,6 +26,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _showPassword = false;
+
+  /// Came here with the link of an invite.
+  final _invited = OpenedLink.hasJoin;
 
   @override
   void dispose() {
@@ -47,17 +52,31 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
+    // The number of a key, typed where the email goes.
+    if (PersonKey.read(_emailController.text) case final number?) {
+      return _openWithKey(number);
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = context.read<AuthProvider>();
     final success = await authProvider.login(
       email: _emailController.text.trim(),
       password: _passwordController.text,
+      takeInvite: OpenedLink.takeJoin,
     );
 
     if (success && mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
+  }
+
+  void _openWithKey([String? number]) {
+    context.read<AuthProvider>().clearError();
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.openWithKey,
+      arguments: number,
+    );
   }
 
   void _openRegister() {
@@ -85,15 +104,18 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
+                container: true,
                 header: true,
                 child: Text(
-                  'Welcome back',
+                  _invited ? 'You are invited' : 'Welcome back',
                   style: AppTheme.display(30, color: AppTheme.textPri(context)),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Your shop is as you left it.',
+                _invited
+                    ? 'Sign in, then you can come into the shop.'
+                    : 'Your shop is as you left it.',
                 style: TextStyle(
                   fontSize: 15.5,
                   color: AppTheme.textSec(context),
@@ -160,6 +182,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 question: 'No shop here yet?',
                 action: 'Open one',
                 onPressed: _openRegister,
+              ),
+              AuthSwitch(
+                question: 'No email?',
+                action: 'I have a key',
+                onPressed: _openWithKey,
               ),
             ],
           ),

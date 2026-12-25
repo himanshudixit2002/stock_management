@@ -4,13 +4,37 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../config/permissions.dart';
+import '../models/role_model.dart';
 import '../models/user_model.dart';
 import '../models/workspace_member_model.dart';
 import '../services/auth_service.dart';
+import '../services/key_service.dart';
+import '../services/keys_on_device.dart';
 import '../services/membership_access.dart';
+import '../services/people_service.dart';
+import '../services/side_accounts.dart';
 import '../providers/role_provider.dart';
 import '../utils/error_helpers.dart';
+import '../utils/person_key.dart';
 import '../utils/web_device.dart';
+
+/// What came of removing somebody.
+enum Removal {
+  failed,
+  done,
+
+  /// They are out, but the shop's code is still the one they know.
+  codeStillOld,
+}
+
+/// What came of adding somebody.
+enum Hiring {
+  failed,
+  done,
+
+  /// The email has an account already. They can come in with it, by an invite.
+  hasAccount,
+}
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -105,7 +129,7 @@ class AuthProvider extends ChangeNotifier {
   bool _refuseWhileInspecting() {
     if (!isInspecting) return false;
     _errorMessage =
-        'You are looking at another business. Go back to the console first.';
+        'You are looking at another shop. Go back to the console first.';
     notifyListeners();
     return true;
   }
@@ -139,16 +163,16 @@ class AuthProvider extends ChangeNotifier {
   }
 
   static String _lostAccessNotice(String companyName) => companyName.isEmpty
-      ? 'You no longer have access to your business.'
-      : 'You no longer have access to $companyName.';
+      ? 'You are not in your shop any more.'
+      : 'You are not in $companyName any more.';
 
   static String _removedByAdminNotice(String companyName) => companyName.isEmpty
-      ? 'An admin removed you from this business.'
-      : 'An admin removed you from $companyName.';
+      ? 'You were taken out of this shop.'
+      : 'You were taken out of $companyName.';
 
   static const String _noAccountRecordNotice =
-      'You are not part of any business now. If an admin removed you, '
-      'ask them for a new invite.';
+      'You are in no shop now. If you work in one, ask the owner for a key or an '
+      'invite.';
 
   /// Re-resolve when the roles stream emits (roles load after first frame).
   void _onRoleProviderChanged() {
@@ -287,13 +311,17 @@ class AuthProvider extends ChangeNotifier {
     _stopWatchingUserDoc();
     detachRoleProvider();
     _clearInspection();
+    // The key was taken back, so the first page does not offer it any more.
+    if (PersonKey.numberOf(_currentUser?.email ?? '') case final number?) {
+      unawaited(KeysOnDevice.forget(number));
+    }
     // Cleared before signing out so the auth listener does not also report an
     // expired session on top of the clearer notice below.
     _currentUser = null;
     _sessionExpired = false;
     _raiseAccessNotice(
-      '${_lostAccessNotice(companyName)} Contact an admin if this is a '
-      'mistake.',
+      '${_lostAccessNotice(companyName)} If that is a mistake, ask the owner '
+      'for a new key.',
     );
     notifyListeners();
     try {
@@ -301,7 +329,31 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  String _ownerName = '';
+  String _ownerAskedFor = '';
+
+  /// Whom to turn to for what one may not do oneself: "Ask Ramesh". Say it
+  /// wherever something is closed to a helper; "Ask your admin" named nobody.
+  String get askOwner =>
+      _ownerName.isEmpty ? 'Ask the owner' : 'Ask $_ownerName';
+
+  /// Two small reads, once for each shop, and none for who may do everything.
+  void _learnOwner() {
+    final shop = _currentUser?.companyId ?? '';
+    if (shop == _ownerAskedFor) return;
+    _ownerAskedFor = shop;
+    _ownerName = '';
+    if (shop.isEmpty || _currentUser!.isAdmin) return;
+    unawaited(() async {
+      final name = await _authService.ownerNameOf(shop);
+      if (name.isEmpty || shop != _ownerAskedFor) return;
+      _ownerName = name;
+      notifyListeners();
+    }());
+  }
+
   void _resolveUserPermissions() {
+    if (_currentUser != null) _learnOwner();
     if (_currentUser == null || _roleProvider == null) return;
     final roleId = _currentUser!.roleId;
     if (roleId.isEmpty) {
@@ -442,7 +494,53 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> login({required String email, required String password}) async {
+  /// The way in with a key: its number, and the six digits the owner told them.
+  Future<bool> loginWithKey(KeyTag key, String digits) async {
+    final ok = await login(
+      email: PersonKey.addressOf(key.number),
+      password: PersonKey.passwordOf(key.number, digits),
+      inWords: (e) =>
+          e is FirebaseAuthException && SideAccounts.isWrongPassword(e)
+          ? 'These digits do not fit. Look again, or ask the owner to read them '
+                'to you.'
+          : AuthService.getErrorMessage(e),
+    );
+    if (!ok) return false;
+    // As they are called now, which can be another name than on the old tag.
+    await KeysOnDevice.remember(
+      KeyTag(
+        number: key.number,
+        shop: _currentUser?.companyName ?? key.shop,
+        name: _currentUser?.name ?? key.name,
+      ),
+    );
+    return true;
+  }
+
+  /// Null when the invite let them in, else why not.
+  Future<String?> _comeInFromNowhere(String code) async {
+    final uid = _authService.currentUser?.uid;
+    if (uid == null) return _noAccountRecordNotice;
+    try {
+      await _authService.joinCompany(uid: uid, inviteCode: code);
+      _currentUser = await _authService.getUserData(uid);
+      return _currentUser == null ? _noAccountRecordNotice : null;
+    } catch (e) {
+      return friendlyError(
+        e,
+        fallback: 'That invite did not work. Ask the owner for a new one.',
+      );
+    }
+  }
+
+  /// [takeInvite] gives the code of an invite that is waiting, for an account that
+  /// is in no shop at all.
+  Future<bool> login({
+    required String email,
+    required String password,
+    String Function(Object error) inWords = AuthService.getErrorMessage,
+    String? Function()? takeInvite,
+  }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -451,8 +549,16 @@ class AuthProvider extends ChangeNotifier {
       _currentUser = await _authService.login(email: email, password: password);
 
       if (_currentUser == null) {
-        await _authService.logout();
-        _errorMessage = _noAccountRecordNotice;
+        final code = takeInvite?.call();
+        final refused = code == null
+            ? _noAccountRecordNotice
+            : await _comeInFromNowhere(code);
+        if (refused != null) {
+          await _authService.logout();
+          _errorMessage = refused;
+        }
+      }
+      if (_currentUser == null) {
         _isLoading = false;
         notifyListeners();
         return false;
@@ -464,7 +570,7 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = AuthService.getErrorMessage(e);
+      _errorMessage = inWords(e);
       _isLoading = false;
       notifyListeners();
       return false;
@@ -554,68 +660,159 @@ class AuthProvider extends ChangeNotifier {
     return _authService.getAllUsers(companyId: companyId);
   }
 
-  Future<void> updateUserRole(String uid, String newRole) async {
-    if (_isLoading) return;
-    _isLoading = true;
-    notifyListeners();
-    try {
-      await _authService.updateUserRole(uid, newRole);
-    } catch (e) {
-      _errorMessage = friendlyError(e);
-    }
-    _isLoading = false;
-    notifyListeners();
-  }
-
-  /// Gives [uid] the role [roleId] in the current workspace. Returns whether
-  /// it was saved; [errorMessage] says why not. It returned nothing, so the
-  /// screen announced success even when the write was refused.
-  Future<bool> updateUserRoleId(String uid, String roleId) async {
-    // The real account's workspace, not the one being inspected.
-    if (_refuseWhileInspecting()) return false;
-    final companyId = _currentUser?.companyId ?? '';
-    if (companyId.isEmpty) return false;
+  /// One change about the people of the shop that is open. Returns whether it was
+  /// saved; [errorMessage] says why not.
+  ///
+  /// Always the real account's shop, so nothing is changed while a platform
+  /// admin looks at another one.
+  Future<bool> _changePeople(
+    Future<void> Function(PeopleService people) change,
+    String fallback,
+  ) async {
+    if (_isLoading || _refuseWhileInspecting()) return false;
+    final me = _currentUser;
+    if (me == null || me.companyId.isEmpty) return false;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     var ok = false;
     try {
-      await _authService.updateUserRoleAssignment(
-        uid,
-        roleId,
-        companyId: companyId,
+      await change(
+        PeopleService(companyId: me.companyId, byUid: me.uid, byName: me.name),
       );
       ok = true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not change the role.');
+      _errorMessage = e is FirebaseAuthException
+          ? AuthService.getErrorMessage(e)
+          : friendlyError(e, fallback: fallback);
     }
     _isLoading = false;
     notifyListeners();
     return ok;
   }
 
-  Future<bool> updateStaffPermissions(
-    String uid,
-    Map<String, bool> perms,
-  ) async {
-    if (_isLoading) return false;
-    if (_refuseWhileInspecting()) return false;
-    _isLoading = true;
-    notifyListeners();
+  KeyService _keysOf(UserModel me) => KeyService(
+    companyId: me.companyId,
+    shop: me.companyName,
+    byUid: me.uid,
+    byName: me.name,
+  );
+
+  /// Makes a key for somebody new. [ownPassword] is asked for when it opens what
+  /// is only the owner's: a helper could have found this phone unlocked.
+  Future<HelperKey?> giveKey({
+    required String name,
+    required String roleId,
+    String roleName = '',
+    RoleModel? newRole,
+    String? ownPassword,
+  }) async {
+    HelperKey? made;
+    await _changePeople((_) async {
+      if (ownPassword != null) await _authService.confirmOwner(ownPassword);
+      made = await _keysOf(
+        _currentUser!,
+      ).give(name: name, roleId: roleId, roleName: roleName, newRole: newRole);
+    }, 'The key was not made. Try again.');
+    return made;
+  }
+
+  /// The key of [uid]: null in [key] when they came in with an email.
+  Future<({HelperKey? key, bool loaded})> keyOf(String uid) async {
+    final me = currentUser;
+    if (me == null) return (key: null, loaded: false);
     try {
-      await _authService.updateUserPermissions(
-        uid,
-        perms,
-        companyId: _currentUser?.companyId ?? '',
-      );
-      _isLoading = false;
-      notifyListeners();
-      return true;
+      return (key: await _keysOf(me).of(uid), loaded: true);
+    } catch (_) {
+      return (key: null, loaded: false);
+    }
+  }
+
+  /// New digits for [key]. Null when they are as they were; [errorMessage] says
+  /// why.
+  Future<HelperKey?> newDigits(HelperKey key) async {
+    HelperKey? changed;
+    await _changePeople((_) async {
+      changed = await _keysOf(_currentUser!).changeDigits(key);
+    }, 'The digits were not changed. Try again.');
+    return changed;
+  }
+
+  /// Gives [uid] the role [roleId], with [special] different from it. [newRole] is
+  /// that role when the shop does not have it yet.
+  Future<bool> giveJob({
+    required String uid,
+    required String name,
+    required String roleId,
+    String roleName = '',
+    RoleModel? newRole,
+    Map<String, bool> special = const {},
+    String? ownPassword,
+  }) => _changePeople((people) async {
+    if (ownPassword != null) await _authService.confirmOwner(ownPassword);
+    await people.giveJob(
+      uid: uid,
+      name: name,
+      roleId: roleId,
+      roleName: roleName,
+      newRole: newRole,
+      special: special,
+    );
+  }, 'Could not change what they can do.');
+
+  /// Changes what one person may do, only in [changes]. [ownPassword] is asked
+  /// for when that opens the owner's own things.
+  Future<bool> changeRights({
+    required String uid,
+    required String name,
+    required Map<String, bool> changes,
+    String? ownPassword,
+  }) => _changePeople((people) async {
+    if (ownPassword != null) await _authService.confirmOwner(ownPassword);
+    await people.changeRights(uid: uid, name: name, changes: changes);
+  }, 'Could not change what they can do.');
+
+  /// Changes a role, only in what was changed.
+  Future<bool> changeRole({
+    required String roleId,
+    required String name,
+    String? newName,
+    String? description,
+    Map<String, bool> changes = const {},
+    String? ownPassword,
+  }) => _changePeople((people) async {
+    if (ownPassword != null) await _authService.confirmOwner(ownPassword);
+    await people.changeRole(
+      roleId: roleId,
+      name: name,
+      newName: newName,
+      description: description,
+      changes: changes,
+    );
+  }, 'Could not change the job.');
+
+  /// Deletes a role. Whoever has it gets [moveTo].
+  Future<bool> deleteRole({
+    required String roleId,
+    required String name,
+    required String moveTo,
+  }) => _changePeople(
+    (people) => people.deleteRole(roleId: roleId, name: name, moveTo: moveTo),
+    'Could not delete the job.',
+  );
+
+  /// The names of everybody who has [roleId]. Null when they did not load.
+  Future<List<String>?> peopleWith(String roleId) async {
+    final companyId = currentUser?.companyId ?? '';
+    if (companyId.isEmpty) return null;
+    try {
+      final people = await PeopleService(
+        companyId: companyId,
+      ).peopleWith(roleId);
+      return people.values.toList();
     } catch (e) {
-      _errorMessage = friendlyError(e);
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      _errorMessage = friendlyError(e, fallback: 'The people did not load.');
+      return null;
     }
   }
 
@@ -715,23 +912,22 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Removes [uid] from the workspace on screen, and only from it.
-  Future<bool> removeMember({
+  Future<Removal> removeMember({
     required String uid,
     String name = '',
     String email = '',
   }) async {
-    if (_isLoading) return false;
+    if (_isLoading) return Removal.failed;
     if (uid == _currentUser?.uid) {
       _errorMessage =
-          'You cannot remove yourself. To leave this business, use the '
-          'company screen.';
+          'You cannot remove yourself. To leave this shop, open "Your shops".';
       notifyListeners();
-      return false;
+      return Removal.failed;
     }
     _isLoading = true;
     notifyListeners();
     try {
-      await _authService.removeMember(
+      final locked = await _authService.removeMember(
         // The workspace on screen, so removing someone while inspecting revokes
         // them from the tenant being looked at rather than the inspector's own.
         companyId: currentUser?.companyId ?? '',
@@ -742,12 +938,12 @@ class AuthProvider extends ChangeNotifier {
       );
       _isLoading = false;
       notifyListeners();
-      return true;
+      return locked ? Removal.done : Removal.codeStillOld;
     } catch (e) {
       _errorMessage = friendlyError(e);
       _isLoading = false;
       notifyListeners();
-      return false;
+      return Removal.failed;
     }
   }
 
@@ -809,16 +1005,25 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<String?> generateInviteCode() async {
+  /// A code that lets one person in, with the role [roleId]. [newRole] is that
+  /// role when the shop does not have it yet.
+  Future<String?> generateInviteCode({
+    String roleId = RoleModel.staffRoleId,
+    RoleModel? newRole,
+    String? ownPassword,
+  }) async {
     if (_currentUser == null) return null;
     // Targets the real account's workspace, so during an inspection this would
     // mint a code for the inspector's own company while the UI showed someone
     // else's. Inspection is read-only; refuse rather than act on the wrong one.
     if (_refuseWhileInspecting()) return null;
     try {
+      if (ownPassword != null) await _authService.confirmOwner(ownPassword);
       return await _authService.generateInviteCode(
         companyId: _currentUser!.companyId,
         companyName: _currentUser!.companyName,
+        roleId: roleId,
+        newRole: newRole,
       );
     } catch (e) {
       _errorMessage = friendlyError(e);
@@ -857,8 +1062,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final code = await _authService.regeneratePermanentJoinCode(
-        companyId: _currentUser!.companyId,
-        companyName: _currentUser!.companyName,
+        _currentUser!.companyId,
       );
       _isLoading = false;
       notifyListeners();
@@ -884,6 +1088,10 @@ class AuthProvider extends ChangeNotifier {
       _currentUser?.uid ?? '',
     );
   }
+
+  /// The name of the shop that [code] lets one into. Empty when that is not
+  /// known.
+  Future<String> shopOfCode(String code) => _authService.shopOfCode(code);
 
   Future<bool> joinCompany(String inviteCode) async {
     if (_currentUser == null) return false;
@@ -939,14 +1147,15 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> addStaffUser({
+  Future<Hiring> addStaffUser({
     required String name,
     required String email,
     required String password,
     required String adminPassword,
     String roleId = '',
+    RoleModel? newRole,
   }) async {
-    if (_refuseWhileInspecting()) return false;
+    if (_refuseWhileInspecting()) return Hiring.failed;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -963,17 +1172,25 @@ class AuthProvider extends ChangeNotifier {
         companyName: _currentUser?.companyName ?? '',
         adminPassword: adminPassword,
         roleId: roleId,
+        newRole: newRole,
       );
       _isLoading = false;
       notifyListeners();
-      return newUser != null;
+      return newUser != null ? Hiring.done : Hiring.failed;
     } catch (e) {
-      _errorMessage = e is FirebaseAuthException
+      final hasAccount =
+          e is FirebaseAuthException && e.code == 'email-already-in-use';
+      _errorMessage = hasAccount
+          // Not "Sign in instead": this is read by the owner, not by them.
+          ? 'This email already has an account, from here or from another '
+                'shop. Send them an invite code. They come in with the account '
+                'they have.'
+          : e is FirebaseAuthException
           ? AuthService.getErrorMessage(e)
           : friendlyError(e, fallback: 'Could not create the staff account.');
       _isLoading = false;
       notifyListeners();
-      return false;
+      return hasAccount ? Hiring.hasAccount : Hiring.failed;
     }
   }
 

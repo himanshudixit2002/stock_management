@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 /// Where a tracked unit currently is in its life.
 enum SerialStatus { inStock, allocated, sold, returned, scrapped }
@@ -170,7 +171,7 @@ class SerialModel {
       productName: safeString(map['productName']),
       batchId: safeString(map['batchId']),
       batchNumber: safeString(map['batchNumber']),
-      location: safeString(map['location']),
+      location: PlaceNames.now.of(safeString(map['location'])),
       status: statusFromString(safeString(map['status'], 'inStock')),
       referenceType: safeString(map['referenceType']),
       referenceId: safeString(map['referenceId']),

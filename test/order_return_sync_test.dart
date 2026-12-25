@@ -55,21 +55,43 @@ void main() {
   });
 
   group('applyVendorReturnToPurchaseOrder', () {
-    test('reduces receivedQuantity and status', () {
-      final po = PurchaseOrderModel(
-        id: 'p1',
-        vendorId: 'v',
-        status: POStatus.received,
-        items: [POItem(productId: 'a', quantity: 10, receivedQuantity: 10)],
-        totalAmount: 100,
-        expectedDate: _t,
-        receivedDate: _t,
-        createdAt: _t,
-        updatedAt: _t,
+    PurchaseOrderModel order(POStatus status, POItem line) =>
+        PurchaseOrderModel(
+          id: 'p1',
+          vendorId: 'v',
+          status: status,
+          items: [line],
+          totalAmount: 100,
+          expectedDate: _t,
+          receivedDate: status == POStatus.received ? _t : null,
+          createdAt: _t,
+          updatedAt: _t,
+        );
+
+    test('counts what went back, and the order stays finished', () {
+      final po = order(
+        POStatus.received,
+        POItem(productId: 'a', quantity: 10, receivedQuantity: 10),
       );
       final out = applyVendorReturnToPurchaseOrder(po, [_r('a', 4)], _t);
-      expect(out.items.first.receivedQuantity, 6);
-      expect(out.status, POStatus.partial);
+      expect(out.items.first.receivedQuantity, 10);
+      expect(out.items.first.returnedQuantity, 4);
+      expect(out.items.first.kept, 6);
+      expect(out.items.first.stillToCome, 0);
+      expect(out.status, POStatus.received);
+      expect(out.receivedDate, _t);
+    });
+
+    test('no more than came, also in two goes', () {
+      final po = order(
+        POStatus.partial,
+        POItem(productId: 'a', quantity: 10, receivedQuantity: 3),
+      );
+      final once = applyVendorReturnToPurchaseOrder(po, [_r('a', 2)], _t);
+      final twice = applyVendorReturnToPurchaseOrder(once, [_r('a', 9)], _t);
+      expect(twice.items.first.returnedQuantity, 3);
+      expect(twice.items.first.stillToCome, 7);
+      expect(twice.status, POStatus.partial);
     });
   });
 }

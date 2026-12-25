@@ -142,7 +142,7 @@ class ShipmentProvider extends ChangeNotifier {
         userId: userId,
         userName: userName,
       ),
-      'Could not mark the shipment dispatched.',
+      'Could not mark it as sent.',
     );
     return result != null;
   }

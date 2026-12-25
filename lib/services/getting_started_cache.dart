@@ -10,8 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// mirroring the Phase-1 [StatsCache] pattern.
 class GettingStartedCache {
   GettingStartedCache._internal();
-  static final GettingStartedCache _instance =
-      GettingStartedCache._internal();
+  static final GettingStartedCache _instance = GettingStartedCache._internal();
   factory GettingStartedCache() => _instance;
 
   SharedPreferences? _prefs;

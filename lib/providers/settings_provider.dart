@@ -7,14 +7,25 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../config/business_needs.dart';
 import '../config/feature_access.dart';
 import '../config/constants.dart';
+import '../config/feature_map.dart';
 import '../config/home_actions.dart' show HomeActionFeatureGate;
 import '../models/product_model.dart';
+import '../models/stock_transaction_model.dart';
 import '../models/unit_conversion_rule.dart';
 import '../services/company_settings_writer.dart';
 import '../services/database_service.dart';
+import '../services/place_service.dart';
+import '../services/pos_draft_store.dart';
 import '../services/stats_cache.dart';
+import '../services/unsent_changes.dart';
 import '../utils/error_helpers.dart';
+import '../utils/main_place.dart';
+import '../utils/name_order.dart';
+import '../utils/place_names.dart';
+import '../utils/same_name.dart';
+import '../utils/stock_places.dart';
 import '../utils/unit_conversion.dart';
+import '../utils/validators.dart';
 
 /// What setup learned about a business, kept as `settings.setup`.
 class WorkspaceSetupRecord {
@@ -42,6 +53,7 @@ class SettingsProvider extends ChangeNotifier {
 
   final FirebaseFirestore _firestore;
   final StatsCache _statsCache = StatsCache();
+  static const _phoneStore = PosDraftStore();
   String _companyId = '';
   bool _pricingEnabled = true;
   bool _vendorsEnabled = true;
@@ -62,6 +74,21 @@ class SettingsProvider extends ChangeNotifier {
   List<String> _companies = [];
   List<String> _sizes = [];
   List<String> _locations = [];
+
+  /// `settings.mainPlace`. Empty until somebody said it.
+  String _mainPlace = '';
+  Set<String> _shelfAnswers = {};
+  bool _goodsToWrite = false;
+  ({String place, String id, String from})? _comesBack;
+
+  /// Kept on this phone, not with the shop.
+  String _phonePlace = '';
+
+  /// When the shop's settings were last read.
+  DateTime? _readAt;
+  List<StockTransactionModel> Function()? _history;
+  Map<String, int> Function()? _goodsByPlace;
+  VoidCallback? _onNames;
 
   /// Unit names offered wherever a unit is picked. [kDefaultUnits] until the
   /// workspace edits its own list.
@@ -113,7 +140,62 @@ class SettingsProvider extends ChangeNotifier {
   String? get warningMessage => _warningMessage;
   List<String> get companies => List.unmodifiable(_companies);
   List<String> get sizes => List.unmodifiable(_sizes);
+
+  /// The shop's places, the main one first and the others by name.
   List<String> get locations => List.unmodifiable(_locations);
+
+  /// Where bills take goods from, and where goods that come in go to, unless
+  /// somebody says another place. Empty when the shop has several and nobody
+  /// has said which.
+  String get mainPlace {
+    final places = locations;
+    if (places.contains(_mainPlace)) return _mainPlace;
+    return places.length == 1 ? places.first : '';
+  }
+
+  /// [mainPlace], or the likeliest one. Empty only in a shop that has named no
+  /// place and has no goods.
+  String get likelyMainPlace {
+    final said = mainPlace;
+    if (said.isNotEmpty) return said;
+    final places = locations;
+    if (places.isNotEmpty) {
+      return guessMainPlace(places, _history?.call() ?? const []).place;
+    }
+    var most = '';
+    final goods = _goodsByPlace?.call() ?? const <String, int>{};
+    for (final MapEntry(key: place, value: pieces) in goods.entries) {
+      if (!isShelf(place)) continue;
+      if (most.isEmpty || pieces > goods[most]!) most = place;
+    }
+    return most;
+  }
+
+  /// Where this phone stands, when that is not the main place: the helper in the
+  /// godown takes stock in there all day.
+  String get phonePlace {
+    final phone = PlaceNames.now.of(_phonePlace);
+    return phone != mainPlace && locations.contains(phone) ? phone : '';
+  }
+
+  /// The place every page starts with. Read it through `defaultStockLocation`,
+  /// which also knows what to do in a shop without any place.
+  String get startPlace => phonePlace.isNotEmpty ? phonePlace : likelyMainPlace;
+
+  /// What a shop that never named its main place goes by: its stock [history],
+  /// and in one without any place on its list, how much [goods] lie where.
+  /// [onNames] is told when a place got another name.
+  void learnPlacesFrom({
+    required List<StockTransactionModel> Function() history,
+    required Map<String, int> Function() goods,
+    VoidCallback? onNames,
+  }) {
+    _history = history;
+    _goodsByPlace = goods;
+    _onNames = onNames;
+    DatabaseService().mainPlace = () => likelyMainPlace;
+  }
+
   List<String> get units => List.unmodifiable(_units);
   List<UnitConversionRule> get unitConversions =>
       List.unmodifiable(_unitConversions);
@@ -145,9 +227,6 @@ class SettingsProvider extends ChangeNotifier {
   CollectionReference<Map<String, dynamic>> get _products =>
       _companyDoc.collection('products');
 
-  CollectionReference<Map<String, dynamic>> get _transactions =>
-      _companyDoc.collection('transactions');
-
   String get companyId => _companyId;
 
   void reset() {
@@ -164,6 +243,12 @@ class SettingsProvider extends ChangeNotifier {
     _companies = [];
     _sizes = [];
     _locations = [];
+    _mainPlace = '';
+    _shelfAnswers = {};
+    _goodsToWrite = false;
+    _comesBack = null;
+    PlaceNames.now = PlaceNames(const {}, const []);
+    _phonePlace = '';
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
     _shopType = '';
@@ -185,6 +270,8 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<void> initialize(String companyId) async {
     _companyId = companyId;
+    _askedFor.clear();
+    PlaceNames.onLearned = _learned;
     _pricingEnabled = true;
     _vendorsEnabled = true;
     _barcodeEnabled = true;
@@ -192,6 +279,12 @@ class SettingsProvider extends ChangeNotifier {
     _companies = [];
     _sizes = [];
     _locations = [];
+    _mainPlace = '';
+    _shelfAnswers = {};
+    _goodsToWrite = false;
+    _comesBack = null;
+    PlaceNames.now = PlaceNames(const {}, const []);
+    _phonePlace = '';
     _units = List.of(kDefaultUnits);
     _unitConversions = [];
     _shopType = '';
@@ -212,6 +305,9 @@ class SettingsProvider extends ChangeNotifier {
       _hiddenFeatures = cachedToggles.hiddenFeatures;
       notifyListeners();
     }
+
+    _phonePlace = await _phoneStore.loadLocation(companyId);
+    _readAt = DateTime.now();
 
     try {
       final doc = await _companyDoc.get();
@@ -261,9 +357,14 @@ class SettingsProvider extends ChangeNotifier {
     _vendorsEnabled = settings['vendorsEnabled'] != false;
     _barcodeEnabled = settings['barcodeEnabled'] != false;
     _hiddenFeatures = _toStringList(settings['hiddenFeatures']).toSet();
-    _companies = _toStringList(settings['companies']);
-    _sizes = _toStringList(settings['sizes']);
-    _locations = _toStringList(settings['locations']);
+    _setNames(_companiesKey, _toStringList(settings[_companiesKey]));
+    _setNames(_sizesKey, _toStringList(settings[_sizesKey]));
+    final renamed = !PlaceNames.from(settings).isLike(PlaceNames.now);
+    _readPlaces(settings);
+    _shelfAnswers = {
+      if (settings['shelfAnswers'] case final List<dynamic> said)
+        for (final answer in said) '$answer',
+    };
     _units = _unitsFrom(settings['units']);
     _unitConversions = UnitConversionRule.listFromSettings(
       settings['unitConversions'],
@@ -280,6 +381,38 @@ class SettingsProvider extends ChangeNotifier {
     _lowStockDefault = low is num && low >= 0
         ? low.toInt()
         : kDefaultLowStockThreshold;
+    if (renamed) _onNames?.call();
+  }
+
+  void _readPlaces(Map<String, dynamic> settings) {
+    _mainPlace = settings['mainPlace']?.toString().trim() ?? '';
+    PlaceNames.now = PlaceNames.from(settings);
+    _goodsToWrite = settings['goodsToWrite'] == true;
+    _comesBack = switch (settings['placeComesBack']) {
+      {
+        'place': final String place,
+        'id': final String id,
+        'from': final String from,
+      } =>
+        (place: place, id: id, from: from),
+      _ => null,
+    };
+    // Excel used to add the road and the worker here, and then new bills took
+    // their goods from there.
+    _locations = _placesInOrder(
+      _toStringList(settings['locations']).where(isShelf),
+    );
+  }
+
+  /// A bill or a parcel read on its way that the places are called something else
+  /// by now, or that one was closed. Reading the settings once more for that gave
+  /// back this phone's own old copy when the internet had just come back, and
+  /// the counter went on selling from a closed shop.
+  void _learned(String companyId, Map<String, dynamic> settings) {
+    if (companyId != _companyId || !_initialized) return;
+    _readPlaces(settings);
+    _onNames?.call();
+    notifyListeners();
   }
 
   /// Reads the shop's settings again, and gives them back; null when there was
@@ -292,8 +425,11 @@ class SettingsProvider extends ChangeNotifier {
   Future<Map<String, dynamic>?> refresh() async {
     final companyId = _companyId;
     if (companyId.isEmpty || !_initialized) return null;
+    _readAt = DateTime.now();
     try {
       final doc = await _companyDoc.get().timeout(const Duration(seconds: 6));
+      // What this phone kept is not newer than what it shows.
+      if (doc.metadata.isFromCache) return null;
       final data = doc.data() as Map<String, dynamic>?;
       final settings = data?['settings'];
       if (companyId != _companyId || settings is! Map) return null;
@@ -306,6 +442,30 @@ class SettingsProvider extends ChangeNotifier {
       // No internet, or a slow one. The copy from the start will do.
       return null;
     }
+  }
+
+  /// The main place first, the others in the order they came. Not by name: with
+  /// a new name a house would jump to another spot of the street. Saved in this
+  /// order too: an app from before `mainPlace` takes the first one.
+  List<String> _placesInOrder(Iterable<String> places, {String? main}) {
+    final first = main ?? _mainPlace;
+    return [
+      if (places.contains(first)) first,
+      ...places.where((p) => p != first).toSet(),
+    ];
+  }
+
+  /// [refresh], when the last time is a while ago. For the app coming back to
+  /// the front, and for a page that shows the lists: a place or a company that
+  /// was added on another phone was not there until the app was opened anew.
+  Future<void> refreshIfOld({
+    Duration after = const Duration(minutes: 5),
+  }) async {
+    // What was changed here and is still on its way is the newer one.
+    if (UnsentChanges.instance.value > 0) return;
+    final read = _readAt;
+    if (read == null || DateTime.now().difference(read) < after) return;
+    await refresh();
   }
 
   static List<String> _toStringList(dynamic value) {
@@ -373,7 +533,8 @@ class SettingsProvider extends ChangeNotifier {
     }
     final previous = _hiddenFeatures;
     final next = {..._hiddenFeatures};
-    hidden ? next.add(featureId) : next.remove(featureId);
+    final parts = FeatureMap.partsOf(featureId);
+    hidden ? next.addAll(parts) : next.removeAll(parts);
     _hiddenFeatures = next;
     _errorMessage = null;
     notifyListeners();
@@ -442,7 +603,14 @@ class SettingsProvider extends ChangeNotifier {
     );
     _vendorsEnabled = gateOn(HomeActionFeatureGate.vendors);
     _barcodeEnabled = gateOn(HomeActionFeatureGate.barcode);
-    _locations = _merged(_locations, locations, sorted: true);
+    if (locations.isNotEmpty) {
+      _takePlaces(
+        _merged(_locations, [
+          for (final place in locations)
+            if (!isNameOfAway(place)) place,
+        ]),
+      );
+    }
     _sizes = _merged(_sizes, sizes, sorted: true);
     _companies = _merged(_companies, brands, sorted: true);
     // A workspace that never edited its units has the app's general list. A
@@ -468,7 +636,10 @@ class SettingsProvider extends ChangeNotifier {
         'hiddenFeatures': hidden,
         'vendorsEnabled': _vendorsEnabled,
         'barcodeEnabled': _barcodeEnabled,
-        if (locations.isNotEmpty) 'locations': [..._locations],
+        if (locations.isNotEmpty) ...{
+          'locations': [..._locations],
+          if (_mainPlace.isNotEmpty) 'mainPlace': _mainPlace,
+        },
         if (sizes.isNotEmpty) 'sizes': [..._sizes],
         if (brands.isNotEmpty) 'companies': [..._companies],
         if (units.isNotEmpty) 'units': [..._units],
@@ -558,7 +729,8 @@ class SettingsProvider extends ChangeNotifier {
   VoidCallback _snapshotForUndo() {
     final hidden = _hiddenFeatures;
     final (vendors, barcode) = (_vendorsEnabled, _barcodeEnabled);
-    final (locations, sizes) = (_locations, _sizes);
+    final (locations, mainPlace) = (_locations, _mainPlace);
+    final sizes = _sizes;
     final (companies, units) = (_companies, _units);
     final (shopType, setup) = (_shopType, _setup);
     return () {
@@ -566,6 +738,7 @@ class SettingsProvider extends ChangeNotifier {
       _vendorsEnabled = vendors;
       _barcodeEnabled = barcode;
       _locations = locations;
+      _mainPlace = mainPlace;
       _sizes = sizes;
       _companies = companies;
       _units = units;
@@ -613,259 +786,152 @@ class SettingsProvider extends ChangeNotifier {
     }
   }
 
-  // --- Company list CRUD ---
+  // --- Makers and sizes: two lists of names ---
 
-  Future<bool> addCompany(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty ||
-        _companies.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
-      return false;
-    }
-    _companies.add(trimmed);
-    _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    notifyListeners();
-    try {
-      await _writeSetting('companies', FieldValue.arrayUnion([trimmed]));
-      return true;
-    } catch (e) {
-      _companies.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Could not add company.');
-      notifyListeners();
-      return false;
-    }
+  Future<bool> addCompany(String name) => _addName(_companiesKey, name);
+  Future<bool> addSize(String name) => _addName(_sizesKey, name);
+
+  Future<bool> removeCompany(String name) => _removeName(_companiesKey, name);
+  Future<bool> removeSize(String name) => _removeName(_sizesKey, name);
+
+  /// Renames a maker everywhere: in the list, on the products, in the unit
+  /// conversions that name it.
+  Future<bool> renameCompany(String oldName, String newName) =>
+      _renameName(_companiesKey, oldName, newName);
+  Future<bool> renameSize(String oldName, String newName) =>
+      _renameName(_sizesKey, oldName, newName);
+
+  /// Puts the names of a file or a video on the list, those that are new.
+  Future<bool> addCompaniesFromImport(List<String> names) =>
+      _addNames(_companiesKey, names);
+  Future<bool> addSizesFromImport(List<String> names) =>
+      _addNames(_sizesKey, names);
+
+  static const _companiesKey = 'companies';
+  static const _sizesKey = 'sizes';
+
+  List<String> _names(String key) => key == _companiesKey ? _companies : _sizes;
+
+  void _setNames(String key, Iterable<String> names) {
+    final sorted = names.toSet().toList()..sort(compareNames);
+    key == _companiesKey ? _companies = sorted : _sizes = sorted;
   }
 
-  Future<bool> removeCompany(String name) async {
-    final idx = _companies.indexWhere(
-      (c) => c.toLowerCase() == name.toLowerCase(),
-    );
-    if (idx == -1) return false;
-    final actual = _companies[idx];
-    _companies.removeAt(idx);
+  /// Says that [there] is on a list already, and gives back false.
+  bool _isThere(String there) {
+    _errorMessage = 'You have "$there" already.';
     notifyListeners();
-    try {
-      await _writeSetting('companies', FieldValue.arrayRemove([actual]));
-      return true;
-    } catch (e) {
-      _companies.add(actual);
-      _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not remove company.');
-      notifyListeners();
-      return false;
-    }
+    return false;
   }
 
-  /// Rename a company everywhere: settings, and all products using it.
-  Future<bool> renameCompany(String oldName, String newName) async {
+  Future<bool> _addName(String key, String name) async {
+    final added = name.trim();
+    if (_companyId.isEmpty || added.isEmpty) return false;
+    final there = _names(key).where((n) => sameLetters(n, added)).firstOrNull;
+    if (there != null) return _isThere(there);
+    return _addNames(key, [added]);
+  }
+
+  Future<bool> _addNames(String key, List<String> names) async {
     if (_companyId.isEmpty) return false;
-    final newTrimmed = newName.trim();
-    if (newTrimmed.isEmpty) return false;
-    final idx = _companies.indexWhere(
-      (c) => c.toLowerCase() == oldName.trim().toLowerCase(),
-    );
-    if (idx == -1) return false;
-    if (_companies.any((c) => c.toLowerCase() == newTrimmed.toLowerCase())) {
-      _errorMessage = 'A company with that name already exists.';
+    final added = <String>[];
+    for (final raw in names) {
+      final name = raw.trim();
+      if (name.isEmpty) continue;
+      if (![..._names(key), ...added].any((n) => sameLetters(n, name))) {
+        added.add(name);
+      }
+    }
+    if (added.isEmpty) return true;
+    _setNames(key, [..._names(key), ...added]);
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _writeSetting(key, FieldValue.arrayUnion(added));
+      return true;
+    } catch (e) {
+      _setNames(key, _names(key).where((n) => !added.contains(n)));
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;
     }
-    final actual = _companies[idx];
-    _companies[idx] = newTrimmed;
-    _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  Future<bool> _removeName(String key, String name) async {
+    final actual = _names(key).where((n) => sameLetters(n, name)).firstOrNull;
+    if (actual == null) return false;
+    _setNames(key, _names(key).where((n) => n != actual));
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _writeSetting(key, FieldValue.arrayRemove([actual]));
+      return true;
+    } catch (e) {
+      _setNames(key, [..._names(key), actual]);
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> _renameName(String key, String oldName, String newName) async {
+    final name = newName.trim();
+    if (_companyId.isEmpty || name.isEmpty) return false;
+    final before = _names(key);
+    final actual = before.where((n) => sameLetters(n, oldName)).firstOrNull;
+    if (actual == null) return false;
+    if (actual == name) return true;
+    // "tata" may become "Tata": only another one is in the way.
+    final other = before
+        .where((n) => n != actual && sameLetters(n, name))
+        .firstOrNull;
+    if (other != null) return _isThere(other);
+    final isMaker = key == _companiesKey;
+    Iterable<String> renamed(Iterable<String> names) =>
+        names.map((n) => n == actual ? name : n);
+    _setNames(key, renamed(before));
     _errorMessage = null;
     notifyListeners();
     try {
       // One write: arrayRemove then arrayUnion were two round-trips, and a
-      // failure between them dropped the company from settings entirely. The
-      // unit conversions naming it ride along, or they would stop matching.
-      final rules = renameBrandInRules(_unitConversions, actual, newTrimmed);
-      await _settingsWriter.writeAll({
-        'companies': List<String>.from(_companies),
-        if (rules != null)
-          'unitConversions': [for (final r in rules) r.toMap()],
-      });
+      // failure between them dropped the name from settings entirely. The unit
+      // conversions naming it ride along, or they would stop matching.
+      final rules = isMaker
+          ? renameBrandInRules(_unitConversions, actual, name)
+          : renameSizeInRules(_unitConversions, actual, name);
+      final stored = await _changeList(
+        key,
+        (stored) => renamed(stored).toSet().toList()..sort(compareNames),
+        also: {
+          if (rules != null)
+            'unitConversions': [for (final r in rules) r.toMap()],
+        },
+      );
+      _setNames(key, stored);
       if (rules != null) _unitConversions = rules;
-      var page = await _products
-          .where('company', isEqualTo: actual)
-          .limit(kFirestoreBatchLimit)
-          .get();
-      while (page.docs.isNotEmpty) {
-        final batch = _firestore.batch();
-        for (final doc in page.docs) {
-          batch.update(doc.reference, {'company': newTrimmed});
-        }
-        await batch.commit();
-        if (page.docs.length < kFirestoreBatchLimit) break;
+      final field = isMaker ? 'company' : 'size';
+      while (true) {
         // No cursor: the documents just written no longer match the filter, so
-        // re-running the query returns the remainder. Positioning
-        // startAfterDocument on a document that has left the result set is
-        // undefined, and it could skip products past the first page.
-        page = await _products
-            .where('company', isEqualTo: actual)
+        // asking again gives the rest. A cursor on a document that has left the
+        // result could skip products past the first page.
+        final page = await _products
+            .where(field, isEqualTo: actual)
             .limit(kFirestoreBatchLimit)
             .get();
-      }
-      return true;
-    } catch (e) {
-      _companies[idx] = actual;
-      _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not rename company.');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Batch add companies from import. Only adds values not already in Settings.
-  Future<bool> addCompaniesFromImport(List<String> names) async {
-    if (_companyId.isEmpty) return false;
-    final existing = _companies.map((c) => c.toLowerCase()).toSet();
-    final toAdd = names
-        .map((n) => n.trim())
-        .where((n) => n.isNotEmpty && !existing.contains(n.toLowerCase()))
-        .toSet()
-        .toList();
-    if (toAdd.isEmpty) return true;
-    for (final n in toAdd) {
-      _companies.add(n);
-      existing.add(n.toLowerCase());
-    }
-    _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    notifyListeners();
-    try {
-      await _writeSetting('companies', FieldValue.arrayUnion(toAdd));
-      return true;
-    } catch (e) {
-      for (final n in toAdd) {
-        _companies.remove(n);
-      }
-      _companies.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not add companies.');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  // --- Size list CRUD ---
-
-  Future<bool> addSize(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty ||
-        _sizes.any((s) => s.toLowerCase() == trimmed.toLowerCase())) {
-      return false;
-    }
-    _sizes.add(trimmed);
-    _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    notifyListeners();
-    try {
-      await _writeSetting('sizes', FieldValue.arrayUnion([trimmed]));
-      return true;
-    } catch (e) {
-      _sizes.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Could not add size.');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> removeSize(String name) async {
-    final idx = _sizes.indexWhere((s) => s.toLowerCase() == name.toLowerCase());
-    if (idx == -1) return false;
-    final actual = _sizes[idx];
-    _sizes.removeAt(idx);
-    notifyListeners();
-    try {
-      await _writeSetting('sizes', FieldValue.arrayRemove([actual]));
-      return true;
-    } catch (e) {
-      _sizes.add(actual);
-      _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not remove size.');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Rename a size everywhere: settings, and all products using it.
-  Future<bool> renameSize(String oldName, String newName) async {
-    if (_companyId.isEmpty) return false;
-    final newTrimmed = newName.trim();
-    if (newTrimmed.isEmpty) return false;
-    final idx = _sizes.indexWhere(
-      (s) => s.toLowerCase() == oldName.trim().toLowerCase(),
-    );
-    if (idx == -1) return false;
-    if (_sizes.any((s) => s.toLowerCase() == newTrimmed.toLowerCase())) {
-      _errorMessage = 'A size with that name already exists.';
-      notifyListeners();
-      return false;
-    }
-    final actual = _sizes[idx];
-    _sizes[idx] = newTrimmed;
-    _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      // One write, conversions included — see renameCompany.
-      final rules = renameSizeInRules(_unitConversions, actual, newTrimmed);
-      await _settingsWriter.writeAll({
-        'sizes': List<String>.from(_sizes),
-        if (rules != null)
-          'unitConversions': [for (final r in rules) r.toMap()],
-      });
-      if (rules != null) _unitConversions = rules;
-      var page = await _products
-          .where('size', isEqualTo: actual)
-          .limit(kFirestoreBatchLimit)
-          .get();
-      while (page.docs.isNotEmpty) {
+        if (page.docs.isEmpty) break;
         final batch = _firestore.batch();
         for (final doc in page.docs) {
-          batch.update(doc.reference, {'size': newTrimmed});
+          batch.update(doc.reference, {field: name});
         }
         await batch.commit();
         if (page.docs.length < kFirestoreBatchLimit) break;
-        // No cursor — the updated documents leave the filter, so re-running
-        // returns the remainder. See renameCompany.
-        page = await _products
-            .where('size', isEqualTo: actual)
-            .limit(kFirestoreBatchLimit)
-            .get();
       }
       return true;
     } catch (e) {
-      _sizes[idx] = actual;
-      _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not rename size.');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Batch add sizes from import. Only adds values not already in Settings.
-  Future<bool> addSizesFromImport(List<String> names) async {
-    if (_companyId.isEmpty) return false;
-    final existing = _sizes.map((s) => s.toLowerCase()).toSet();
-    final toAdd = names
-        .map((n) => n.trim())
-        .where((n) => n.isNotEmpty && !existing.contains(n.toLowerCase()))
-        .toSet()
-        .toList();
-    if (toAdd.isEmpty) return true;
-    for (final n in toAdd) {
-      _sizes.add(n);
-      existing.add(n.toLowerCase());
-    }
-    _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    notifyListeners();
-    try {
-      await _writeSetting('sizes', FieldValue.arrayUnion(toAdd));
-      return true;
-    } catch (e) {
-      for (final n in toAdd) {
-        _sizes.remove(n);
-      }
-      _sizes.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not add sizes.');
+      // The whole list as it was. By its old number, which was another name's
+      // after sorting, the next rename lost that one for the whole shop.
+      _setNames(key, before);
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;
     }
@@ -1120,219 +1186,344 @@ class SettingsProvider extends ChangeNotifier {
 
   // --- Location list CRUD ---
 
+  /// Takes [places] as the shop's list. Where nobody has said which one bills
+  /// take goods from, that is settled here, while the list is being written: by
+  /// what the shop has sold from, else by what the names say.
+  ///
+  /// A shop that has several and was never asked stays open: a third place says
+  /// nothing about it.
+  void _takePlaces(List<String> places) {
+    if (!asksForMainPlace &&
+        places.length > 1 &&
+        !places.contains(_mainPlace)) {
+      _mainPlace = guessMainPlace(places, _history?.call() ?? const []).place;
+    }
+    _locations = _placesInOrder(places);
+  }
+
+  /// Puts everything about the places back as it was before a save that failed.
+  VoidCallback _placesForUndo() {
+    final (places, main, phone) = (_locations, _mainPlace, _phonePlace);
+    return () {
+      _locations = places;
+      _mainPlace = main;
+      _phonePlace = phone;
+    };
+  }
+
+  static const _parcels = 'transferOrders';
+
   Future<bool> addLocation(String name) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty ||
-        _locations.any((l) => l.toLowerCase() == trimmed.toLowerCase())) {
-      return false;
+    if (trimmed.isEmpty) return false;
+    final there = _locations.where((p) => sameLetters(p, trimmed)).firstOrNull;
+    if (there != null) return _isThere(there);
+    if (validateLocationName(trimmed) ?? _isStillWritten(trimmed)
+        case final why?) {
+      return _refuse(why);
     }
-    _locations.add(trimmed);
-    _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final undo = _placesForUndo();
+    final main = _mainPlace;
+    final wasOld = PlaceNames.now.of(trimmed) != trimmed;
+    _takePlaces([..._locations, trimmed]);
     notifyListeners();
     try {
-      await _writeSetting('locations', FieldValue.arrayUnion([trimmed]));
+      await _settingsWriter.writeAll({
+        'locations': FieldValue.arrayUnion([trimmed]),
+        if (_mainPlace != main) 'mainPlace': _mainPlace,
+      });
+      if (wasOld) {
+        await PlaceService(
+          companyId: _companyId,
+          firestore: _firestore,
+        ).forgetName(trimmed);
+        await refresh();
+      }
+      if (_mainPlace != main) unawaited(_saveMainPlaceFirst());
+      // With a second place there can be parcels between the two.
+      if (_locations.length == 2 && _hiddenFeatures.contains(_parcels)) {
+        unawaited(setFeatureHidden(_parcels, false));
+      }
       return true;
     } catch (e) {
-      _locations.remove(trimmed);
-      _errorMessage = friendlyError(e, fallback: 'Could not add location.');
+      undo();
+      _errorMessage = friendlyError(e, fallback: 'Could not add the place.');
       notifyListeners();
       return false;
     }
   }
 
+  /// Takes a place off the list in which nothing lies. One with goods is closed,
+  /// see [closePlace]: off the list alone, they could not be found any more.
   Future<bool> removeLocation(String name) async {
-    final idx = _locations.indexWhere(
-      (l) => l.toLowerCase() == name.toLowerCase(),
-    );
-    if (idx == -1) return false;
-    final actual = _locations[idx];
-    _locations.removeAt(idx);
+    final actual = _locations
+        .where((l) => l.toLowerCase() == name.toLowerCase())
+        .firstOrNull;
+    if (actual == null) return false;
+    if (((_goodsByPlace?.call() ?? const {})[actual] ?? 0) > 0) {
+      return _refuse(
+        'Products lie in $actual. Close it in "Your shelves", then they move '
+        'to another place.',
+      );
+    }
+    final undo = _placesForUndo();
+    final main = _mainPlace;
+    _takePlaces([
+      for (final place in _locations)
+        if (place != actual) place,
+    ]);
     notifyListeners();
     try {
-      await _writeSetting('locations', FieldValue.arrayRemove([actual]));
+      await _settingsWriter.writeAll({
+        'locations': FieldValue.arrayRemove([actual]),
+        if (_mainPlace != main) 'mainPlace': _mainPlace,
+      });
       return true;
     } catch (e) {
-      _locations.add(actual);
-      _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not remove location.');
+      undo();
+      _errorMessage = friendlyError(e, fallback: 'Could not remove the place.');
       notifyListeners();
       return false;
     }
   }
 
-  /// Rename a location everywhere: settings, all products' locationQuantities, and all transactions.
-  Future<bool> renameLocation(String oldName, String newName) async {
-    if (_companyId.isEmpty) return false;
-    final newTrimmed = newName.trim();
-    if (newTrimmed.isEmpty) return false;
-    final idx = _locations.indexWhere(
-      (l) => l.toLowerCase() == oldName.trim().toLowerCase(),
-    );
-    if (idx == -1) return false;
-    if (_locations.any((l) => l.toLowerCase() == newTrimmed.toLowerCase())) {
-      _errorMessage = 'A location with that name already exists.';
-      notifyListeners();
-      return false;
-    }
-    final actual = _locations[idx];
-    _locations[idx] = newTrimmed;
-    _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  /// Makes [place] the one bills take goods from.
+  Future<bool> setMainPlace(String place) async {
+    if (_companyId.isEmpty || !_locations.contains(place)) return false;
+    final undo = _placesForUndo();
+    _mainPlace = place;
+    _locations = _placesInOrder(_locations);
     _errorMessage = null;
     notifyListeners();
     try {
-      // One write, not arrayRemove followed by arrayUnion. Those were two
-      // separate round-trips, and a failure between them dropped the location
-      // from settings altogether.
-      await _writeSetting('locations', List<String>.from(_locations));
-
-      // Products: move both the stock and the reservations at this location.
-      //
-      // No startAfterDocument cursor here. An updated document no longer
-      // carries the old key, so it drops straight out of the filter and the
-      // next unpaged query naturally returns the remainder. Paging with a
-      // cursor positioned on a document that has left the result set is
-      // undefined, and it silently skipped products past the first page.
-      await _renameProductLocationKey('locationQuantities', actual, newTrimmed);
-      // heldLocationQuantities was never migrated, so every reservation was
-      // left pointing at a name that no longer held any stock — which the app's
-      // own Data Health scan then reported as critical, and which stopped
-      // despatch resolving its holds.
-      await _renameProductLocationKey(
-        'heldLocationQuantities',
-        actual,
-        newTrimmed,
-      );
-
-      // Stock holds carry their own location field.
-      await _renameHoldLocations(actual, newTrimmed);
-
-      // Transactions: exact match only.
-      //
-      // This used to select on `loc.contains(actual)` and rewrite with
-      // `replaceAll`, so renaming "A" to "Zone-1" turned "Warehouse A" into
-      // "Warehouse Zone-1" and "AISLE-3" into "Zone-1ISLE-3" — corrupting the
-      // history of locations the user never touched. renameCompany had always
-      // done this correctly with an equality filter.
-      var txnPage = await _transactions
-          .where('location', isEqualTo: actual)
-          .limit(kFirestoreBatchLimit)
-          .get();
-      while (txnPage.docs.isNotEmpty) {
-        final batch = _firestore.batch();
-        for (final doc in txnPage.docs) {
-          batch.update(doc.reference, {'location': newTrimmed});
-        }
-        await batch.commit();
-        if (txnPage.docs.length < kFirestoreBatchLimit) break;
-        txnPage = await _transactions
-            .where('location', isEqualTo: actual)
-            .limit(kFirestoreBatchLimit)
-            .get();
-      }
+      await _writeSetting('mainPlace', place);
+      unawaited(_saveMainPlaceFirst());
       return true;
     } catch (e) {
-      _locations[idx] = actual;
-      _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not rename location.');
+      undo();
+      _errorMessage = friendlyError(e, fallback: 'Could not save. Try again.');
       notifyListeners();
       return false;
     }
   }
 
-  /// Moves a key inside one of the products' location maps.
-  ///
-  /// [path] addresses the specific key (`locationQuantities.<old>` or
-  /// `heldLocationQuantities.<old>`) so only products that actually use it are
-  /// read. The whole map is rewritten rather than using a dotted shorthand,
-  /// because a location name containing a dot would otherwise be taken as a
-  /// field path and write a nested map that reads back as zero.
-  Future<void> _renameProductLocationKey(
-    String field,
-    String from,
-    String to,
-  ) async {
-    final path = FieldPath([field, from]);
-    var page = await _products
-        .where(path, isNotEqualTo: null)
-        .limit(kFirestoreBatchLimit)
-        .get();
-    while (page.docs.isNotEmpty) {
-      final batch = _firestore.batch();
-      var writes = 0;
-      for (final doc in page.docs) {
-        final raw = doc.data()[field];
-        final map = Map<String, dynamic>.from(raw is Map ? raw : {});
-        final qty = map.remove(from);
-        if (qty == null) continue;
-        final qtyInt = qty is int ? qty : (qty as num).toInt();
-        final existing = map[to];
-        final existingInt = existing == null
-            ? 0
-            : (existing is int ? existing : (existing as num).toInt());
-        map[to] = existingInt + qtyInt;
-        batch.update(doc.reference, {field: map});
-        writes++;
-      }
-      if (writes > 0) await batch.commit();
-      if (page.docs.length < kFirestoreBatchLimit) break;
-      // Re-query without a cursor: the documents just written no longer match
-      // the filter, so the next page is the remainder.
-      page = await _products
-          .where(path, isNotEqualTo: null)
-          .limit(kFirestoreBatchLimit)
-          .get();
+  /// What the shop answered about its shelves, so that nobody is asked again:
+  /// `sizes` when its sizes are sizes, and two names that are two things.
+  Set<String> get shelfAnswers => _shelfAnswers;
+
+  static String apart(String a, String b) =>
+      'apart:${([a.toLowerCase(), b.toLowerCase()]..sort()).join('|')}';
+
+  /// Keeps [answer] for the whole shop. Somebody who may not change its settings
+  /// has it for as long as the app is open.
+  Future<void> answerShelves(String answer) async {
+    if (!_shelfAnswers.contains(answer)) {
+      _shelfAnswers = {..._shelfAnswers, answer};
+      notifyListeners();
     }
+    if (_companyId.isEmpty) return;
+    try {
+      await _writeSetting('shelfAnswers', FieldValue.arrayUnion([answer]));
+    } catch (_) {}
   }
 
-  /// Repoints stock holds recorded against [from].
+  /// Whether the owner has to be asked where bills take goods from.
+  bool get asksForMainPlace => mainPlace.isEmpty && locations.length > 1;
+
+  /// For a shop with several places that was never asked: keeps what its sales
+  /// say, when they say it clearly. Left open, one week of big orders from the
+  /// godown would turn it round without a word.
+  Future<void> settleMainPlace() async {
+    if (_companyId.isEmpty || !asksForMainPlace) return;
+    final guess = guessMainPlace(_locations, _history?.call() ?? const []);
+    if (guess.sure) await setMainPlace(guess.place);
+  }
+
+  /// Says where this phone stands. The main place, or none, lets it go with the
+  /// shop again.
+  Future<void> setPhonePlace(String place) async {
+    _phonePlace = place == mainPlace ? '' : place;
+    notifyListeners();
+    await _phoneStore.saveLocation(_companyId, _phonePlace);
+  }
+
+  /// An app from before `mainPlace` takes the first name of the list. Only for
+  /// those, so it may fail in silence, and it waits for no answer.
+  Future<void> _saveMainPlaceFirst() async {
+    try {
+      await _changeList('locations', _placesInOrder);
+    } catch (_) {}
+  }
+
+  /// Changes one of the lists of names from what the shop has now. This phone
+  /// read it when the app opened; written back whole, names added on another
+  /// phone since then were gone.
   ///
-  /// Holds keep their own `location`, and it was never migrated — so after a
-  /// rename every reservation referred to a place that no longer had any stock.
-  Future<void> _renameHoldLocations(String from, String to) async {
-    final holds = _companyDoc.collection('stockHolds');
-    var page = await holds
-        .where('location', isEqualTo: from)
-        .limit(kFirestoreBatchLimit)
-        .get();
-    while (page.docs.isNotEmpty) {
-      final batch = _firestore.batch();
-      for (final doc in page.docs) {
-        batch.update(doc.reference, {'location': to});
-      }
-      await batch.commit();
-      if (page.docs.length < kFirestoreBatchLimit) break;
-      page = await holds
-          .where('location', isEqualTo: from)
-          .limit(kFirestoreBatchLimit)
-          .get();
+  /// [also] is written with it, or not at all.
+  Future<List<String>> _changeList(
+    String key,
+    List<String> Function(List<String> stored) change, {
+    Map<String, Object?> also = const {},
+  }) => _firestore.runTransaction((txn) async {
+    final doc = await txn.get(_companyDoc);
+    final data = doc.data() as Map<String, dynamic>?;
+    final settings = data?['settings'];
+    final list = change(_toStringList(settings is Map ? settings[key] : null));
+    txn.update(_companyDoc, {
+      'settings.$key': list,
+      for (final MapEntry(:key, :value) in also.entries) 'settings.$key': value,
+    });
+    return list;
+  });
+
+  /// Gives a place another name. It holds everywhere from this moment, see
+  /// [PlaceNames]; the goods are written anew by `PlaceWork`.
+  Future<bool> renameLocation(
+    String oldName,
+    String newName, {
+    String userId = '',
+    String userName = '',
+  }) async {
+    final said = newName.trim();
+    final from = _locations
+        .where((place) => sameLetters(place, oldName))
+        .firstOrNull;
+    if (from == null || said.isEmpty || said == from) return false;
+    if (validateLocationName(said) case final why?) return _refuse(why);
+    final there = _locations.where((p) => sameLetters(p, said)).firstOrNull;
+    if (there != null && there != from) return _isThere(there);
+    if (_isStillWritten(said, of: from) case final why?) return _refuse(why);
+    return _changePlace(
+      (places) => places.rename(from, said, userId: userId, userName: userName),
+    );
+  }
+
+  /// Closes [place]. All that lies there is in [to] from this moment, piece by
+  /// piece, and what still names [place] finds it there.
+  Future<bool> closePlace(
+    String place,
+    String to, {
+    int pieces = 0,
+    required String userId,
+    required String userName,
+  }) async {
+    if (place == to ||
+        !_locations.contains(place) ||
+        !_locations.contains(to)) {
+      return false;
     }
+    return _changePlace(
+      (places) => places.close(
+        place,
+        to,
+        pieces: pieces,
+        userId: userId,
+        userName: userName,
+      ),
+    );
+  }
+
+  /// Opens a closed place again. `PlaceWork` brings its [goods] back.
+  Future<bool> openPlaceAgain(
+    String place, {
+    bool goods = true,
+    required String userId,
+    required String userName,
+  }) => _changePlace(
+    (places) => places.openAgain(
+      place,
+      goods: goods,
+      userId: userId,
+      userName: userName,
+    ),
+  );
+
+  /// Places that were closed, the last one first.
+  List<ClosedPlace> get closedPlaces =>
+      PlaceNames.now.closed.values.toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+
+  /// Whether goods may still have to be written anew under the names of today.
+  bool get goodsToWrite => _goodsToWrite;
+
+  /// A place that is open again, and whose goods are not all back yet.
+  ({String place, String id, String from})? get placeComesBack => _comesBack;
+
+  /// Why nothing can be called [name] yet: there are goods that still say it, and
+  /// mean another place than [of].
+  String? _isStillWritten(String name, {String? of}) {
+    final now = PlaceNames.now.of(name);
+    return now == name || now == of || !_goodsToWrite
+        ? null
+        : 'Some products still say $name and mean $now. Try again in a minute.';
+  }
+
+  Future<bool> _changePlace(
+    Future<void> Function(PlaceService places) change,
+  ) async {
+    if (_companyId.isEmpty) return false;
+    _errorMessage = null;
+    try {
+      await change(PlaceService(companyId: _companyId, firestore: _firestore));
+    } catch (e) {
+      return _refuse(
+        friendlyError(e, fallback: 'Could not change the place. Try again.'),
+      );
+    }
+    final main = _mainPlace;
+    await refresh();
+    if (_mainPlace != main) unawaited(_saveMainPlaceFirst());
+    return true;
+  }
+
+  /// Reads the settings anew when goods lie in a place this phone has never heard
+  /// of: somebody has given one another name on another phone. Once for each name.
+  void lookForNewPlaces() {
+    if (!_initialized || _locations.isEmpty) return;
+    final strange = [
+      for (final place in (_goodsByPlace?.call() ?? const {}).keys)
+        if (isShelf(place) && !_locations.contains(place))
+          if (_askedFor.add(place)) place,
+    ];
+    if (strange.isNotEmpty) unawaited(refresh());
+  }
+
+  final _askedFor = <String>{};
+
+  bool _refuse(String why) {
+    _errorMessage = why;
+    notifyListeners();
+    return false;
   }
 
   /// Batch add locations from import. Only adds values not already in Settings.
   Future<bool> addLocationsFromImport(List<String> names) async {
     if (_companyId.isEmpty) return false;
     final existing = _locations.map((l) => l.toLowerCase()).toSet();
-    final toAdd = names
-        .map((n) => n.trim())
-        .where((n) => n.isNotEmpty && !existing.contains(n.toLowerCase()))
-        .toSet()
-        .toList();
+    final toAdd = [
+      for (final raw in names)
+        if (raw.trim() case final name
+            when name.isNotEmpty &&
+                !isNameOfAway(name) &&
+                PlaceNames.now.meant(name) == null &&
+                existing.add(name.toLowerCase()))
+          name,
+    ];
     if (toAdd.isEmpty) return true;
-    for (final n in toAdd) {
-      _locations.add(n);
-      existing.add(n.toLowerCase());
-    }
-    _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final undo = _placesForUndo();
+    final main = _mainPlace;
+    _takePlaces([..._locations, ...toAdd]);
     notifyListeners();
     try {
-      await _writeSetting('locations', FieldValue.arrayUnion(toAdd));
+      await _settingsWriter.writeAll({
+        'locations': FieldValue.arrayUnion(toAdd),
+        if (_mainPlace != main) 'mainPlace': _mainPlace,
+      });
+      if (_mainPlace != main) unawaited(_saveMainPlaceFirst());
       return true;
     } catch (e) {
-      for (final n in toAdd) {
-        _locations.remove(n);
-      }
-      _locations.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _errorMessage = friendlyError(e, fallback: 'Could not add locations.');
+      undo();
+      _errorMessage = friendlyError(e, fallback: 'Could not add the places.');
       notifyListeners();
       return false;
     }
@@ -1349,6 +1540,8 @@ class SettingsProvider extends ChangeNotifier {
     final locations = products
         .expand((p) => p.locationQuantities.keys)
         .where((l) => l.trim().isNotEmpty)
+        // The app itself used to put goods there, in shops with no such place.
+        .where((l) => l != 'Main' || _locations.isEmpty)
         .toSet()
         .toList();
     final sizes = products

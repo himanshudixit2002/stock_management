@@ -15,9 +15,13 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../utils/category_tree.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_clock.dart';
+import '../../utils/stock_places.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -84,8 +88,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.viewDashboard,
-    featureName: 'Dashboard',
-    child: Builder(builder: _page),
+    featureName: 'My shelves',
+    child: ListenableBuilder(
+      listenable: ShopClock.instance,
+      // "Today" is another day in the morning, on a page nobody closed.
+      builder: (context, _) => KeyedSubtree(
+        key: ValueKey(ShopClock.today),
+        child: Builder(builder: _page),
+      ),
+    ),
   );
 
   Widget _page(BuildContext context) {
@@ -134,7 +145,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return PageScaffold(
       appBar: AppBar(
         // Smaller, not cut off, on a small phone with big letters.
-        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Dashboard')),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('My shelves'),
+        ),
         actions: const [_LowStockButton(), StockActionsMenu()],
       ),
       body: RefreshIndicator(
@@ -273,7 +287,7 @@ class _LowStockButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final count = context.select<ProductProvider, int>((p) => p.lowStockCount);
     return IconButton(
-      tooltip: 'Low Stock',
+      tooltip: 'Low stock',
       icon: Badge(
         isLabelVisible: count > 0,
         backgroundColor: AppTheme.danger(context),
@@ -386,9 +400,17 @@ class _ShelvesState extends State<_Shelves> {
       (p) =>
           (p.analyticsProducts, p.isLoadingAnalytics && !p.isAnalyticsLoaded),
     );
-    final today = context.select<StockProvider, Map<TransactionType, int>>(
-      (s) => s.todayTransactions,
+    final fair = _fairness(context);
+    final changes = context.select<StockProvider, List<StockTransactionModel>>(
+      (s) => s.allTransactions,
     );
+    final midnight = ShopClock.today;
+    final today =
+        movesByDay(
+          changes.takeWhile((t) => !t.date.isBefore(midnight)),
+          fair,
+        ).values.firstOrNull ??
+        const {};
     // There are none for a moment when they are loaded again. The old ones stay
     // on the shelf until then.
     if (goods.isNotEmpty && !identical(goods, _goods)) {
@@ -406,12 +428,18 @@ class _ShelvesState extends State<_Shelves> {
       ])
         if (today[type] case final count? when count > 0)
           // A line never ends between a count and its words.
-          '${format(count)} $words'.replaceAll(' ', '\u00A0'),
+          '${format(roundCount(count))} $words'.replaceAll(' ', '\u00A0'),
     ];
     final sees = _seesProducts(context);
     return ShelfScene(
       piles: _piles,
-      pieces: _goods?.fold<int>(0, (sum, p) => sum + p.quantity),
+      pieces: switch (_goods) {
+        null => null,
+        final goods => roundCount(
+          goods.fold(0.0, (sum, p) => sum + fairCount(p.baseUnit, p.quantity)),
+        ),
+      },
+      withLoose: _goods?.any((p) => isLoose(p.baseUnit)) ?? false,
       facts: [
         if (_goods case final goods? when !counting)
           _products(goods, format)
@@ -430,7 +458,7 @@ class _ShelvesState extends State<_Shelves> {
   ) {
     final kinds = {
       for (final p in goods)
-        if (p.categoryName.trim().isNotEmpty) p.categoryName,
+        if (p.categoryName.trim().isNotEmpty) p.bigCategoryName,
     }.length;
     final many = goods.length == 1
         ? '1 product'
@@ -546,14 +574,28 @@ class _Moved extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MovedPanel(
     bars: MovedBar.of(
-      context.select<StockProvider, Map<String, Map<TransactionType, int>>>(
-        (s) => s.transactionsByDay,
+      movesByDay(
+        context.select<StockProvider, List<StockTransactionModel>>(
+          (s) => s.recentTransactions,
+        ),
+        _fairness(context),
       ),
       days: days,
-      now: DateTime.now(),
+      now: ShopClock.now(),
     ),
     loading: _stockIsComing(context),
   );
+}
+
+/// How much one change is, as something to add up: see [fairCount].
+double Function(StockTransactionModel change) _fairness(BuildContext context) {
+  final units = {
+    for (final p in context.select<ProductProvider, List<ProductModel>>(
+      (p) => p.analyticsProducts,
+    ))
+      if (isLoose(p.baseUnit)) p.id: p.baseUnit,
+  };
+  return (change) => fairCount(units[change.productId] ?? '', change.quantity);
 }
 
 class _MovesMost extends StatelessWidget {
@@ -591,12 +633,16 @@ class _MovesMost extends StatelessWidget {
           changes,
           type: brought ? TransactionType.stockIn : TransactionType.stockOut,
           days: days,
-          now: DateTime.now(),
+          now: ShopClock.now(),
+          fair: _fairness(context),
         ))
           if (products.productById(moved.productId) case final product)
             RankedRow(
               name: product?.name ?? moved.name,
-              count: moved.count,
+              count: moved.pieces,
+              words: product == null || !isLoose(product.baseUnit)
+                  ? null
+                  : goodsCount(product.baseUnit, moved.count),
               look: product == null
                   ? ProductLook.named(moved.name)
                   : ProductLook.of(product),
@@ -614,9 +660,16 @@ class _Places extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final counts = context.select<ProductProvider, Map<String, int>>(
-      (p) => p.quantityByLocation,
-    );
+    final counts = <String, double>{};
+    for (final p in context.select<ProductProvider, List<ProductModel>>(
+      (p) => p.analyticsProducts,
+    )) {
+      for (final MapEntry(key: place, value: count)
+          in p.locationQuantities.entries) {
+        if (count <= 0) continue;
+        counts[place] = (counts[place] ?? 0) + fairCount(p.baseUnit, count);
+      }
+    }
     final sees = _seesProducts(context);
     final places = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -628,9 +681,9 @@ class _Places extends StatelessWidget {
       rows: [
         for (final MapEntry(key: place, value: count) in places)
           RankedRow(
-            name: place,
+            name: placeWords(place),
             count: count,
-            onTap: sees
+            onTap: sees && isShelf(place)
                 ? () => _openProducts(context, (p) => p.filterByLocation(place))
                 : null,
           ),

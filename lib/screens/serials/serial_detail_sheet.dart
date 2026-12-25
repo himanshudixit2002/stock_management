@@ -170,7 +170,7 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
               ],
             ),
             _Facts([
-              if (_serial.location.isNotEmpty) ('Location', _serial.location),
+              if (_serial.location.isNotEmpty) ('Place', _serial.location),
               if (_serial.batchNumber.isNotEmpty)
                 ('Batch', _serial.batchNumber),
               if (_serial.warrantyUntil case final until?)

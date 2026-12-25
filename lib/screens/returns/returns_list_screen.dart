@@ -10,6 +10,9 @@ import '../../providers/return_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/give_back.dart';
+import '../../utils/back_rights.dart';
+import '../../utils/give_back_ui.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -54,7 +57,15 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     List<ReturnModel> returns,
     ReturnType type,
   ) {
-    var result = returns.where((r) => r.type == type).toList();
+    var result = [
+      for (final r in returns)
+        if (r.type == type &&
+            // An empty pile is nothing to look at, and neither is what somebody
+            // wrote down and took back.
+            !(r.isPile &&
+                (r.items.isEmpty || r.status == ReturnStatus.rejected)))
+          r,
+    ];
     if (_statusFilter != null) {
       result = result.where((r) => r.status == _statusFilter).toList();
     }
@@ -178,13 +189,22 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
           ),
         ),
       ),
-      floatingActionButton: canCreate && allReturns.isNotEmpty
-          ? FloatingActionButton.extended(
-              onPressed: () => context.pushAppRoute(AppRoutes.createReturn),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('New return'),
-            )
-          : null,
+      floatingActionButton: AnimatedBuilder(
+        animation: _tabController,
+        builder: (context, _) {
+          final toSuppliers = _tabController.index == 1;
+          final may = toSuppliers ? BackRights.of(context).lay : canCreate;
+          return may && allReturns.isNotEmpty
+              ? FloatingActionButton.extended(
+                  onPressed: () => _new(toSuppliers: toSuppliers),
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(
+                    toSuppliers ? 'Give something back' : 'New return',
+                  ),
+                )
+              : const SizedBox.shrink();
+        },
+      ),
     );
   }
 
@@ -200,7 +220,10 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     }
     if (filtered.isEmpty) {
       final hasFilters = _statusFilter != null || _searchQuery.isNotEmpty;
-      final none = allReturns.isEmpty && canCreate;
+      final toSuppliers = type == ReturnType.vendorReturn;
+      final none =
+          allReturns.isEmpty &&
+          (toSuppliers ? BackRights.of(context).lay : canCreate);
       return EmptyStateWidget(
         icon: Icons.assignment_return_rounded,
         title: hasFilters
@@ -212,11 +235,14 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
             ? 'Try other words, or tap All.'
             : type == ReturnType.customerReturn
             ? 'What customers bring back shows here.'
-            : 'What you send back to suppliers shows here.',
-        buttonText: none ? 'Create return' : null,
-        onButtonPressed: none
-            ? () => context.pushAppRoute(AppRoutes.createReturn)
-            : null,
+            : 'Broken, old or wrong goods wait here for the van of their '
+                  'supplier.',
+        buttonText: !none
+            ? null
+            : toSuppliers
+            ? 'Give something back'
+            : 'Create return',
+        onButtonPressed: none ? () => _new(toSuppliers: toSuppliers) : null,
       );
     }
     final symbol = Money.symbolOf(context);
@@ -238,12 +264,23 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     );
   }
 
-  void _open(ReturnModel ret) => openRecord(
-    context,
-    AppRoutes.returnDetail,
-    arguments: ret.id,
-    id: ret.id,
-  );
+  void _open(ReturnModel ret) => ret.isPile && ret.takenAt == null
+      ? openRecord(
+          context,
+          AppRoutes.giveBack,
+          arguments: ret.vendorId,
+          id: ret.id,
+        )
+      : openRecord(
+          context,
+          AppRoutes.returnDetail,
+          arguments: ret.id,
+          id: ret.id,
+        );
+
+  void _new({required bool toSuppliers}) => toSuppliers
+      ? chooseWhoseVan(context)
+      : context.pushAppRoute(AppRoutes.createReturn);
 
   static int _units(ReturnModel ret) =>
       ret.items.fold(0, (sum, i) => sum + i.quantity);
@@ -257,7 +294,8 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
         ReturnCard.nameOf(r),
         picture: LetterBlock(ReturnCard.nameOf(r), size: 36),
         line: [
-          if (!Records.roomFor(context, 740)) orderNumber('RET', r.id),
+          if (!Records.roomFor(context, 740) && !r.isPile)
+            orderNumber('RET', r.id),
           if (!Records.roomFor(context, 900)) ReturnCard.goodsOf(r),
         ].join(', '),
       ),
@@ -266,8 +304,8 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
       'Number',
       width: 108,
       from: 740,
-      by: (r) => orderNumber('RET', r.id),
-      cell: (_, r) => TextCell(orderNumber('RET', r.id)),
+      by: (r) => r.isPile ? null : orderNumber('RET', r.id),
+      cell: (_, r) => TextCell(r.isPile ? '' : orderNumber('RET', r.id)),
     ),
     RecordColumn(
       'Items',
@@ -327,9 +365,10 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
   ];
 
   /// Why the first of the goods came back. Mostly it is the only one.
-  static String _reasonOf(ReturnModel ret) =>
-      ret.items.map((i) => i.reason).where((r) => r.isNotEmpty).firstOrNull ??
-      '';
+  static String _reasonOf(ReturnModel ret) => ret.isPile
+      ? ret.items.firstOrNull?.whyWords() ?? ''
+      : ret.items.map((i) => i.reason).where((r) => r.isNotEmpty).firstOrNull ??
+            '';
 
   Widget _buildFilterChip(String label, ReturnStatus? status) => FilterChip(
     label: Text(label),
@@ -385,8 +424,8 @@ class ReturnCard extends StatelessWidget {
       title: nameOf(ret),
       // The name of a product may be long, so what must not be cut comes first.
       subtitle: [
-        orderNumber('RET', ret.id),
-        shortDate(ret.createdAt),
+        if (!ret.isPile) orderNumber('RET', ret.id),
+        shortDate(ret.takenAt ?? (ret.isPile ? ret.updatedAt : ret.createdAt)),
         goodsOf(ret),
         if (ret.relatedOrderId.isNotEmpty) 'from ${orderOf(ret)}',
       ].join(', '),

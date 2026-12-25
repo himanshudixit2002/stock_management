@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -8,6 +9,7 @@ import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/desk/record_pane.dart';
@@ -17,6 +19,7 @@ import '../../widgets/records.dart';
 import '../pos/widgets/pos_ui.dart';
 import 'report_data.dart';
 import 'reports_screen.dart' show RankRow;
+import 'widgets/older_note.dart';
 import 'widgets/report_kit.dart';
 
 /// The items that bring the first 80% of the money, the next 15%, and the rest.
@@ -72,7 +75,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
     };
     double sum(List<ReportRow> g) => g.fold(0, (a, r) => a + r.sold);
     final stars = groups.first;
-    // Those that "Buy again" lists, since that is where the button leads.
+    // Those that "To buy" lists, since that is where the button leads.
     final plan = shopPlan(context);
     final short = [
       for (final r in stars)
@@ -129,6 +132,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
             ],
           ),
         ),
+      ?olderNote(context, report),
       if (short.isNotEmpty)
         PosNotice(
           short.length == 1
@@ -137,7 +141,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
               : '${short.length} of your stars are finished or running '
                     'low: ${short.take(3).map((p) => p.name).join(', ')}.',
           tone: PosTone.warning,
-          actionLabel: 'Buy again',
+          actionLabel: 'To buy',
           onAction: () =>
               Navigator.pushNamed(context, AppRoutes.reorderSuggestions),
         ),
@@ -222,8 +226,8 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
           'Pieces',
           width: 64,
           end: true,
-          by: (r) => r.$1.count,
-          cell: (_, r) => FigureCell('${r.$1.count}', strong: false),
+          by: (r) => r.$1.pieces,
+          cell: (_, r) => FigureCell(r.$1.amount, strong: false),
         ),
         RecordColumn(
           'Left',
@@ -233,7 +237,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
           cell: (context, r) => switch (byId[r.$1.id]) {
             null => const FigureCell(null),
             final p => FigureCell(
-              '${p.quantity}',
+              goodsCount(p.baseUnit, p.quantity),
               strong: p.needsReorder,
               color: p.needsReorder ? p.stockLevel.color(context) : null,
             ),
@@ -246,18 +250,19 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
           by: (r) => r.$1.sold,
           cell: (_, r) => FigureCell(reportMoney(symbol, r.$1.sold)),
         ),
-        RecordColumn(
-          'Earned',
-          width: 100,
-          end: true,
-          from: 860,
-          by: (r) => r.$1.costMissing ? null : r.$1.profit,
-          cell: (context, r) => FigureCell(
-            r.$1.costMissing ? null : reportMoney(symbol, r.$1.profit),
-            strong: false,
-            color: r.$1.profit < -0.5 ? AppTheme.danger(context) : null,
+        if (FeatureVisibility.watch(context).has(AppPermissions.viewCosts))
+          RecordColumn(
+            'Earned',
+            width: 100,
+            end: true,
+            from: 860,
+            by: (r) => r.$1.costMissing ? null : r.$1.profit,
+            cell: (context, r) => FigureCell(
+              r.$1.costMissing ? null : reportMoney(symbol, r.$1.profit),
+              strong: false,
+              color: r.$1.profit < -0.5 ? AppTheme.danger(context) : null,
+            ),
           ),
-        ),
         RecordColumn(
           'Of all sales',
           width: 140,
@@ -300,9 +305,11 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
     share: r.sold / top,
     value: reportMoney(symbol, r.sold),
     hint: [
-      '${r.count} sold',
+      '${r.amount} sold',
       if (byId[r.id] case final p?)
-        p.quantity <= 0 ? 'finished' : '${p.quantity} left',
+        p.quantity <= 0
+            ? 'finished'
+            : '${goodsCount(p.baseUnit, p.quantity)} left',
     ].join(' · '),
     onTap: byId[r.id] == null ? null : () => _open(context, byId[r.id]),
   );

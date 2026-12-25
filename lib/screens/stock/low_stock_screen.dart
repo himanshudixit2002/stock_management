@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../config/routes.dart';
 import '../../models/product_model.dart';
@@ -8,13 +7,15 @@ import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/shop_plan.dart';
-import '../../utils/whatsapp_share_ui.dart';
+import '../../utils/stock_rights.dart';
+import '../../utils/supplier_list_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
+import '../buying/put_on_list.dart';
 
 class LowStockScreen extends StatelessWidget {
   const LowStockScreen({super.key});
@@ -40,16 +41,16 @@ class LowStockScreen extends StatelessWidget {
     return AppScreenScaffold(
       icon: Icons.warning_amber_rounded,
       iconColor: AppTheme.warning(context),
-      title: 'Low Stock',
+      title: 'Low stock',
       isLoading: productProvider.isLoadingAnalytics,
       actions: lowStock.isEmpty
           ? null
           : [
               IconButton(
-                icon: const Icon(Icons.chat_rounded),
-                tooltip: 'Share on WhatsApp',
+                icon: const Icon(Icons.shopping_cart_rounded),
+                tooltip: 'To buy',
                 onPressed: () =>
-                    shareLowStockNudgeOnWhatsApp(context, products: lowStock),
+                    Navigator.pushNamed(context, AppRoutes.purchaseOrders),
               ),
             ],
       body: lowStock.isEmpty
@@ -94,10 +95,7 @@ void _open(BuildContext context, ProductModel product) => openRecord(
 );
 
 bool _canAdd(BuildContext context) =>
-    context.watch<AuthProvider>().currentUser?.hasPermission(
-      AppPermissions.stockIn,
-    ) ??
-    false;
+    mayTakeGoodsIn(context.watch<AuthProvider>().currentUser);
 
 List<RecordColumn<ProductModel>> _columns(
   BuildContext context,
@@ -185,12 +183,12 @@ List<RecordColumn<ProductModel>> _columns(
     ),
     RecordColumn(
       '',
-      width: canAdd ? 166 : 40,
+      width: canAdd ? 206 : 40,
       end: true,
       cell: (context, p) => Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          _ShareButton(product: p),
+          _ToBuyButton(product: p),
           if (canAdd) ...[const SizedBox(width: 2), _StockInButton(product: p)],
         ],
       ),
@@ -198,17 +196,20 @@ List<RecordColumn<ProductModel>> _columns(
   ];
 }
 
-class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.product});
+/// Puts it on the list for whoever sells it.
+class _ToBuyButton extends StatelessWidget {
+  const _ToBuyButton({required this.product});
 
   final ProductModel product;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Share on WhatsApp',
-    icon: const Icon(Icons.chat_rounded, size: 18),
-    onPressed: () => shareLowStockNudgeOnWhatsApp(context, products: [product]),
-  );
+  Widget build(BuildContext context) => BuyRights.of(context).write
+      ? IconButton(
+          tooltip: 'Put on the list to buy',
+          icon: const Icon(Icons.add_shopping_cart_rounded, size: 20),
+          onPressed: () => putOnList(context, [product]),
+        )
+      : const SizedBox.shrink();
 }
 
 class _StockInButton extends StatelessWidget {
@@ -230,7 +231,7 @@ class _StockInButton extends StatelessWidget {
     onPressed: () =>
         Navigator.pushNamed(context, AppRoutes.stockIn, arguments: product),
     icon: const Icon(Icons.add_rounded, size: 18),
-    label: const Text('Stock In'),
+    label: const Text('Goods came in'),
   );
 }
 
@@ -259,7 +260,7 @@ class _LowStockCard extends StatelessWidget {
         children: [
           Expanded(child: StockMeter.of(product, height: 8)),
           const SizedBox(width: 4),
-          _ShareButton(product: product),
+          _ToBuyButton(product: product),
           if (canAdd) _StockInButton(product: product),
         ],
       ),

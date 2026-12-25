@@ -49,16 +49,21 @@ InvoiceModel _invoice({
   required DateTime due,
   double amountDue = 500,
   InvoiceStatus status = InvoiceStatus.sent,
+  InvoiceType type = InvoiceType.sales,
+  int daysToPay = 30,
+  String name = 'Acme',
 }) {
   return InvoiceModel(
     id: id,
+    invoiceType: type,
     invoiceNumber: 'INV-$id',
     customerId: 'cust',
-    customerName: 'Acme',
+    customerName: type == InvoiceType.purchase ? '' : name,
+    vendorName: type == InvoiceType.purchase ? name : '',
     status: status,
     amountDue: amountDue,
-    grandTotal: 500,
-    invoiceDate: due.subtract(const Duration(days: 30)),
+    grandTotal: amountDue,
+    invoiceDate: due.subtract(Duration(days: daysToPay)),
     dueDate: due,
     createdAt: _now,
     updatedAt: _now,
@@ -329,7 +334,8 @@ void main() {
       );
 
       expect(results.map((c) => c.entityId), ['overdue']);
-      expect(results.single.message, 'Acme · 12 days late');
+      expect(results.single.title, 'Acme has ₹500 left to pay');
+      expect(results.single.message, '12 days late · INV-overdue');
     });
 
     test('nobody is late on the day itself', () {
@@ -344,13 +350,76 @@ void main() {
       );
 
       final said = {for (final c in results) c.entityId: (c.title, c.message)};
-      expect(said['today'], ('Invoice INV-today is due today', 'Acme'));
-      expect(said['yesterday'], (
-        'Invoice INV-yesterday is late',
-        'Acme · 1 day late',
+      expect(said['today'], (
+        'Acme has ₹500 left to pay',
+        'Today is the day · INV-today',
       ));
+      expect(said['yesterday']!.$2, '1 day late · INV-yesterday');
       // 39 hours, and two days on the calendar.
-      expect(said['evening']!.$2, 'Acme · 2 days late');
+      expect(said['evening']!.$2, '2 days late · INV-evening');
+    });
+
+    test('goods given on credit without a day to pay are not late', () {
+      final results = _engine.scan(
+        now: _now,
+        invoices: [
+          _invoice(id: 'a', due: DateTime(2026, 3, 1), daysToPay: 0),
+          _invoice(id: 'b', due: DateTime(2026, 3, 15, 8), daysToPay: 0),
+          _invoice(id: 'c', due: DateTime(2026, 3, 2), daysToPay: 1),
+        ],
+      );
+      expect(results.map((c) => c.entityId), ['c']);
+    });
+
+    test('money to get and money to give are told apart', () {
+      final results = _engine.scan(
+        now: _now,
+        invoices: [
+          _invoice(id: 'get', due: DateTime(2026, 3, 12), name: 'Ramesh'),
+          _invoice(
+            id: 'give',
+            due: DateTime(2026, 3, 12),
+            type: InvoiceType.purchase,
+            name: 'Gupta Traders',
+          ),
+          for (final type in [
+            InvoiceType.creditNote,
+            InvoiceType.proforma,
+            InvoiceType.deliveryChallan,
+            InvoiceType.debitNote,
+          ])
+            _invoice(id: type.name, due: DateTime(2026, 3, 12), type: type),
+        ],
+      );
+      expect(
+        {for (final c in results) c.entityId: c.title},
+        {
+          'get': 'Ramesh has ₹500 left to pay',
+          'give': 'Pay Gupta Traders ₹500',
+        },
+      );
+    });
+
+    test('many of each kind become one line for each kind', () {
+      final results = _engine.scan(
+        now: _now,
+        config: const AlertScanConfig(symbol: r'$'),
+        invoices: [
+          for (var i = 0; i < 7; i++)
+            _invoice(id: 'get$i', due: DateTime(2026, 3, 12)),
+          for (var i = 0; i < 6; i++)
+            _invoice(
+              id: 'give$i',
+              due: DateTime(2026, 3, 12),
+              type: InvoiceType.purchase,
+            ),
+        ],
+      );
+      expect(results.map((c) => c.title), [
+        r'7 bills are late, $3,500 in all',
+        r'Pay 6 supplier bills, $3,000 in all',
+      ]);
+      expect(results.map((c) => c.id).toSet(), hasLength(2));
     });
   });
 

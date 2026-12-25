@@ -35,7 +35,7 @@ void main() {
     grandTotal: total,
     amountPaid: paid,
     amountDue: total - paid,
-    invoiceDate: today.subtract(const Duration(days: 30)),
+    invoiceDate: today.subtract(const Duration(days: 100)),
     dueDate: due ?? today.add(const Duration(days: 15)),
     createdAt: today,
     updatedAt: today,
@@ -160,6 +160,22 @@ void main() {
       expect(exposure.reason, 'The oldest bill is 70 days late.');
       expect(exposure.oldestOverdueDays, 70);
       expect(exposure.overdueAmount, 500);
+    });
+
+    test('an old bill without an agreed day is not late', () {
+      // Every new shop has 0 days to pay. After two months the counter refused
+      // people who had never been told a day.
+      final exposure = CreditControlService.exposureFor(
+        customer: customer(limit: 100000),
+        invoices: [
+          invoice(total: 500, due: today.subtract(const Duration(days: 100))),
+        ],
+        asOf: today,
+      );
+      expect(exposure.outstanding, 500);
+      expect(exposure.overdueAmount, 0);
+      expect(exposure.oldestOverdueDays, 0);
+      expect(exposure.verdict, CreditVerdict.ok);
     });
 
     test('a month overdue warns', () {

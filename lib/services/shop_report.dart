@@ -2,14 +2,19 @@ import 'dart:math' as math;
 
 import '../models/expense_model.dart';
 import '../models/invoice_model.dart';
+import '../models/khata_model.dart';
 import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 import '../utils/date_formats.dart';
+import '../utils/gone_without_bill.dart';
+import '../utils/goods_count.dart';
 import '../utils/invoice_search.dart';
 import '../utils/invoice_tax_split.dart';
 import '../utils/report_range.dart';
 import 'expense_summary_service.dart';
+import 'order_goods_billed.dart';
 import 'profit_loss_summary.dart';
+import 'shop_money.dart';
 
 /// What one thing in a list came to: an item, a customer, a helper, an hour.
 class ReportRow {
@@ -18,8 +23,19 @@ class ReportRow {
   final String id;
   String name;
 
-  /// Pieces, or bills where a list counts those.
+  /// How many of its own unit, which can be grams. For adding up and comparing
+  /// there is [pieces].
   int count = 0;
+
+  /// What an item is counted in. Empty for a customer, a helper or a bill.
+  String unit = '';
+
+  /// How much went, with a kilo or a litre as one piece.
+  double pieces = 0;
+
+  /// The same in words: `63`, or `12.5 kg` for an item that is weighed.
+  String get amount =>
+      unit.isEmpty ? '${roundCount(pieces)}' : goodsCount(unit, count);
 
   /// What customers paid, tax included, less what they got back.
   double sold = 0;
@@ -30,8 +46,9 @@ class ReportRow {
   final Set<String> _bills = {};
   int get bills => _bills.length;
 
-  void _add(SaleLine line, {bool countPieces = true}) {
-    if (countPieces) count += line.quantity;
+  void _add(SaleLine line, double fair) {
+    count += line.quantity;
+    pieces += fair;
     sold += line.paid;
     profit += line.profit;
     if (line.cost == null || (line.cost == 0 && line.productId.isNotEmpty)) {
@@ -88,6 +105,7 @@ class ShopReport {
     required this.cost,
     required this.damageLoss,
     required this.damagePieces,
+    required this.letGo,
     required this.expenses,
     required this.salesWithoutCost,
     required this.oldLines,
@@ -113,6 +131,7 @@ class ShopReport {
     Iterable<StockTransactionModel> transactions = const [],
     Iterable<ProductModel> products = const [],
     List<ExpenseModel> expenses = const [],
+    Iterable<ReceiptModel> slips = const [],
     bool costsIncludeTax = false,
   }) {
     final productsById = {for (final p in products) p.id: p};
@@ -132,13 +151,6 @@ class ShopReport {
       }
       if (i.isDraft || i.isCancelled) continue;
       if (!i.isSales && !i.isCreditNote) continue;
-      // Money counts on the day it changed hands, not the day of the bill: old
-      // credit paid today is today's money.
-      for (final p in i.payments) {
-        if (!range.contains(p.date) || p.amount == 0) continue;
-        final into = i.isSales ? received : givenBack;
-        into[p.method] = (into[p.method] ?? 0) + p.amount;
-      }
       if (!range.contains(i.invoiceDate)) continue;
       if (i.isSales) {
         sales.add(i);
@@ -153,15 +165,42 @@ class ShopReport {
       }
     }
 
+    // Money counts on the day it changed hands, not the day of the bill: old
+    // credit paid today is today's money.
+    for (final m in shopMoney(
+      bills: invoices,
+      slips: slips,
+      when: range.contains,
+    )) {
+      if (m.what == MoneyFor.supplier) continue;
+      final into = m.amount > 0 ? received : givenBack;
+      into[m.way] = (into[m.way] ?? 0) + m.amount.abs();
+    }
+    var letGo = 0.0;
+    for (final slip in slips) {
+      if (!slip.stands || !range.contains(slip.date)) continue;
+      // What a supplier lets go is less to pay for the shop.
+      letGo += slip.side == KhataSide.customer ? slip.letGo : -slip.letGo;
+    }
+
     final stockOuts = <StockTransactionModel>[];
+    final history = transactions.toList();
+    final onABill = countedWithTheirBill(history, invoices);
     var damageLoss = 0.0;
-    var damagePieces = 0;
-    for (final t in transactions) {
+    var damaged = 0.0;
+    for (final t in history) {
       if (!range.contains(t.date)) continue;
       if (t.type == TransactionType.stockOut) {
-        stockOuts.add(t);
+        if (!mayBeASale(t)) continue;
+        final left = t.quantity - (onABill[t] ?? 0);
+        if (left > 0) {
+          stockOuts.add(left == t.quantity ? t : t.copyWith(quantity: left));
+        }
       } else if (t.type == TransactionType.damage) {
-        damagePieces += t.quantity;
+        damaged += fairCount(
+          productsById[t.productId]?.baseUnit ?? '',
+          t.quantity,
+        );
         damageLoss +=
             t.quantity *
             (t.unitCostAtSale ?? productsById[t.productId]?.costPrice ?? 0);
@@ -224,15 +263,20 @@ class ShopReport {
         final product = productsById[line.productId];
         final document = line.document;
         final name = product?.name ?? line.productName;
-        row(
-          'products',
-          line.productId.isEmpty ? name : line.productId,
-          name,
-        )._add(line);
+        final unit = product?.baseUnit ?? '';
+        final fair = fairCount(unit, line.quantity);
+        row('products', line.productId.isEmpty ? name : line.productId, name)
+          ..unit = unit
+          .._add(line, fair);
         final kind = product?.kindLabel ?? 'No category';
-        row('kinds', kind, kind)._add(line);
+        row('kinds', kind, kind)._add(line, fair);
         final brand = (product?.company ?? '').trim();
-        row('brands', brand, brand.isEmpty ? 'No brand' : brand)._add(line);
+        // "Tata", "TATA" and "tata" are one maker.
+        row(
+          'brands',
+          brand.toLowerCase(),
+          brand.isEmpty ? 'No company' : brand,
+        )._add(line, fair);
         pointAt(line.date)?.profit += line.profit;
         if (document == null) {
           withoutBill += line.paid;
@@ -247,15 +291,15 @@ class ShopReport {
           'customers',
           bill.customerId,
           known ? bill.customerName : 'Walk-in customers',
-        )._add(line);
+        )._add(line, fair);
         final helper = bill.createdByName.trim();
         row(
           'helpers',
           bill.createdBy,
           helper.isEmpty ? 'Not known' : helper,
-        )._add(line);
+        )._add(line, fair);
         if (document.isSales) {
-          row('bills', document.id, document.invoiceNumber)._add(line);
+          row('bills', document.id, document.invoiceNumber)._add(line, fair);
         }
       },
     );
@@ -283,7 +327,8 @@ class ShopReport {
       revenue: summary.revenue,
       cost: summary.cost,
       damageLoss: damageLoss,
-      damagePieces: damagePieces,
+      damagePieces: roundCount(damaged),
+      letGo: letGo,
       expenses: ExpenseSummaryService.summarise(
         expenses,
         from: range.from,
@@ -326,6 +371,11 @@ class ShopReport {
   final double cost;
   final double damageLoss;
   final int damagePieces;
+
+  /// What the shop let go: "leave it, the last 50". The bills were sold for
+  /// their full price, so it is lost on the day it was let go. Below 0 when
+  /// suppliers let go more.
+  final double letGo;
   final ExpenseSummary expenses;
 
   /// How much of [revenue] has no buying price saved.
@@ -366,11 +416,20 @@ class ShopReport {
   double totalOf(ReportPoint p) => countsStock ? p.withoutBill : p.sold;
 
   double get grossProfit => revenue - cost;
-  double get netProfit => grossProfit - damageLoss - expenses.netCost;
+  double get netProfit => grossProfit - damageLoss - letGo - expenses.netCost;
   double get averageBill => bills == 0 ? 0 : sold / bills;
   double get margin => revenue <= 0 ? 0 : grossProfit / revenue * 100;
   double get receivedTotal => received.values.fold(0, (a, b) => a + b);
   double get givenBackTotal => givenBack.values.fold(0, (a, b) => a + b);
+
+  /// [received], less what was given back the same way: the parts of the one
+  /// figure the pages call "Money received".
+  Map<String, double> get moneyIn => {
+    for (final method in {...received.keys, ...givenBack.keys})
+      if ((received[method] ?? 0) - (givenBack[method] ?? 0) case final v
+          when v.abs() > 0.005)
+        method: v,
+  };
 
   /// Profit is only as good as the buying prices.
   bool get profitIsRough => salesWithoutCost > 0.5 || oldLines > 0;
@@ -436,38 +495,35 @@ class ShopReport {
     }
 
     if (before != null && before.products.isNotEmpty) {
-      final was = {for (final p in before.products) p.id: p.count};
+      final was = {for (final p in before.products) p.id: p};
+      final now = {for (final p in products) p.id: p};
       ReportRow? riser;
       ReportRow? faller;
-      var most = 0, least = 0;
-      for (final p in products) {
-        final change = p.count - (was[p.id] ?? 0);
-        if (change > most) (riser, most) = (p, change);
-        if (change < least) (faller, least) = (p, change);
-      }
-      // Items that did not sell at all now are not in the list any more.
-      final now = {for (final p in products) p.id};
-      for (final p in before.products) {
-        if (now.contains(p.id)) continue;
-        if (-p.count < least) (faller, least) = (p, -p.count);
+      var most = 0.0, least = 0.0;
+      // Items that did not sell at all now are only in the list before.
+      for (final id in {...now.keys, ...was.keys}) {
+        final change = (now[id]?.pieces ?? 0) - (was[id]?.pieces ?? 0);
+        if (change > most) (riser, most) = (now[id], change);
+        if (change < least) (faller, least) = (now[id] ?? was[id], change);
       }
       if (riser != null && most >= 5) {
         out.add(
           ReportNote(
             ReportNoteKind.up,
-            '${riser.name} is going faster: ${riser.count} sold, '
-            '${riser.count - most} before.',
+            '${riser.name} is going faster: ${riser.amount} sold, '
+            '${was[riser.id]?.amount ?? 'none'} before.',
             productId: riser.id,
           ),
         );
       }
       if (faller != null && least <= -5) {
-        final left = (was[faller.id] ?? 0) + least;
+        final left = now[faller.id];
         out.add(
           ReportNote(
             ReportNoteKind.down,
-            '${faller.name} is going slower: ${left <= 0 ? 'none' : left} '
-            'sold, ${was[faller.id]} before.',
+            '${faller.name} is going slower: '
+            '${left == null || left.count <= 0 ? 'none' : left.amount} '
+            'sold, ${was[faller.id]!.amount} before.',
             productId: faller.id,
           ),
         );

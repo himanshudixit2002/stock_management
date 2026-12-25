@@ -20,10 +20,12 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../services/unit_conversion_planner.dart';
+import '../../utils/category_tree.dart';
 import '../../utils/desk.dart';
 import '../../utils/currency.dart';
 import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/new_names.dart';
 import '../../utils/price_change.dart';
 import '../../utils/product_hints.dart';
 import '../../utils/product_look.dart';
@@ -275,6 +277,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   Future<void> _pickCategory() async {
     final categories = context.read<CategoryProvider>();
+    final tree = CategoryTree(_categories(categories));
     final canMake =
         context.read<AuthProvider>().currentUser?.hasPermission(
           AppPermissions.manageCategories,
@@ -287,8 +290,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       addNewLabel: canMake ? 'Make a new category' : null,
       addNewValue: canMake ? _addNew : null,
       items: [
-        for (final c in _categories(categories))
-          PickerItem(value: c.id, label: c.name, icon: Icons.category_rounded),
+        for (final c in tree.inOrder)
+          PickerItem(
+            value: c.id,
+            label: c.name,
+            subtitle: switch (tree.parentOf(c.id)) {
+              final big? => 'On ${big.name}',
+              null => null,
+            },
+            icon: Icons.category_rounded,
+          ),
       ],
     );
     if (result == null || !mounted) return;
@@ -299,25 +310,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       });
       return;
     }
-    final user = context.read<AuthProvider>().currentUser;
-    CategoryModel? made;
-    await showAddNameDialog(
-      context,
-      title: 'New category',
-      labelText: 'Category name',
-      onAdd: (name) async {
-        made = await categories.addCategory(
-          name,
-          userId: user?.uid ?? '',
-          userName: user?.name ?? '',
-        );
-        return made != null;
-      },
-    );
+    final made = await askNewCategory(context);
     if (made == null || !mounted) return;
     setState(() {
       _newCategory = made;
-      _categoryId = made!.id;
+      _categoryId = made.id;
       _ownCategory = true;
     });
   }
@@ -329,9 +326,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (!provider.categories.any((c) => c.id == made.id)) made,
   ];
 
-  String? _categoryName(CategoryProvider provider) => _categories(
-    provider,
-  ).where((c) => c.id == _categoryId).map((c) => c.name).firstOrNull;
+  String? _categoryName(CategoryProvider provider) => _category(provider)?.name;
+
+  /// The one that is chosen. None when somebody deleted it in the meantime.
+  CategoryModel? _category(CategoryProvider provider) =>
+      _categories(provider).where((c) => c.id == _categoryId).firstOrNull;
 
   Future<void> _pickFrom({
     required String title,
@@ -339,27 +338,22 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     required List<String> options,
     required String? selected,
     required IconData icon,
-    required Future<bool> Function(String name) add,
+    required Future<String?> Function(BuildContext context) ask,
     required ValueChanged<String> onPicked,
   }) async {
+    // Offered to somebody who may not, it always ended with "Already exists".
+    final may = mayAddMakerOrSize(context);
     var result = await showSearchablePicker(
       context: context,
       title: title,
       selectedValue: selected,
-      addNewLabel: addLabel,
-      addNewValue: _addNew,
+      addNewLabel: may ? addLabel : null,
+      addNewValue: may ? _addNew : null,
       items: [
         for (final o in options) PickerItem(value: o, label: o, icon: icon),
       ],
     );
-    if (result == _addNew && mounted) {
-      result = await showAddNameDialog(
-        context,
-        title: addLabel,
-        labelText: 'Name',
-        onAdd: add,
-      );
-    }
+    if (result == _addNew && mounted) result = await ask(context);
     if (result == null || !mounted) return;
     setState(() => onPicked(result!));
   }
@@ -416,11 +410,22 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final now = DateTime.now();
     final count = _canAddStock ? int.tryParse(_count.text) ?? 0 : 0;
     final place = _place ?? defaultStockLocation(settings);
+    final categories = context.read<CategoryProvider>();
+    // While they are not here, what the product has is all there is to know.
+    final category =
+        _category(categories) ??
+        (categories.idsIfLoaded == null && old != null && _categoryId != null
+            ? CategoryModel(
+                id: old.categoryId,
+                name: old.categoryName,
+                createdAt: now,
+              )
+            : null);
     return ProductModel(
       id: old?.id ?? '',
       name: _name.text.trim(),
-      categoryId: _categoryId ?? '',
-      categoryName: _categoryName(context.read<CategoryProvider>()) ?? '',
+      categoryId: category?.id ?? '',
+      categoryName: category?.name ?? '',
       company: _company ?? '',
       size: _size ?? '',
       quantity: old?.quantity ?? count,
@@ -438,9 +443,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       heldLocationQuantities: old?.heldLocationQuantities ?? const {},
       description: _description.text.trim(),
       lowStockThreshold: int.tryParse(_lowStock.text) ?? _lowStockDefault,
-      costPrice: _read(_cost),
-      sellingPrice: _read(_price),
-      mrp: _read(_mrp),
+      costPrice: typedPrice(_cost, old?.costPrice ?? 0),
+      sellingPrice: typedPrice(_price, old?.sellingPrice ?? 0),
+      mrp: typedPrice(_mrp, old?.mrp ?? 0),
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
       createdBy: old?.createdBy ?? userId,
@@ -461,6 +466,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           ? !_useRule
           : widget.product?.customConversion ?? false,
       unitsConvertedAt: old?.unitsConvertedAt,
+      racks: old?.racks ?? const {},
     );
   }
 
@@ -832,9 +838,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Widget _prices(BuildContext context) {
     final symbol = Money.symbolOf(context);
     final price = _read(_price);
+    final costs = context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
+    final cost = costs ? _read(_cost) : 0.0;
     final ideas = price > 0
         ? const <double>[]
-        : priceIdeas(_read(_cost), mrp: _read(_mrp));
+        : priceIdeas(cost, mrp: _read(_mrp));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -850,17 +858,19 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 onChanged: () => setState(() {}),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: MoneyField(
-                fieldKey: const Key('form-cost'),
-                controller: _cost,
-                label: 'You buy at',
-                symbol: symbol,
-                textInputAction: TextInputAction.next,
-                onChanged: () => setState(() {}),
+            if (costs) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: MoneyField(
+                  fieldKey: const Key('form-cost'),
+                  controller: _cost,
+                  label: 'You buy at',
+                  symbol: symbol,
+                  textInputAction: TextInputAction.next,
+                  onChanged: () => setState(() {}),
+                ),
               ),
-            ),
+            ],
           ],
         ),
         ComingAndGoing(
@@ -889,11 +899,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 ],
               ),
             ],
-            if (price > 0 && (_read(_cost) > 0 || _read(_mrp) > 0)) ...[
+            if (price > 0 && (cost > 0 || _read(_mrp) > 0)) ...[
               const SizedBox(height: 10),
               EarningsLine(
                 price: price,
-                cost: _read(_cost),
+                cost: cost,
                 mrp: _read(_mrp),
                 unit: _baseUnit,
               ),
@@ -979,33 +989,33 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               onChanged: () => setState(() {}),
             ),
           _PickField(
-            label: 'Brand',
+            label: 'Company',
             value: _company,
-            hint: 'Which company makes it?',
+            hint: 'Who makes it: Tata, Parle',
             icon: Icons.business_rounded,
             onTap: () => _pickFrom(
-              title: 'Brand',
-              addLabel: 'Add a new brand',
+              title: 'Company',
+              addLabel: 'Add a new company',
               options: settings.companies,
               selected: _company,
               icon: Icons.business_rounded,
-              add: settings.addCompany,
+              ask: askNewCompany,
               onPicked: (v) => _company = v,
             ),
             onClear: () => setState(() => _company = null),
           ),
           _PickField(
-            label: 'Sub-category',
+            label: 'Size or type',
             value: _size,
-            hint: 'Size, type or colour',
+            hint: 'XL, 500 g, red',
             icon: Icons.label_rounded,
             onTap: () => _pickFrom(
-              title: 'Sub-category',
-              addLabel: 'Add a new sub-category',
+              title: 'Size or type',
+              addLabel: 'Add a new size or type',
               options: settings.sizes,
               selected: _size,
               icon: Icons.label_rounded,
-              add: settings.addSize,
+              ask: askNewSize,
               onPicked: (v) => _size = v,
             ),
             onClear: () => setState(() => _size = null),
@@ -1415,7 +1425,7 @@ class _MoreSwitch extends StatelessWidget {
                   ),
                   if (!open)
                     Text(
-                      'Barcode, MRP, brand, tax, packs, low stock limit',
+                      'Barcode, MRP, company, tax, packs, low stock limit',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.textTer(context),

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../config/theme.dart';
 import '../../../models/customer_model.dart';
 import '../../../providers/customer_provider.dart';
+import '../../../services/phone_book.dart';
+import '../../../utils/same_person.dart';
 import '../../../utils/validators.dart';
 import 'pos_ui.dart';
 
@@ -18,7 +20,7 @@ class PosCustomerSheet extends StatefulWidget {
     required this.symbol,
     required this.duesOf,
     required this.canAdd,
-    required this.online,
+    this.canEdit = false,
     required this.createdBy,
     required this.createdByName,
     this.selectedId = '',
@@ -31,7 +33,9 @@ class PosCustomerSheet extends StatefulWidget {
   final String symbol;
   final double Function(String customerId) duesOf;
   final bool canAdd;
-  final bool online;
+
+  /// Then somebody who was hidden is in the lists again once they are chosen.
+  final bool canEdit;
   final String createdBy;
   final String createdByName;
   final String selectedId;
@@ -59,10 +63,11 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
   static String _digits(String text) => text.replaceAll(RegExp(r'\D'), '');
 
   List<CustomerModel> _matches() {
-    final all = widget.customers.activeCustomers;
     final text = _search.text.trim().toLowerCase();
+    final all = widget.customers.toChoose(text);
     if (text.isEmpty) return all.take(50).toList();
-    final digits = _digits(text);
+    // With +91 or a nought before it, it is the same number.
+    final digits = _digits(cleanPhone(text));
     bool byPhone(CustomerModel c) =>
         digits.length >= 3 && _digits(c.phone).contains(digits);
     return all
@@ -74,6 +79,28 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
         )
         .take(50)
         .toList();
+  }
+
+  /// Hidden people who come again are no longer hidden.
+  void _choose(CustomerModel customer) {
+    if (!customer.isActive && widget.canEdit) {
+      unawaited(widget.customers.setHidden(customer.id, hidden: false));
+    }
+    Navigator.pop(context, customer);
+  }
+
+  Future<void> _fromPhoneBook() async {
+    try {
+      final person = await pickFromPhoneBook();
+      if (person == null || !mounted) return;
+      setState(() {
+        if (person.name.trim().isNotEmpty) _name.text = person.name.trim();
+        _phone.text = cleanPhone(person.phone);
+        _problem = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _problem = 'Could not open the phone book.');
+    }
   }
 
   void _startAdding() {
@@ -90,23 +117,22 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
   Future<void> _save() async {
     if (_saving) return;
     final name = _name.text.trim();
-    final phone = _phone.text.trim();
+    final phone = cleanPhone(_phone.text);
     final problem = name.isEmpty
         ? 'Enter the customer\'s name.'
-        : validateRequiredPhone(phone);
+        : validatePhone(phone);
     if (problem != null) {
       setState(() => _problem = problem);
       return;
     }
     // The same person under a second record is how dues get split and missed.
-    final digits = _digits(phone);
-    final same = widget.customers.activeCustomers
-        .where((c) => _digits(c.phone) == digits)
-        .firstOrNull;
-    if (same != null) {
-      Navigator.pop(context, same);
-      return;
-    }
+    final number = lastTen(phone);
+    final same = number.isEmpty
+        ? null
+        : widget.customers.customers
+              .where((c) => lastTen(c.phone) == number)
+              .firstOrNull;
+    if (same != null) return _choose(same);
     setState(() {
       _saving = true;
       _problem = null;
@@ -169,8 +195,8 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) {
                   if (matches.isNotEmpty) {
-                    Navigator.pop(context, matches.first);
-                  } else if (widget.canAdd && widget.online) {
+                    _choose(matches.first);
+                  } else if (widget.canAdd) {
                     _startAdding();
                   }
                 },
@@ -187,16 +213,12 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
                   if (widget.canAdd)
                     ListTile(
                       key: const Key('pos-customer-new'),
-                      enabled: widget.online,
                       leading: const Icon(Icons.person_add_alt_1_rounded),
                       title: Text(
                         typed.isEmpty ? 'New customer' : 'Add "$typed"',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: widget.online
-                          ? null
-                          : const Text('Available when you are back online'),
                       onTap: _startAdding,
                     ),
                   if (widget.selectedId.isNotEmpty)
@@ -247,20 +269,31 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
         ),
       ),
       title: Text(customer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: customer.phone.isEmpty ? null : Text(customer.phone),
+      subtitle: customer.phone.isEmpty && customer.isActive
+          ? null
+          : Text(
+              [
+                if (customer.phone.isNotEmpty) customer.phone,
+                if (!customer.isActive) 'Hidden',
+              ].join(', '),
+            ),
       trailing: customer.id == widget.selectedId
           ? Icon(Icons.check_rounded, color: AppTheme.primary(context))
-          : (dues > 0
+          : (dues.abs() >= 0.005
                 ? Text(
-                    'Owes ${shortMoney(widget.symbol, dues)}',
+                    dues > 0
+                        ? 'Owes ${shortMoney(widget.symbol, dues)}'
+                        : '${shortMoney(widget.symbol, -dues)} with you',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.warning(context),
+                      color: dues > 0
+                          ? AppTheme.warning(context)
+                          : AppTheme.success(context),
                     ),
                   )
                 : null),
-      onTap: () => Navigator.pop(context, customer),
+      onTap: () => _choose(customer),
     );
   }
 
@@ -296,7 +329,16 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(
+            labelText: 'Name',
+            suffixIcon: hasPhoneBook
+                ? IconButton(
+                    tooltip: 'From the phone book',
+                    icon: const Icon(Icons.contacts_rounded),
+                    onPressed: _fromPhoneBook,
+                  )
+                : null,
+          ),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -304,7 +346,10 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
           controller: _phone,
           keyboardType: TextInputType.phone,
           onSubmitted: (_) => _save(),
-          decoration: const InputDecoration(labelText: 'Phone number'),
+          decoration: const InputDecoration(
+            labelText: 'Phone number',
+            helperText: 'Without it you cannot send them a bill.',
+          ),
         ),
       ],
     ),

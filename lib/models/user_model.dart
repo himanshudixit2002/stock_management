@@ -149,10 +149,19 @@ class UserModel {
   Map<String, bool> get effectivePermissions {
     if (isAdmin) return AppPermissions.allTrue();
     if (_resolvedPermissions != null) return _resolvedPermissions!;
-    return {...defaultPermissions, ...permissions};
+    final all = {...defaultPermissions, ...permissions};
+    if (!permissions.containsKey(AppPermissions.viewCosts)) {
+      all.remove(AppPermissions.viewCosts);
+      all[AppPermissions.viewCosts] = AppPermissions.costsIn(all);
+    }
+    return all;
   }
 
   bool hasPermission(String key) => effectivePermissions[key] ?? false;
+
+  /// Sees what goods cost, what they earn and what the stock is worth. The one
+  /// question to ask before any page, file or message shows one of them.
+  bool get seesCosts => hasPermission(AppPermissions.viewCosts);
 
   bool hasAnyPermission(List<String> keys) => keys.any((k) => hasPermission(k));
 

@@ -145,7 +145,7 @@ class SupportScreen extends StatelessWidget {
     (
       'How do I add a new product?',
       'Go to Products and press the + button. You can make a video of your '
-          'shelves, take a photo of a supplier bill, use an Excel file, or '
+          'shelves, take a photo of a supplier bill, bring your own list, or '
           'type it in.',
     ),
     (
@@ -155,19 +155,20 @@ class SupportScreen extends StatelessWidget {
     ),
     (
       'How do I move stock from one place to another?',
-      'Open Transfer from the home screen. Choose the product, from where, to '
-          'where and how many.',
+      'Open "Send to another place". Say from where, to where, and what goes. '
+          'The other side opens the parcel and counts it.',
     ),
     (
       'Can I take my data out?',
-      'Yes. Go to Settings > Import, export and tools, and choose "Export to '
-          'Excel". You can save products, stock changes, categories or a full '
-          'report.',
+      'Yes. Go to Settings > Lists and tools, and choose "Take your list out". '
+          'You can save products, customers, suppliers, the bills of a month, '
+          'or everything in one Excel file.',
     ),
     (
       'How do I bring in products from Excel?',
-      'Go to Settings > Import, export and tools, and choose "Import from '
-          'Excel". Download our file, fill it, then upload it.',
+      'Go to Settings > Lists and tools, and choose "Bring your list". Choose '
+          'your own file, as it is. You see everything before it is saved, and '
+          'you can take it back later.',
     ),
     (
       'How do I delete my account?',

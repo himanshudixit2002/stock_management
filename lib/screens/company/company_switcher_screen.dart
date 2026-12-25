@@ -2,9 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/role_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/role_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
@@ -18,6 +21,8 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 import '../settings/settings_page_shell.dart';
+import 'invite_code_dialog.dart';
+import 'unsent_bills.dart';
 
 class CompanySwitcherScreen extends StatefulWidget {
   const CompanySwitcherScreen({super.key});
@@ -31,11 +36,27 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
   bool _loadingMeta = false;
   Map<String, String> _joinCodes = {};
   Set<String> _creatorCompanyIds = {};
+  UnsentBills _unsent = const UnsentBills([]);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSwitcherMeta());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSwitcherMeta();
+      _loadUnsent();
+    });
+  }
+
+  Future<void> _loadUnsent() async {
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null) return;
+    final unsent = await UnsentBills.load(
+      mine: {
+        user.companyId,
+        for (final m in user.companyMemberships) m.companyId,
+      }..remove(''),
+    );
+    if (mounted) setState(() => _unsent = unsent);
   }
 
   Future<void> _loadSwitcherMeta() async {
@@ -94,12 +115,12 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final m = await auth.createNewCompany(name);
     if (!mounted) return;
     if (m != null) {
-      showSuccessSnackBar(context, 'Created "$name"');
+      showSuccessSnackBar(context, '"$name" is ready');
       await _loadSwitcherMeta();
     } else {
       showErrorSnackBar(
         context,
-        auth.errorMessage ?? 'Could not create company',
+        auth.errorMessage ?? 'Could not make the shop.',
       );
     }
   }
@@ -114,91 +135,14 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final ok = await auth.joinCompany(code);
     if (!mounted) return;
     if (ok) {
-      showSuccessSnackBar(context, 'Joined company');
+      showSuccessSnackBar(
+        context,
+        'You are in ${auth.currentUser?.companyName ?? 'the shop'}',
+      );
       await _loadSwitcherMeta();
     } else {
       showErrorSnackBar(context, auth.errorMessage ?? 'Could not join');
     }
-  }
-
-  void _showInviteCodeDialog(BuildContext context) async {
-    final auth = context.read<AuthProvider>();
-    final code = await auth.generateInviteCode();
-    if (!mounted) return;
-    if (code == null) {
-      showErrorSnackBar(context, auth.errorMessage ?? 'Could not make code');
-      return;
-    }
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: const Text('Invite code (7 days)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'This code works for 7 days. For a code that always works, use the '
-              'company code on each business card.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            Material(
-              color: AppTheme.well(ctx),
-              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-              child: Tooltip(
-                message: 'Copy the code',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: code));
-                    showSuccessSnackBar(ctx, 'Code copied to clipboard');
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 16,
-                    ),
-                    // Smaller letters rather than half a code.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          Text(
-                            code,
-                            style: TextStyle(
-                              fontFamily: AppTheme.displayFamily,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 6,
-                              color: AppTheme.primary(ctx),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Icon(
-                            Icons.copy_rounded,
-                            size: 20,
-                            color: AppTheme.primary(ctx),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _ensureCodeForCompany(
@@ -209,12 +153,12 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final code = await auth.ensurePermanentJoinCodeForCompany(companyId);
     if (!mounted) return;
     if (code != null) {
-      showSuccessSnackBar(context, 'Company code created');
+      showSuccessSnackBar(context, 'Your shop has a code now');
       await _loadSwitcherMeta();
     } else {
       showErrorSnackBar(
         context,
-        auth.errorMessage ?? 'Could not create company code',
+        auth.errorMessage ?? 'Could not make a shop code.',
       );
     }
   }
@@ -224,10 +168,9 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Make a new company code?'),
+        title: const Text('Make a new shop code?'),
         content: const Text(
-          'The old company code will stop working. New people must use the '
-          'new code.',
+          'The old one lets nobody in any more. New people need the new code.',
         ),
         actions: [
           TextButton(
@@ -247,7 +190,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final code = await auth.regeneratePermanentJoinCode();
     if (!mounted) return;
     if (code != null) {
-      showSuccessSnackBar(context, 'New company code: $code');
+      showSuccessSnackBar(context, 'New shop code: $code');
       await _loadSwitcherMeta();
     } else {
       showErrorSnackBar(
@@ -261,9 +204,9 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Leave Company?'),
-        content: Text(
-          'Leave "${membership.companyName}"? You will not be able to see its data.',
+        title: Text('Leave ${membership.companyName}?'),
+        content: const Text(
+          'You will not see it any more. To come back you need a new invite.',
         ),
         actions: [
           TextButton(
@@ -304,9 +247,23 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final user = auth.currentUser;
-    final companyName = user?.companyName ?? 'Unknown Company';
-    final memberships = user?.companyMemberships ?? [];
     final activeId = user?.companyId ?? '';
+    final companyName = user?.companyName ?? 'Your shop';
+    final roles = context.watch<RoleProvider>();
+    // The code lets anybody in, so it is for those who may let somebody in. It
+    // stood here for every helper, with "It always works" beside it.
+    bool mayAdd(String companyId, String role) => companyId == activeId
+        ? user?.hasPermission(AppPermissions.manageUsers) ?? false
+        : role == 'admin' || role == 'owner';
+    // Only this shop's own roles are known here. "Staff" for a cashier of
+    // another shop would be wrong, so then there is no word.
+    String roleName(String companyId, String roleId, String role) =>
+        companyId == activeId
+        ? roles.nameOf(roleId, role: role)
+        : roleId.isEmpty
+        ? UserModel.labelOfRole(role)
+        : RoleModel.readyName(roleId);
+    final memberships = user?.companyMemberships ?? [];
     final side = Responsive.horizontalPadding(context);
     final mine = [
       if (activeId.isEmpty && user != null)
@@ -315,11 +272,12 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           auth,
           hasOtherWorkspaces: memberships.isNotEmpty,
         ),
+      if (!_unsent.isEmpty) UnsentBillsPanel(_unsent),
       if (activeId.isNotEmpty || memberships.isNotEmpty) ...[
         SectionHeader(
           title: memberships.length > 1 || activeId.isEmpty
-              ? 'Your companies'
-              : 'Your company',
+              ? 'Your shops'
+              : 'Your shop',
         ),
         const SizedBox(height: 4),
       ],
@@ -333,9 +291,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
               context,
               companyId: user.companyId,
               name: companyName,
-              role: user.role,
+              role: roleName(user.companyId, user.roleId, user.role),
               isActive: true,
               isCreator: _creatorCompanyIds.contains(user.companyId),
+              mayAdd: mayAdd(user.companyId, user.role),
               permanentCode: _joinCodes[user.companyId],
               onTap: null,
               onLeave: null,
@@ -351,9 +310,17 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
               context,
               companyId: entry.value.companyId,
               name: entry.value.companyName,
-              role: entry.value.role,
+              // The list on the account can be older than the role itself.
+              role: entry.value.companyId == activeId
+                  ? roleName(activeId, user!.roleId, user.role)
+                  : roleName(
+                      entry.value.companyId,
+                      entry.value.roleId,
+                      entry.value.role,
+                    ),
               isActive: entry.value.companyId == activeId,
               isCreator: _creatorCompanyIds.contains(entry.value.companyId),
+              mayAdd: mayAdd(entry.value.companyId, entry.value.role),
               permanentCode: _joinCodes[entry.value.companyId],
               onTap: entry.value.companyId == activeId
                   ? null
@@ -372,7 +339,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     ];
     final more = [
       const SectionHeader(
-        title: 'More than one company?',
+        title: 'More than one shop?',
         subtitle: 'One account is enough for all of them.',
       ),
       const SizedBox(height: 4),
@@ -381,14 +348,14 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           AppListRow(
             icon: Icons.add_business_rounded,
             accent: AppTheme.successColor,
-            title: 'Create New Company',
-            subtitle: 'It gets its own stock, bills and staff',
+            title: 'Open one more shop',
+            subtitle: 'It gets its own stock, bills and people',
             onTap: () => _showCreateCompanyDialog(context),
           ),
           AppListRow(
             icon: Icons.group_add_rounded,
             accent: AppTheme.infoColor,
-            title: 'Join Another Company',
+            title: 'Join another shop',
             subtitle: 'With a code from the people there',
             onTap: () => _showJoinCompanyDialog(context),
           ),
@@ -399,7 +366,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     return AppScreenScaffold(
       icon: Icons.business_rounded,
       iconColor: AppTheme.indigoColor,
-      title: 'Company',
+      title: 'Your shops',
       constrainWidth: false,
       maxWidth: settingsWidth,
       actions: [
@@ -408,11 +375,11 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           tooltip: 'Load codes again',
           onPressed: _loadingMeta ? null : () => _loadSwitcherMeta(),
         ),
-        if (user?.isAdmin == true)
+        if (activeId.isNotEmpty && mayAdd(activeId, user?.role ?? ''))
           IconButton(
-            icon: const Icon(Icons.share_rounded),
-            tooltip: 'Invite code (7 days)',
-            onPressed: () => _showInviteCodeDialog(context),
+            icon: const Icon(Icons.person_add_rounded),
+            tooltip: 'Invite somebody',
+            onPressed: () => showInviteCode(context),
           ),
       ],
       body: Stack(
@@ -451,7 +418,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Switching business…',
+                          'Opening the shop…',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -488,7 +455,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "You're not in a business",
+              "You're not in a shop",
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
@@ -506,9 +473,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             ],
             Text(
               hasOtherWorkspaces
-                  ? 'Pick one of your businesses, join another with a code from its '
-                        'admin, or make your own.'
-                  : 'Join a business with a code from its admin, or make your own.',
+                  ? 'Open one of your shops, join another with a code from the '
+                        'people there, or open your own.'
+                  : 'Join a shop with a code from the people there, or open your '
+                        'own.',
               style: TextStyle(
                 fontSize: 13,
                 color: AppTheme.textSec(context),
@@ -543,6 +511,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     required String role,
     required bool isActive,
     required bool isCreator,
+    required bool mayAdd,
     String? permanentCode,
     VoidCallback? onTap,
     VoidCallback? onLeave,
@@ -594,10 +563,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                                 'You are here',
                                 color: AppTheme.successColor,
                               ),
-                            StatusBadge(
-                              UserModel.labelOfRole(role),
-                              color: AppTheme.primaryColor,
-                            ),
+                            if (role.isNotEmpty)
+                              StatusBadge(role, color: AppTheme.primaryColor),
                           ],
                         ),
                       ],
@@ -611,20 +578,20 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                       PopupMenuItem(
                         value: () {
                           Clipboard.setData(ClipboardData(text: companyId));
-                          showSuccessSnackBar(context, 'Company ID copied');
+                          showSuccessSnackBar(context, 'ID copied');
                         },
                         child: const Text('Copy the ID for support'),
                       ),
-                      if (isCreator && isActive && hasCode)
+                      if (mayAdd && isActive && hasCode)
                         PopupMenuItem(
                           value: () => _confirmRegeneratePermanentCode(context),
-                          child: const Text('Make a new company code'),
+                          child: const Text('Make a new shop code'),
                         ),
                       if (onLeave != null)
                         PopupMenuItem(
                           value: onLeave,
                           child: Text(
-                            'Leave company',
+                            'Leave this shop',
                             style: TextStyle(color: AppTheme.danger(context)),
                           ),
                         ),
@@ -632,8 +599,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              if (hasCode) ...[
+              if (mayAdd) const SizedBox(height: 14),
+              if (mayAdd && hasCode) ...[
                 Container(
                   padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
                   decoration: BoxDecoration(
@@ -646,7 +613,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Company code', style: quiet),
+                            Text('Shop code', style: quiet),
                             Text(
                               code,
                               style: AppTheme.display(
@@ -659,10 +626,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Copy company code',
+                        tooltip: 'Copy the shop code',
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: code));
-                          showSuccessSnackBar(context, 'Company code copied');
+                          showSuccessSnackBar(context, 'Shop code copied');
                         },
                         icon: const Icon(Icons.copy_rounded, size: 20),
                       ),
@@ -671,20 +638,19 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'People who work here join with this code. It always works.',
+                  'Whoever types this code into the app is in your shop. Give it '
+                  'only to people you know. When you remove somebody, you get a '
+                  'new code.',
                   style: quiet,
                 ),
-              ] else if (isCreator)
+              ] else if (mayAdd && isCreator)
                 OutlinedButton.icon(
                   onPressed: () => _ensureCodeForCompany(context, companyId),
                   icon: const Icon(Icons.vpn_key_rounded, size: 18),
-                  label: const Text('Make company code'),
+                  label: const Text('Make a shop code'),
                 )
-              else
-                Text(
-                  'No company code yet. Ask the business owner to make one.',
-                  style: quiet,
-                ),
+              else if (mayAdd)
+                Text('No shop code yet. The owner can make one.', style: quiet),
               if (!isActive && onTap != null) ...[
                 const SizedBox(height: 12),
                 OutlinedButton(
@@ -727,7 +693,7 @@ class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
     return AlertDialog(
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 440),
-      title: const Text('Create New Company'),
+      title: const Text('Open one more shop'),
       content: TextField(
         controller: _nameCtrl,
         autofocus: true,
@@ -736,8 +702,8 @@ class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
         scrollPadding: const EdgeInsets.only(bottom: 100),
         onSubmitted: (_) => _submit(),
         decoration: const InputDecoration(
-          labelText: 'Company Name',
-          hintText: 'e.g. My Warehouse',
+          labelText: 'Name of the shop',
+          hintText: 'e.g. Sharma Kirana 2',
         ),
       ),
       actions: [
@@ -748,7 +714,7 @@ class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
         ElevatedButton(
           style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
           onPressed: _submit,
-          child: const Text('Create'),
+          child: const Text('Open'),
         ),
       ],
     );
@@ -782,23 +748,18 @@ class _JoinCompanyDialogState extends State<_JoinCompanyDialog> {
     return AlertDialog(
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 440),
-      title: const Text('Join Company'),
+      title: const Text('Join another shop'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Enter a 6-character code. You can use either:',
-            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '• Company code: always works. Share it with your team.\n• Invite '
-            'code: works for 7 days. An admin gives it.',
+            'Ask the owner of that shop for a code. It has 6 letters and '
+            'numbers.',
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               height: 1.45,
-              color: AppTheme.textPri(context),
+              color: AppTheme.textSec(context),
             ),
           ),
           const SizedBox(height: 16),

@@ -1,10 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
+import '../utils/racks.dart';
 
 class CategoryModel {
   final String id;
   final String name;
   final String description;
+
+  /// The big category this small one is part of: "Cream" in "Biscuits". Empty
+  /// for a category of its own. Never more than these two levels, see
+  /// `CategoryTree`, which also knows what an app from before this field did.
+  final String parentId;
+
+  /// On which rack it stands, by place: `{'Shop': 'A3'}`.
+  Map<String, String> get racks => PlaceNames.now.racks(_racks);
+  final Map<String, String> _racks;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String createdBy;
@@ -16,13 +27,16 @@ class CategoryModel {
     required this.id,
     required this.name,
     this.description = '',
+    this.parentId = '',
+    Map<String, String> racks = const {},
     required this.createdAt,
     DateTime? updatedAt,
     this.createdBy = '',
     this.createdByName = '',
     this.updatedBy = '',
     this.updatedByName = '',
-  }) : updatedAt = updatedAt ?? createdAt;
+  }) : updatedAt = updatedAt ?? createdAt,
+       _racks = racks;
 
   factory CategoryModel.fromMap(Map<String, dynamic> map, String docId) {
     final created = safeTimestamp(map['createdAt']);
@@ -31,6 +45,8 @@ class CategoryModel {
       id: docId,
       name: safeString(map['name']),
       description: safeString(map['description']),
+      parentId: safeString(map['parentId']),
+      racks: racksFrom(map['racks']),
       createdAt: created,
       updatedAt: updated,
       createdBy: safeString(map['createdBy']),
@@ -44,6 +60,8 @@ class CategoryModel {
     return {
       'name': name,
       'description': description,
+      if (parentId.isNotEmpty) 'parentId': parentId,
+      if (racks.isNotEmpty) 'racks': racks,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
       'createdBy': createdBy,
@@ -57,6 +75,8 @@ class CategoryModel {
     String? id,
     String? name,
     String? description,
+    String? parentId,
+    Map<String, String>? racks,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
@@ -68,6 +88,8 @@ class CategoryModel {
       id: id ?? this.id,
       name: name ?? this.name,
       description: description ?? this.description,
+      parentId: parentId ?? this.parentId,
+      racks: racks ?? this.racks,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,

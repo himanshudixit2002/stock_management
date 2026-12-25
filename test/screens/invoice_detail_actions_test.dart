@@ -68,14 +68,12 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('Print and Share PDF are visible beside WhatsApp', (
-    tester,
-  ) async {
+  testWidgets('print and PDF are visible beside WhatsApp', (tester) async {
     await open(tester, invoice);
 
-    expect(find.byTooltip('Print Invoice'), findsOneWidget);
-    expect(find.byTooltip('Share PDF'), findsOneWidget);
-    expect(find.byTooltip('Share on WhatsApp'), findsOneWidget);
+    for (final what in ['WhatsApp', 'PDF', 'Print']) {
+      expect(find.text(what).hitTestable(), findsOneWidget, reason: what);
+    }
   });
 
   testWidgets('a draft offers no payment, a bill that is sent does', (
@@ -83,12 +81,13 @@ void main() {
   ) async {
     // The database takes no payment on a draft, so the button ended in an error.
     await open(tester, invoice.copyWith(status: InvoiceStatus.draft));
-    expect(find.textContaining('Record payment'), findsNothing);
-    await tester.tap(find.byTooltip('Invoice actions'));
+    expect(find.textContaining('Take money, '), findsNothing);
+    expect(find.text('Finish this bill'), findsOneWidget);
+    await tester.tap(find.byTooltip('What else can be done'));
     await tester.pumpAndSettle();
-    expect(find.text('Record Payment'), findsNothing);
+    expect(find.text('Take money'), findsNothing);
 
     await open(tester, invoice.copyWith(status: InvoiceStatus.sent));
-    expect(find.textContaining('Record payment'), findsOneWidget);
+    expect(find.textContaining('Take money, '), findsOneWidget);
   });
 }

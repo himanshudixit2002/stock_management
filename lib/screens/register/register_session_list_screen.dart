@@ -10,8 +10,10 @@ import '../../providers/register_session_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/default_location.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/money_input.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/animations.dart';
@@ -30,7 +32,10 @@ import '../billing/widgets/desk_tools.dart';
 
 /// Till shifts: what is open now, and what every past shift counted.
 class RegisterSessionListScreen extends StatefulWidget {
-  const RegisterSessionListScreen({super.key});
+  const RegisterSessionListScreen({super.key, this.tabs});
+
+  /// The other ways to look into the Day book, of which this is one.
+  final Widget? tabs;
 
   @override
   State<RegisterSessionListScreen> createState() =>
@@ -53,9 +58,8 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
   }
 
   Future<void> _openShift() async {
-    final registers = context.read<SettingsProvider>().locations;
     final nameController = TextEditingController(
-      text: registers.isNotEmpty ? registers.first : 'Main',
+      text: defaultStockLocation(context.read<SettingsProvider>()),
     );
     final floatController = TextEditingController();
 
@@ -83,10 +87,12 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
                 ),
                 const SizedBox(height: 14),
                 TextField(
+                  key: const Key('shift-float'),
                   controller: floatController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: amountInput,
                   decoration: InputDecoration(
                     labelText: 'Cash in the drawer now',
                     prefixText: '${Money.symbolOf(context, listen: false)} ',
@@ -106,7 +112,7 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
     );
 
     final registerName = nameController.text.trim();
-    final float = double.tryParse(floatController.text.trim()) ?? 0;
+    final float = readAmount(floatController.text) ?? 0;
     if (confirmed != true || !mounted) return;
 
     final user = context.read<AuthProvider>().currentUser;
@@ -132,7 +138,7 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewRegisterSessions,
-      featureName: 'Register Shifts',
+      featureName: 'Shifts',
       child: Builder(builder: _buildContent),
     );
   }
@@ -152,7 +158,7 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.savings_rounded,
-      title: 'Register Shifts',
+      title: widget.tabs == null ? 'Shifts' : 'Day book',
       subtitle: open.isEmpty ? 'No shift open' : '${open.length} open',
       isLoading: provider.isLoading && provider.sessions.isEmpty,
       floatingActionButton: canManage && provider.sessions.isNotEmpty
@@ -169,6 +175,10 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                 children: [
+                  if (widget.tabs case final tabs?) ...[
+                    tabs,
+                    const SizedBox(height: 12),
+                  ],
                   if (provider.errorMessage != null)
                     ProviderErrorBanner(
                       message: provider.errorMessage!,
@@ -257,6 +267,16 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.tabs case final tabs?)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.horizontalPadding(context),
+              0,
+              Responsive.horizontalPadding(context),
+              10,
+            ),
+            child: tabs,
+          ),
         if (provider.errorMessage case final error?)
           ProviderErrorBanner(message: error, onDismiss: provider.clearError),
         Expanded(

@@ -37,14 +37,7 @@ void main() {
     amountDue: total - paid,
     payments: paid <= 0
         ? const []
-        : [
-            PaymentRecord(
-              id: 'p',
-              amount: paid,
-              date: opened,
-              method: method,
-            ),
-          ],
+        : [PaymentRecord(id: 'p', amount: paid, date: opened, method: method)],
     invoiceDate: opened,
     dueDate: opened,
     createdAt: opened,
@@ -111,7 +104,10 @@ void main() {
       expect(tally.expectedCash, 1200);
     });
 
-    test('only invoices stamped with this shift are counted', () {
+    test('a bill of another counter is not counted, and one without a shift '
+        'is', () {
+      // Rung up by a helper, or on the page New invoice. Its cash lies in the
+      // only drawer there is.
       final tally = RegisterTallyService.tally(
         session: session(),
         invoices: [
@@ -120,8 +116,8 @@ void main() {
           sale(total: 5555, paid: 5555, sessionId: ''),
         ],
       );
-      expect(tally.invoiceCount, 1);
-      expect(tally.cashTakings, 1000);
+      expect(tally.invoiceCount, 2);
+      expect(tally.cashTakings, 6555);
     });
 
     test('a cancelled invoice is ignored', () {

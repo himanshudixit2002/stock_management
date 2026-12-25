@@ -1,29 +1,58 @@
+import '../models/day_closing_model.dart';
+import '../models/drawer_move_model.dart';
 import '../models/expense_model.dart';
 import '../models/invoice_model.dart';
+import '../models/khata_model.dart';
+import '../models/pos_cart.dart' show roundMoney;
 import '../models/register_session_model.dart';
+import '../utils/currency.dart';
+import '../utils/date_formats.dart';
+import 'shop_money.dart';
 
-enum DayBookEntryKind { saleReceipt, purchasePayment, expense, cashIn, cashOut }
-
+/// One line of the Day book.
 class DayBookEntry {
-  const DayBookEntry({
-    required this.timestamp,
-    required this.kind,
-    required this.title,
-    required this.subtitle,
-    required this.account,
-    required this.inflow,
-    required this.outflow,
-  });
+  const DayBookEntry(this.move);
 
-  final DateTime timestamp;
-  final DayBookEntryKind kind;
-  final String title;
-  final String subtitle;
-  final String account;
-  final double inflow;
-  final double outflow;
+  final MoneyMove move;
 
-  double get net => inflow - outflow;
+  DateTime get timestamp => move.at;
+  String get account => move.way;
+
+  /// Only carried from the drawer to the bank or home, or back. It is in the
+  /// book, and neither came in nor was spent.
+  bool get isMoved => move.isMoved;
+
+  double get inflow => isMoved || move.amount < 0 ? 0 : move.amount;
+  double get outflow => isMoved || move.amount > 0 ? 0 : -move.amount;
+
+  String get title => switch (move.what) {
+    // A money slip has a name and no number: it can pay five bills.
+    MoneyFor.bill || MoneyFor.oldBill =>
+      move.title.isEmpty ? 'Old credit paid' : 'Bill ${move.title}',
+    MoneyFor.givenBack => 'Given back, ${move.title}',
+    MoneyFor.kept =>
+      move.amount > 0 ? 'Kept for a customer' : 'Given back to a customer',
+    MoneyFor.supplier when move.title.isNotEmpty =>
+      'Supplier bill ${move.title}',
+    MoneyFor.supplier =>
+      move.amount > 0 ? 'Back from a supplier' : 'Paid a supplier',
+    MoneyFor.expense => move.title,
+    MoneyFor.putIn => 'Change put in the drawer',
+    MoneyFor.home => 'Taken home',
+    MoneyFor.bank => 'To the bank',
+    MoneyFor.unsaid =>
+      '${move.amount > 0 ? 'Cash put in' : 'Cash taken out'}, ${move.title}',
+  };
+
+  /// Who it was, or what was written with it.
+  String get subtitle => switch (move.what) {
+    MoneyFor.expense => move.note.isNotEmpty ? move.note : move.who,
+    _ when move.who.isNotEmpty => move.who,
+    MoneyFor.bill ||
+    MoneyFor.oldBill ||
+    MoneyFor.givenBack => DayBookService.accountLabel(move.way),
+    _ => move.note,
+  };
 }
 
 class AccountBalance {
@@ -53,35 +82,30 @@ class DayBookReport {
   final List<DayBookEntry> entries;
   final List<AccountBalance> accounts;
 
-  double get totalInflow => entries.fold(0.0, (s, e) => s + e.inflow);
-  double get totalOutflow => entries.fold(0.0, (s, e) => s + e.outflow);
-  double get netFlow => totalInflow - totalOutflow;
+  double get totalInflow =>
+      roundMoney(entries.fold(0.0, (s, e) => s + e.inflow));
+  double get totalOutflow =>
+      roundMoney(entries.fold(0.0, (s, e) => s + e.outflow));
+  double get netFlow => roundMoney(totalInflow - totalOutflow);
+
+  /// What was carried home, to the bank, or into the drawer.
+  Map<MoneyFor, double> get moved {
+    final out = <MoneyFor, double>{};
+    for (final e in entries) {
+      if (!e.isMoved) continue;
+      out[e.move.what] = (out[e.move.what] ?? 0) + e.move.amount.abs();
+    }
+    return out;
+  }
 }
 
-/// Pure daily ledger combining invoice payments, operating expenses, and POS
-/// register cash drops/payouts — no second collection needed.
+/// All money of one day, from the list every page reads: see [shopMoney].
 class DayBookService {
   DayBookService._();
 
-  static const List<String> standardAccounts = [
-    'cash',
-    'upi',
-    'card',
-    'bank',
-    'cheque',
-  ];
+  static const List<String> standardAccounts = payWays;
 
-  static String normalizeAccount(String raw) {
-    final s = raw.trim().toLowerCase();
-    if (s.isEmpty) return 'cash';
-    if (s.contains('upi')) return 'upi';
-    if (s.contains('card')) return 'card';
-    if (s.contains('bank') || s.contains('neft') || s.contains('rtgs')) {
-      return 'bank';
-    }
-    if (s.contains('cheq')) return 'cheque';
-    return 'cash';
-  }
+  static String normalizeAccount(String raw) => payWayOf(raw);
 
   static String accountLabel(String key) => switch (key) {
     'cash' => 'Cash',
@@ -92,119 +116,87 @@ class DayBookService {
     _ => key,
   };
 
-  static bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
   static DayBookReport build({
     required DateTime date,
     required List<InvoiceModel> invoices,
     required List<ExpenseModel> expenses,
     List<RegisterSessionModel> sessions = const [],
+    List<DrawerMove> notes = const [],
+    List<ReceiptModel> slips = const [],
+    List<DayClosing> closings = const [],
     Map<String, double> openingBalances = const {},
   }) {
-    final entries = <DayBookEntry>[];
-    final inflowByAccount = <String, double>{};
-    final outflowByAccount = <String, double>{};
-
-    void addAccountFlow(String account, double inflow, double outflow) {
-      if (inflow > 0) {
-        inflowByAccount[account] = (inflowByAccount[account] ?? 0) + inflow;
-      }
-      if (outflow > 0) {
-        outflowByAccount[account] = (outflowByAccount[account] ?? 0) + outflow;
-      }
+    final entries = [
+      for (final move in shopMoney(
+        bills: invoices,
+        expenses: expenses,
+        shifts: sessions,
+        notes: notes,
+        slips: slips,
+        closings: closings,
+        when: (at) =>
+            at.year == date.year &&
+            at.month == date.month &&
+            at.day == date.day,
+      ))
+        DayBookEntry(move),
+    ];
+    final came = <String, double>{};
+    final went = <String, double>{};
+    for (final e in entries) {
+      came[e.account] = (came[e.account] ?? 0) + e.inflow;
+      went[e.account] = (went[e.account] ?? 0) + e.outflow;
     }
-
-    for (final inv in invoices) {
-      if (inv.isCancelled || inv.isDraft || inv.isNonTaxDocument) continue;
-      for (final p in inv.payments) {
-        if (!_sameDay(p.date, date)) continue;
-        final acct = normalizeAccount(p.method);
-        final isIn = inv.isSales;
-        entries.add(
-          DayBookEntry(
-            timestamp: p.date,
-            kind: isIn
-                ? DayBookEntryKind.saleReceipt
-                : DayBookEntryKind.purchasePayment,
-            title: switch (inv.invoiceType) {
-              InvoiceType.sales => 'Bill ${inv.invoiceNumber}',
-              InvoiceType.purchase => 'Supplier bill ${inv.invoiceNumber}',
-              InvoiceType.creditNote => 'Given back, ${inv.invoiceNumber}',
-              _ => '${inv.typeLabel} ${inv.invoiceNumber}',
-            },
-            subtitle: inv.partyName.isNotEmpty
-                ? inv.partyName
-                : accountLabel(acct),
-            account: acct,
-            inflow: isIn ? p.amount : 0,
-            outflow: isIn ? 0 : p.amount,
+    return DayBookReport(
+      date: date,
+      entries: entries,
+      accounts: [
+        for (final way in {
+          ...standardAccounts,
+          ...openingBalances.keys.map(normalizeAccount),
+        })
+          AccountBalance(
+            account: way,
+            opening: openingBalances[way] ?? 0,
+            inflow: roundMoney(came[way] ?? 0),
+            outflow: roundMoney(went[way] ?? 0),
           ),
-        );
-        addAccountFlow(acct, isIn ? p.amount : 0, isIn ? 0 : p.amount);
-      }
-    }
+      ],
+    );
+  }
 
-    for (final exp in expenses) {
-      if (!exp.isPaid || !_sameDay(exp.paidAt ?? exp.expenseDate, date)) {
-        continue;
-      }
-      final acct = normalizeAccount(exp.paymentMethod);
-      entries.add(
-        DayBookEntry(
-          timestamp: exp.paidAt ?? exp.expenseDate,
-          kind: DayBookEntryKind.expense,
-          title: exp.categoryLabel,
-          subtitle: exp.notes.isNotEmpty ? exp.notes : exp.vendorName,
-          account: acct,
-          inflow: 0,
-          outflow: exp.total,
-        ),
-      );
-      addAccountFlow(acct, 0, exp.total);
-    }
-
-    for (final s in sessions) {
-      for (final m in s.movements) {
-        if (!_sameDay(m.at, date)) continue;
-        final isIn = !m.isPayout;
-        final amt = m.amount.abs();
-        entries.add(
-          DayBookEntry(
-            timestamp: m.at,
-            kind: isIn ? DayBookEntryKind.cashIn : DayBookEntryKind.cashOut,
-            title: isIn
-                ? 'Cash put in, ${s.registerName}'
-                : 'Cash taken out, ${s.registerName}',
-            subtitle: m.reason,
-            account: 'cash',
-            inflow: isIn ? amt : 0,
-            outflow: isIn ? 0 : amt,
-          ),
-        );
-        addAccountFlow('cash', isIn ? amt : 0, isIn ? 0 : amt);
-      }
-    }
-
-    entries.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
-    final keys = <String>{
-      ...standardAccounts,
-      ...openingBalances.keys.map(normalizeAccount),
-      ...inflowByAccount.keys,
-      ...outflowByAccount.keys,
-    };
-    final accounts = keys
-        .map(
-          (k) => AccountBalance(
-            account: k,
-            opening: openingBalances[k] ?? 0,
-            inflow: inflowByAccount[k] ?? 0,
-            outflow: outflowByAccount[k] ?? 0,
-          ),
-        )
-        .toList();
-
-    return DayBookReport(date: date, entries: entries, accounts: accounts);
+  /// The day in a few lines, for WhatsApp. What is left out is said, or the
+  /// lines do not add up to the sum above them.
+  static String message(
+    DayBookReport report, {
+    required String shop,
+    required String symbol,
+  }) {
+    const most = 8;
+    String money(double v) => Money.short(symbol, v);
+    final out = [
+      for (final e in report.entries)
+        if (e.outflow > 0) e,
+    ];
+    return [
+      if (shop.isNotEmpty) '*$shop*',
+      'Day book, ${AppDates.of('EEE, d MMM yyyy').format(report.date)}',
+      '',
+      'Money in: ${money(report.totalInflow)}',
+      for (final a in report.accounts)
+        if (a.inflow > 0) '  ${accountLabel(a.account)} ${money(a.inflow)}',
+      'Money out: ${money(report.totalOutflow)}',
+      for (final e in out.take(most)) '  ${e.title} ${money(e.outflow)}',
+      if (out.length > most)
+        '  and ${out.length - most} more, '
+            '${money(out.skip(most).fold(0.0, (sum, e) => sum + e.outflow))}',
+      '*Left of the day: ${money(report.netFlow)}*',
+      for (final MapEntry(key: what, value: sum) in report.moved.entries)
+        '${switch (what) {
+          MoneyFor.home => 'Taken home',
+          MoneyFor.bank => 'To the bank',
+          _ => 'Change put in the drawer',
+        }}: ${money(sum)}',
+    ].join('\n');
   }
 }

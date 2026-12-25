@@ -55,7 +55,7 @@ void main() {
         friendlyError(
           Exception('[cloud_firestore/unavailable] The service is down'),
         ),
-        'Could not reach the server. Check your internet and try again.',
+        'There is no internet now. Try again when it is back.',
       );
     });
 

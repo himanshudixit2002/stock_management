@@ -74,6 +74,11 @@ class ProductLook {
     if (key.isEmpty) return null;
     if (_known.containsKey(key)) return _known[key];
     if (_known.length > 5000) _known.clear();
+    for (final MapEntry(key: toy, value: names) in _wholeNames.entries) {
+      if (!names.any((name) => ' $key '.contains(' $name '))) continue;
+      final (icon, _, _) = _words.firstWhere((w) => w.$2 == toy);
+      return _known[key] = (icon, toy);
+    }
     final words = key
         .split(RegExp(r'[^a-z\u0900-\u097f]+'))
         .where((w) => w.length > 1)
@@ -94,6 +99,30 @@ class ProductLook {
     }
     return _known[key] = found;
   }
+
+  /// Names that say something else than their words: there is no gold in Marie
+  /// Gold and no fruit in Good Day Cashew.
+  static const Map<String, List<String>> _wholeNames = {
+    'biscuit': [
+      'marie gold',
+      'good day',
+      'hide & seek',
+      'hide and seek',
+      'milk bikis',
+      'little hearts',
+      'parle g',
+      'parle-g',
+      'jim jam',
+      'dark fantasy',
+      'krack jack',
+      'nutri choice',
+    ],
+    'shampoo': ['clinic plus', 'head & shoulders', 'head and shoulders'],
+    'toothpaste': ['close up', 'dabur red', 'oral b'],
+    'detergent': ['surf excel', 'tide plus', 'active wheel'],
+    'noodles': ['top ramen', 'yippee'],
+    'chai': ['red label', 'taj mahal', 'wagh bakri', 'tata gold'],
+  };
 
   /// Words for things, never for how they are packed: "box", "pack" and "cream"
   /// are in the names of too many other things, and the last word wins.
@@ -247,6 +276,7 @@ class ProductLook {
         'agarbatti',
         'incense',
         'matchbox',
+        'matches',
         'candle',
         'diya',
         'dhoop',
@@ -321,7 +351,16 @@ class ProductLook {
     (
       Icons.cleaning_services_rounded,
       'spray',
-      ['cleaner', 'phenyl', 'harpic', 'lizol', 'dishwash', 'vim', 'household'],
+      [
+        'cleaner',
+        'cleaning',
+        'phenyl',
+        'harpic',
+        'lizol',
+        'dishwash',
+        'vim',
+        'household',
+      ],
     ),
     (
       Icons.cleaning_services_rounded,
@@ -419,7 +458,7 @@ class ProductLook {
         'footwear',
       ],
     ),
-    (Icons.watch_rounded, 'watch', ['watch', 'ghadi']),
+    (Icons.watch_rounded, 'watch', ['watch', 'watches', 'ghadi']),
     (
       Icons.diamond_rounded,
       'ring',
@@ -551,7 +590,15 @@ class ProductLook {
     (
       Icons.bed_rounded,
       'bed',
-      ['bed', 'mattress', 'pillow', 'bedsheet', 'blanket'],
+      [
+        'bed',
+        'mattress',
+        'mattresses',
+        'bedroom',
+        'pillow',
+        'bedsheet',
+        'blanket',
+      ],
     ),
     (
       Icons.kitchen_rounded,

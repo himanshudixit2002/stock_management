@@ -8,6 +8,26 @@ abstract class UserFacingException implements Exception {
   String get message;
 }
 
+/// Nobody answered in time. It may be written, or not.
+class SlowInternetException implements UserFacingException {
+  const SlowInternetException();
+
+  @override
+  String get message =>
+      'The internet is slow, so this is not sure yet. Press again to look. It is '
+      'written only once.';
+
+  @override
+  String toString() => message;
+}
+
+/// [work], or a word about it after a quarter of a minute. Only for work that
+/// writes the same thing once, however often it is sent.
+Future<T> orSaySlow<T>(Future<T> work) => work.timeout(
+  const Duration(seconds: 15),
+  onTimeout: () => throw const SlowInternetException(),
+);
+
 /// A message fit to show a person for [error].
 ///
 /// Messages the app wrote for people are shown as written: a plan cap, an
@@ -41,7 +61,7 @@ String friendlyError(
   if (msg.contains('network') ||
       msg.contains('unavailable') ||
       msg.contains('timeout')) {
-    return 'Could not reach the server. Check your internet and try again.';
+    return 'There is no internet now. Try again when it is back.';
   }
   if (msg.contains('quota') || msg.contains('resource-exhausted')) {
     return 'The app is very busy now. Try again later.';

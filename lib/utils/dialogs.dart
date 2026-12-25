@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
+import '../services/unsent_changes.dart';
 import '../widgets/animations.dart';
 import 'desk.dart';
+import 'same_name.dart';
 
 /// Rounded corner radius shared by all app dialogs (Playful Professional spec).
 const double _kDialogRadius = 20;
@@ -173,18 +178,185 @@ double? _snackWidth(BuildContext context) =>
     ? 460
     : null;
 
+/// The message that lies above a sheet, when there is one.
+OverlayEntry? _above;
+
+/// A snack bar lies on the page, and a sheet or a question lies over the page. Asked
+/// for from inside one of those the message was under it: somebody pressed, nothing
+/// happened, and nobody could read why. There it comes above.
+///
+/// False where nothing covers the page. Then it is a snack bar like any other.
+bool _showAbove(
+  BuildContext context,
+  Widget content, {
+  required Color color,
+  Duration duration = const Duration(seconds: 4),
+}) {
+  final route = ModalRoute.of(context);
+  // One that has just been closed covers nothing any more.
+  if (route is! PopupRoute || !route.isActive) return false;
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return false;
+  _above?.remove();
+  late final OverlayEntry entry;
+  void remove() {
+    if (_above != entry) return;
+    _above = null;
+    entry.remove();
+  }
+
+  _above = entry = OverlayEntry(
+    builder: (_) => _AboveSheet(
+      color: color,
+      duration: duration,
+      onOver: remove,
+      onGone: () {
+        if (_above == entry) _above = null;
+      },
+      child: content,
+    ),
+  );
+  overlay.insert(entry);
+  return true;
+}
+
+class _AboveSheet extends StatefulWidget {
+  const _AboveSheet({
+    required this.color,
+    required this.duration,
+    required this.onOver,
+    required this.onGone,
+    required this.child,
+  });
+
+  final Color color;
+  final Duration duration;
+
+  /// Its time is over, or it was tapped.
+  final VoidCallback onOver;
+
+  /// The app was closed around it.
+  final VoidCallback onGone;
+  final Widget child;
+
+  @override
+  State<_AboveSheet> createState() => _AboveSheetState();
+}
+
+class _AboveSheetState extends State<_AboveSheet> {
+  late final _clock = Timer(widget.duration, widget.onOver);
+
+  @override
+  void initState() {
+    super.initState();
+    _clock;
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    widget.onGone();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 16,
+    right: 16,
+    // At the top. A sheet has its button at the bottom, and there it would lie
+    // on the very thing one wants to press next.
+    top: 12 + MediaQuery.viewPaddingOf(context).top,
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: reduceMotion(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          builder: (_, t, child) => Opacity(
+            opacity: t,
+            child: Transform.translate(
+              offset: Offset(0, -12 * (1 - t)),
+              child: child,
+            ),
+          ),
+          child: Semantics(
+            liveRegion: true,
+            container: true,
+            child: Material(
+              color: widget.color,
+              shape: _snackShape,
+              elevation: 6,
+              child: InkWell(
+                customBorder: _snackShape,
+                onTap: widget.onOver,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  child: widget.child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Above the [foot] of a page that has its own buttons there. A message on top of
+/// them takes the next tap for itself.
+EdgeInsets? _snackMargin(BuildContext context, double foot) {
+  if (foot <= 0) return null;
+  final width = _snackWidth(context);
+  final side = width == null
+      ? 15.0
+      : math.max(15.0, (MediaQuery.sizeOf(context).width - width) / 2);
+  return EdgeInsets.fromLTRB(side, 5, side, foot + 10);
+}
+
 void showErrorSnackBar(
   BuildContext context,
   String message, {
   VoidCallback? onRetry,
+  double foot = 0,
 }) {
   final cs = Theme.of(context).colorScheme;
+  final words = _snackContent(Icons.error_outline_rounded, message, cs.onError);
+  if (_showAbove(
+    context,
+    onRetry == null
+        ? words
+        : Row(
+            children: [
+              Expanded(child: words),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: cs.onError),
+                onPressed: () {
+                  _above?.remove();
+                  _above = null;
+                  onRetry();
+                },
+                child: const Text('RETRY'),
+              ),
+            ],
+          ),
+    color: cs.error,
+  )) {
+    return;
+  }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: _snackContent(Icons.error_outline_rounded, message, cs.onError),
+      content: words,
       backgroundColor: cs.error,
       behavior: SnackBarBehavior.floating,
-      width: _snackWidth(context),
+      margin: _snackMargin(context, foot),
+      width: foot > 0 ? null : _snackWidth(context),
       shape: _snackShape,
       action: onRetry != null
           ? SnackBarAction(
@@ -197,15 +369,27 @@ void showErrorSnackBar(
   );
 }
 
-void showSuccessSnackBar(BuildContext context, String message) {
+void showSuccessSnackBar(
+  BuildContext context,
+  String message, {
+  double foot = 0,
+}) {
   // The green is dark by day and light by night, and so are the words on it.
   final ink = AppTheme.isDark(context) ? AppTheme.toyInk : Colors.white;
+  if (_showAbove(
+    context,
+    _snackContent(Icons.check_circle_rounded, message, ink),
+    color: AppTheme.success(context),
+  )) {
+    return;
+  }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: _snackContent(Icons.check_circle_rounded, message, ink),
       backgroundColor: AppTheme.success(context),
       behavior: SnackBarBehavior.floating,
-      width: _snackWidth(context),
+      margin: _snackMargin(context, foot),
+      width: foot > 0 ? null : _snackWidth(context),
       shape: _snackShape,
     ),
   );
@@ -215,8 +399,17 @@ void showInfoSnackBar(
   BuildContext context,
   String message, {
   Duration duration = const Duration(seconds: 4),
+  double foot = 0,
 }) {
   final cs = Theme.of(context).colorScheme;
+  if (_showAbove(
+    context,
+    _snackContent(Icons.info_outline_rounded, message, cs.onInverseSurface),
+    color: cs.inverseSurface,
+    duration: duration,
+  )) {
+    return;
+  }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: _snackContent(
@@ -227,7 +420,8 @@ void showInfoSnackBar(
       backgroundColor: cs.inverseSurface,
       duration: duration,
       behavior: SnackBarBehavior.floating,
-      width: _snackWidth(context),
+      margin: _snackMargin(context, foot),
+      width: foot > 0 ? null : _snackWidth(context),
       shape: _snackShape,
     ),
   );
@@ -236,8 +430,9 @@ void showInfoSnackBar(
 void showUndoSnackBar(
   BuildContext context,
   String message,
-  VoidCallback onUndo,
-) {
+  VoidCallback onUndo, {
+  double foot = 0,
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
@@ -245,10 +440,12 @@ void showUndoSnackBar(
       elevation: 0,
       backgroundColor: Colors.transparent,
       padding: EdgeInsets.zero,
-      margin: _snackWidth(context) == null
-          ? const EdgeInsets.fromLTRB(16, 0, 16, 20)
-          : null,
-      width: _snackWidth(context),
+      margin:
+          _snackMargin(context, foot) ??
+          (_snackWidth(context) == null
+              ? const EdgeInsets.fromLTRB(16, 0, 16, 20)
+              : null),
+      width: foot > 0 ? null : _snackWidth(context),
       clipBehavior: Clip.antiAlias,
       duration: const Duration(seconds: 5),
       behavior: SnackBarBehavior.floating,
@@ -284,13 +481,20 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _duration)
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted) {
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        }
-      })
-      ..forward();
+    _controller =
+        AnimationController(
+            vsync: this,
+            duration: _duration,
+            // It is a clock. With animations switched off on the phone it would run
+            // twenty times as fast, and "Undo" would be gone before anybody saw it.
+            animationBehavior: AnimationBehavior.preserve,
+          )
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed && mounted) {
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            }
+          })
+          ..forward();
   }
 
   @override
@@ -397,9 +601,14 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
   }
 }
 
-/// Shows a dialog with a single text field to add a named item (e.g. location, size).
-/// [onAdd] is called with the trimmed name; return true if added successfully.
-/// Returns the new name on success, null on cancel or if [onAdd] returns false.
+/// Asks for a new name: a place, a company, a size.
+///
+/// Gives back the name to go on with, or null when it was closed. That is the
+/// one that was there already when [names] has it in other letters, and when it
+/// only looks like one of them the person is asked first: three helpers write
+/// one maker in three ways, and from then on it is three makers.
+///
+/// [onAdd] saves it. When it says no, [whyNot] says why.
 Future<String?> showAddNameDialog(
   BuildContext context, {
   required String title,
@@ -407,6 +616,9 @@ Future<String?> showAddNameDialog(
   String hint = '',
   String? Function(String?)? validator,
   required Future<bool> Function(String) onAdd,
+  Iterable<String> names = const [],
+  bool goods = false,
+  String? Function()? whyNot,
 }) {
   return _showAppDialog<String>(
     context,
@@ -416,6 +628,9 @@ Future<String?> showAddNameDialog(
       hint: hint,
       validator: validator,
       onAdd: onAdd,
+      names: names,
+      goods: goods,
+      whyNot: whyNot,
     ),
   );
 }
@@ -427,6 +642,9 @@ class _AddNameDialog extends StatefulWidget {
     required this.hint,
     required this.validator,
     required this.onAdd,
+    required this.names,
+    required this.goods,
+    required this.whyNot,
   });
 
   final String title;
@@ -434,6 +652,9 @@ class _AddNameDialog extends StatefulWidget {
   final String hint;
   final String? Function(String?)? validator;
   final Future<bool> Function(String) onAdd;
+  final Iterable<String> names;
+  final bool goods;
+  final String? Function()? whyNot;
 
   @override
   State<_AddNameDialog> createState() => _AddNameDialogState();
@@ -444,18 +665,33 @@ class _AddNameDialogState extends State<_AddNameDialog> {
   String? _errorText;
   bool _isSaving = false;
 
+  /// One that is there and looks like the one that was typed.
+  String? _twin;
+
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  /// [sure]: it is another one, although it looks like [_twin].
+  Future<void> _submit({bool sure = false}) async {
     if (_isSaving) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _errorText = 'Enter a name');
       return;
+    }
+    if (!sure) {
+      final there = sameNameIn(widget.names, name, goods: widget.goods);
+      if (there != null && sameLetters(there, name)) {
+        Navigator.pop(context, there);
+        return;
+      }
+      if (there != null) {
+        setState(() => _twin = there);
+        return;
+      }
     }
     if (widget.validator != null) {
       final vError = widget.validator!(name);
@@ -465,14 +701,17 @@ class _AddNameDialogState extends State<_AddNameDialog> {
       }
     }
     setState(() => _isSaving = true);
-    final ok = await widget.onAdd(name);
+    // Without internet the answer never comes, and this stood there turning,
+    // with Cancel greyed out.
+    final ok = await UnsentChanges.instance.keep(widget.onAdd(name));
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context, name);
     } else {
       setState(() {
         _isSaving = false;
-        _errorText = 'Already exists';
+        _twin = null;
+        _errorText = widget.whyNot?.call() ?? 'Could not save. Try again.';
       });
     }
   }
@@ -487,39 +726,75 @@ class _AddNameDialogState extends State<_AddNameDialog> {
         side: BorderSide(color: AppTheme.dividerC(context)),
       ),
       title: Text(widget.title),
-      content: TextField(
-        controller: _nameController,
-        autofocus: true,
-        enabled: !_isSaving,
-        textInputAction: TextInputAction.done,
-        scrollPadding: const EdgeInsets.only(bottom: 100),
-        decoration: InputDecoration(
-          labelText: widget.labelText,
-          hintText: widget.hint,
-          errorText: _errorText,
-        ),
-        textCapitalization: TextCapitalization.words,
-        onChanged: (_) {
-          if (_errorText != null) setState(() => _errorText = null);
-        },
-        onSubmitted: (_) => _submit(),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _nameController,
+            autofocus: true,
+            enabled: !_isSaving,
+            textInputAction: TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
+            decoration: InputDecoration(
+              labelText: widget.labelText,
+              hintText: widget.hint,
+              errorText: _errorText,
+              errorMaxLines: 3,
+            ),
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) {
+              if (_errorText == null && _twin == null) return;
+              setState(() => _errorText = _twin = null);
+            },
+            onSubmitted: (_) => _submit(),
+          ),
+          if (_twin case final twin?)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text(
+                'You have $twin already. Is it the same?',
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.35,
+                  color: AppTheme.textPri(context),
+                ),
+              ),
+            ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-          onPressed: _isSaving ? null : _submit,
-          child: _isSaving
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Add'),
-        ),
-      ],
+      actions: _twin == null || _isSaving
+          ? [
+              TextButton(
+                onPressed: _isSaving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(88, 44),
+                ),
+                onPressed: _isSaving ? null : _submit,
+                child: _isSaving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Add'),
+              ),
+            ]
+          : [
+              TextButton(
+                onPressed: () => _submit(sure: true),
+                child: const Text('No, another one'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(88, 44),
+                ),
+                onPressed: () => Navigator.pop(context, _twin),
+                child: Text('Yes, use $_twin'),
+              ),
+            ],
     );
   }
 }

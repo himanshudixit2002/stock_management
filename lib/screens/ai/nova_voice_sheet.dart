@@ -821,6 +821,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   'Nova',

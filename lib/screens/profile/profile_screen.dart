@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/role_provider.dart';
+import '../../utils/person_key.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
@@ -104,23 +107,39 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
           children: [
             KeyedSubtree(
               key: keyFor('account.security'),
-              child: AppListRow(
-                icon: Icons.lock_rounded,
-                accent: AppTheme.indigoColor,
-                title: 'Change password',
-                subtitle: 'Choose a new one for this account',
-                index: 2,
-                highlighted: isFlashing('account.security'),
-                onTap: () => _showChangePasswordSheet(context),
-              ),
+              // The digits of a key are the owner's to change: they are asked for
+              // them when somebody forgets, and have to know them then.
+              child: PersonKey.isKey(user.email)
+                  ? AppListRow(
+                      icon: Icons.vpn_key_rounded,
+                      accent: AppTheme.indigoColor,
+                      title: 'Your six digits',
+                      subtitle: '${auth.askOwner} when you want new ones',
+                      index: 2,
+                      highlighted: isFlashing('account.security'),
+                      showChevron: false,
+                    )
+                  : AppListRow(
+                      icon: Icons.lock_rounded,
+                      accent: AppTheme.indigoColor,
+                      title: 'Change password',
+                      subtitle: 'Choose a new one for this account',
+                      index: 2,
+                      highlighted: isFlashing('account.security'),
+                      onTap: () => _showChangePasswordSheet(context),
+                    ),
             ),
             KeyedSubtree(
               key: keyFor('account.danger'),
               child: AppListRow(
                 icon: Icons.delete_forever_rounded,
                 accent: AppTheme.dangerColor,
-                title: 'Delete account',
-                subtitle: 'Removes your account and data forever',
+                title: PersonKey.isKey(user.email)
+                    ? 'Give the key back'
+                    : 'Delete account',
+                subtitle: PersonKey.isKey(user.email)
+                    ? 'You will not see the shop any more'
+                    : 'Removes your account and data forever',
                 index: 3,
                 highlighted: isFlashing('account.danger'),
                 onTap: () => _showDeleteAccountSheet(context),
@@ -239,7 +258,9 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
             ),
           ),
         const SizedBox(height: 4),
-        StatusBadge(user.roleLabel, color: AppTheme.primaryColor),
+        if (context.watch<RoleProvider>().nameOf(user.roleId, role: user.role)
+            case final role when role.isNotEmpty)
+          StatusBadge(role, color: AppTheme.primaryColor),
       ],
     );
   }
@@ -312,7 +333,10 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
       title: 'About you',
       child: Column(
         children: [
-          _InfoRow(label: 'Email', value: user.email),
+          if (PersonKey.numberOf(user.email) case final number?)
+            _InfoRow(label: 'Key', value: PersonKey.shown(number))
+          else
+            _InfoRow(label: 'Email', value: user.email),
           _InfoRow(
             label: 'Phone',
             value: user.phone.isNotEmpty ? user.phone : 'Not added',
@@ -421,7 +445,8 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                                   } else {
                                     showErrorSnackBar(
                                       context,
-                                      auth.errorMessage ?? 'Failed',
+                                      auth.errorMessage ??
+                                          'Could not change the password.',
                                     );
                                   }
                                   auth.clearError();
@@ -439,9 +464,46 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
     );
   }
 
-  void _showDeleteAccountSheet(BuildContext context) {
+  /// The shops that go with this account: those it opened itself. Being an
+  /// admin of somebody's shop deletes nothing of it, and the text said it did.
+  /// Null when that could not be read.
+  Future<List<String>?> _shopsThatGo(AuthProvider auth, UserModel user) async {
+    final names = {
+      if (user.companyId.isNotEmpty) user.companyId: user.companyName,
+      for (final m in user.companyMemberships) m.companyId: m.companyName,
+    }..remove('');
+    try {
+      final meta = await auth.getCompanySwitcherMeta(names.keys);
+      return [
+        for (final id in meta.creatorCompanyIds)
+          if (names[id] case final name?) name.isEmpty ? 'your shop' : name,
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _whatGoes(List<String>? shops) => switch (shops) {
+    null =>
+      'Your account will be deleted forever. If you opened a shop yourself, it '
+          'is deleted too, with its goods, bills and customers.',
+    [] =>
+      'Your account will be deleted forever. The shop you work in stays as it '
+          'is, and you will not see it again.',
+    _ =>
+      'Your account will be deleted forever, and with it ${shops.join(' and ')}: '
+          'all goods, bills, customers and history.',
+  };
+
+  Future<void> _showDeleteAccountSheet(BuildContext context) async {
     final auth = context.read<AuthProvider>();
     final user = auth.currentUser!;
+    final hasKey = PersonKey.isKey(user.email);
+    final whatGoes = hasKey
+        ? 'The key opens nothing any more. The shop stays as it is. To come '
+              'back you need a new key from the owner.'
+        : _whatGoes(await _shopsThatGo(auth, user));
+    if (!context.mounted) return;
     final passwordCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -457,7 +519,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
             bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
           ),
           child: SlideUpSheet(
-            title: 'Delete account',
+            title: hasKey ? 'Give the key back?' : 'Delete account',
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
               child: Form(
@@ -475,11 +537,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      user.isAdmin
-                          ? 'Your account and ALL company data (products, history, categories, '
-                                'staff accounts) will be deleted forever.'
-                          : 'Your account will be deleted forever. You will not see any '
-                                'company data again.',
+                      whatGoes,
                       style: TextStyle(
                         fontSize: 14,
                         color: AppTheme.textPri(context),
@@ -489,13 +547,16 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     const SizedBox(height: 20),
                     TextFormField(
                       controller: passwordCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Your password',
+                      decoration: InputDecoration(
+                        labelText: hasKey ? 'Your six digits' : 'Your password',
                         helperText: 'So that we know it is you',
                       ),
                       obscureText: true,
+                      keyboardType: hasKey ? TextInputType.number : null,
                       validator: (v) => (v == null || v.isEmpty)
-                          ? 'Password is required'
+                          ? hasKey
+                                ? 'Type your six digits'
+                                : 'Password is required'
                           : null,
                     ),
                     const SizedBox(height: 20),
@@ -549,7 +610,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Text('Delete'),
+                                  : Text(hasKey ? 'Give back' : 'Delete'),
                             ),
                           ),
                         ),

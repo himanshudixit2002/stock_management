@@ -629,6 +629,17 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
               : null,
         ),
         SettingSwitch(
+          icon: Icons.menu_book_rounded,
+          title: 'What they owe, on every bill',
+          subtitle: bs.showDuesOnBill
+              ? 'Under the total: from before, and in all'
+              : 'A bill shows only itself',
+          value: bs.showDuesOnBill,
+          onChanged: can
+              ? (v) => _change((now) => now.copyWith(showDuesOnBill: v))
+              : null,
+        ),
+        SettingSwitch(
           icon: Icons.inventory_2_rounded,
           title: 'Sell even when the app shows none left',
           subtitle: 'For when the shelf has it but the count is old',
@@ -714,7 +725,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
       _section('Orders made by themselves', [
         SettingSwitch(
           icon: Icons.outbox_rounded,
-          title: 'A sales order for every bill',
+          title: 'A customer order for every bill',
           subtitle: 'For shops that check goods going out against orders',
           value: bs.autoCreateSalesOrderForStandaloneSales,
           onChanged: can
@@ -726,8 +737,8 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
         ),
         SettingSwitch(
           icon: Icons.move_to_inbox_rounded,
-          title: 'A purchase order for every supplier bill',
-          subtitle: 'For shops that check goods coming in against orders',
+          title: 'Also write a list for every supplier bill',
+          subtitle: 'Only if you compare each bill with a list',
           value: bs.autoCreatePurchaseOrderForStandaloneBills,
           onChanged: can
               ? (v) => _change(

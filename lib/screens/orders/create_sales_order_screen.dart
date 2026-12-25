@@ -28,6 +28,7 @@ import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/success_overlay.dart';
 import '../../utils/currency.dart';
+import '../../utils/default_location.dart';
 import 'widgets/order_kit.dart';
 
 class CreateSalesOrderScreen extends StatefulWidget {
@@ -161,8 +162,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       updatedAt: now,
     );
 
-    final locations = context.read<SettingsProvider>().locations;
-    final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
+    final defaultLoc = defaultStockLocation(context.read<SettingsProvider>());
     final id = await context.read<SalesOrderProvider>().addOrder(
       order,
       defaultLocation: defaultLoc,
@@ -181,7 +181,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       HapticFeedback.mediumImpact();
       showSuccessOverlay(
         context,
-        message: asDraft ? 'Draft saved' : 'Sales order confirmed',
+        message: asDraft ? 'Draft saved' : 'Customer order confirmed',
       );
       Navigator.pop(context);
     } else {
@@ -207,7 +207,8 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
   void _fill(_SOItemRow item, ProductModel p) {
     item.productId = p.id;
     item.productName = p.name;
-    item.availableStock = p.availableQuantity;
+    // Its goods are kept aside from the shelves, not from a parcel on the way.
+    item.availableStock = p.sellableQuantity;
     item.unit = p.packUnit;
     item.baseUnit = p.baseUnit;
     item.packUnit = p.unitsPerPack > 1 ? p.packUnit : p.baseUnit;
@@ -284,7 +285,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.createSalesOrders,
-      featureName: 'Create Sales Order',
+      featureName: 'New customer order',
       child: Builder(builder: _buildContent),
     );
   }
@@ -316,7 +317,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
 
     return AppScreenScaffold(
       icon: Icons.add_chart_rounded,
-      title: 'New sales order',
+      title: 'New customer order',
       maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,

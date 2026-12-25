@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/pos_cart.dart';
+import '../../../widgets/finished_button.dart';
 import '../../../widgets/pack_quantity_field.dart';
 import '../pos_controller.dart';
 import 'pos_ui.dart';
@@ -294,6 +295,7 @@ class _PosLineEditorState extends State<PosLineEditor> {
                 color: AppTheme.textTer(context),
               ),
             ),
+            FinishedButton(product: product),
           ],
           if (_byAmount) ...[
             const SizedBox(height: 12),

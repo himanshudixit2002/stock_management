@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:stock_management/models/bill_scan_model.dart';
 import 'package:stock_management/services/bill_scan_service.dart';
 
 Future<Map<String, String>> _fakeHeaders() async => const {
@@ -88,79 +87,27 @@ void main() {
     );
   });
 
-  test(
-    'the name on the bill goes along when the owner wrote another',
-    () async {
-      late Map<String, dynamic> sent;
-      final bill = BillScanResult(
-        supplierName: 'OM SAI AGENCIES',
-        billNumber: '7',
-        billDate: '',
-        totalAmount: 0,
-        lines: [],
-      )..supplierName = 'Sai uncle';
-      await _service((request) async {
-        sent = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response('{"success": true, "added": 0}', 200);
-      }).commit(bill);
-      expect(sent['supplier_name'], 'Sai uncle');
-      expect(sent['printed_supplier'], 'OM SAI AGENCIES');
-    },
-  );
+  test('the names on a bill are sent to be learned', () async {
+    late http.Request sent;
+    await _service((request) async {
+      sent = request;
+      return http.Response('{"kept": 1}', 200);
+    }).rememberNames('OM SAI AGENCIES', {'KK SPCL 10/-': 'kk40'});
+    expect(sent.url.path, '/api/bills/names');
+    expect(jsonDecode(sent.body), {
+      'supplier': 'OM SAI AGENCIES',
+      'names': [
+        {'printed': 'KK SPCL 10/-', 'product_id': 'kk40'},
+      ],
+    });
+  });
 
-  test(
-    'commit sends idempotency_key and parses FastAPI detail error body',
-    () async {
-      Map<String, dynamic>? capturedBody;
-      final client = MockClient((req) async {
-        capturedBody = jsonDecode(req.body) as Map<String, dynamic>;
-        return http.Response(
-          jsonEncode({
-            'detail': {
-              'error': 'partial_failure',
-              'message': '1 line failed',
-              'added': 1,
-              'results': [
-                {'line_id': 'l1', 'ok': true},
-                {'line_id': 'l2', 'ok': false},
-              ],
-            },
-          }),
-          409,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-
-      final scan = BillScanResult(
-        supplierName: 'Metro',
-        billNumber: 'INV-1',
-        billDate: '2026-12-20',
-        totalAmount: 100,
-        lines: [
-          BillScanLine(
-            lineId: 'l1',
-            rawName: 'Tea',
-            qty: 2,
-            unit: 'pcs',
-            buyRate: 50,
-            status: BillLineStatus.matched,
-          ),
-        ],
-      );
-
-      final result = await BillScanService(
-        client: client,
-        headers: _fakeHeaders,
-      ).commit(scan);
-      expect(capturedBody?['idempotency_key'], scan.idempotencyKey);
-      expect(scan.idempotencyKey, isNotEmpty);
-      expect(result.success, isFalse);
-      expect(result.added, 1);
-      expect(result.message, '1 line failed');
-      expect(result.error, 'partial_failure');
-      expect(result.results, hasLength(2));
-    },
-  );
+  test('names that could not be learned stop nobody', () async {
+    final service = _service((_) async => throw http.ClientException('none'));
+    await service.rememberNames('S', {'KK': 'kk40'});
+    // Nothing to learn, nothing to send.
+    await _service((_) async => fail('nothing to say')).rememberNames('S', {});
+  });
 
   test(
     'scan handles non-JSON gateway error body without FormatException',

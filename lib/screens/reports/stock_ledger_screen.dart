@@ -386,12 +386,15 @@ class _LedgerState extends State<_Ledger> {
             icon: Icons.history_rounded,
             title: 'No stock changes yet',
             subtitle:
-                'Stock in, stock out and corrections for this product show here.',
+                'What came in, went out or was corrected of this product stands here.',
             // The empty state used to be a dead end, even though recording
             // stock is the only thing the user could do next.
-            buttonText: 'Record stock in',
-            onButtonPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.stockIn),
+            buttonText: 'Goods came in',
+            onButtonPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.stockIn,
+              arguments: current,
+            ),
           );
         }
 
@@ -482,7 +485,7 @@ class _LedgerState extends State<_Ledger> {
               if (r.transaction.conversionSummary.isNotEmpty)
                 r.transaction.conversionSummary,
               r.transaction.plainReason,
-              if (!Records.roomFor(context, 700)) r.transaction.location,
+              if (!Records.roomFor(context, 700)) r.transaction.place,
             ].where((w) => w.isNotEmpty).join(', '),
           ),
         ),
@@ -496,8 +499,8 @@ class _LedgerState extends State<_Ledger> {
           'Where',
           width: 140,
           from: 700,
-          by: (r) => r.transaction.location.toLowerCase(),
-          cell: (_, r) => TextCell(r.transaction.location),
+          by: (r) => r.transaction.place.toLowerCase(),
+          cell: (_, r) => TextCell(r.transaction.place),
         ),
         RecordColumn(
           'Who',
@@ -712,8 +715,7 @@ class _LedgerRowTile extends StatelessWidget {
                 Text(
                   [
                     AppDates.dayTime.format(row.transaction.date),
-                    if (row.transaction.location.isNotEmpty)
-                      row.transaction.location,
+                    if (row.transaction.place.isNotEmpty) row.transaction.place,
                     if (row.transaction.userName.isNotEmpty)
                       row.transaction.userName,
                   ].join(' • '),

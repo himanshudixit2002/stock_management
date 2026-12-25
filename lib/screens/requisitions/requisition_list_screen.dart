@@ -116,8 +116,8 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
         icon: Icons.assignment_rounded,
         title: 'No stock requests yet',
         subtitle:
-            'Ask for stock here. When someone approves it, it becomes a '
-            'purchase order.',
+            'Ask for stock here. When someone approves it, it goes on the '
+            'list to buy.',
         buttonText: canCreate ? 'Make a request' : null,
         onButtonPressed: canCreate
             ? () => context.pushAppRoute(AppRoutes.createRequisition)
@@ -152,7 +152,12 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
           Expanded(
             child: OrderRecords<RequisitionModel>(
               records: rows,
-              columns: _columns(symbol),
+              columns: _columns(
+                symbol,
+                seesCosts:
+                    context.watch<AuthProvider>().currentUser?.seesCosts ??
+                    false,
+              ),
               idOf: (r) => r.id,
               onOpen: _open,
               card: (_, r) => RequisitionCard(
@@ -185,7 +190,10 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
     id: requisition.id,
   );
 
-  List<RecordColumn<RequisitionModel>> _columns(String symbol) => [
+  List<RecordColumn<RequisitionModel>> _columns(
+    String symbol, {
+    required bool seesCosts,
+  }) => [
     RecordColumn(
       'Request',
       flex: 3,
@@ -259,17 +267,18 @@ class _RequisitionListScreenState extends State<RequisitionListScreen> {
       by: (r) => r.totalQuantity,
       cell: (_, r) => FigureCell('${r.totalQuantity}', strong: false),
     ),
-    RecordColumn(
-      'About',
-      width: 104,
-      end: true,
-      by: (r) => r.estimatedTotal > 0 ? r.estimatedTotal : null,
-      cell: (_, r) => FigureCell(
-        r.estimatedTotal > 0
-            ? Money.withSymbol(symbol, r.estimatedTotal)
-            : null,
+    if (seesCosts)
+      RecordColumn(
+        'About',
+        width: 104,
+        end: true,
+        by: (r) => r.estimatedTotal > 0 ? r.estimatedTotal : null,
+        cell: (_, r) => FigureCell(
+          r.estimatedTotal > 0
+              ? Money.withSymbol(symbol, r.estimatedTotal)
+              : null,
+        ),
       ),
-    ),
   ];
 }
 
@@ -348,7 +357,9 @@ class RequisitionCard extends StatelessWidget {
         'asked by ${requisition.requestedByName}',
     ].join(', '),
     badges: badgesOf(context, requisition),
-    amount: requisition.estimatedTotal > 0
+    amount:
+        requisition.estimatedTotal > 0 &&
+            (context.watch<AuthProvider>().currentUser?.seesCosts ?? false)
         ? Money.short(symbol, requisition.estimatedTotal)
         : howMany(requisition.totalQuantity, 'unit'),
     note: requisition.neededBy == null

@@ -87,17 +87,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     final provider = await readyProvider();
-    final longName = CompanyModel.fromMap(
-      {'companyName': 'A' * 120},
-      'c2',
-    );
+    final longName = CompanyModel.fromMap({'companyName': 'A' * 120}, 'c2');
 
     await tester.pumpWidget(
       ChangeNotifierProvider<SuperAdminProvider>.value(
         value: provider,
-        child: MaterialApp(
-          home: SuperAdminCompanyScreen(company: longName),
-        ),
+        child: MaterialApp(home: SuperAdminCompanyScreen(company: longName)),
       ),
     );
     await tester.pump();
@@ -112,9 +107,7 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<SuperAdminProvider>.value(
         value: provider,
-        child: MaterialApp(
-          home: SuperAdminCompanyScreen(company: company),
-        ),
+        child: MaterialApp(home: SuperAdminCompanyScreen(company: company)),
       ),
     );
     // Pumped past the empty state's entrance animation rather than settled:

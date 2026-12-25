@@ -7,14 +7,22 @@ import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
+import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
+import 'package:stock_management/providers/expense_provider.dart';
+import 'package:stock_management/providers/pos_sync_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
+import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/screens/home/getting_started_card.dart';
 import 'package:stock_management/screens/home/today_card.dart';
+import 'package:stock_management/screens/reports/report_data.dart';
+import 'package:stock_management/services/shop_report.dart';
+import 'package:stock_management/utils/report_range.dart';
+import 'package:stock_management/utils/shop_clock.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 
@@ -49,10 +57,15 @@ class _Billing extends BillingProvider {
 }
 
 class _BillingSettings extends BillingSettingsProvider {
-  _BillingSettings(this.name);
+  _BillingSettings(this.name, {this.gstInside});
   final String name;
+  final bool? gstInside;
   @override
-  BillingSettings get settings => BillingSettings(businessName: name);
+  BillingSettings get settings => BillingSettings(
+    businessName: name,
+    taxInclusive: true,
+    costIncludesTax: gstInside,
+  );
   @override
   bool get billingEnabled => true;
 }
@@ -64,14 +77,34 @@ class _Products extends ProductProvider {
   int get totalProducts => count;
 }
 
+class _Stock extends StockProvider {
+  _Stock(this.moves);
+  final List<StockTransactionModel> moves;
+  @override
+  List<StockTransactionModel> get allTransactions => moves;
+}
+
+class _Waiting extends PosSyncProvider {
+  _Waiting(this.bills);
+  final List<InvoiceModel> bills;
+  @override
+  late final List<WaitingSale> waiting = [
+    for (final b in bills)
+      WaitingSale(id: b.id, invoice: b, reference: 'OFF', error: ''),
+  ];
+}
+
 InvoiceModel _bill(
   String id,
   double amount, {
   int daysAgo = 0,
   double cost = 0,
   double due = 0,
+  double tax = 0,
+  DateTime? on,
+  String by = '',
 }) {
-  final at = DateTime.now().subtract(Duration(days: daysAgo));
+  final at = on ?? DateTime.now().subtract(Duration(days: daysAgo));
   return InvoiceModel(
     id: id,
     invoiceNumber: id,
@@ -85,12 +118,16 @@ InvoiceModel _bill(
         quantity: 1,
         unitPrice: amount,
         unitCostAtSale: cost,
+        taxRate: tax,
       ),
     ],
     subtotal: amount,
+    totalTax: amount - amount / (1 + tax / 100),
+    taxInclusive: true,
     grandTotal: amount,
     amountPaid: amount - due,
     amountDue: due,
+    createdBy: by,
     invoiceDate: at,
     dueDate: at,
     createdAt: at,
@@ -103,7 +140,9 @@ UserModel _helper({bool reports = false}) => testOwner().copyWith(
   roleId: 'staff',
   permissions: {
     for (final key in AppPermissions.allTrue().keys)
-      key: key != AppPermissions.viewReports || reports,
+      key:
+          reports ||
+          key != AppPermissions.viewReports && key != AppPermissions.viewCosts,
   },
 );
 
@@ -117,6 +156,9 @@ Future<List<String>> _show(
   int people = 1,
   double width = 390,
   double textScale = 1,
+  bool? gstInside,
+  List<StockTransactionModel> moves = const [],
+  List<InvoiceModel> waiting = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 1400);
@@ -134,7 +176,12 @@ Future<List<String>> _show(
         ChangeNotifierProvider<SettingsProvider>(create: (_) => _Settings()),
         ChangeNotifierProvider<BillingProvider>.value(value: billing),
         ChangeNotifierProvider<BillingSettingsProvider>(
-          create: (_) => _BillingSettings(shopName),
+          create: (_) => _BillingSettings(shopName, gstInside: gstInside),
+        ),
+        ChangeNotifierProvider<StockProvider>(create: (_) => _Stock(moves)),
+        ChangeNotifierProvider(create: (_) => ExpenseProvider()),
+        ChangeNotifierProvider<PosSyncProvider>(
+          create: (_) => _Waiting(waiting),
         ),
         ChangeNotifierProvider<ProductProvider>(
           create: (_) => _Products(products),
@@ -196,9 +243,14 @@ void main() {
       await _show(
         tester,
         const TodayCard(),
-        billing: _Billing([_bill('a', 48, cost: 20)]),
+        billing: _Billing([
+          _bill('a', 48, cost: 20, by: _helper().uid),
+          // What others sold is for those who see the reports.
+          _bill('b', 900, cost: 20, by: 'somebody else'),
+        ]),
         user: _helper(),
       );
+      expect(find.text('You sold today'), findsOneWidget);
       expect(find.text('₹48'), findsOneWidget);
       expect(find.textContaining('You earned'), findsNothing);
     });
@@ -225,6 +277,82 @@ void main() {
       );
       expect(find.text('Sold today'), findsOneWidget);
       expect(find.text('No sale yet today'), findsNothing);
+    });
+
+    testWidgets('says the same profit as the reports', (tester) async {
+      // GST is inside the buying price, and five pieces went without a bill.
+      final bill = _bill('a', 118, cost: 59, tax: 18);
+      final moves = [
+        StockTransactionModel(
+          id: 'm',
+          productId: 'q',
+          type: TransactionType.stockOut,
+          quantity: 5,
+          userId: 'u1',
+          date: DateTime.now(),
+          unitCostAtSale: 0,
+        ),
+      ];
+      final report = ShopReport.of(
+        range: ReportRange.of(ReportPreset.today, now: DateTime.now()),
+        invoices: [bill],
+        transactions: moves,
+        costsIncludeTax: true,
+      );
+      expect(report.grossProfit, closeTo(50, .01), reason: '100 less 50');
+      await _show(
+        tester,
+        const TodayCard(),
+        billing: _Billing([bill]),
+        gstInside: true,
+        moves: moves,
+      );
+      expect(find.text('You earned ₹50'), findsOneWidget);
+    });
+
+    testWidgets('begins a new day by itself', (tester) async {
+      addTearDown(() => ShopClock.pretend(null));
+      ShopClock.pretend(() => DateTime(2026, 12, 25, 21));
+      await _show(
+        tester,
+        const TodayCard(),
+        billing: _Billing([_bill('a', 500, on: DateTime(2026, 12, 25, 11))]),
+      );
+      expect(find.text('₹500'), findsOneWidget);
+      ShopClock.pretend(() => DateTime(2026, 12, 26, 9, 30));
+      ShopClock.instance.look();
+      await tester.pumpAndSettle();
+      expect(find.text('₹500'), findsNothing);
+      expect(find.text('Yesterday ₹500'), findsOneWidget);
+    });
+
+    testWidgets('counts what was sold without internet', (tester) async {
+      await _show(
+        tester,
+        const TodayCard(),
+        billing: _Billing([]),
+        waiting: [_bill('w', 75)],
+      );
+      expect(find.text('₹75'), findsOneWidget);
+      expect(find.text('No sale yet today'), findsNothing);
+    });
+
+    testWidgets('opens the reports on today, and gives the chosen days back', (
+      tester,
+    ) async {
+      ReportDays.instance.select(ReportPreset.last30);
+      final opened = await _show(
+        tester,
+        const TodayCard(),
+        billing: _Billing([_bill('a', 500)]),
+      );
+      await tester.tap(find.text('Sold today'));
+      await tester.pumpAndSettle();
+      expect(opened, [AppRoutes.reports]);
+      expect(ReportDays.instance.preset, ReportPreset.today);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(ReportDays.instance.preset, ReportPreset.last30);
     });
 
     testWidgets('fits a small phone with large text', (tester) async {

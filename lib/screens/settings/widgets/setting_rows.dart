@@ -40,6 +40,7 @@ class SettingCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
+              container: true,
               header: true,
               child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),

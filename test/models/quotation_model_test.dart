@@ -69,7 +69,7 @@ void main() {
       expect(q.hasLapsed, isTrue);
       expect(q.status, QuotationStatus.sent);
       expect(q.effectiveStatus, QuotationStatus.expired);
-      expect(q.statusLabel, 'Expired');
+      expect(q.statusLabel, 'Too old');
     });
 
     test('a draft never lapses', () {
@@ -88,9 +88,7 @@ void main() {
     test('only a draft with lines can be sent', () {
       expect(quote().canSend, isFalse);
       expect(
-        quote(
-          lines: const [QuotationLine(productId: 'p1')],
-        ).canSend,
+        quote(lines: const [QuotationLine(productId: 'p1')]).canSend,
         isTrue,
       );
       expect(

@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../models/stock_transaction_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../utils/stock_places.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -24,8 +28,21 @@ import 'widgets/report_kit.dart';
 import '../../widgets/show_sheet.dart';
 
 /// What was spoiled, broken or thrown away, and what it cost the shop.
-class DamageHistoryScreen extends StatelessWidget {
+class DamageHistoryScreen extends StatefulWidget {
   const DamageHistoryScreen({super.key});
+
+  @override
+  State<DamageHistoryScreen> createState() => _DamageHistoryScreenState();
+}
+
+class _DamageHistoryScreenState extends State<DamageHistoryScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<StockProvider>().loadDamage();
+    });
+  }
 
   @override
   Widget build(BuildContext context) => PermissionGate(
@@ -38,9 +55,13 @@ class DamageHistoryScreen extends StatelessWidget {
     final range = ReportDays.instance.range;
     final before = range.before;
     final all = [
-      for (final t in context.watch<StockProvider>().allTransactions)
+      for (final t in context.watch<StockProvider>().reportTransactions)
         if (t.type == TransactionType.damage) t,
     ];
+    // What was lost, in money, says what the goods cost.
+    final costs = FeatureVisibility.watch(
+      context,
+    ).has(AppPermissions.viewCosts);
     final products = {
       for (final p in context.watch<ProductProvider>().analyticsProducts)
         p.id: p,
@@ -54,13 +75,17 @@ class DamageHistoryScreen extends StatelessWidget {
     ]..sort((a, b) => b.date.compareTo(a.date));
     final symbol = Money.symbolOf(context);
     final money = rows.fold(0.0, (a, t) => a + lost(t));
-    final pieces = rows.fold(0, (a, t) => a + t.quantity);
+    double fair(StockTransactionModel t) =>
+        fairCount(products[t.productId]?.baseUnit ?? '', t.quantity);
+    final pieces = piecesText(rows.fold(0.0, (a, t) => a + fair(t)));
     final was = before == null
         ? 0.0
         : all
               .where((t) => before.contains(t.date))
               .fold(0.0, (a, t) => a + lost(t));
 
+    // By what it cost, or by how much it was for whoever may not see that.
+    double weight(StockTransactionModel t) => costs ? lost(t) : fair(t);
     final byItem = <String, (String, int, double)>{};
     final byReason = <String, double>{};
     for (final t in rows) {
@@ -68,13 +93,15 @@ class DamageHistoryScreen extends StatelessWidget {
       byItem[t.productId] = (
         products[t.productId]?.name ?? t.productName,
         q + t.quantity,
-        m + lost(t),
+        m + weight(t),
       );
       final reason = t.reason.trim().isEmpty ? 'No reason given' : t.reason;
-      byReason[reason] = (byReason[reason] ?? 0) + lost(t);
+      byReason[reason] = (byReason[reason] ?? 0) + weight(t);
     }
     final items = byItem.entries.toList()
       ..sort((a, b) => b.value.$3.compareTo(a.value.$3));
+    String amount(String productId, int count) =>
+        goodsCount(products[productId]?.baseUnit ?? '', count, pieces: true);
     final reasons = byReason.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -94,7 +121,7 @@ class DamageHistoryScreen extends StatelessWidget {
                 ),
               ),
               Text(
-                reportMoney(symbol, money),
+                costs ? reportMoney(symbol, money) : pieces,
                 style: TextStyle(
                   fontFamily: AppTheme.displayFamily,
                   fontSize: 34,
@@ -104,17 +131,18 @@ class DamageHistoryScreen extends StatelessWidget {
                   color: AppTheme.danger(context),
                 ),
               ),
-              Text(
-                [
-                  pieces == 1 ? '1 piece' : '$pieces pieces',
-                  if (was > 0.5)
-                    '${reportMoney(symbol, was)} in the days before',
-                ].join(', '),
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppTheme.textSec(context),
+              if (costs)
+                Text(
+                  [
+                    pieces,
+                    if (was > 0.5)
+                      '${reportMoney(symbol, was)} in the days before',
+                  ].join(', '),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppTheme.textSec(context),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -131,8 +159,10 @@ class DamageHistoryScreen extends StatelessWidget {
                   share: items.first.value.$3 <= 0
                       ? 0
                       : e.value.$3 / items.first.value.$3,
-                  value: reportMoney(symbol, e.value.$3),
-                  hint: e.value.$2 == 1 ? '1 piece' : '${e.value.$2} pieces',
+                  value: costs
+                      ? reportMoney(symbol, e.value.$3)
+                      : amount(e.key, e.value.$2),
+                  hint: costs ? amount(e.key, e.value.$2) : null,
                   onTap: _open(context, products[e.key]),
                 ),
             ],
@@ -160,7 +190,9 @@ class DamageHistoryScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          reportMoney(symbol, e.value),
+                          costs
+                              ? reportMoney(symbol, e.value)
+                              : piecesText(e.value),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -178,13 +210,14 @@ class DamageHistoryScreen extends StatelessWidget {
     ];
     return ReportPage(
       title: 'Damage report',
-      onlyLoadedStock: true,
       maxWidth: desk ? ReportPage.widest : 860,
-      actions: const [HideAmountsButton()],
+      // Nothing to hide from somebody who sees pieces.
+      actions: [if (costs) const HideAmountsButton()],
       side: answer,
       table: !desk || rows.isEmpty
           ? null
-          : (context, foot) => _table(context, rows, products, lost, foot),
+          : (context, foot) =>
+                _table(context, rows, products, costs ? lost : null, foot),
       children: [
         if (rows.isEmpty)
           const ReportCard(
@@ -205,7 +238,8 @@ class DamageHistoryScreen extends StatelessWidget {
                     Divider(height: 1, color: AppTheme.dividerC(context)),
                   _DamageTile(
                     txn: t,
-                    lost: reportMoney(symbol, lost(t)),
+                    lost: costs ? reportMoney(symbol, lost(t)) : null,
+                    amount: amount(t.productId, t.quantity),
                     look: products[t.productId] == null
                         ? ProductLook.named(t.productName)
                         : ProductLook.of(products[t.productId]!),
@@ -220,15 +254,20 @@ class DamageHistoryScreen extends StatelessWidget {
     );
   }
 
-  /// Every entry in columns, day by day.
+  /// Every entry in columns, day by day. Without [lost] it says nothing of money.
   Widget _table(
     BuildContext context,
     List<StockTransactionModel> rows,
     Map<String, ProductModel> products,
-    double Function(StockTransactionModel t) lost,
+    double Function(StockTransactionModel t)? lost,
     Widget? foot,
   ) {
     final symbol = Money.symbolOf(context);
+    String amount(StockTransactionModel t, {bool pieces = false}) => goodsCount(
+      products[t.productId]?.baseUnit ?? '',
+      t.quantity,
+      pieces: pieces,
+    );
     final places = context.watch<SettingsProvider>().locations.length;
     ProductLook look(StockTransactionModel t) => products[t.productId] == null
         ? ProductLook.named(t.productName)
@@ -243,7 +282,8 @@ class DamageHistoryScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
         child: _DamageTile(
           txn: t,
-          lost: reportMoney(symbol, lost(t)),
+          lost: lost == null ? null : reportMoney(symbol, lost(t)),
+          amount: amount(t, pieces: true),
           look: look(t),
           onTap: _open(context, products[t.productId], id: t.id),
         ),
@@ -259,7 +299,7 @@ class DamageHistoryScreen extends StatelessWidget {
             line: [
               if (!Records.roomFor(context, 620))
                 AppDates.of('d MMM').format(t.date),
-              if (places > 1 && !Records.roomFor(context, 860)) t.location,
+              if (places > 1 && !Records.roomFor(context, 860)) t.place,
             ].where((w) => w.isNotEmpty).join(', '),
           ),
         ),
@@ -281,8 +321,8 @@ class DamageHistoryScreen extends StatelessWidget {
             'Where',
             width: 110,
             from: 860,
-            by: (t) => t.location.toLowerCase(),
-            cell: (_, t) => TextCell(t.location),
+            by: (t) => t.place.toLowerCase(),
+            cell: (_, t) => TextCell(t.place),
           ),
         RecordColumn(
           'Who',
@@ -295,20 +335,22 @@ class DamageHistoryScreen extends StatelessWidget {
           'Pieces',
           width: 58,
           end: true,
-          by: (t) => t.quantity,
-          cell: (_, t) => FigureCell('${t.quantity}', strong: false),
+          by: (t) =>
+              fairCount(products[t.productId]?.baseUnit ?? '', t.quantity),
+          cell: (_, t) => FigureCell(amount(t), strong: lost == null),
         ),
-        RecordColumn(
-          'Lost',
-          width: 92,
-          end: true,
-          by: lost,
-          cell: (context, t) => FigureCell(
-            reportMoney(symbol, lost(t)),
-            color: AppTheme.danger(context),
+        if (lost != null)
+          RecordColumn(
+            'Lost',
+            width: 92,
+            end: true,
+            by: lost,
+            cell: (context, t) => FigureCell(
+              reportMoney(symbol, lost(t)),
+              color: AppTheme.danger(context),
+            ),
           ),
-        ),
-        if (places > 1)
+        if (places > 1 && _mayCorrect(context))
           RecordColumn(
             '',
             width: 40,
@@ -337,6 +379,11 @@ class DamageHistoryScreen extends StatelessWidget {
         );
 }
 
+/// The rules let only owners write in the history, so nobody else is offered to
+/// change a place.
+bool _mayCorrect(BuildContext context) =>
+    context.watch<AuthProvider>().currentUser?.isAdmin ?? false;
+
 Future<void> _changePlace(
   BuildContext context,
   StockTransactionModel txn,
@@ -350,7 +397,7 @@ Future<void> _changePlace(
   final allLocations = <String>{
     ...settingsLocations,
     ...productLocations,
-    if (txn.location.isNotEmpty) txn.location,
+    if (txn.location.isNotEmpty && isShelf(txn.location)) txn.location,
   }.toList()..sort();
 
   final loc = await showSheet<String>(
@@ -372,7 +419,7 @@ Future<void> _changePlace(
   if (context.mounted && !ok) {
     showInfoSnackBar(
       context,
-      stockProvider.errorMessage ?? 'Could not update location',
+      stockProvider.errorMessage ?? 'Could not change the place',
     );
   }
 }
@@ -381,12 +428,18 @@ class _DamageTile extends StatelessWidget {
   const _DamageTile({
     required this.txn,
     required this.lost,
+    required this.amount,
     required this.look,
     this.onTap,
   });
 
   final StockTransactionModel txn;
-  final String lost;
+
+  /// In money. Null for whoever may not see what goods cost.
+  final String? lost;
+
+  /// How much of it.
+  final String amount;
   final ProductLook look;
   final VoidCallback? onTap;
 
@@ -418,7 +471,7 @@ class _DamageTile extends StatelessWidget {
                   ),
                   Text(
                     [
-                      txn.quantity == 1 ? '1 piece' : '${txn.quantity} pieces',
+                      if (lost != null) amount,
                       if (txn.reason.trim().isNotEmpty) txn.reason.trim(),
                       if (places > 1 && txn.location.isNotEmpty) txn.location,
                     ].join(' · '),
@@ -444,7 +497,7 @@ class _DamageTile extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              lost,
+              lost ?? amount,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -452,7 +505,7 @@ class _DamageTile extends StatelessWidget {
                 color: AppTheme.danger(context),
               ),
             ),
-            if (places > 1)
+            if (places > 1 && _mayCorrect(context))
               IconButton(
                 tooltip: 'Change the place',
                 icon: const Icon(Icons.edit_location_alt_rounded, size: 20),
@@ -534,7 +587,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Change Damage Location',
+                              'Where was it damaged?',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -645,7 +698,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          'Or enter a new location:',
+                          'Or another place:',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -662,7 +715,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                               scrollPadding: const EdgeInsets.only(bottom: 100),
                               onSubmitted: (_) => _submitCustom(),
                               decoration: const InputDecoration(
-                                hintText: 'New location name',
+                                hintText: 'Name of the place',
                                 isDense: true,
                               ),
                               textCapitalization: TextCapitalization.words,

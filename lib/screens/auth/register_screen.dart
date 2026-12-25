@@ -96,6 +96,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
+  void _openWithKey() {
+    context.read<AuthProvider>().clearError();
+    Navigator.pushReplacementNamed(context, AppRoutes.openWithKey);
+  }
+
   void _openLogin() {
     context.read<AuthProvider>().clearError();
     Navigator.pushReplacementNamed(context, AppRoutes.login);
@@ -127,6 +132,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   'Open your shop',
@@ -220,6 +226,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 question: 'Already have a shop here?',
                 action: 'Sign in',
                 onPressed: _openLogin,
+              ),
+              // Helpers opened a shop of their own here, and never got into the
+              // one they work in.
+              AuthSwitch(
+                question: 'You work in a shop?',
+                action: 'Use your key',
+                onPressed: _openWithKey,
               ),
             ],
           ),

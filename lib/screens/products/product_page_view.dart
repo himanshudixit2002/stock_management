@@ -15,16 +15,23 @@ import '../../models/stock_transaction_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/favorites_provider.dart';
+import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../services/file_helper.dart' as file_helper;
 import '../../services/stock_plan.dart';
+import '../../utils/category_tree.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/back_rights.dart';
+import '../../utils/old_packs.dart';
+import '../../utils/racks.dart';
 import '../../utils/shop_plan.dart';
 import '../../utils/stock_levels.dart';
-import '../../utils/whatsapp_share_ui.dart';
+import '../../utils/stock_places.dart';
+import '../../utils/supplier_list_ui.dart';
+import '../../widgets/finished_button.dart';
 import '../../widgets/barcode_view.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
@@ -32,9 +39,13 @@ import '../../widgets/product_tax_rate_field.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../pos/widgets/pos_ui.dart';
+import '../returns/widgets/lay_aside_sheet.dart' deferred as lay_aside;
+import '../shelves/rack_sheet.dart';
 import 'product_actions.dart';
+import 'widgets/old_packs_answer.dart';
 import 'widgets/price_sheet.dart';
 import 'widgets/quick_stock_sheet.dart';
+import '../buying/put_on_list.dart';
 
 /// Everything about one product: what there is, what it earns, how it sells.
 ///
@@ -77,7 +88,7 @@ class _ProductPageViewState extends State<ProductPageView> {
   Widget build(BuildContext context) {
     final rights = ProductRights.watch(context);
     final settings = context.watch<SettingsProvider>();
-    // From the whole shop, as on "Buy again". The history below is only its own
+    // From the whole shop, as on "To buy". The history below is only its own
     // and does not say since when the shop writes things down.
     final plan = productPlan(context, _p);
     final shop = context.watch<StockProvider>();
@@ -97,6 +108,7 @@ class _ProductPageViewState extends State<ProductPageView> {
                 product: _p,
                 canEdit: rights.edit,
                 seesCosts: rights.costs,
+                oldPacks: loading ? null : OldPacks.of(_p, history),
               )
             : null;
         final selling =
@@ -271,7 +283,9 @@ class _StockCard extends StatelessWidget {
       if (p.isOutOfStock)
         p.quantity > 0
             ? 'All of it is kept aside. Nothing left to sell.'
-            : 'Finished.',
+            : 'Finished.'
+      else if (p.sellableQuantity == 0)
+        'None to sell until the rest arrives.',
       if (demand.buyNow) 'Time to buy ${demand.quantity} ${p.baseUnit}.',
       if (demand.buyNow && demand.buyAt == limit)
         'You like to keep more than ${p.formatQuantity(limit)}.',
@@ -288,9 +302,17 @@ class _StockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product;
-    final color = p.stockLevel.color(context);
+    // Plenty is on the way, but a customer who asks now gets none.
+    final level = p.isInStock && p.sellableQuantity == 0
+        ? StockLevel.low
+        : p.stockLevel;
+    final color = level.color(context);
+    final elsewhere = [
+      if (p.onTheRoad > 0) '${p.formatQuantity(p.onTheRoad)} on the way',
+      if (p.heldQuantity > 0) '${p.formatQuantity(p.heldQuantity)} kept aside',
+    ];
     final about = [
-      p.categoryName,
+      p.categoryWords,
       p.company,
       p.size,
     ].where((s) => s.trim().isNotEmpty).join(' · ');
@@ -312,6 +334,7 @@ class _StockCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Semantics(
+                      container: true,
                       header: true,
                       child: Text(
                         p.name,
@@ -346,7 +369,7 @@ class _StockCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  p.formatQuantity(p.availableQuantity),
+                  p.formatQuantity(p.sellableQuantity),
                   style: TextStyle(
                     fontFamily: AppTheme.displayFamily,
                     fontSize: 32,
@@ -357,13 +380,16 @@ class _StockCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (p.heldQuantity > 0)
-                Text(
-                  '${p.formatQuantity(p.heldQuantity)} kept aside',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textSec(context),
+              if (elsewhere.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    elsewhere.join('\n'),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSec(context),
+                    ),
                   ),
                 ),
             ],
@@ -379,7 +405,8 @@ class _StockCard extends StatelessWidget {
               color: AppTheme.textSec(context),
             ),
           ),
-          if (plan.demand.buyNow || !p.isInStock || p.isLowStock)
+          if (BuyRights.of(context).write &&
+              (plan.demand.buyNow || !p.isInStock || p.isLowStock))
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -387,12 +414,12 @@ class _StockCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   minimumSize: const Size(0, 44),
                 ),
-                onPressed: () =>
-                    shareLowStockNudgeOnWhatsApp(context, products: [p]),
-                icon: const Icon(Icons.chat_rounded, size: 18),
-                label: const Text('Ask the supplier on WhatsApp'),
+                onPressed: () => putOnList(context, [p]),
+                icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+                label: const Text('Put on the list to buy'),
               ),
             ),
+          FinishedButton(product: p),
           _actions(context, modes),
         ],
       ),
@@ -411,8 +438,8 @@ class _StockCard extends StatelessWidget {
         ),
       if (can(AppPermissions.transfer))
         (
-          Icons.swap_horiz_rounded,
-          'Move to another place',
+          Icons.outbox_rounded,
+          'Send to another place',
           _go(context, AppRoutes.stockTransfer),
         ),
       if (can(AppPermissions.damage))
@@ -421,17 +448,30 @@ class _StockCard extends StatelessWidget {
           'Damaged or lost',
           _go(context, AppRoutes.damageReport),
         ),
+      if (BackRights.of(context).lay &&
+          product.sellableQuantity > 0 &&
+          context.watch<SettingsProvider>().vendorsEnabled)
+        (
+          Icons.assignment_return_rounded,
+          'Goes back to the supplier',
+          () async {
+            await lay_aside.loadLibrary();
+            if (context.mounted) {
+              await lay_aside.showLayAside(context, product: product);
+            }
+          },
+        ),
       if (can(AppPermissions.holdStock))
         (
-          Icons.pause_circle_rounded,
-          'Keep aside for someone',
+          Icons.loyalty_rounded,
+          'Keep for someone',
           _go(context, AppRoutes.stockHold),
         ),
-      if (can(AppPermissions.releaseStock) && product.heldQuantity > 0)
+      if (can(AppPermissions.viewStockHolds) && product.heldQuantity > 0)
         (
-          Icons.play_circle_rounded,
-          'Free what is kept aside',
-          _go(context, AppRoutes.stockRelease),
+          Icons.sell_rounded,
+          'See for whom some is kept',
+          _go(context, AppRoutes.stockHolds),
         ),
     ];
     final came = modes.contains(QuickStockMode.came);
@@ -527,11 +567,15 @@ class _PriceCard extends StatelessWidget {
     required this.product,
     required this.canEdit,
     required this.seesCosts,
+    this.oldPacks,
   });
 
   final ProductModel product;
   final bool canEdit;
   final bool seesCosts;
+
+  /// The new packs cost more, and the old ones are sold first.
+  final OldPacks? oldPacks;
 
   @override
   Widget build(BuildContext context) {
@@ -579,10 +623,14 @@ class _PriceCard extends StatelessWidget {
             const SizedBox(height: 12),
             EarningsLine(
               price: p.sellingPrice,
-              cost: p.costPrice,
+              cost: seesCosts ? p.costPrice : 0,
               mrp: p.mrp,
               unit: p.baseUnit,
             ),
+          ],
+          if (oldPacks case final packs?) ...[
+            const SizedBox(height: 12),
+            _NextPrice(packs, canStart: canEdit),
           ],
           if (seesCosts && (p.mrp > 0 || (p.quantity > 0 && p.hasPrice))) ...[
             const SizedBox(height: 12),
@@ -600,6 +648,74 @@ class _PriceCard extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "₹12 after the old packs. About 7 are left."
+class _NextPrice extends StatefulWidget {
+  const _NextPrice(this.packs, {required this.canStart});
+
+  final OldPacks packs;
+  final bool canStart;
+
+  @override
+  State<_NextPrice> createState() => _NextPriceState();
+}
+
+class _NextPriceState extends State<_NextPrice> {
+  bool _busy = false;
+
+  Future<void> _start() async {
+    setState(() => _busy = true);
+    final done = await startNextPrice(context, widget.packs.product);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!done) {
+      showErrorSnackBar(
+        context,
+        context.read<ProductProvider>().errorMessage ??
+            'Could not save. Try again.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final packs = widget.packs;
+    final p = packs.product;
+    final symbol = Money.symbolOf(context);
+    final next = Money.short(symbol, packs.next.selling);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryTint(context),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              packs.finished
+                  ? '$next is next. The old packs should be finished.'
+                  : '$next after the old packs. About '
+                        '${p.formatQuantity(packs.left)} with '
+                        '${Money.short(symbol, p.mrp)} are left.',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: AppTheme.textPri(context),
+              ),
+            ),
+          ),
+          if (widget.canStart)
+            TextButton(
+              key: const Key('next-price-now'),
+              onPressed: _busy ? null : _start,
+              child: Text('$next now'),
+            ),
         ],
       ),
     );
@@ -844,6 +960,33 @@ class _PlacesCard extends StatelessWidget {
 
   final ProductModel product;
 
+  /// The place, and the rack there. A tap says it, or says another one.
+  Widget _place(BuildContext context, String place) {
+    final rack = product.rackAt(place);
+    final name = TextStyle(fontSize: 14.5, color: AppTheme.textPri(context));
+    if (!isShelf(place) ||
+        !mayPutOnRack(context.watch<AuthProvider>().currentUser)) {
+      return Text(placeAndRack(placeWords(place), rack), style: name);
+    }
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(placeWords(place), style: name),
+        TextButton(
+          key: Key('rack-in-$place'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          onPressed: () =>
+              sayRackOfProduct(context, product: product, place: place),
+          child: Text(rack.isEmpty ? 'Which rack?' : rackSaid(rack)),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = product;
@@ -862,15 +1005,7 @@ class _PlacesCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        place,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          color: AppTheme.textPri(context),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _place(context, place)),
                     if ((p.heldLocationQuantities[place] ?? 0) > 0)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -923,9 +1058,9 @@ class _DetailsCard extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final billing = context.watch<BillingSettingsProvider>().settings;
     final rows = [
-      ('Category', p.categoryName.isEmpty ? 'No category' : p.categoryName),
-      if (p.company.isNotEmpty) ('Brand', p.company),
-      if (p.size.isNotEmpty) ('Sub-category', p.size),
+      ('Category', p.categoryName.isEmpty ? 'No category' : p.categoryWords),
+      if (p.company.isNotEmpty) ('Company', p.company),
+      if (p.size.isNotEmpty) ('Size or type', p.size),
       for (final MapEntry(:key, :value) in p.variantAttributes.entries)
         (key, value),
       ('Low stock limit', p.formatQuantity(p.lowStockThreshold)),
@@ -1212,7 +1347,7 @@ class _HistoryRow extends StatelessWidget {
     final about = [
       AppDates.of('d MMM, h:mm a').format(t.date),
       if (t.userName.isNotEmpty) t.userName,
-      if (t.location.isNotEmpty) t.location,
+      if (t.place.isNotEmpty) t.place,
       if (t.vendorName.isNotEmpty) t.vendorName,
     ].join(' · ');
     return Padding(

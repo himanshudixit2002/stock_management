@@ -19,8 +19,6 @@ import 'package:stock_management/screens/legal/terms_screen.dart';
 import 'package:stock_management/screens/notifications/notification_settings_screen.dart';
 import 'package:stock_management/screens/notifications/notifications_screen.dart';
 import 'package:stock_management/screens/profile/profile_screen.dart';
-import 'package:stock_management/screens/roles/role_editor_screen.dart';
-import 'package:stock_management/screens/roles/role_list_screen.dart';
 import 'package:stock_management/screens/settings/data_health_screen.dart';
 import 'package:stock_management/screens/settings/home_customization_screen.dart';
 import 'package:stock_management/screens/settings/plan_features_screen.dart';
@@ -30,10 +28,13 @@ import 'package:stock_management/screens/settings/settings_features_screen.dart'
 import 'package:stock_management/screens/settings/settings_leaf_page.dart';
 import 'package:stock_management/screens/settings/settings_screen.dart';
 import 'package:stock_management/screens/settings/unit_conversions_screen.dart';
-import 'package:stock_management/screens/users/staff_permissions_screen.dart';
-import 'package:stock_management/screens/users/user_management_screen.dart';
+import 'package:stock_management/screens/users/job_screen.dart';
+import 'package:stock_management/screens/users/jobs_screen.dart';
+import 'package:stock_management/screens/users/people_screen.dart';
+import 'package:stock_management/screens/users/person_screen.dart';
 import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/animations.dart';
+import 'package:stock_management/widgets/brand/shop_house.dart';
 import 'package:stock_management/widgets/desk/record_pane.dart';
 
 import '../../helpers/firebase_test_setup.dart';
@@ -53,7 +54,9 @@ Widget _desk(Widget page) => DeskScope(
       settings: settings,
       builder: (_) => switch (settings.name) {
         AppRoutes.profile => const ProfileScreen(),
-        AppRoutes.staffPermissions => const StaffPermissionsScreen(),
+        AppRoutes.staffPermissions => PersonScreen(
+          uid: settings.arguments as String,
+        ),
         AppRoutes.settingsFeatures => const SettingsFeaturesScreen(),
         AppRoutes.settingsCatalog => const SettingsCatalogScreen(),
         AppRoutes.settingsAppearance => const SettingsAppearanceScreen(),
@@ -143,29 +146,29 @@ void main() {
 
   group('every page fits a computer:', () {
     final people = <String, (Widget Function(PeopleShop), List<String>)>{
-      'staff': (
-        (_) => const UserManagementScreen(),
-        ['Name', 'Role', 'Since', 'Add Staff', 'You'],
+      'people': (
+        (_) => const PeopleScreen(),
+        ['Name', 'Rooms', 'They can', 'Give a key', 'What people do'],
       ),
-      'special permissions': (
-        (_) => const StaffPermissionsScreen(),
-        ['Name', 'Role', 'Besides their role', '1 special permission'],
+      'a person': (
+        (_) => const PersonScreen(uid: 'u2'),
+        ['Counter', 'Godown', 'Your cupboard', 'Every switch', 'Save'],
       ),
-      'roles': (
-        (_) => const RoleListScreen(),
-        ['Role', 'What they can do', 'Ready to use', 'Made by you', 'New Role'],
+      'what people do': (
+        (_) => const JobsScreen(),
+        ['At the counter', 'Runs the shop', 'Second owner', 'New job'],
       ),
-      'new role': (
-        (_) => const RoleEditorScreen(),
-        ['Role Name', 'Copy from another role', 'Create Role', 'View Reports'],
+      'a new job': (
+        (_) => const JobScreen(),
+        ['What is it called?', 'Make this job', 'Every switch'],
       ),
-      'a role': (
-        (shop) => RoleEditorScreen(role: shop.roles.list.last),
-        ['Save Changes', '0 of 111 things'],
+      'a job': (
+        (shop) => JobScreen(role: shop.roles.list.last),
+        ['Save', 'Nobody has this job now.'],
       ),
-      'the owner': (
-        (shop) => RoleEditorScreen(role: shop.roles.list.first),
-        ['This one cannot be changed', 'What they can do'],
+      'the job of a second owner': (
+        (shop) => JobScreen(role: shop.roles.getRoleById('admin')),
+        ['This one cannot be changed', 'Second owner'],
       ),
       'alerts': (
         (_) => const NotificationsScreen(),
@@ -177,7 +180,7 @@ void main() {
       ),
       'company': (
         (_) => const CompanySwitcherScreen(),
-        ['DEMO42', 'Create New Company', 'Join Another Company'],
+        ['DEMO42', 'Open one more shop', 'Join another shop'],
       ),
       'profile': (
         (_) => const ProfileScreen(),
@@ -250,14 +253,17 @@ void main() {
       ),
       'product lists': (
         const SettingsCatalogScreen(),
-        ['Categories', 'Locations', 'Unit conversions'],
+        ['Your shelves', 'Categories', 'Places', 'Unit conversions'],
       ),
       'unit conversions': (
         const UnitConversionsScreen(),
         ['Conversion', 'For', 'Products', '1 box = 24 pcs', 'Add conversion'],
       ),
-      'staff page': (const SettingsTeamScreen(), ['User management']),
-      'data page': (const SettingsDataScreen(), ['Import from Excel']),
+      'customers and suppliers': (
+        const SettingsTeamScreen(),
+        ['Suppliers', 'Customers'],
+      ),
+      'data page': (const SettingsDataScreen(), ['Bring your list']),
       'help page': (const SettingsHelpScreen(), ['About this app']),
       'change home': (
         const HomeCustomizationScreen(),
@@ -314,7 +320,7 @@ void main() {
       await _showSettings(tester, const SettingsScreen());
       for (final (key, words) in [
         (LogicalKeyboardKey.arrowDown, 'Selling'),
-        (LogicalKeyboardKey.arrowDown, 'Product sizes and colours'),
+        (LogicalKeyboardKey.arrowDown, 'Your shelves'),
         (LogicalKeyboardKey.arrowUp, 'Selling'),
       ]) {
         await tester.sendKeyEvent(key);
@@ -364,12 +370,8 @@ void main() {
     });
   });
 
-  testWidgets('staff are sorted by a click on a heading', (tester) async {
-    await PeopleShop().show(
-      tester,
-      _desk(const UserManagementScreen()),
-      width: 1216,
-    );
+  testWidgets('people are sorted by a click on a heading', (tester) async {
+    await PeopleShop().show(tester, _desk(const PeopleScreen()), width: 1216);
     await tester.tap(find.text('Name'));
     await tester.pumpAndSettle();
     expect(_top(tester, 'Ravi Menon'), lessThan(_top(tester, longName)));
@@ -378,38 +380,32 @@ void main() {
     expect(_top(tester, 'Ravi Menon'), greaterThan(_top(tester, longName)));
   });
 
-  testWidgets('what somebody may do opens beside the staff', (tester) async {
+  testWidgets('a person opens beside the people', (tester) async {
     final shop = PeopleShop();
     await shop.show(
       tester,
-      _desk(const UserManagementScreen()),
+      _desk(const PeopleScreen()),
       width: 1216,
       height: 900,
     );
-    // Change role and remove are still there: not for oneself.
-    expect(find.byTooltip('More'), findsNWidgets(4));
-
     await tester.tap(find.text('Ravi Menon'));
     await tester.pumpAndSettle();
-    expect(find.text('What Ravi Menon can do'), findsOneWidget);
-    expect(shop.auth.staffAsked, 2);
+    expect(find.byType(ShopHouse), findsOneWidget);
 
-    await _tap(tester, find.text('Dashboard & Reports'));
-    await _tap(tester, find.text('View Reports'));
+    await _tap(tester, find.text('Khata'));
     await tester.tap(find.widgetWithText(ShimmerButton, 'Save'));
     await tester.pumpAndSettle();
+    // Only what was switched, so that what another owner changes stays.
     expect(shop.auth.calls, [
-      'special u2 {viewReports: true, canViewReports: true}',
+      'rights u2 {canEditCustomers: true, canViewCreditControl: true, '
+          'canManageCreditLimits: true}',
     ]);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
     // It stays open for the next change.
-    expect(find.widgetWithText(ShimmerButton, 'Save'), findsOneWidget);
-
-    // Somebody who uses another business, and oneself.
-    await tester.tap(find.text('Sunita Pawar'));
+    expect(find.byType(ShopHouse), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    expect(find.textContaining('when they open this'), findsOneWidget);
+
+    // Oneself.
     await tester.tap(find.textContaining('You · '));
     await tester.pumpAndSettle();
     expect(find.text('About you'), findsOneWidget);
@@ -421,51 +417,47 @@ void main() {
     final shop = PeopleShop();
     await shop.show(
       tester,
-      _desk(const StaffPermissionsScreen()),
+      _desk(const PeopleScreen()),
       width: 1216,
       height: 900,
     );
     await tester.tap(find.text('Ravi Menon'));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Dashboard & Reports'));
-    await _tap(tester, find.text('View Reports'));
-    await tester.tap(find.text(longName));
+    await _tap(tester, find.text('Khata'));
+    await tester.tap(find.text(longName).first);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('Leave without saving?'), findsOneWidget);
     await tester.tap(find.text('Leave'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('What Ravi Menon can do'), findsNothing);
     expect(shop.auth.calls, isEmpty);
   });
 
-  testWidgets('a role shows every switch, and the button beside them', (
+  testWidgets('a job shows every switch in columns, and the button beside', (
     tester,
   ) async {
-    await PeopleShop().show(
-      tester,
-      _desk(const RoleEditorScreen()),
-      width: 1216,
-      height: 900,
-    );
-    final button = find.widgetWithText(ShimmerButton, 'Create Role');
+    final shop = PeopleShop();
+    await shop.show(tester, _desk(const JobScreen()), width: 1216, height: 900);
+    final button = find.widgetWithText(ShimmerButton, 'Make this job');
     expect(tester.getBottomLeft(button).dy, lessThan(400));
-    expect(find.byType(Switch), findsNWidgets(111));
+    expect(find.byType(Switch), findsNothing, reason: 'folded away');
+    await _tap(tester, find.text('Every switch'));
+    expect(find.byType(Switch).evaluate().length, greaterThan(50));
 
-    await _tap(tester, find.text('View Reports'));
-    expect(find.text('1 of 111 things'), findsOneWidget);
-    expect(find.text('1 of 7'), findsNWidgets(2));
-
-    // A name in the list beside them brings the part into view.
-    await tester.tap(find.text('Settings & Company').last);
-    await tester.pumpAndSettle();
-    final part = tester.getTopLeft(find.text('Settings & Company').first).dy;
-    expect(part, inInclusiveRange(0, 900));
-
-    // Without a name it is not saved, though the field is out of sight.
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    expect(find.text('Role name is required'), findsOneWidget);
+    await _tap(tester, find.text('See the reports'));
+    // The reports are worked out from the bills.
+    expect(find.text('Also on: See bills.'), findsOneWidget);
+    await _tap(tester, button);
+    expect(find.text('Give it a name first'), findsOneWidget);
+    expect(shop.roles.made, isEmpty);
+    await tester.enterText(find.byType(TextField), 'Cashier');
+    await _tap(tester, button);
+    final made = shop.roles.made.single;
+    expect(made.name, 'Cashier');
+    expect([
+      for (final e in made.permissions.entries)
+        if (e.value) e.key,
+    ], unorderedEquals(['canViewReports', 'canViewInvoices']));
   });
 
   testWidgets('what an alert is about opens beside the alerts', (tester) async {
@@ -476,8 +468,8 @@ void main() {
       width: 1216,
       height: 900,
     );
-    expect(find.text('Order on WhatsApp'), findsNWidgets(2));
-    expect(find.text('Write on WhatsApp'), findsOneWidget);
+    expect(find.text('Put on the list'), findsNWidgets(2));
+    expect(find.text('Remind on WhatsApp'), findsOneWidget);
 
     await tester.tap(find.text('INV-0003 is 12 days late'));
     await tester.pumpAndSettle();
@@ -485,7 +477,7 @@ void main() {
     expect(shop.alerts.read, ['n3']);
     expect(shop.opened, isEmpty);
     // The button has no room for its words now.
-    expect(find.byTooltip('Order on WhatsApp'), findsNWidgets(2));
+    expect(find.byTooltip('Put on the list'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('More').last);
     await tester.pumpAndSettle();

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/business_needs.dart';
+import 'package:stock_management/config/feature_map.dart';
+import 'package:stock_management/config/feature_visibility.dart';
 import 'package:stock_management/config/need_guides.dart';
 import 'package:stock_management/config/settings_catalog.dart';
 import 'package:stock_management/screens/ai/actions/nova_open.dart';
@@ -25,6 +27,15 @@ void main() {
             'what': screen.entry!.subtitle,
             'where': WhereItIs.of(screen.id).said,
           },
+          // Old names and Hindi ones: somebody asks for "staff", the page is
+          // called People.
+          if (FeatureVisibility.otherNamesOf(screen.id) case final also
+              when also.isNotEmpty)
+            'also': also,
+          // A button of an older answer still opens the page.
+          if (FeatureMap.partsOf(screen.id).toList() case final ids
+              when ids.length > 1)
+            'was': ids.where((id) => id != screen.id).toList(),
         },
     ],
     'guides': [

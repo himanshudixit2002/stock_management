@@ -65,7 +65,8 @@ class _NoPermissionScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     // Someone who logged out and pressed Back is not short of a permission, and
     // has no admin to ask.
-    final signedOut = context.watch<AuthProvider>().currentUser == null;
+    final auth = context.watch<AuthProvider>();
+    final signedOut = auth.currentUser == null;
     final page = featureName ?? 'this page';
     return Scaffold(
       appBar: AppBar(title: Text(featureName ?? 'Not allowed')),
@@ -81,7 +82,7 @@ class _NoPermissionScaffold extends StatelessWidget {
               const ToyElephant(width: 168, eyesShut: true),
               const SizedBox(height: 20),
               Text(
-                signedOut ? 'Sign in first' : 'No Permission',
+                signedOut ? 'Sign in first' : 'This room is closed',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
@@ -89,7 +90,8 @@ class _NoPermissionScaffold extends StatelessWidget {
               Text(
                 signedOut
                     ? 'Sign in to open $page.'
-                    : 'You are not allowed to open $page.\nAsk your admin.',
+                    : '${page[0].toUpperCase()}${page.substring(1)} is not open '
+                          'for you.\n${auth.askOwner} if you need it.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14.5,
@@ -116,7 +118,7 @@ class _NoPermissionScaffold extends StatelessWidget {
                     if (nav.canPop()) nav.maybePop();
                   },
                   icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Go Back'),
+                  label: const Text('Go back'),
                 ),
             ],
           ),

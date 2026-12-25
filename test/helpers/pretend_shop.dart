@@ -22,6 +22,7 @@ import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/services/shop_settings.dart';
 
+import 'exact_firestore.dart';
 import 'firebase_test_setup.dart';
 
 class PretendAuth extends AuthProvider {
@@ -207,7 +208,7 @@ class PretendShop {
     Map<String, Object?> settings = const {},
   }) async {
     SharedPreferences.setMockInitialValues({});
-    final db = FakeFirebaseFirestore();
+    final db = ExactFirestore();
     await db.collection('companies').doc(companyId).set({
       'name': 'My Shop',
       'settings': {...settings},

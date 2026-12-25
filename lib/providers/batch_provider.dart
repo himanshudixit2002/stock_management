@@ -93,6 +93,8 @@ class BatchProvider extends ChangeNotifier {
         .where(
           (b) =>
               b.status == BatchStatus.active &&
+              // Gone back to the supplier: nothing is left to look after.
+              b.quantity > 0 &&
               b.expiryDate.isAfter(now) &&
               b.expiryDate.isBefore(cutoff),
         )
@@ -104,7 +106,10 @@ class BatchProvider extends ChangeNotifier {
     final now = DateTime.now();
     return _batches
         .where(
-          (b) => b.status == BatchStatus.active && b.expiryDate.isBefore(now),
+          (b) =>
+              b.status == BatchStatus.active &&
+              b.quantity > 0 &&
+              b.expiryDate.isBefore(now),
         )
         .toList()
       ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));

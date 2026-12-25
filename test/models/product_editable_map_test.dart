@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/models/next_price.dart';
 import 'package:stock_management/models/product_model.dart';
 
 /// Editing a product used to wipe every reservation on it.
@@ -25,10 +26,23 @@ void main() {
     lowStockThreshold: 10,
     costPrice: 5,
     sellingPrice: 9,
+    vendorPrices: const {'v1': 5},
+    vendorPriceDays: {'v1': DateTime(2024, 5, 1)},
+    vendorPricesBefore: const {'v1': 4},
     createdAt: DateTime(2024, 1, 1),
     updatedAt: DateTime(2024, 6, 1),
     createdBy: 'u1',
     createdByName: 'Ada',
+    finishedAt: DateTime(2024, 6, 1),
+    finishedBy: 'u2',
+    finishedByName: 'Raju',
+    racks: const {'Main': 'A2'},
+    nextPrice: NextPrice(
+      selling: 12,
+      mrp: 14,
+      old: 60,
+      since: DateTime(2024, 6, 1),
+    ),
   );
 
   test('toMap still carries stock, for creating a product', () {
@@ -41,7 +55,11 @@ void main() {
   test('toEditableMap omits every stock-owned field', () {
     final map = product().toEditableMap();
     for (final field in ProductModel.stockOwnedFields) {
-      expect(map.containsKey(field), isFalse, reason: '$field must not be written');
+      expect(
+        map.containsKey(field),
+        isFalse,
+        reason: '$field must not be written',
+      );
     }
   });
 
@@ -74,7 +92,11 @@ void main() {
     final map = fromForm.toEditableMap();
     expect(map.containsKey('heldQuantity'), isFalse);
     expect(map.containsKey('heldLocationQuantities'), isFalse);
-    expect(map['lowStockThreshold'], 25, reason: 'the intended edit still lands');
+    expect(
+      map['lowStockThreshold'],
+      25,
+      reason: 'the intended edit still lands',
+    );
   });
 
   test('an edit cannot erase when the units were converted', () {
@@ -87,6 +109,14 @@ void main() {
     final map = converted.toEditableMap();
     expect(map.containsKey('unitsConvertedAt'), isFalse);
     expect(map['customConversion'], isTrue, reason: 'the form owns this one');
+  });
+
+  test('an edit cannot put back what a supplier charged before', () {
+    // The form was open while the supplier's new price came in.
+    final map = product().toEditableMap();
+    expect(map.containsKey('vendorPrices'), isFalse);
+    expect(map.containsKey('vendorPriceDays'), isFalse);
+    expect(map['costPrice'], 5, reason: 'the form owns this one');
   });
 
   test('createdAt and createdBy are not rewritten by an edit', () {

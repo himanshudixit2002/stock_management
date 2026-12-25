@@ -87,7 +87,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         title: 'No budgets set',
         subtitle:
             'A budget compares your plan with what really happened. It uses '
-            'the invoices, purchase orders and expenses you already have.',
+            'the bills, lists to suppliers and expenses you already have.',
         buttonText: canManage ? 'Set a budget' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.budgetEditor)

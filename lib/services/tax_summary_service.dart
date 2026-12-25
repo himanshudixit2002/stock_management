@@ -39,7 +39,9 @@ class TaxPeriod {
     );
   }
 
-  /// The calendar quarter containing [anchor].
+  /// The calendar quarter containing [anchor]. Named by its months: October to
+  /// December is the third quarter of a year that begins in April, and "Q4" was
+  /// read as the wrong three months.
   factory TaxPeriod.quarter(DateTime anchor) {
     final firstMonth = ((anchor.month - 1) ~/ 3) * 3 + 1;
     final start = DateTime(anchor.year, firstMonth, 1);
@@ -47,7 +49,7 @@ class TaxPeriod {
     return TaxPeriod(
       start: start,
       end: end,
-      label: 'Q${(firstMonth - 1) ~/ 3 + 1} ${start.year}',
+      label: '${_short(firstMonth)} to ${_short(firstMonth + 2)} ${start.year}',
       kind: TaxPeriodKind.quarter,
     );
   }
@@ -68,6 +70,8 @@ class TaxPeriod {
       kind: TaxPeriodKind.financialYear,
     );
   }
+
+  static String _short(int month) => _monthNames[month - 1].substring(0, 3);
 
   static const List<String> _monthNames = [
     'January',

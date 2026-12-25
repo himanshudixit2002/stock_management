@@ -8,9 +8,9 @@ import '../models/product_model.dart';
 import '../models/vendor_model.dart';
 import '../models/customer_model.dart';
 import '../models/stock_take_model.dart';
-import '../models/invoice_model.dart';
 import '../models/role_model.dart';
 import '../screens/landing_screen.dart';
+import '../screens/auth/key_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/home_screen.dart';
@@ -24,27 +24,35 @@ import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
 import '../screens/products/product_tidy_screen.dart';
 import '../screens/products/product_list_screen.dart';
-import '../screens/categories/category_screen.dart' deferred as categories_scr;
+import '../screens/buying/to_buy_screen.dart' deferred as to_buy;
+import '../screens/buying/answer_screen.dart' deferred as supplier_answer;
+import '../screens/buying/sent_list_screen.dart' deferred as sent_list;
+import '../screens/buying/slip_screen.dart' deferred as slip;
+import '../screens/products/widgets/which_products.dart' show WhichProducts;
 import '../screens/shop_scan/shop_scan_screen.dart' deferred as shop_scan;
-import '../screens/stock/stock_in_screen.dart';
-import '../screens/bills/bill_review_screen.dart';
-import '../models/bill_scan_model.dart';
+import '../models/goods_in.dart';
+import '../services/bring_list.dart' show BringStart;
+import '../services/goods_from_photo.dart';
+import '../services/slip_service.dart' show TieStart;
+import '../utils/parcel_way.dart' show ParcelStart;
+import '../screens/goods_in/deliveries_screen.dart' deferred as deliveries;
+import '../screens/goods_in/goods_in_screen.dart' deferred as goods_in;
 import '../screens/stock/stock_out_screen.dart';
 import '../screens/stock/damage_report_screen.dart' deferred as stock_damage;
-import '../screens/stock/stock_transfer_screen.dart' deferred as stock_transfer;
 import '../screens/stock/low_stock_screen.dart' deferred as low_stock_scr;
 import '../screens/stock/stock_adjustment_screen.dart' deferred as stock_adjust;
-import '../screens/stock/stock_hold_screen.dart' deferred as stock_hold_scr;
-import '../screens/stock/stock_release_screen.dart' deferred as stock_release;
-import '../screens/stock/hold_list_screen.dart' deferred as hold_list_scr;
+import '../screens/stock/kept_aside_screen.dart' deferred as kept_aside;
+import '../screens/stock/slip_screen.dart' deferred as slip_page;
+import '../screens/stock/tie_slip_screen.dart' deferred as tie_slip;
 import '../screens/stock/transaction_history_screen.dart'
     deferred as tx_history;
-import '../screens/excel/excel_import_screen.dart' deferred as excel_import;
+import '../screens/excel/bring_list_screen.dart' deferred as bring_list;
 import '../screens/excel/excel_export_screen.dart' deferred as excel_export;
-import '../screens/excel/excel_update_screen.dart' deferred as excel_update;
-import '../screens/users/user_management_screen.dart' deferred as users_mgmt;
-import '../screens/users/staff_permissions_screen.dart' deferred as staff_perms;
+import '../screens/users/people_screen.dart' deferred as people;
+import '../screens/users/person_screen.dart' deferred as person;
+import '../screens/users/give_key_screen.dart' deferred as give_key;
 import '../screens/vendors/vendor_list_screen.dart' deferred as vendor_list;
+import '../screens/vendors/supplier_khata_screen.dart' deferred as vendor_khata;
 import '../screens/vendors/vendor_detail_screen.dart' deferred as vendor_detail;
 import '../screens/vendors/add_edit_vendor_screen.dart' deferred as vendor_edit;
 import '../screens/legal/privacy_policy_screen.dart' deferred as legal_privacy;
@@ -52,16 +60,13 @@ import '../screens/legal/terms_screen.dart' deferred as legal_terms;
 import '../screens/legal/support_screen.dart' deferred as legal_support;
 import '../screens/legal/data_deletion_screen.dart' deferred as legal_deletion;
 import '../screens/orders/purchase_order_list_screen.dart' deferred as po_list;
-import '../screens/orders/create_purchase_order_screen.dart'
-    deferred as po_create;
-import '../screens/orders/purchase_order_detail_screen.dart'
-    deferred as po_detail;
 import '../screens/orders/sales_order_list_screen.dart' deferred as so_list;
 import '../screens/orders/create_sales_order_screen.dart' deferred as so_create;
 import '../screens/orders/sales_order_detail_screen.dart' deferred as so_detail;
 import '../screens/returns/returns_list_screen.dart' deferred as returns_list;
 import '../screens/returns/create_return_screen.dart'
     deferred as returns_create;
+import '../screens/returns/give_back_screen.dart' deferred as give_back;
 import '../screens/returns/return_detail_screen.dart'
     deferred as returns_detail;
 import '../screens/customers/customer_list_screen.dart'
@@ -74,8 +79,6 @@ import '../screens/scanner/barcode_scanner_screen.dart' deferred as scanner;
 import '../screens/batches/batch_list_screen.dart' deferred as batch_list;
 import '../screens/batches/add_batch_screen.dart' deferred as batch_add;
 import '../screens/batches/expiry_alerts_screen.dart' deferred as expiry_alerts;
-import '../screens/inventory/reorder_suggestions_screen.dart'
-    deferred as reorder_scr;
 import '../screens/inventory/stock_forecast_screen.dart' deferred as forecast;
 import '../screens/inventory/stock_take_list_screen.dart'
     deferred as stock_take_list;
@@ -107,7 +110,6 @@ import '../screens/settings/settings_leaf_page.dart' deferred as settings_leaf;
 import '../screens/notifications/notification_settings_screen.dart'
     deferred as notification_settings;
 import '../screens/warehouse/warehouse_zones_screen.dart' deferred as warehouse;
-import '../screens/activity/activity_timeline_screen.dart' deferred as activity;
 import '../screens/help/help_screen.dart' deferred as help_scr;
 import '../screens/profile/profile_screen.dart' deferred as profile;
 import '../screens/about/about_screen.dart' deferred as about;
@@ -122,12 +124,8 @@ import '../screens/super_admin/super_admin_company_screen.dart'
     deferred as super_admin_company;
 import '../models/company_model.dart';
 import '../screens/reports/stock_ledger_screen.dart' deferred as stock_ledger;
-import '../screens/reports/aging_screen.dart' deferred as aging_scr;
-import '../screens/billing/payments_ledger_screen.dart'
-    deferred as payments_ledger;
-import '../screens/billing/credit_note_screen.dart' deferred as credit_note;
-import '../screens/roles/role_list_screen.dart' deferred as role_list;
-import '../screens/roles/role_editor_screen.dart' deferred as role_editor;
+import '../screens/users/jobs_screen.dart' deferred as jobs;
+import '../screens/users/job_screen.dart' deferred as job;
 import '../screens/pos/fast_pos_screen.dart' deferred as pos;
 
 // Deferred groups — loaded on demand so they stay out of main.dart.js
@@ -140,7 +138,7 @@ import '../screens/reports/sales_by_screen.dart' deferred as reports_by;
 import '../screens/reports/abc_analysis_screen.dart' deferred as reports_abc;
 import '../screens/reports/valuation_trends_screen.dart'
     deferred as reports_val;
-import '../screens/reports/price_history_screen.dart' deferred as reports_price;
+import '../screens/products/what_changed_screen.dart' deferred as what_changed;
 import '../screens/dashboard/dashboard_screen.dart' deferred as dashboard;
 import '../screens/billing/invoice_list_screen.dart' deferred as billing_list;
 import '../screens/billing/create_invoice_screen.dart'
@@ -155,8 +153,10 @@ import '../screens/billing/customer_statement_screen.dart'
     deferred as billing_cstmt;
 import '../screens/billing/vendor_statement_screen.dart'
     deferred as billing_vstmt;
-import '../screens/bulk/bulk_stock_in_screen.dart' deferred as bulk_in;
-import '../screens/bulk/bulk_edit_screen.dart' deferred as bulk_edit;
+import '../screens/products/change_prices_screen.dart'
+    deferred as change_prices;
+import '../screens/products/change_together_screen.dart'
+    deferred as change_together;
 
 // The ten newer modules. All deferred: none of them is on the first-paint
 // path, and several pull in heavy leaves (the label sheet drags in `pdf` and
@@ -164,12 +164,12 @@ import '../screens/bulk/bulk_edit_screen.dart' deferred as bulk_edit;
 import '../screens/manufacturing/bom_list_screen.dart' deferred as boms;
 import '../screens/manufacturing/bom_editor_screen.dart' deferred as bom_edit;
 import '../screens/serials/serial_register_screen.dart' deferred as serials;
-import '../screens/transfers/transfer_order_list_screen.dart'
-    deferred as transfers;
-import '../screens/transfers/create_transfer_order_screen.dart'
-    deferred as transfer_create;
-import '../screens/transfers/transfer_order_detail_screen.dart'
-    deferred as transfer_detail;
+import '../screens/shelves/shelves_screen.dart' deferred as shelves_scr;
+import '../screens/shelves/where_is_it_screen.dart' deferred as where_scr;
+import '../screens/transfers/bring_screen.dart' deferred as bring_scr;
+import '../screens/transfers/parcel_list_screen.dart' deferred as parcels;
+import '../screens/transfers/parcel_screen.dart' deferred as parcel_page;
+import '../screens/transfers/send_parcel_screen.dart' deferred as send_parcel;
 import '../screens/requisitions/requisition_list_screen.dart'
     deferred as requisitions;
 import '../screens/requisitions/create_requisition_screen.dart'
@@ -178,7 +178,8 @@ import '../screens/requisitions/requisition_detail_screen.dart'
     deferred as requisition_detail;
 import '../screens/reports/tax_summary_screen.dart' deferred as tax_summary;
 import '../screens/reports/dead_stock_screen.dart' deferred as dead_stock;
-import '../screens/reports/day_book_screen.dart' deferred as day_book;
+import '../screens/day/close_day_screen.dart' deferred as close_day;
+import '../screens/day/day_book_home.dart' deferred as day_book;
 import '../screens/products/variant_generator_screen.dart'
     deferred as variant_gen;
 import '../screens/billing/recurring_invoice_list_screen.dart'
@@ -207,11 +208,9 @@ import '../screens/shipments/shipment_detail_screen.dart'
 import '../screens/expenses/expense_list_screen.dart' deferred as expenses;
 import '../screens/expenses/expense_editor_screen.dart'
     deferred as expense_edit;
-import '../screens/register/register_session_list_screen.dart'
-    deferred as registers;
 import '../screens/register/register_session_detail_screen.dart'
     deferred as register_detail;
-import '../screens/credit/credit_control_screen.dart' deferred as credit;
+import '../screens/credit/who_owes_screen.dart' deferred as credit;
 import '../screens/reports/vendor_scorecard_screen.dart'
     deferred as vendor_scorecard;
 import '../screens/commissions/commission_plan_list_screen.dart'
@@ -308,6 +307,36 @@ bool _isDuplicateNavigation(RouteSettings settings) {
   return isDuplicate;
 }
 
+/// The shelves at one of their views: "companies", "places".
+/// The page for goods that came, also behind the addresses it had before.
+Widget _goodsIn([
+  GoodsInStart start = const GoodsInStart(),
+  BillOnPhoto? photo,
+]) => DeferredLibraryLoader(
+  loadLibrary: goods_in.loadLibrary,
+  builder: (_) => goods_in.GoodsInScreen(start: start, photo: photo),
+);
+
+PageRouteBuilder _shelves(RouteSettings settings) => _slideRoute(
+  settings,
+  DeferredLibraryLoader(
+    loadLibrary: shelves_scr.loadLibrary,
+    builder: (_) => shelves_scr.ShelvesScreen(
+      view: shelves_scr.ShelvesView.named(settings.arguments),
+    ),
+  ),
+);
+
+/// The lists for suppliers, or straight to adding something to one.
+PageRouteBuilder _toBuy(RouteSettings settings, {bool adding = false}) =>
+    _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: to_buy.loadLibrary,
+        builder: (_) => to_buy.ToBuyScreen(adding: adding),
+      ),
+    );
+
 /// An invisible, instantly self-removing route used to swallow a duplicate
 /// navigation. Returning `null` from [onGenerateRoute] is unsafe (it crashes
 /// `pushNamed`), so instead we push a transparent route that removes itself on
@@ -364,14 +393,16 @@ Widget withPane(Widget page) => Builder(
 /// Pages with lines of goods to type, or a sheet of paper to look at. In a pane
 /// they would be cramped, so they open over the whole page.
 const _wholePages = {
+  AppRoutes.goodsIn,
   AppRoutes.createInvoice,
-  AppRoutes.creditNote,
-  AppRoutes.createPurchaseOrder,
   AppRoutes.createSalesOrder,
   AppRoutes.createReturn,
   AppRoutes.quotationEditor,
   AppRoutes.createShipment,
   AppRoutes.createTransferOrder,
+  AppRoutes.stockTransfer,
+  AppRoutes.bringGoods,
+  AppRoutes.stockHold,
   AppRoutes.createRequisition,
   AppRoutes.landedCostEditor,
   AppRoutes.recurringInvoiceEditor,
@@ -383,7 +414,9 @@ const _wholePages = {
   AppRoutes.roleEditor,
   AppRoutes.fastPos,
   AppRoutes.barcodeScanner,
+  AppRoutes.categories,
   AppRoutes.bulkEdit,
+  AppRoutes.changePrices,
   AppRoutes.customerStatement,
   AppRoutes.vendorStatement,
 };
@@ -393,19 +426,15 @@ const _asksBeforeLeaving = {
   AppRoutes.addCustomer,
   AppRoutes.editCustomer,
   AppRoutes.addBatch,
-  AppRoutes.billReview,
   AppRoutes.bomEditor,
   AppRoutes.budgetEditor,
   AppRoutes.commissionPlanEditor,
   AppRoutes.createJobWork,
-  AppRoutes.createPurchaseOrder,
   AppRoutes.createRequisition,
   AppRoutes.createReturn,
   AppRoutes.createSalesOrder,
   AppRoutes.createServiceJob,
   AppRoutes.createShipment,
-  AppRoutes.createTransferOrder,
-  AppRoutes.creditNote,
   AppRoutes.expenseEditor,
   AppRoutes.landedCostEditor,
   AppRoutes.priceListEditor,
@@ -424,13 +453,24 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     ),
     AppRoutes.login => _slideRoute(settings, const LoginScreen()),
     AppRoutes.register => _slideRoute(settings, const RegisterScreen()),
+    AppRoutes.openWithKey => _slideRoute(
+      settings,
+      KeyScreen(
+        number: settings.arguments is String
+            ? settings.arguments as String
+            : null,
+      ),
+    ),
     AppRoutes.home => MaterialPageRoute(
       settings: settings,
       builder: (_) => const HomeScreen(),
     ),
 
     // -- Products --
-    AppRoutes.productList => _slideRoute(settings, const ProductListScreen()),
+    AppRoutes.productList => _slideRoute(
+      settings,
+      ProductListScreen(picking: settings.arguments == WhichProducts.pickSome),
+    ),
     AppRoutes.addProduct => () {
       final args = settings.arguments;
       return _slideRoute(
@@ -454,41 +494,68 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
           : _slideRoute(settings, ProductDetailScreen(product: product));
     }(),
     AppRoutes.productTidy => _slideRoute(settings, const ProductTidyScreen()),
-    AppRoutes.categories => _slideRoute(
+    AppRoutes.changePrices => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: categories_scr.loadLibrary,
-        builder: (_) => categories_scr.CategoryScreen(),
+        loadLibrary: change_prices.loadLibrary,
+        builder: (_) => change_prices.ChangePricesScreen(
+          productIds: settings.arguments is Set<String>
+              ? settings.arguments! as Set<String>
+              : const {},
+        ),
+      ),
+    ),
+    AppRoutes.categories => _shelves(settings),
+    AppRoutes.whereIsIt => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: where_scr.loadLibrary,
+        builder: (_) => where_scr.WhereIsItScreen(),
       ),
     ),
 
     // -- Stock --
-    AppRoutes.stockIn => _slideRoute(
+    AppRoutes.goodsIn => _slideRoute(
       settings,
-      StockInScreen(product: settings.arguments as ProductModel?),
-    ),
-    AppRoutes.billReview => _slideRoute(
-      settings,
-      BillReviewScreen(
-        scan: settings.arguments is BillScanResult
-            ? settings.arguments as BillScanResult
-            : BillScanResult(
-                supplierName: '',
-                billNumber: '',
-                billDate: '',
-                totalAmount: 0,
-                lines: const [],
-              ),
+      _goodsIn(
+        switch (settings.arguments) {
+          final GoodsInStart start => start,
+          _ => const GoodsInStart(),
+        },
+        switch (settings.arguments) {
+          final BillOnPhoto photo => photo,
+          _ => null,
+        },
       ),
     ),
+    AppRoutes.goodsCame => _slideRoute(
+      settings,
+      withPane(
+        DeferredLibraryLoader(
+          loadLibrary: deliveries.loadLibrary,
+          builder: (_) => deliveries.DeliveriesScreen(
+            openId: switch (settings.arguments) {
+              final String id => id,
+              _ => '',
+            },
+          ),
+        ),
+      ),
+    ),
+    // The old address of one thing. A product opens its number at once.
+    AppRoutes.stockIn => _slideRoute(
+      settings,
+      _goodsIn(switch (settings.arguments) {
+        final ProductModel product => GoodsInStart(productIds: [product.id]),
+        _ => const GoodsInStart(),
+      }),
+    ),
+    AppRoutes.billReview => _slideRoute(settings, _goodsIn()),
     AppRoutes.stockOut => _slideRoute(
       settings,
       StockOutScreen(
         product: settings.arguments is ProductModel
             ? settings.arguments as ProductModel
-            : null,
-        holdAction: settings.arguments is HoldActionArgs
-            ? settings.arguments as HoldActionArgs
             : null,
       ),
     ),
@@ -501,12 +568,25 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
         ),
       ),
     ),
-    AppRoutes.stockTransfer => _slideRoute(
+    // One page for one thing and for a whole load. It opens with a product in it,
+    // or with a parcel that is packed already.
+    AppRoutes.stockTransfer || AppRoutes.createTransferOrder => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: stock_transfer.loadLibrary,
-        builder: (_) => stock_transfer.StockTransferScreen(
-          product: settings.arguments as ProductModel?,
+        loadLibrary: send_parcel.loadLibrary,
+        builder: (_) => send_parcel.SendParcelScreen(
+          product: switch (settings.arguments) {
+            final ProductModel product => product,
+            _ => null,
+          },
+          parcel: switch (settings.arguments) {
+            final TransferOrderModel parcel => parcel,
+            _ => null,
+          },
+          start: switch (settings.arguments) {
+            final ParcelStart start => start,
+            _ => null,
+          },
         ),
       ),
     ),
@@ -529,31 +609,43 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.stockHold => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: stock_hold_scr.loadLibrary,
-        builder: (_) => stock_hold_scr.StockHoldScreen(
-          product: settings.arguments as ProductModel?,
+        loadLibrary: tie_slip.loadLibrary,
+        builder: (_) => tie_slip.TieSlipScreen(
+          product: switch (settings.arguments) {
+            final ProductModel product => product,
+            _ => null,
+          },
+          start: switch (settings.arguments) {
+            final TieStart start => start,
+            _ => null,
+          },
         ),
       ),
     ),
-    AppRoutes.stockRelease => _slideRoute(
+    // What is kept, and what to do with it, are one page. From a product it opens
+    // with the slips that product is on.
+    AppRoutes.stockHolds || AppRoutes.stockRelease => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: stock_release.loadLibrary,
-        builder: (_) => stock_release.StockReleaseScreen(
-          product: settings.arguments is ProductModel
-              ? settings.arguments as ProductModel
-              : null,
-          initialChallan: settings.arguments is HoldActionArgs
-              ? (settings.arguments as HoldActionArgs).hold.challanNumber
-              : null,
+        loadLibrary: kept_aside.loadLibrary,
+        builder: (_) => kept_aside.KeptAsideScreen(
+          product: switch (settings.arguments) {
+            final ProductModel product => product.id,
+            _ => '',
+          },
         ),
       ),
     ),
-    AppRoutes.stockHolds => _slideRoute(
+    AppRoutes.nameSlip => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: hold_list_scr.loadLibrary,
-        builder: (_) => hold_list_scr.HoldListScreen(),
+        loadLibrary: slip_page.loadLibrary,
+        builder: (_) => slip_page.SlipScreen(
+          slipId: switch (settings.arguments) {
+            final String id => id,
+            _ => '',
+          },
+        ),
       ),
     ),
     AppRoutes.transactionHistory => _slideRoute(
@@ -579,8 +671,8 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.excelImport => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: excel_import.loadLibrary,
-        builder: (_) => excel_import.ExcelImportScreen(),
+        loadLibrary: bring_list.loadLibrary,
+        builder: (_) => bring_list.BringListScreen(),
       ),
     ),
     AppRoutes.excelExport => _slideRoute(
@@ -593,8 +685,8 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.excelUpdate => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: excel_update.loadLibrary,
-        builder: (_) => excel_update.ExcelUpdateScreen(),
+        loadLibrary: bring_list.loadLibrary,
+        builder: (_) => bring_list.BringListScreen(),
       ),
     ),
 
@@ -602,16 +694,31 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.userManagement => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: users_mgmt.loadLibrary,
-        builder: (_) => users_mgmt.UserManagementScreen(),
+        loadLibrary: people.loadLibrary,
+        builder: (_) => people.PeopleScreen(),
+      ),
+    ),
+    AppRoutes.giveKey => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: give_key.loadLibrary,
+        builder: (_) => give_key.GiveKeyScreen(),
       ),
     ),
     AppRoutes.staffPermissions => _slideRoute(
       settings,
-      DeferredLibraryLoader(
-        loadLibrary: staff_perms.loadLibrary,
-        builder: (_) => staff_perms.StaffPermissionsScreen(),
-      ),
+      // "Special permissions" was a page of its own at this address. Without a
+      // person it is the list of people now.
+      settings.arguments is String
+          ? DeferredLibraryLoader(
+              loadLibrary: person.loadLibrary,
+              builder: (_) =>
+                  person.PersonScreen(uid: settings.arguments as String),
+            )
+          : DeferredLibraryLoader(
+              loadLibrary: people.loadLibrary,
+              builder: (_) => people.PeopleScreen(),
+            ),
     ),
 
     // -- Reports (deferred) --
@@ -669,8 +776,8 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.priceHistory => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: reports_price.loadLibrary,
-        builder: (_) => reports_price.PriceHistoryScreen(),
+        loadLibrary: what_changed.loadLibrary,
+        builder: (_) => what_changed.WhatChangedScreen(),
       ),
     ),
 
@@ -726,6 +833,26 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
               ),
             );
     }(),
+    AppRoutes.vendorKhata => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: vendor_khata.loadLibrary,
+        builder: (_) => vendor_khata.SupplierKhataScreen(
+          vendorId: settings.arguments as String? ?? '',
+        ),
+      ),
+    ),
+    AppRoutes.giveBack => _slideRoute(settings, switch (settings.arguments) {
+      final String supplier when supplier.isNotEmpty => DeferredLibraryLoader(
+        loadLibrary: give_back.loadLibrary,
+        builder: (_) => give_back.GiveBackScreen(supplierId: supplier),
+      ),
+      // Opened by its address there is nobody to give anything to.
+      _ => DeferredLibraryLoader(
+        loadLibrary: returns_list.loadLibrary,
+        builder: (_) => returns_list.ReturnsListScreen(),
+      ),
+    }),
 
     // -- Legal (public) --
     AppRoutes.privacyPolicy => _slideRoute(
@@ -758,36 +885,49 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     ),
 
     // -- Orders --
-    AppRoutes.purchaseOrders => _slideRoute(
+    AppRoutes.purchaseOrders ||
+    AppRoutes.reorderSuggestions => _toBuy(settings),
+    AppRoutes.createPurchaseOrder => _toBuy(settings, adding: true),
+    AppRoutes.buySlip => () {
+      final supplier = settings.arguments;
+      return supplier is! String || supplier.isEmpty
+          ? _toBuy(settings)
+          : _slideRoute(
+              settings,
+              DeferredLibraryLoader(
+                loadLibrary: slip.loadLibrary,
+                builder: (_) => slip.SlipScreen(supplierId: supplier),
+              ),
+            );
+    }(),
+    AppRoutes.sentLists => _slideRoute(
       settings,
       DeferredLibraryLoader(
         loadLibrary: po_list.loadLibrary,
         builder: (_) => po_list.PurchaseOrderListScreen(),
       ),
     ),
-    AppRoutes.createPurchaseOrder => _slideRoute(
-      settings,
-      DeferredLibraryLoader(
-        loadLibrary: po_create.loadLibrary,
-        builder: (_) => po_create.CreatePurchaseOrderScreen(),
-      ),
-    ),
     AppRoutes.purchaseOrderDetail => () {
       final poId = settings.arguments as String?;
       return poId == null
-          ? _slideRoute(
-              settings,
-              DeferredLibraryLoader(
-                loadLibrary: po_list.loadLibrary,
-                builder: (_) => po_list.PurchaseOrderListScreen(),
-              ),
-            )
+          ? _toBuy(settings)
           : _slideRoute(
               settings,
               DeferredLibraryLoader(
-                loadLibrary: po_detail.loadLibrary,
-                builder: (_) =>
-                    po_detail.PurchaseOrderDetailScreen(orderId: poId),
+                loadLibrary: sent_list.loadLibrary,
+                builder: (_) => sent_list.SentListScreen(orderId: poId),
+              ),
+            );
+    }(),
+    AppRoutes.supplierAnswer => () {
+      final order = settings.arguments;
+      return order is! String || order.isEmpty
+          ? _toBuy(settings)
+          : _slideRoute(
+              settings,
+              DeferredLibraryLoader(
+                loadLibrary: supplier_answer.loadLibrary,
+                builder: (_) => supplier_answer.AnswerScreen(orderId: order),
               ),
             );
     }(),
@@ -952,13 +1092,6 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     ),
 
     // -- Inventory --
-    AppRoutes.reorderSuggestions => _slideRoute(
-      settings,
-      DeferredLibraryLoader(
-        loadLibrary: reorder_scr.loadLibrary,
-        builder: (_) => reorder_scr.ReorderSuggestionsScreen(),
-      ),
-    ),
     AppRoutes.stockForecast => _slideRoute(
       settings,
       DeferredLibraryLoader(
@@ -1027,25 +1160,19 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.activityTimeline => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: activity.loadLibrary,
-        builder: (_) => activity.ActivityTimelineScreen(),
+        loadLibrary: tx_history.loadLibrary,
+        builder: (_) => tx_history.TransactionHistoryScreen(),
       ),
     ),
 
     // -- Bulk (deferred) --
-    AppRoutes.bulkStockIn => _slideRoute(
-      settings,
-      DeferredLibraryLoader(
-        loadLibrary: bulk_in.loadLibrary,
-        builder: (_) => bulk_in.BulkStockInScreen(),
-      ),
-    ),
+    AppRoutes.bulkStockIn => _slideRoute(settings, _goodsIn()),
     AppRoutes.bulkEdit => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: bulk_edit.loadLibrary,
-        builder: (_) => bulk_edit.BulkEditScreen(
-          initialIds: settings.arguments is Set<String>
+        loadLibrary: change_together.loadLibrary,
+        builder: (_) => change_together.ChangeTogetherScreen(
+          productIds: settings.arguments is Set<String>
               ? settings.arguments! as Set<String>
               : const {},
         ),
@@ -1186,6 +1313,10 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
         ),
       ),
     ),
+    // Links from before the lists of companies and places were shelves.
+    AppRoutes.settingsCatalog
+        when const {'companies', 'locations'}.contains(settings.arguments) =>
+      _shelves(settings),
     AppRoutes.settingsCatalog => _slideRoute(
       settings,
       DeferredLibraryLoader(
@@ -1278,36 +1409,19 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
               ),
             );
     }(),
-    AppRoutes.aging => _slideRoute(
+    AppRoutes.aging || AppRoutes.creditControl => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: aging_scr.loadLibrary,
-        builder: (_) => aging_scr.AgingScreen(),
+        loadLibrary: credit.loadLibrary,
+        builder: (_) => credit.WhoOwesScreen(),
       ),
     ),
-    AppRoutes.creditNote => () {
-      final invoice = settings.arguments as InvoiceModel?;
-      return invoice == null
-          ? _slideRoute(
-              settings,
-              DeferredLibraryLoader(
-                loadLibrary: billing_list.loadLibrary,
-                builder: (_) => billing_list.InvoiceListScreen(),
-              ),
-            )
-          : _slideRoute(
-              settings,
-              DeferredLibraryLoader(
-                loadLibrary: credit_note.loadLibrary,
-                builder: (_) => credit_note.CreditNoteScreen(invoice: invoice),
-              ),
-            );
-    }(),
     AppRoutes.paymentsLedger => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: payments_ledger.loadLibrary,
-        builder: (_) => payments_ledger.PaymentsLedgerScreen(),
+        loadLibrary: day_book.loadLibrary,
+        builder: (_) =>
+            day_book.DayBookHome(view: day_book.DayBookView.payments),
       ),
     ),
     AppRoutes.stockLedger => _slideRoute(
@@ -1333,17 +1447,15 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.roles => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: role_list.loadLibrary,
-        builder: (_) => role_list.RoleListScreen(),
+        loadLibrary: jobs.loadLibrary,
+        builder: (_) => jobs.JobsScreen(),
       ),
     ),
     AppRoutes.roleEditor => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: role_editor.loadLibrary,
-        builder: (_) => role_editor.RoleEditorScreen(
-          role: settings.arguments as RoleModel?,
-        ),
+        loadLibrary: job.loadLibrary,
+        builder: (_) => job.JobScreen(role: settings.arguments as RoleModel?),
       ),
     ),
 
@@ -1355,31 +1467,14 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
         builder: (_) => billing_list.InvoiceListScreen(),
       ),
     ),
-    AppRoutes.createInvoice => () {
-      final args = settings.arguments;
-      return _slideRoute(
-        settings,
-        DeferredLibraryLoader(
-          loadLibrary: billing_create.loadLibrary,
-          builder: (_) {
-            if (args is Map<String, dynamic>) {
-              return billing_create.CreateInvoiceScreen(
-                salesOrderId: args['salesOrderId'] as String?,
-                purchaseOrderId: args['purchaseOrderId'] as String?,
-                initialType: args['type'] as InvoiceType? ?? InvoiceType.sales,
-                preselectedVendorId: args['vendorId'] as String?,
-                preselectedVendorName: args['vendorName'] as String?,
-                preselectedCustomerId: args['customerId'] as String?,
-                preselectedCustomerName: args['customerName'] as String?,
-              );
-            }
-            return billing_create.CreateInvoiceScreen(
-              salesOrderId: args is String ? args : null,
-            );
-          },
-        ),
-      );
-    }(),
+    AppRoutes.createInvoice => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: billing_create.loadLibrary,
+        builder: (_) =>
+            billing_create.CreateInvoiceScreen.from(settings.arguments),
+      ),
+    ),
     AppRoutes.invoiceDetail => () {
       final invoiceId = settings.arguments as String?;
       if (invoiceId == null) {
@@ -1420,14 +1515,18 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
       settings,
       DeferredLibraryLoader(
         loadLibrary: billing_cstmt.loadLibrary,
-        builder: (_) => billing_cstmt.CustomerStatementScreen(),
+        builder: (_) => billing_cstmt.CustomerStatementScreen(
+          customerId: settings.arguments as String?,
+        ),
       ),
     ),
     AppRoutes.vendorStatement => _slideRoute(
       settings,
       DeferredLibraryLoader(
         loadLibrary: billing_vstmt.loadLibrary,
-        builder: (_) => billing_vstmt.VendorStatementScreen(),
+        builder: (_) => billing_vstmt.VendorStatementScreen(
+          vendorId: settings.arguments as String?,
+        ),
       ),
     ),
     AppRoutes.fastPos => _slideRoute(
@@ -1468,16 +1567,19 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.transferOrders => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: transfers.loadLibrary,
-        builder: (_) => transfers.TransferOrderListScreen(),
+        loadLibrary: parcels.loadLibrary,
+        builder: (_) => parcels.ParcelListScreen(),
       ),
     ),
-    AppRoutes.createTransferOrder => _slideRoute(
+    AppRoutes.bringGoods => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: transfer_create.loadLibrary,
-        builder: (_) => transfer_create.CreateTransferOrderScreen(
-          order: settings.arguments as TransferOrderModel?,
+        loadLibrary: bring_scr.loadLibrary,
+        builder: (_) => bring_scr.BringScreen(
+          start: switch (settings.arguments) {
+            final BringStart start => start,
+            _ => null,
+          },
         ),
       ),
     ),
@@ -1492,9 +1594,8 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
       return _slideRoute(
         settings,
         DeferredLibraryLoader(
-          loadLibrary: transfer_detail.loadLibrary,
-          builder: (_) =>
-              transfer_detail.TransferOrderDetailScreen(orderId: id),
+          loadLibrary: parcel_page.loadLibrary,
+          builder: (_) => parcel_page.ParcelScreen(parcelId: id),
         ),
       );
     }(),
@@ -1546,11 +1647,18 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
         builder: (_) => dead_stock.DeadStockScreen(),
       ),
     ),
+    AppRoutes.closeDay => _slideRoute(
+      settings,
+      DeferredLibraryLoader(
+        loadLibrary: close_day.loadLibrary,
+        builder: (_) => close_day.CloseDayScreen(),
+      ),
+    ),
     AppRoutes.dayBook => _slideRoute(
       settings,
       DeferredLibraryLoader(
         loadLibrary: day_book.loadLibrary,
-        builder: (_) => day_book.DayBookScreen(),
+        builder: (_) => day_book.DayBookHome(),
       ),
     ),
     AppRoutes.variantGenerator => _slideRoute(
@@ -1603,7 +1711,11 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
       DeferredLibraryLoader(
         loadLibrary: labels.loadLibrary,
         builder: (_) => labels.LabelPrintScreen(
-          initialProduct: settings.arguments as ProductModel?,
+          initialProducts: switch (settings.arguments) {
+            final ProductModel product => [product],
+            final List<ProductModel> products => products,
+            _ => const [],
+          },
         ),
       ),
     ),
@@ -1712,8 +1824,8 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
     AppRoutes.registerSessions => _slideRoute(
       settings,
       DeferredLibraryLoader(
-        loadLibrary: registers.loadLibrary,
-        builder: (_) => registers.RegisterSessionListScreen(),
+        loadLibrary: day_book.loadLibrary,
+        builder: (_) => day_book.DayBookHome(view: day_book.DayBookView.shifts),
       ),
     ),
     AppRoutes.registerSessionDetail => _slideRoute(
@@ -1725,15 +1837,6 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
               ? settings.arguments as String
               : '',
         ),
-      ),
-    ),
-
-    // -- Credit control --
-    AppRoutes.creditControl => _slideRoute(
-      settings,
-      DeferredLibraryLoader(
-        loadLibrary: credit.loadLibrary,
-        builder: (_) => credit.CreditControlScreen(),
       ),
     ),
 

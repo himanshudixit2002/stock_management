@@ -212,6 +212,34 @@ List<UnitConversionRule>? renameUnitInRules(
   );
 });
 
+/// [rules] once the goods of one shelf stand on another. [moved] gives a rule that
+/// named the old one, naming the new one, and null for all others.
+///
+/// Where both had a rule for the same goods, that of the new shelf stays: what
+/// stands there is counted that way already. Null when no rule named the old one.
+List<UnitConversionRule>? joinInRules(
+  List<UnitConversionRule> rules,
+  UnitConversionRule? Function(UnitConversionRule rule) moved,
+) {
+  final stay = [
+    for (final rule in rules)
+      if (moved(rule) == null) rule,
+  ];
+  if (stay.length == rules.length) return null;
+  return [
+    ...stay,
+    for (final rule in rules)
+      if (moved(rule) case final now?
+          when !stay.any(
+            (other) =>
+                other.categoryId == now.categoryId &&
+                sameLabel(other.company, now.company) &&
+                sameLabel(other.size, now.size),
+          ))
+        now,
+  ];
+}
+
 List<UnitConversionRule>? _renamed(
   List<UnitConversionRule> rules,
   UnitConversionRule? Function(UnitConversionRule rule) rename,

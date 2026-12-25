@@ -22,7 +22,7 @@ import 'widgets/unsent_line.dart';
 /// Everything the app can do, as pictures with a switch on each.
 ///
 /// Nobody can ask for something they do not know exists. A list of names does
-/// not help either: "Job Work" says nothing to somebody who has never seen it.
+/// not help either: "Job work" says nothing to somebody who has never seen it.
 class EverythingScreen extends StatefulWidget {
   const EverythingScreen({super.key});
 
@@ -129,6 +129,7 @@ class _EverythingScreenState extends State<EverythingScreen> {
                       padding: EdgeInsets.fromLTRB(side + 4, 12, side, 10),
                       sliver: SliverToBoxAdapter(
                         child: Semantics(
+                          container: true,
                           header: true,
                           child: Text(
                             group.title,

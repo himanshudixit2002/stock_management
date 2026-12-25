@@ -1,3 +1,5 @@
+import 'stock_places.dart';
+
 final _emailRegex = RegExp(
   r'^[a-zA-Z0-9.!#$%&*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,253}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,253}[a-zA-Z0-9])?)+$',
 );
@@ -74,19 +76,22 @@ String? validateDropdown(String? value, [String fieldName = 'Selection']) {
   return null;
 }
 
+/// Whether a place can have this name, or why not.
+///
+/// "Shop No. 2" can: a dot was once read as a path in the database and lost the
+/// stock, but nothing is written that way any more.
 String? validateLocationName(String? value) {
-  if (value == null || value.trim().isEmpty) return 'Location name is required';
-  final v = value.trim();
-  if (v.contains('.') ||
-      v.contains('/') ||
-      v.contains('~') ||
-      v.contains('*') ||
-      v.contains('[') ||
-      v.contains(']')) {
-    return 'Location name cannot contain ., /, ~, *, [, or ]';
+  final name = value?.trim() ?? '';
+  if (name.isEmpty) return 'Write the name of the place.';
+  // A file has "Shop:12, Godown:3" in one box, and the history "Shop → Godown".
+  if (name.contains(RegExp('[,;:→]'))) {
+    return 'Leave out the signs , ; and : in the name.';
   }
-  if (RegExp(r'^__.*__$').hasMatch(v)) {
-    return 'This name cannot be used for a place';
+  if (RegExp(r'^__.*__$').hasMatch(name)) {
+    return 'This name cannot be used for a place.';
+  }
+  if (isNameOfAway(name)) {
+    return 'This name means goods that are away. Use another.';
   }
   return null;
 }

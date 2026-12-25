@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import '../config/app_navigation.dart';
 import '../config/routes.dart';
 import '../config/theme.dart';
+import '../services/key_service.dart';
+import '../services/keys_on_device.dart';
 import '../utils/url_helper.dart';
 import '../widgets/animations.dart';
+import 'auth/opened_link.dart';
 import 'auth/widgets/auth_frame.dart';
 import 'auth/widgets/shop_front.dart';
+import 'company/unsent_bills.dart';
 
 const _kGooglePlayListingUrl =
     'https://play.google.com/store/apps/details?id=com.stockmanager.stock_management';
@@ -30,15 +34,35 @@ class _LandingScreenState extends State<LandingScreen> {
   /// come to this page and stay.
   static bool _followedLink = false;
 
+  /// Keys that were used on this device before.
+  List<KeyTag> _keys = const [];
+
+  /// Bills somebody made here without internet, who is not in the shop any more
+  /// or logged out before they were sent.
+  UnsentBills _unsent = const UnsentBills([]);
+
   @override
   void initState() {
     super.initState();
+    KeysOnDevice.load().then((keys) {
+      if (mounted) setState(() => _keys = keys);
+    });
+    UnsentBills.load(mine: const {}).then((unsent) {
+      if (mounted) setState(() => _unsent = unsent);
+    });
+    if (OpenedLink.takeKey() case final number?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.pushAppRoute(AppRoutes.openWithKey, extra: number);
+      });
+      return;
+    }
     if (!kIsWeb || _followedLink) return;
     _followedLink = true;
     final route = switch (Uri.base.queryParameters['go']) {
       'start' => AppRoutes.register,
       'signin' => AppRoutes.login,
-      _ => null,
+      // Somebody who was invited has an account already.
+      _ => OpenedLink.hasJoin ? AppRoutes.login : null,
     };
     if (route == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -46,17 +70,25 @@ class _LandingScreenState extends State<LandingScreen> {
     });
   }
 
+  void _newShop() => context.pushAppRoute(AppRoutes.register);
+
+  void _withKey() => context.pushAppRoute(
+    AppRoutes.openWithKey,
+    extra: _keys.length == 1 ? _keys.single.number : null,
+  );
+
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.sizeOf(context).height;
     return AuthFrame(
-      sceneHeight: (height * .57).clamp(250, 640),
+      sceneHeight: (height * .5).clamp(250, 600),
       scene: const ShopFront(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
+            container: true,
             header: true,
             child: Text(
               'You sell.\nWe keep count.',
@@ -76,16 +108,41 @@ class _LandingScreenState extends State<LandingScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          ShimmerButton(
-            label: 'Open my shop',
-            onPressed: () => context.pushAppRoute(AppRoutes.register),
-          ),
+          // A phone that a key was used on is a helper's, or stands at the
+          // counter. They come in again far more often than somebody new.
+          if (_keys.isNotEmpty)
+            ShimmerButton(
+              label: switch (_keys) {
+                [final key] when key.name.length <= 18 => 'Open as ${key.name}',
+                _ => 'Open with my key',
+              },
+              onPressed: _withKey,
+            )
+          else
+            ShimmerButton(label: 'Open my shop', onPressed: _newShop),
           const SizedBox(height: 10),
           OutlinedButton(
             onPressed: () => context.pushAppRoute(AppRoutes.login),
             child: const Text('Sign in'),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _keys.isEmpty ? _withKey : _newShop,
+            child: Text(_keys.isEmpty ? 'I have a key' : 'Open a new shop'),
+          ),
+          if (!_unsent.isEmpty)
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.danger(context),
+              ),
+              onPressed: () => showUnsentBills(context, _unsent),
+              child: Text(
+                _unsent.bills.length == 1
+                    ? '1 bill made here was not sent'
+                    : '${_unsent.bills.length} bills made here were not sent',
+              ),
+            ),
+          const SizedBox(height: 4),
           const _SmallLinks(),
         ],
       ),

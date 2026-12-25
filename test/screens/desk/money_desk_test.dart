@@ -8,10 +8,8 @@ import 'package:stock_management/models/price_list_model.dart';
 import 'package:stock_management/models/recurring_invoice_model.dart';
 import 'package:stock_management/models/service_job_model.dart';
 import 'package:stock_management/screens/billing/billing_settings_screen.dart';
-import 'package:stock_management/screens/billing/credit_note_screen.dart';
 import 'package:stock_management/screens/billing/customer_statement_screen.dart';
 import 'package:stock_management/screens/billing/payments_ledger_screen.dart';
-import 'package:stock_management/screens/billing/record_payment_sheet.dart';
 import 'package:stock_management/screens/billing/recurring_invoice_editor_screen.dart';
 import 'package:stock_management/screens/billing/recurring_invoice_list_screen.dart';
 import 'package:stock_management/screens/billing/vendor_statement_screen.dart';
@@ -21,7 +19,7 @@ import 'package:stock_management/screens/budgets/budget_list_screen.dart';
 import 'package:stock_management/screens/commissions/commission_plan_editor_screen.dart';
 import 'package:stock_management/screens/commissions/commission_plan_list_screen.dart';
 import 'package:stock_management/screens/commissions/commission_statement_screen.dart';
-import 'package:stock_management/screens/credit/credit_control_screen.dart';
+import 'package:stock_management/screens/credit/who_owes_screen.dart';
 import 'package:stock_management/screens/expenses/expense_editor_screen.dart';
 import 'package:stock_management/screens/expenses/expense_list_screen.dart';
 import 'package:stock_management/screens/jobwork/create_job_work_screen.dart';
@@ -36,6 +34,7 @@ import 'package:stock_management/screens/register/register_session_list_screen.d
 import 'package:stock_management/screens/service/create_service_job_screen.dart';
 import 'package:stock_management/screens/service/service_job_detail_screen.dart';
 import 'package:stock_management/screens/service/service_job_list_screen.dart';
+import 'package:stock_management/utils/currency.dart';
 import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/records.dart';
@@ -206,12 +205,12 @@ void main() {
     ),
     (
       const RegisterSessionDetailScreen(sessionId: 'open'),
-      ['Count the drawer', 'Put cash in or take it out'],
+      ['Count the drawer', 'Check', 'Cash out'],
     ),
     (const RegisterSessionDetailScreen(sessionId: 'short'), ['You counted']),
     (
-      const CreditControlScreen(),
-      ['Customer', 'Owes', 'How full', 'State', 'WhatsApp', 'Blocked'],
+      const WhoOwesScreen(),
+      ['Customer', 'Owes', 'Since', 'To collect', 'You owe'],
     ),
     (const CommissionPlanListScreen(), ['Plan', 'State', 'Rate', 'New plan']),
     (const CommissionPlanEditorScreen(), ['Create plan', 'Who gets it']),
@@ -244,10 +243,6 @@ void main() {
       ['For which customer?', 'Om Sai Canteen'],
     ),
     (const VendorStatementScreen(), ['For which supplier?']),
-    (
-      CreditNoteScreen(invoice: shop.bills[2]),
-      ['On the bill', 'Issue Credit Note'],
-    ),
   ];
   final makePages = <_Page>[
     (
@@ -348,7 +343,6 @@ void main() {
       const BudgetEditorScreen(),
       const PriceListEditorScreen(),
       const RecurringInvoiceEditorScreen(),
-      CreditNoteScreen(invoice: shop.bills[2]),
     ]) {
       await money(tester, _desk(page));
       final button = tester.getRect(find.byType(ShimmerButton));
@@ -393,7 +387,13 @@ void main() {
     tester,
   ) async {
     final app = await money(tester, _desk(const PaymentsLedgerScreen()));
-    expect(find.byType(NameCell), findsNWidgets(3));
+    // Three on bills, what the shop spent, and cash that a shift wrote down.
+    final others = [
+      ...app.expenses.where((e) => e.isPaid),
+      for (final shift in app.shifts) ...shift.movements,
+    ];
+    expect(others, hasLength(3));
+    expect(find.byType(NameCell), findsNWidgets(6));
     await tester.enterText(find.byType(TextField), 'inv-2 500');
     await tester.pump();
     expect(find.byType(NameCell), findsOneWidget);
@@ -406,33 +406,28 @@ void main() {
     await _settle(tester);
     await tester.tap(find.text('Today').last);
     await _settle(tester);
+    // Nobody paid today, only the cash of the shift that is open.
+    expect(find.byType(NameCell), findsOneWidget);
+    await tester.tap(find.text('Received').first);
+    await _settle(tester);
     expect(find.text('No payments found'), findsOneWidget);
   });
 
-  testWidgets('credit is worked down in a table', (tester) async {
-    final app = await money(tester, _desk(const CreditControlScreen()));
-    await tester.tap(find.text('Om Sai Canteen'));
-    await _settle(tester);
-    expect(find.text('Stop credit'), findsOneWidget);
-    await tester.tap(find.text('Save'));
-    await _settle(tester);
-    expect(app.saved, hasLength(1));
-  });
-
   testWidgets('somebody is chosen beside their statement', (tester) async {
-    await money(tester, _desk(const CustomerStatementScreen()));
+    final app = await money(tester, _desk(const CustomerStatementScreen()));
     await tester.tap(find.text('Asha Tea Stall'));
     await _settle(tester);
     _fits(tester, 'the statement');
-    for (final word in ['Bill', 'Billed', 'Balance', 'Make PDF']) {
+    for (final word in ['You gave', 'You got', 'Left to pay', 'Make PDF']) {
       expect(find.text(word), findsWidgets, reason: word);
     }
-    // The last line says what the page says above.
-    final figures = [
-      for (final cell in tester.widgetList<FigureCell>(find.byType(FigureCell)))
-        cell.text,
-    ];
-    expect(find.text(figures.last!), findsNWidgets(2));
+    // The last line says what the sum under it says, and the list beside it.
+    final owed = [
+      for (final b in app.bills)
+        if (b.customerId == 'Asha') b.outstanding,
+    ].fold(0.0, (a, b) => a + b);
+    expect(find.text(Money.short('₹', owed)), findsNWidgets(2));
+    expect(find.text(Money.short('₹', owed).substring(1)), findsWidgets);
   });
 
   testWidgets('prices are typed one after the other with Enter', (
@@ -565,26 +560,6 @@ void main() {
     await tester.tap(find.byType(NameCell));
     await tester.pumpAndSettle();
     expect(app.opened.single, (AppRoutes.serviceJobDetail, 'long'));
-  });
-
-  testWidgets('a payment is typed right away, over the whole amount', (
-    tester,
-  ) async {
-    final app = await money(
-      tester,
-      _desk(
-        const Scaffold(
-          body: RecordPaymentSheet(invoiceId: 'INV-2', amountDue: 679.5),
-        ),
-      ),
-    );
-    final box = tester.widget<EditableText>(find.byType(EditableText).first);
-    expect(box.focusNode.hasFocus, isTrue);
-    expect(box.controller.selection.textInside('679.50'), '679.50');
-    await tester.tap(find.text('Record Payment').last);
-    await tester.pump(const Duration(seconds: 3));
-    await _settle(tester);
-    expect(app.saved, hasLength(1));
   });
 
   testWidgets('bills and GST show the bill beside them in Settings too', (

@@ -14,7 +14,6 @@ const List<String> _everyday = [
   'shopScan',
   'purchaseOrders',
   'returns',
-  'reorder',
   'profitLoss',
   'billingReports',
   'expiryAlerts',
@@ -33,7 +32,7 @@ const List<String> _particular = [
   'salesOrders',
   'quotations',
   'batchTracking',
-  'creditControl',
+  'aging',
   'serials',
   'transfer',
   'priceLists',
@@ -62,7 +61,7 @@ List<FeatureEntry> pickHomeTools(
           e.placement != FeaturePlacement.settingsOnly &&
           e.placement != FeaturePlacement.searchOnly &&
           !alreadyShown.contains(e.route) &&
-          vis.allows(e))
+          vis.lists(e))
         e,
   ];
   final order = [

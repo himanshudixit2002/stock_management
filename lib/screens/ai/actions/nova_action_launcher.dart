@@ -9,10 +9,13 @@ import '../../../config/routes.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/customer_provider.dart';
 import '../../../providers/product_provider.dart';
+import '../../../services/khata_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/rag_api_service.dart';
 import '../../../utils/currency.dart';
 import '../../../utils/whatsapp_share_ui.dart';
+import '../../../widgets/khata/khata_data.dart';
+import '../../../widgets/khata/khata_remind.dart';
 import 'nova_actions.dart';
 import 'nova_open.dart';
 import 'nova_settings.dart';
@@ -37,8 +40,9 @@ Future<NovaOutcome> carryOutNovaAction(
     );
   }
   if (!who.has(needed)) {
-    return const NovaOutcome.failed(
-      'You are not allowed to do that. An admin can turn it on for you.',
+    return NovaOutcome.failed(
+      'You may not do that. ${context.read<AuthProvider>().askOwner} if you '
+      'need it.',
     );
   }
 
@@ -95,13 +99,29 @@ Future<NovaOutcome> _remind(
   final customer = context.read<CustomerProvider>().getCustomerById(
     args['customer_id']?.toString() ?? '',
   );
-  await shareCustomerReminderOnWhatsApp(
-    context,
-    phone: customer?.phone ?? '',
-    customerName: name,
-    totalDue: (args['total_due'] as num?)?.toDouble() ?? 0,
-    overdueCount: (args['overdue_count'] as num?)?.toInt() ?? 0,
-  );
+  final known = customer != null && KhataRights.of(context, listen: false).see;
+  if (known) {
+    // Nova adds up their bills. The khata also knows the balance of the old book
+    // and what they gave before, and it remembers that they were asked.
+    final opened = await remindParty(
+      context,
+      KhataParty.ofCustomer(customer),
+      khataView(context, customer.id, listen: false).owed,
+      sure: true,
+    );
+    if (!opened) {
+      return const NovaOutcome.failed(
+        'WhatsApp did not open, so nobody was asked.',
+      );
+    }
+  } else {
+    await shareCustomerReminderOnWhatsApp(
+      context,
+      phone: customer?.phone ?? '',
+      customerName: name,
+      totalDue: (args['total_due'] as num?)?.toDouble() ?? 0,
+    );
+  }
   return NovaOutcome(
     'The reminder for **$name** is ready in WhatsApp for you to send.'
     '${(customer?.phone ?? '').isEmpty ? ' No phone number is saved for them, so pick the chat yourself.' : ''}',

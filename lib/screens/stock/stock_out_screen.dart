@@ -1,6 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import '../../utils/default_location.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -8,13 +7,21 @@ import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
 import '../../config/routes.dart';
 import '../../models/product_model.dart';
+import '../../models/stock_transaction_model.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/return_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../services/buy_lists.dart';
+import '../../services/give_back_service.dart';
 import '../../config/theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/give_back.dart';
+import '../../utils/gone_without_bill.dart';
+import '../../utils/needs_internet.dart';
+import '../../utils/new_names.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -27,20 +34,18 @@ import '../../widgets/searchable_picker.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/success_overlay.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
-import '../../models/stock_hold_model.dart';
-import '../../utils/validators.dart';
 import '../pos/widgets/pos_ui.dart';
+import '../returns/widgets/back_on_shelf.dart';
 import 'stock_words.dart';
 import 'widgets/stock_desk.dart';
+import '../buying/put_on_list.dart';
 
 class StockOutScreen extends StatefulWidget {
   final ProductModel? product;
-  final HoldActionArgs? holdAction;
 
-  const StockOutScreen({super.key, this.product, this.holdAction});
+  const StockOutScreen({super.key, this.product});
 
   @override
   State<StockOutScreen> createState() => _StockOutScreenState();
@@ -57,28 +62,23 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   String _selectedLocation = '';
   String _selectedVendorId = '';
   String _selectedVendorName = '';
+
+  /// What is wrong with goods that go back to their supplier.
+  BackWhy? _backWhy;
   bool _isLoading = false;
+
+  /// They go back to the one they came from: then they wait for that van in one
+  /// pile, until it takes them and something is given for them.
+  bool get _goesBack =>
+      _reasonController.text.trim().toLowerCase().startsWith(
+        goneReasons.last.toLowerCase(),
+      ) &&
+      context.read<SettingsProvider>().vendorsEnabled &&
+      context.read<VendorProvider>().activeVendors.isNotEmpty;
 
   /// Where the last one left from, on a computer. It is chosen again when the
   /// next product is there too.
   String? _keptPlace;
-
-  /// When set, the screen is despatching units directly from this hold
-  /// (reduces both held reservation and on-hand stock).
-  StockHoldModel? _fromHold;
-
-  /// Max quantity allowed for the current operation. When despatching from a
-  /// hold this is the hold's remaining qty capped by what can leave the chosen
-  /// despatch location; otherwise it is the unheld available stock.
-  int get _maxQty {
-    final hold = _fromHold;
-    if (hold == null) return _availableAtLocation;
-    if (_selectedLocation.isEmpty) return hold.remainingQuantity;
-    return math.min(
-      hold.remainingQuantity,
-      _selectedProduct?.freeAt(_selectedLocation, hold) ?? 0,
-    );
-  }
 
   bool get _hasUnsavedChanges =>
       _quantityController.text.trim().isNotEmpty ||
@@ -91,38 +91,31 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
     return _selectedProduct!.freeAt(_selectedLocation);
   }
 
-  /// Where stock can go out of. What is kept aside in one place leaves from
-  /// there, whatever is chosen here. What is kept aside without a place may
-  /// leave from any that has the goods.
-  List<String> get _placeOptions {
-    final hold = _fromHold;
-    if (hold != null && hold.hasLocation) return [hold.location];
-    final product = _selectedProduct;
-    if (product == null) return const [];
-    return [
-      for (final MapEntry(key: place, value: count)
-          in product.locationQuantities.entries)
-        if (hold == null ? product.freeAt(place) > 0 : count > 0) place,
-    ];
-  }
+  /// Where stock can go out of. What is kept aside there for somebody stays.
+  List<String> get _placeOptions => [
+    for (final place in _selectedProduct?.shelves.keys ?? const <String>[])
+      if (_selectedProduct!.freeAt(place) > 0) place,
+  ];
 
-  /// The place, when there is no choice to make.
+  /// The place, when there is no choice to make, or the one every page starts with:
+  /// where this phone stands, else the shop's main place.
   String get _onlyPlace {
     final places = _placeOptions;
+    final here = defaultStockLocation(context.read<SettingsProvider>());
     return places.singleOrNull ??
-        (places.contains(_keptPlace) ? _keptPlace! : '');
+        (places.contains(_keptPlace)
+            ? _keptPlace!
+            : places.contains(here)
+            ? here
+            : '');
   }
 
   @override
   void initState() {
     super.initState();
     _selectedProduct = widget.product;
-    _fromHold = widget.holdAction?.hold;
     _selectedLocation = _onlyPlace;
-    if (_fromHold case final hold?) {
-      _quantityController.text = '${hold.remainingQuantity}';
-    }
-    if (_selectedProduct != null || _fromHold != null) {
+    if (_selectedProduct != null) {
       cursorAfterProduct(() => _selectedLocation.isEmpty);
     }
   }
@@ -135,30 +128,16 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
     super.dispose();
   }
 
-  Future<bool> _confirmStockOut(int qty) async {
-    return showConfirmDialog(
-      context,
-      title: 'Confirm Stock Out',
-      message:
-          'Remove ${_selectedProduct?.formatQuantity(qty) ?? "$qty pcs"} of "${_selectedProduct?.name}" from $_selectedLocation?\n\n'
-          'You cannot undo this.',
-      confirmLabel: 'Confirm',
-      icon: Icons.outbox_rounded,
-      iconColor: AppTheme.primaryColor,
-    );
+  /// The id of what is laid on a pile. The same for the same thing, so that a
+  /// second press after a lost answer lays it down once.
+  String _lineFor(ReturnProvider returns, String what) {
+    if (what != _lineIsFor) _lineId = returns.newLineId();
+    _lineIsFor = what;
+    return _lineId;
   }
 
-  Future<bool> _confirmLargeQuantity(int qty) async {
-    if (qty <= 100) return true;
-    return showConfirmDialog(
-      context,
-      title: 'Large Quantity',
-      message: 'Remove $qty items? Check that this is right.',
-      confirmLabel: 'Confirm',
-      iconColor: AppTheme.warningColor,
-      confirmColor: AppTheme.primary(context),
-    );
-  }
+  String _lineId = '';
+  String _lineIsFor = '';
 
   Future<void> _removeStock() async {
     if (_isLoading) return;
@@ -175,13 +154,17 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
 
     final qty = int.tryParse(_quantityController.text);
     if (qty == null || qty <= 0) return;
-    if (!await yesByEnter(context, () => _confirmStockOut(qty)) || !mounted) {
+
+    final goesBack = _goesBack;
+    if (goesBack && _selectedVendorId.isEmpty) {
+      showErrorSnackBar(context, 'Choose the supplier it goes back to.');
       return;
     }
-    if (!await yesByEnter(context, () => _confirmLargeQuantity(qty)) ||
-        !mounted) {
+    if (goesBack && _backWhy == null) {
+      showErrorSnackBar(context, 'Say what is wrong with it.');
       return;
     }
+    if (goesBack && isWithoutInternet(context)) return;
 
     setState(() => _isLoading = true);
 
@@ -194,73 +177,98 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       return;
     }
     final stockProvider = context.read<StockProvider>();
-    final bool success;
-    if (_fromHold != null) {
-      success = await stockProvider.dispatchHoldQuantity(
-        holdId: _fromHold!.id,
-        quantity: qty,
-        userId: user.uid,
-        userName: user.name,
-        location: _selectedLocation,
-        reason: _reasonController.text.trim().isNotEmpty
-            ? _reasonController.text.trim()
-            : 'Sent from kept-aside stock${_fromHold!.challanNumber.isNotEmpty ? ' (Challan ${_fromHold!.challanNumber})' : ''}',
-      );
-    } else {
-      success = await stockProvider.removeStock(
-        expectedBaseUnit: _selectedProduct!.baseUnit,
-        productId: _selectedProduct!.id,
-        productName: _selectedProduct!.name,
-        quantity: qty,
-        location: _selectedLocation,
-        userId: user.uid,
-        userName: user.name,
-        reason: _reasonController.text.trim(),
-        vendorId: _selectedVendorId,
-        vendorName: _selectedVendorName,
-      );
-    }
+    final returns = context.read<ReturnProvider>();
+    // Goods that go back lie on the pile of that supplier from now on, and this is
+    // their line there.
+    final lineId = goesBack
+        ? _lineFor(
+            returns,
+            '${_selectedProduct!.id} $qty $_selectedLocation $_backWhy '
+            '$_selectedVendorId',
+          )
+        : '';
+    final success = goesBack
+        ? await returns.layDown(
+            supplierId: _selectedVendorId,
+            supplierName: _selectedVendorName,
+            things: [
+              ToGiveBack(
+                id: lineId,
+                productId: _selectedProduct!.id,
+                name: _selectedProduct!.name,
+                quantity: qty,
+                why: _backWhy!,
+                note: _reasonController.text.trim().substring(
+                  goneReasons.last.length,
+                ),
+                place: _selectedLocation,
+                unit: _selectedProduct!.baseUnit,
+              ),
+            ],
+            startPlace: _selectedLocation,
+            userId: user.uid,
+            userName: user.name,
+          )
+        : await stockProvider.removeStock(
+            expectedBaseUnit: _selectedProduct!.baseUnit,
+            productId: _selectedProduct!.id,
+            productName: _selectedProduct!.name,
+            quantity: qty,
+            location: _selectedLocation,
+            userId: user.uid,
+            userName: user.name,
+            reason: _reasonController.text.trim(),
+            vendorId: _selectedVendorId,
+            vendorName: _selectedVendorName,
+          );
 
     if (!mounted) return;
     setState(() => _isLoading = false);
 
     if (success) {
+      // Two more of the same are another line.
+      _lineIsFor = '';
       context.read<ProductProvider>().refreshProducts();
       HapticFeedback.mediumImpact();
       final product = _selectedProduct!;
-      // Left to sell, which is what "low" means in the lists too. What was kept
-      // aside was not for sale before either.
-      final left = product.availableQuantity - (_fromHold == null ? qty : 0);
+      final place = _selectedLocation;
+      final supplier = (_selectedVendorId, _selectedVendorName);
+      // Left to sell, which is what "low" means in the lists too.
+      final left = product.availableQuantity - qty;
       // On a computer it is ready for the next product at once.
-      final next =
-          widget.product == null &&
-          widget.holdAction == null &&
-          FormSides.fitsIn(context);
+      final next = widget.product == null && FormSides.fitsIn(context);
       _keptPlace = next ? _selectedLocation : null;
       _quantityController.clear();
       _reasonController.clear();
       _locationController.clear();
       setState(() {
-        if (next || (widget.product == null && _fromHold == null)) {
-          _selectedProduct = null;
-        }
+        if (widget.product == null) _selectedProduct = null;
         _selectedLocation = '';
         _selectedVendorId = '';
         _selectedVendorName = '';
+        _backWhy = null;
         _submitted = false;
-        _fromHold = null;
         _formKey = GlobalKey<FormState>();
       });
-      if (next) {
-        showSaved(
-          context,
-          'Removed ${product.formatQuantity(qty)} of ${product.name}.',
+      final navigator = Navigator.of(context);
+      if (goesBack) {
+        offerBackOnShelf(
+          navigator.context,
+          words: '${product.formatQuantity(qty)} of ${product.name}',
+          supplierId: supplier.$1,
+          supplierName: supplier.$2,
+          lineId: lineId,
+          pieces: qty,
         );
+      } else {
+        _offerUndo(navigator.context, stockProvider, product, qty, place);
+      }
+      if (next) {
         // The note about the last one is about the last one.
         ScaffoldMessenger.of(context).clearMaterialBanners();
         cursorTo(searchFocus);
       } else {
-        showSuccessOverlay(context, message: 'Stock removed');
+        navigator.pop();
       }
       if (left <= product.lowStockThreshold) {
         _showLowStockBanner(context, product, left);
@@ -268,9 +276,46 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
     } else {
       showErrorSnackBar(
         context,
-        context.read<StockProvider>().errorMessage ?? 'Could not remove stock',
+        (goesBack ? returns.errorMessage : stockProvider.errorMessage) ??
+            'Could not take it out',
       );
     }
+  }
+
+  /// No question before, but a way back after. The page may be closed by then, so
+  /// [app] is the context of what stays.
+  void _offerUndo(
+    BuildContext app,
+    StockProvider stock,
+    ProductModel product,
+    int qty,
+    String place,
+  ) {
+    final products = context.read<ProductProvider>();
+    final user = context.read<AuthProvider>().currentUser;
+    final count = product.formatQuantity(qty);
+    showUndoSnackBar(context, '$count of ${product.name} went out', () async {
+      final undone = await stock.addStock(
+        productId: product.id,
+        productName: product.name,
+        quantity: qty,
+        location: place,
+        userId: user?.uid ?? '',
+        userName: user?.name ?? '',
+        reason: StockTransactionModel.undoReason,
+        expectedBaseUnit: product.baseUnit,
+      );
+      if (undone) await products.refreshProductsByIds([product.id]);
+      if (!app.mounted) return;
+      if (undone) {
+        showInfoSnackBar(app, 'Put back as it was');
+      } else {
+        showErrorSnackBar(
+          app,
+          stock.errorMessage ?? 'Could not put it back. Look at the stock.',
+        );
+      }
+    });
   }
 
   void _showLowStockBanner(
@@ -297,7 +342,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           TextButton(
             onPressed: () {
               messenger.hideCurrentMaterialBanner();
-              navigator.pushNamed(AppRoutes.createPurchaseOrder);
+              putOnList(navigator.context, [product]);
             },
             child: const Text('Order more'),
           ),
@@ -313,111 +358,40 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       selectedProductId: _selectedProduct?.id,
     );
     if (p == null || !mounted) return;
-    await _take(p);
+    _take(p);
   }
 
-  Future<void> _take(ProductModel p) async {
-    setState(() {
-      _selectedProduct = p;
-      _fromHold = null;
-      _selectedLocation = _onlyPlace;
-      _locationController.clear();
-    });
-    await _maybePromptDespatchFromHeld(p);
+  void _take(ProductModel p) => setState(() {
+    _selectedProduct = p;
+    _selectedLocation = _onlyPlace;
+    _locationController.clear();
+    if (_goesBack) {
+      _selectedVendorId = '';
+      _guessSupplier();
+    }
+  });
+
+  /// Whoever brings a thing takes it back.
+  void _guessSupplier() {
+    final product = _selectedProduct;
+    if (product == null || _selectedVendorId.isNotEmpty) return;
+    final suppliers = context.read<VendorProvider>().getVendorIdMap();
+    _selectedVendorId = BuyLists.supplierOf(product, suppliers);
+    _selectedVendorName = suppliers[_selectedVendorId]?.name ?? '';
   }
 
   /// Typed or scanned right in the page, on a computer.
-  Future<void> _typedProduct(ProductModel p) async {
-    await _take(p);
+  void _typedProduct(ProductModel p) {
+    _take(p);
     cursorAfterProduct(() => _selectedLocation.isEmpty);
   }
 
   void _otherProduct() {
     setState(() {
       _selectedProduct = null;
-      _fromHold = null;
       _selectedLocation = '';
     });
     cursorTo(searchFocus);
-  }
-
-  /// Only manual holds can be despatched directly here. Sales-order holds must
-  /// be dispatched from the order so its status/dispatched qty stays in sync.
-  List<StockHoldModel> _manualHolds(StockProvider stock, String productId) => [
-    for (final hold in stock.activeHoldsForProduct(productId))
-      if (hold.isManual) hold,
-  ];
-
-  /// If the picked product has held stock, offer to despatch directly from a
-  /// hold (by challan) instead of a normal stock out.
-  Future<void> _maybePromptDespatchFromHeld(ProductModel product) async {
-    final manualHolds = _manualHolds(context.read<StockProvider>(), product.id);
-    if (manualHolds.isEmpty || !mounted) return;
-    final totalHeld = manualHolds.fold<int>(
-      0,
-      (s, h) => s + h.remainingQuantity,
-    );
-    final yes = await showConfirmDialog(
-      context,
-      title: 'Send from kept-aside stock?',
-      message:
-          '${product.formatQuantity(totalHeld)} of ${product.name} are kept '
-          'aside${manualHolds.length == 1 ? '' : ' on ${manualHolds.length} challans'}. '
-          'Send from those?',
-      confirmLabel: 'Yes, from those',
-      cancelLabel: 'No, other stock',
-      icon: Icons.lock_clock_rounded,
-      iconColor: AppTheme.warningColor,
-      confirmColor: AppTheme.primary(context),
-    );
-    if (!yes || !mounted) return;
-    await _chooseHoldToDespatch(manualHolds);
-  }
-
-  Future<void> _chooseHoldToDespatch(List<StockHoldModel> holds) async {
-    StockHoldModel? picked;
-    if (holds.length == 1) {
-      picked = holds.first;
-    } else {
-      final pickedId = await showSearchablePicker(
-        context: context,
-        title: 'Select Challan',
-        items: holds
-            .map(
-              (h) => PickerItem(
-                value: h.id,
-                label: h.challanNumber.isEmpty
-                    ? 'No challan'
-                    : 'Challan ${h.challanNumber}',
-                subtitle: [
-                  if (h.hasLocation) h.location,
-                  '${h.remainingQuantity} kept aside',
-                ].join(', '),
-                leading: const ToyBlock(
-                  icon: Icons.receipt_long_rounded,
-                  color: AppTheme.warningColor,
-                  size: 36,
-                ),
-              ),
-            )
-            .toList(),
-      );
-      if (pickedId == null || !mounted) return;
-      picked = holds.firstWhere((h) => h.id == pickedId);
-    }
-    setState(() {
-      _fromHold = picked;
-      _selectedLocation = _onlyPlace;
-      _quantityController.text = '${picked!.remainingQuantity}';
-    });
-  }
-
-  void _exitHoldMode() {
-    setState(() {
-      _fromHold = null;
-      _quantityController.clear();
-      _selectedLocation = _onlyPlace;
-    });
   }
 
   /// The product was converted to count in another unit while this form was
@@ -430,7 +404,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       showInfoSnackBar(
         context,
         '${fresh.name} is now counted in ${fresh.baseUnit}. '
-        'Enter the quantity again.',
+        'Write how many again.',
       );
     });
   }
@@ -439,7 +413,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.stockOut,
-      featureName: 'Stock Out',
+      featureName: 'Goods went out',
       child: Builder(builder: _buildContent),
     );
   }
@@ -447,16 +421,6 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   Widget _buildContent(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
     final allProducts = productProvider.analyticsProducts;
-    final stockProvider = context.watch<StockProvider>();
-
-    // Resolve the product for a hold deep-link (Despatch from dashboard).
-    if (_fromHold != null && _selectedProduct == null) {
-      _selectedProduct = allProducts.cast<ProductModel?>().firstWhere(
-        (p) => p!.id == _fromHold!.productId,
-        orElse: () => null,
-      );
-      if (_selectedProduct != null) _selectedLocation = _onlyPlace;
-    }
 
     // Keep _selectedProduct in sync with provider data
     if (_selectedProduct != null) {
@@ -474,13 +438,16 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
 
     final products = [
       for (final p in allProducts)
-        if (p.locationQuantities.keys.any((place) => p.freeAt(place) > 0) ||
-            // All of it is kept aside. It can be sent from there, so it must be
-            // found here too.
-            (p.quantity > 0 && _manualHolds(stockProvider, p.id).isNotEmpty))
+        if (p.shelves.isNotEmpty &&
+            // One that is all kept aside is found too, to say for whom.
+            (p.sellableQuantity > 0 || p.heldQuantity > 0))
           p,
     ];
 
+    final mayLook = context.select<AuthProvider, bool>(
+      (a) =>
+          a.currentUser?.hasPermission(AppPermissions.viewStockHolds) ?? false,
+    );
     final locationOptions = _placeOptions;
     // After each change they are loaded again, and for a moment there are none.
     final loading = allProducts.isEmpty && productProvider.isLoading;
@@ -491,14 +458,15 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           title: AppBarTitleRow(
             icon: Icons.remove_circle_rounded,
             color: AppTheme.primaryColor,
-            title: 'Stock Out',
+            title: 'Goods went out',
           ),
         ),
         body: EmptyStateWidget(
           icon: Icons.inventory_2_rounded,
-          title: 'No Products Yet',
-          subtitle: 'Add your first product to start sending stock.',
-          buttonText: 'Add Product',
+          title: 'No products yet',
+          subtitle:
+              'Add your first product, then you can write down what goes.',
+          buttonText: 'Add product',
           onButtonPressed: () {
             Navigator.pushNamed(context, AppRoutes.addProduct);
           },
@@ -506,50 +474,27 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       );
     }
 
-    if (products.isEmpty && _fromHold == null && !loading) {
+    if (products.isEmpty && !loading) {
       return PageScaffold(
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.remove_circle_rounded,
             color: AppTheme.primaryColor,
-            title: 'Stock Out',
+            title: 'Goods went out',
           ),
         ),
         body: EmptyStateWidget(
           icon: Icons.inventory_2_outlined,
-          title: 'No Stock Available',
-          subtitle: 'You have no stock. Add stock first.',
-          buttonText: 'Go to Stock In',
+          title: 'Nothing is on the shelves',
+          subtitle: 'Write down what came in first.',
+          buttonText: 'Goods came in',
           onButtonPressed: () =>
-              Navigator.pushReplacementNamed(context, AppRoutes.stockIn),
+              Navigator.pushReplacementNamed(context, AppRoutes.goodsIn),
         ),
       );
     }
 
     final product = _selectedProduct;
-    final holdCard = switch (_fromHold) {
-      final hold? => RecordCard(
-        leading: const ToyBlock(
-          icon: Icons.lock_clock_rounded,
-          color: AppTheme.warningColor,
-          size: 44,
-        ),
-        title: 'Kept-aside stock',
-        subtitle: [
-          hold.challanNumber.isEmpty
-              ? 'No challan'
-              : 'Challan ${hold.challanNumber}',
-          product?.formatQuantity(hold.remainingQuantity) ??
-              '${hold.remainingQuantity}',
-          if (hold.hasLocation) hold.location,
-        ].join(', '),
-        trailing: TextButton(
-          onPressed: _exitHoldMode,
-          child: const Text('Cancel'),
-        ),
-      ),
-      null => null,
-    };
     final what = FormSection(
       title: 'What goes out',
       icon: Icons.inventory_2_rounded,
@@ -558,7 +503,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           EntityPickerField(
             label: 'Product *',
             icon: Icons.inventory_2_rounded,
-            placeholder: 'Tap to select a product',
+            placeholder: 'Tap to choose a product',
             errorText: _submitted ? 'Choose the product that goes out' : null,
             onTap: () => _pickProduct(products),
           )
@@ -581,7 +526,6 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             ),
             onTap: () => _pickProduct(products),
           ),
-        ?holdCard,
       ],
     );
 
@@ -599,11 +543,14 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             context,
           ).textTheme.bodyMedium?.copyWith(color: AppTheme.danger(context)),
         ),
-        if (_manualHolds(stockProvider, product.id) case final holds
-            when holds.isNotEmpty)
+        if (product.heldQuantity > 0 && mayLook)
           OutlinedButton(
-            onPressed: () => _chooseHoldToDespatch(holds),
-            child: const Text('Send what is kept aside'),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.stockHolds,
+              arguments: product,
+            ),
+            child: const Text('See for whom'),
           ),
       ],
     ];
@@ -630,26 +577,24 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           baseUnit: _selectedProduct?.baseUnit ?? 'pcs',
           validator: _quantityError,
         ),
+        _why(context),
         TextFormField(
           controller: _reasonController,
           textInputAction: TextInputAction.done,
           decoration: const InputDecoration(
-            labelText: 'Reason (optional)',
-            hintText: 'e.g., Sold to customer, Returned',
+            labelText: 'Why, in your words (optional)',
+            hintText: 'Sold to Sharma ji',
           ),
           maxLines: 2,
         ),
-        // What is sent from kept-aside stock is saved without a supplier.
-        if (_fromHold == null &&
-            context.watch<SettingsProvider>().vendorsEnabled)
-          _buildVendorField(context),
+        if (context.watch<SettingsProvider>().vendorsEnabled) _whichSupplier(),
       ],
     );
     final save = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _quantityController,
       builder: (context, value, _) {
         final qty = int.tryParse(value.text) ?? 0;
-        final exceedsStock = qty > _maxQty;
+        final exceedsStock = qty > _availableAtLocation;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -661,12 +606,10 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             ShimmerButton(
               label: _isLoading
                   ? 'Saving…'
-                  : _fromHold != null
-                  ? 'Send stock'
-                  : 'Remove Stock',
-              icon: _fromHold != null
-                  ? Icons.local_shipping_rounded
-                  : Icons.check_rounded,
+                  : qty > 0 && product != null
+                  ? 'Take out ${product.formatQuantity(qty)}'
+                  : 'Take it out',
+              icon: Icons.check_rounded,
               onPressed:
                   _isLoading ||
                       exceedsStock ||
@@ -709,7 +652,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             title: AppBarTitleRow(
               icon: Icons.remove_circle_rounded,
               color: AppTheme.primaryColor,
-              title: 'Stock Out',
+              title: 'Goods went out',
             ),
           ),
           body: FormSides.fitsIn(context)
@@ -717,7 +660,6 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                   context,
                   lastKnown(products),
                   locationOptions,
-                  holdCard: holdCard,
                   noPlace: noPlace,
                   save: save,
                 )
@@ -767,13 +709,12 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
     BuildContext context,
     List<ProductModel> products,
     List<String> places, {
-    required Widget? holdCard,
     required List<Widget> noPlace,
     required Widget save,
   }) {
     const gap = SizedBox(height: 14);
     final product = _selectedProduct;
-    final label = _fromHold == null ? 'Where from *' : 'Send from *';
+    const label = 'Where from *';
     return Form(
       key: _formKey,
       autovalidateMode: _submitted
@@ -792,7 +733,6 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                 onClear: _otherProduct,
                 error: _submitted ? 'Choose the product that goes out' : null,
               ),
-              ?holdCard,
               if (noPlace.isNotEmpty)
                 DeskLabel(
                   label,
@@ -809,17 +749,15 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                   chosen: _selectedLocation,
                   focusNode: placeFocus,
                   line: (place) =>
-                      product.formatQuantity(product.freeAt(place, _fromHold)),
+                      product.formatQuantity(product.freeAt(place)),
                   onChosen: (place) {
                     setState(() => _selectedLocation = place ?? '');
                     if (place != null) quantityFocus.requestFocus();
                   },
-                  onNew: _fromHold == null
-                      ? () => _newPlace(context.read<SettingsProvider>())
-                      : null,
+                  onNew: mayAddPlace(context) ? _newPlace : null,
                   help: _selectedLocation.isEmpty
                       ? null
-                      : '${product!.formatQuantity(_maxQty)} can leave here',
+                      : '${product!.formatQuantity(_availableAtLocation)} can leave here',
                   error: _submitted && _selectedLocation.isEmpty
                       ? 'Choose the place'
                       : null,
@@ -832,25 +770,17 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                 validator: _quantityError,
                 onDone: _removeStock,
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 14,
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _reasonController,
-                      onFieldSubmitted: (_) => _removeStock(),
-                      decoration: const InputDecoration(
-                        labelText: 'Reason (optional)',
-                        hintText: 'e.g., Sold to customer, Returned',
-                      ),
-                    ),
-                  ),
-                  if (_fromHold == null &&
-                      context.watch<SettingsProvider>().vendorsEnabled)
-                    Expanded(child: _buildVendorField(context)),
-                ],
+              _why(context),
+              TextFormField(
+                controller: _reasonController,
+                onFieldSubmitted: (_) => _removeStock(),
+                decoration: const InputDecoration(
+                  labelText: 'Why, in your words (optional)',
+                  hintText: 'Sold to Sharma ji',
+                ),
               ),
+              if (context.watch<SettingsProvider>().vendorsEnabled)
+                _whichSupplier(),
             ],
           ),
         ],
@@ -877,64 +807,51 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
 
   String? _quantityError(String? value) {
     if (value == null || value.isEmpty) {
-      return 'Enter quantity';
+      return 'Write how many';
     }
     final qty = int.tryParse(value);
     if (qty == null || qty <= 0) {
-      return 'Enter a valid quantity';
+      return 'Write a number above 0';
     }
-    return qty > _maxQty ? _tooMany(_selectedProduct) : null;
+    return qty > _availableAtLocation ? _tooMany(_selectedProduct) : null;
   }
 
-  Future<void> _newPlace(SettingsProvider settingsProvider) async {
-    final newName = await showAddNameDialog(
-      context,
-      title: 'Add new location',
-      labelText: 'Location name',
-      hint: 'e.g. Main Warehouse',
-      validator: validateLocationName,
-      onAdd: (name) => settingsProvider.addLocation(name),
-    );
+  Future<void> _newPlace() async {
+    final newName = await askNewPlace(context);
     if (newName != null && mounted) {
       setState(() => _selectedLocation = newName);
     }
   }
 
-  /// What is wrong when more is asked for than [_maxQty].
+  /// What is wrong when more is asked for than [_availableAtLocation].
   String _tooMany(ProductModel? product) {
     if (product == null) return 'Choose the product first.';
-    if (_fromHold case final hold?) {
-      return _maxQty < hold.remainingQuantity
-          ? product.onlyFrom(_selectedLocation, hold)
-          : 'Only ${product.formatQuantity(_maxQty)} kept aside.';
-    }
     if (_placeOptions.isEmpty) return product.noPlaceLine;
     return _selectedLocation.isEmpty
         ? 'Choose the place first.'
         : product.onlyFrom(_selectedLocation);
   }
 
-  /// Where it goes out of. A hold may go out of any place that has the stock.
+  /// Where it goes out of.
   Widget _buildLocationField(
     BuildContext context,
     ProductModel product,
     List<String> options,
   ) {
-    final holdMode = _fromHold != null;
+    final mayAdd = mayAddPlace(context);
     return GestureDetector(
       onTap: () async {
-        final settingsProvider = context.read<SettingsProvider>();
         final result = await showSearchablePicker(
           context: context,
-          title: holdMode ? 'Send from' : 'Location',
+          title: 'Place',
           selectedValue: _selectedLocation.isEmpty ? null : _selectedLocation,
-          addNewLabel: holdMode ? null : 'Add new location',
-          addNewValue: holdMode ? null : '__create_new__',
+          addNewLabel: mayAdd ? 'A new place' : null,
+          addNewValue: mayAdd ? '__create_new__' : null,
           items: options.map((loc) {
             return PickerItem(
               value: loc,
               label: loc,
-              subtitle: product.thereNow(loc, _fromHold),
+              subtitle: product.thereNow(loc),
               leading: const ToyBlock(
                 icon: Icons.location_on_rounded,
                 color: AppTheme.infoColor,
@@ -945,35 +862,31 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
         );
         if (result == null || !context.mounted) return;
         if (result == '__create_new__') {
-          await _newPlace(settingsProvider);
+          await _newPlace();
         } else {
           setState(() => _selectedLocation = result);
         }
       },
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: holdMode ? 'Send from *' : 'Location *',
+          labelText: 'Place *',
           prefixIcon: const Icon(Icons.location_on_rounded),
           suffixIcon: _selectedLocation.isNotEmpty
               ? IconButton(
-                  tooltip: 'Clear location',
+                  tooltip: 'Clear the place',
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => setState(() => _selectedLocation = ''),
                 )
               : const Icon(Icons.arrow_drop_down),
           helperText: _selectedLocation.isEmpty
               ? null
-              : '${product.formatQuantity(_maxQty)} can leave here',
+              : '${product.formatQuantity(_availableAtLocation)} can leave here',
           errorText: _submitted && _selectedLocation.isEmpty
               ? 'Choose the place'
               : null,
         ),
         child: Text(
-          _selectedLocation.isNotEmpty
-              ? _selectedLocation
-              : holdMode
-              ? 'Choose the place to send from'
-              : 'Select location',
+          _selectedLocation.isNotEmpty ? _selectedLocation : 'Choose the place',
           style: TextStyle(
             color: _selectedLocation.isNotEmpty
                 ? AppTheme.textPri(context)
@@ -983,6 +896,94 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       ),
     );
   }
+
+  /// Without a bill the app cannot know whether somebody bought the goods, and
+  /// the reports counted a cup used in the shop as sold.
+  Widget _why(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _reasonController,
+    builder: (context, value, _) {
+      final said = value.text.trim();
+      String? chosen;
+      for (final reason in goneReasons) {
+        if (said.toLowerCase().startsWith(reason.toLowerCase())) {
+          chosen = reason;
+        }
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Why do they go?',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final reason in goneReasons)
+                ChoiceChip(
+                  label: Text(reason),
+                  selected: chosen == reason,
+                  onSelected: (on) => setState(() {
+                    _reasonController.text = on ? reason : '';
+                    if (_goesBack) {
+                      _guessSupplier();
+                    } else {
+                      _selectedVendorId = '';
+                      _selectedVendorName = '';
+                    }
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            chosen == null || chosen == goneReasons.first
+                ? 'Counts as sold in the reports.'
+                : chosen == goneReasons.last
+                ? 'Does not count as sold. It waits for their next van.'
+                : 'Does not count as sold.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (_goesBack) ...[
+            const SizedBox(height: 12),
+            Text(
+              'What is wrong with it?',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final why in BackWhy.onTheShelf)
+                  ChoiceChip(
+                    label: Text(why.label),
+                    selected: _backWhy == why,
+                    onSelected: (_) => setState(() => _backWhy = why),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
+  /// Asked only when goods go back to one.
+  Widget _whichSupplier() => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _reasonController,
+    builder: (context, value, _) =>
+        _selectedVendorId.isNotEmpty ||
+            value.text.trim().toLowerCase().startsWith(
+              goneReasons.last.toLowerCase(),
+            )
+        ? _buildVendorField(context)
+        : const SizedBox.shrink(),
+  );
 
   Widget _buildVendorField(BuildContext context) {
     final vendorProvider = context.watch<VendorProvider>();
@@ -1014,7 +1015,9 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       },
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: 'Supplier (optional)',
+          labelText: _goesBack
+              ? 'Which supplier? *'
+              : 'Which supplier? (optional)',
           prefixIcon: chosen
               ? Padding(
                   padding: const EdgeInsets.all(8),
@@ -1033,7 +1036,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
               : const Icon(Icons.arrow_drop_down),
         ),
         child: Text(
-          chosen ? _selectedVendorName : 'Select supplier',
+          chosen ? _selectedVendorName : 'Choose the supplier',
           style: TextStyle(
             color: chosen
                 ? AppTheme.textPri(context)

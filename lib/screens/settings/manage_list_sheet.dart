@@ -1,16 +1,14 @@
-/// The "manage this list" editor behind Categories, Companies, Sub-categories
-/// and Locations.
+/// The two short lists of names behind a product: its sizes and its units.
 ///
-/// Extracted from the Settings screen because it has a second, independent
-/// entry point: Stock In, Stock Transfer and Stock Adjustment all send someone
-/// here when a product has no locations to pick from. That path used to depend
-/// on the whole 3000-line Settings screen being built just to open a sheet.
+/// Categories, companies and places have goods standing on them, so they have a
+/// page of their own, see `lib/screens/shelves/`.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -71,7 +69,11 @@ void showManageListSheet(
               setSheetState(() => errorText = null);
               focusNode.requestFocus();
             } else {
-              setSheetState(() => errorText = '"$name" is already there');
+              setSheetState(
+                () => errorText =
+                    context.read<SettingsProvider>().errorMessage ??
+                    'Could not save. Try again.',
+              );
             }
           }
 
@@ -329,7 +331,7 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
     } else {
       final msg =
           context.read<SettingsProvider>().errorMessage ??
-          'Name already exists or rename failed.';
+          'Could not change the name. Try again.';
       setState(() => _errorText = msg);
     }
   }
@@ -528,7 +530,7 @@ class _ManageListItem extends StatelessWidget {
 }
 
 // -----------------------------------------------------------------------------
-// The three product-attribute lists
+// The lists
 // -----------------------------------------------------------------------------
 
 /// The action ids a settings route may carry to open one of these directly.
@@ -543,61 +545,28 @@ class ManageListAction {
   static const List<String> all = [companies, sizes, locations, units];
 }
 
-/// Opens the editor named by [action], or does nothing for an unknown one.
-///
-/// Named openers rather than four call sites passing the same eight closures:
-/// the Locations editor is reachable from Settings *and* from Stock In, Stock
-/// Transfer and Stock Adjustment, and those copies had already drifted — the
-/// deep-linked one skipped the product refresh a rename needs, so renaming a
-/// location from a stock screen left every product still showing the old name
-/// until the next reload.
+/// Opens the list named by [action], or does nothing for an unknown one.
 void showManageListAction(BuildContext context, String action) {
   switch (action) {
-    case ManageListAction.companies:
-      showManageCompaniesSheet(context);
+    case ManageListAction.companies || ManageListAction.locations:
+      Navigator.pushNamed(context, AppRoutes.categories, arguments: action);
     case ManageListAction.sizes:
       showManageSizesSheet(context);
-    case ManageListAction.locations:
-      showManageLocationsSheet(context);
     case ManageListAction.units:
       showManageUnitsSheet(context);
   }
 }
 
-void showManageCompaniesSheet(BuildContext context) => showManageListSheet(
-  context,
-  title: 'Companies',
-  icon: Icons.business_rounded,
-  getItems: () => context.read<SettingsProvider>().companies,
-  onAdd: (name) => context.read<SettingsProvider>().addCompany(name),
-  onRemove: (name) => context.read<SettingsProvider>().removeCompany(name),
-  onRename: (oldName, newName) =>
-      _renameThenRefresh(context, (s) => s.renameCompany(oldName, newName)),
-  addLabel: 'company',
-);
-
 void showManageSizesSheet(BuildContext context) => showManageListSheet(
   context,
-  title: 'Sub-categories',
-  icon: Icons.label_rounded,
+  title: 'Sizes or types',
+  icon: Icons.straighten_rounded,
   getItems: () => context.read<SettingsProvider>().sizes,
   onAdd: (name) => context.read<SettingsProvider>().addSize(name),
   onRemove: (name) => context.read<SettingsProvider>().removeSize(name),
   onRename: (oldName, newName) =>
       _renameThenRefresh(context, (s) => s.renameSize(oldName, newName)),
-  addLabel: 'sub-category',
-);
-
-void showManageLocationsSheet(BuildContext context) => showManageListSheet(
-  context,
-  title: 'Locations',
-  icon: Icons.location_on_rounded,
-  getItems: () => context.read<SettingsProvider>().locations,
-  onAdd: (name) => context.read<SettingsProvider>().addLocation(name),
-  onRemove: (name) => context.read<SettingsProvider>().removeLocation(name),
-  onRename: (oldName, newName) =>
-      _renameThenRefresh(context, (s) => s.renameLocation(oldName, newName)),
-  addLabel: 'location',
+  addLabel: 'size',
 );
 
 void showManageUnitsSheet(BuildContext context) => showManageListSheet(

@@ -14,6 +14,10 @@ class ExpenseProvider extends ChangeNotifier {
   bool _isBusy = false;
   String? _errorMessage;
   StreamSubscription? _subscription;
+  String _companyId = '';
+
+  /// Done when the first answer is here.
+  Completer<void>? _first;
 
   List<ExpenseModel> get expenses => _expenses;
 
@@ -49,6 +53,9 @@ class ExpenseProvider extends ChangeNotifier {
   void reset() {
     _subscription?.cancel();
     _subscription = null;
+    _companyId = '';
+    _finish();
+    _first = null;
     _expenses = [];
     _isLoading = false;
     _isBusy = false;
@@ -56,16 +63,33 @@ class ExpenseProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _finish() {
+    if (_first case final first? when !first.isCompleted) first.complete();
+  }
+
+  /// Loads the expenses unless they are here, and answers when they are.
+  Future<void> ensureLoaded(String companyId) {
+    final failed = _errorMessage != null && _expenses.isEmpty;
+    if (_subscription == null || companyId != _companyId || failed) {
+      initialize(companyId: companyId);
+    }
+    return _first?.future ?? Future.value();
+  }
+
   void initialize({required String companyId}) {
     _databaseService.setCompanyId(companyId);
     _subscription?.cancel();
+    _companyId = companyId;
+    if (_first?.isCompleted ?? true) _first = Completer();
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     _subscription = _databaseService.getExpenses().listen(
       (expenses) {
         _expenses = expenses;
         _isLoading = false;
+        _finish();
         notifyListeners();
       },
       onError: (error) {
@@ -74,6 +98,7 @@ class ExpenseProvider extends ChangeNotifier {
           fallback: 'Could not load expenses.',
         );
         _isLoading = false;
+        _finish();
         notifyListeners();
       },
     );

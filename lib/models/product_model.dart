@@ -1,6 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/category_tree.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
+import '../utils/racks.dart';
+import '../utils/stock_places.dart';
 import '../utils/unit_conversion.dart';
+import 'next_price.dart';
 
 /// Sentinel key used inside [ProductModel.heldLocationQuantities] to track
 /// reservations from location-less (manual, product-level) stock holds. Keeping
@@ -29,8 +36,21 @@ class ProductModel {
   final String baseUnit;
   final String packUnit;
   final int unitsPerPack;
-  final Map<String, int> locationQuantities;
-  final Map<String, int> heldLocationQuantities;
+  final Map<String, int> _places;
+  final Map<String, int> _kept;
+
+  /// How many pieces stand where, and how many of them are kept aside. Under the
+  /// names the places have today: a product that was not written anew since still
+  /// has the old ones.
+  Map<String, int> get locationQuantities => PlaceNames.now.join(_places);
+  Map<String, int> get heldLocationQuantities => PlaceNames.now.join(_kept);
+
+  /// It still names a place by what that was called before.
+  bool get hasOldPlace => [
+    _places,
+    _kept,
+    _racks,
+  ].any((byPlace) => byPlace.keys.any(PlaceNames.now.isOld));
   final String description;
   final int lowStockThreshold;
   final double costPrice;
@@ -39,6 +59,9 @@ class ProductModel {
   /// The price printed on the pack, or 0 when the pack has none. Selling above
   /// it is not allowed in India, so the forms warn.
   final double mrp;
+
+  /// The price from the day the old packs are sold, or null.
+  final NextPrice? nextPrice;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String createdBy;
@@ -49,7 +72,17 @@ class ProductModel {
   final String preferredVendorName;
   final String lastVendorId;
   final String lastVendorName;
+
+  /// What each supplier charged for one, the last time, by supplier id. As on
+  /// their paper: free pieces lower [costPrice] and not this.
   final Map<String, double> vendorPrices;
+
+  /// The day of each price in [vendorPrices]. An old price is not a price.
+  final Map<String, DateTime> vendorPriceDays;
+
+  /// What each supplier charged before the price in [vendorPrices], where that was
+  /// another one.
+  final Map<String, double> vendorPricesBefore;
   final String barcode;
 
   /// GST HSN/SAC classification code (4, 6, or 8 digits for Indian GST).
@@ -77,6 +110,17 @@ class ProductModel {
   /// processing a return — check this first. See [unitsConvertedAfter].
   final DateTime? unitsConvertedAt;
 
+  /// On which rack it stands, by place, where that is another one than its shelf
+  /// has. Ask [ProductRack.rackAt], which knows both.
+  Map<String, String> get racks => PlaceNames.now.racks(_racks);
+  final Map<String, String> _racks;
+
+  /// When somebody in the shop said that it is finished, whatever the app
+  /// counts, and who. Ask `isSaidFinished` whether that is still so.
+  final DateTime? finishedAt;
+  final String finishedBy;
+  final String finishedByName;
+
   ProductModel({
     required this.id,
     required this.name,
@@ -90,13 +134,14 @@ class ProductModel {
     this.baseUnit = 'pcs',
     this.packUnit = 'box',
     this.unitsPerPack = 1,
-    this.locationQuantities = const {},
-    this.heldLocationQuantities = const {},
+    Map<String, int> locationQuantities = const {},
+    Map<String, int> heldLocationQuantities = const {},
     this.description = '',
     this.lowStockThreshold = 10,
     this.costPrice = 0,
     this.sellingPrice = 0,
     this.mrp = 0,
+    this.nextPrice,
     required this.createdAt,
     required this.updatedAt,
     this.createdBy = '',
@@ -108,6 +153,8 @@ class ProductModel {
     this.lastVendorId = '',
     this.lastVendorName = '',
     this.vendorPrices = const {},
+    this.vendorPriceDays = const {},
+    this.vendorPricesBefore = const {},
     this.barcode = '',
     this.hsnCode = '',
     this.taxRate,
@@ -115,15 +162,46 @@ class ProductModel {
     this.variantAttributes = const {},
     this.customConversion = false,
     this.unitsConvertedAt,
-  });
+    Map<String, String> racks = const {},
+    this.finishedAt,
+    this.finishedBy = '',
+    this.finishedByName = '',
+  }) : _places = locationQuantities,
+       _kept = heldLocationQuantities,
+       _racks = racks;
 
   /// Whether a document dated [documentDate] predates this product's last
   /// stock conversion, and so counts it in a unit it no longer uses.
   bool unitsConvertedAfter(DateTime documentDate) =>
       unitsConvertedAt != null && documentDate.isBefore(unitsConvertedAt!);
 
+  /// What the shop has for nobody in particular, wherever it is.
+  ///
+  /// It counts what is on its way too, so that nobody orders again what is about
+  /// to arrive. What can be sold this minute is [sellableQuantity].
   int get availableQuantity =>
       quantity - heldQuantity < 0 ? 0 : quantity - heldQuantity;
+
+  /// How many can be sold now: on a shelf, and kept aside for nobody.
+  int get sellableQuantity => locationQuantities.isEmpty
+      ? availableQuantity
+      : math.min(
+          availableQuantity,
+          freeOnShelves(locationQuantities, heldLocationQuantities),
+        );
+
+  /// How many stand in the shop, kept aside or not: what a count would find.
+  int get shelfQuantity =>
+      locationQuantities.isEmpty ? quantity : onShelves(locationQuantities);
+
+  /// How many have left one place and are not taken in at the next.
+  int get onTheRoad => math.max(0, locationQuantities[roadPlace] ?? 0);
+
+  /// Where it stands in the shop, without what is on the way or with a worker.
+  Map<String, int> get shelves => {
+    for (final MapEntry(key: place, value: count) in locationQuantities.entries)
+      if (count > 0 && isShelf(place)) place: count,
+  };
 
   /// Whether there is enough, little or none left to sell.
   ///
@@ -154,21 +232,13 @@ class ProductModel {
   int get unassignedHeldQuantity =>
       heldLocationQuantities[kUnassignedHoldLocation] ?? 0;
 
-  int availableAtLocation(String location) {
-    final onHand = locationQuantities[location] ?? 0;
-    final held = heldLocationQuantities[location] ?? 0;
-    final available = onHand - held;
-    return available < 0 ? 0 : available;
-  }
-
-  /// On-hand units that can actually be despatched from [location], capped by
-  /// the product-level available quantity. This prevents despatching more than
-  /// the global available when reservations are not tied to a location.
-  int availableForDispatchAtLocation(String location) {
-    final onHand = locationQuantities[location] ?? 0;
-    final cap = onHand < availableQuantity ? onHand : availableQuantity;
-    return cap < 0 ? 0 : cap;
-  }
+  /// How many can be taken from [location]: what stands there and is kept aside
+  /// for nobody, neither there nor without a place. Forms promised what was kept
+  /// aside without a place, and saving them then failed.
+  int availableAtLocation(String location) => math.min(
+    availableQuantity,
+    freeAtPlace(locationQuantities, heldLocationQuantities, location),
+  );
 
   String formatQuantity(int baseQuantity) => formatQuantityWithUnits(
     baseQuantity: baseQuantity,
@@ -179,9 +249,12 @@ class ProductModel {
 
   double get profit => sellingPrice - costPrice;
 
-  /// What to call its category where a name is needed. It may have none.
-  String get kindLabel =>
-      categoryName.trim().isEmpty ? 'No category' : categoryName;
+  /// What to call its category where a name is needed, and to add up by. It may
+  /// have none. What stands on a small shelf counts for the big one.
+  String get kindLabel {
+    final name = CategoryTree.now.bigNameOf(categoryId, categoryName);
+    return name.trim().isEmpty ? 'No category' : name;
+  }
 
   bool get hasPrice => sellingPrice > 0;
   bool get hasCost => costPrice > 0;
@@ -196,8 +269,8 @@ class ProductModel {
   double get totalCostValue => costPrice * quantity;
 
   String get stockStatus {
-    if (isOutOfStock) return 'Out of Stock';
-    if (isLowStock) return 'Low Stock';
+    if (isOutOfStock) return 'Out of stock';
+    if (isLowStock) return 'Low stock';
     return 'In Stock';
   }
 
@@ -253,6 +326,7 @@ class ProductModel {
       costPrice: rawCost < 0 ? 0 : rawCost,
       sellingPrice: rawSelling < 0 ? 0 : rawSelling,
       mrp: rawMrp < 0 ? 0 : rawMrp,
+      nextPrice: NextPrice.from(map[NextPrice.field]),
       createdAt: safeTimestamp(map['createdAt']),
       updatedAt: safeTimestamp(map['updatedAt']),
       createdBy: safeString(map['createdBy']),
@@ -264,6 +338,18 @@ class ProductModel {
       lastVendorId: safeString(map['lastVendorId']),
       lastVendorName: safeString(map['lastVendorName']),
       vendorPrices: vPrices,
+      vendorPriceDays: {
+        for (final MapEntry(:key, :value) in safeMap(
+          map['vendorPriceDays'],
+        ).entries)
+          if (value != null) key: safeTimestamp(value),
+      },
+      vendorPricesBefore: {
+        for (final MapEntry(:key, :value) in safeMap(
+          map['vendorPricesBefore'],
+        ).entries)
+          key: safeDouble(value),
+      },
       barcode: safeString(map['barcode']),
       hsnCode: safeString(map['hsnCode']),
       taxRate: _taxRateFrom(map['taxRate']),
@@ -277,6 +363,12 @@ class ProductModel {
       unitsConvertedAt: map['unitsConvertedAt'] == null
           ? null
           : safeTimestamp(map['unitsConvertedAt']),
+      racks: racksFrom(map['racks']),
+      finishedAt: map['finishedAt'] == null
+          ? null
+          : safeTimestamp(map['finishedAt']),
+      finishedBy: safeString(map['finishedBy']),
+      finishedByName: safeString(map['finishedByName']),
     );
   }
 
@@ -300,6 +392,7 @@ class ProductModel {
       'costPrice': costPrice,
       'sellingPrice': sellingPrice,
       'mrp': mrp,
+      if (nextPrice case final next?) NextPrice.field: next.toMap(),
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
       'createdBy': createdBy,
@@ -311,6 +404,13 @@ class ProductModel {
       'lastVendorId': lastVendorId,
       'lastVendorName': lastVendorName,
       'vendorPrices': vendorPrices,
+      if (vendorPriceDays.isNotEmpty)
+        'vendorPriceDays': {
+          for (final MapEntry(:key, :value) in vendorPriceDays.entries)
+            key: Timestamp.fromDate(value),
+        },
+      if (vendorPricesBefore.isNotEmpty)
+        'vendorPricesBefore': vendorPricesBefore,
       'barcode': barcode,
       'hsnCode': hsnCode,
       'taxRate': taxRate,
@@ -320,6 +420,12 @@ class ProductModel {
       'unitsConvertedAt': unitsConvertedAt == null
           ? null
           : Timestamp.fromDate(unitsConvertedAt!),
+      if (racks.isNotEmpty) 'racks': racks,
+      if (finishedAt != null) ...{
+        'finishedAt': Timestamp.fromDate(finishedAt!),
+        'finishedBy': finishedBy,
+        'finishedByName': finishedByName,
+      },
     };
   }
 
@@ -335,6 +441,13 @@ class ProductModel {
   /// `unitsConvertedAt` is moved only by a stock conversion: a form holding a
   /// copy from before one would otherwise erase the date the reversal guards
   /// rely on.
+  ///
+  /// `vendorPrices` and their days are written when goods come in. A form left
+  /// open meanwhile would put the price from before back. `racks` are said while
+  /// people put things away, in the same way, and `nextPrice` is asked for and
+  /// answered on its own.
+  ///
+  /// `finishedAt` is moved only by the button that says so.
   static const Set<String> stockOwnedFields = {
     'quantity',
     'locationQuantities',
@@ -344,6 +457,14 @@ class ProductModel {
     'createdBy',
     'createdByName',
     'unitsConvertedAt',
+    'vendorPrices',
+    'vendorPriceDays',
+    'vendorPricesBefore',
+    'racks',
+    NextPrice.field,
+    'finishedAt',
+    'finishedBy',
+    'finishedByName',
   };
 
   /// [toMap] without the fields an edit must never touch.
@@ -377,6 +498,7 @@ class ProductModel {
     double? costPrice,
     double? sellingPrice,
     double? mrp,
+    NextPrice? nextPrice,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
@@ -388,6 +510,8 @@ class ProductModel {
     String? lastVendorId,
     String? lastVendorName,
     Map<String, double>? vendorPrices,
+    Map<String, DateTime>? vendorPriceDays,
+    Map<String, double>? vendorPricesBefore,
     String? barcode,
     String? hsnCode,
     double? taxRate,
@@ -395,6 +519,10 @@ class ProductModel {
     Map<String, String>? variantAttributes,
     bool? customConversion,
     DateTime? unitsConvertedAt,
+    Map<String, String>? racks,
+    DateTime? finishedAt,
+    String? finishedBy,
+    String? finishedByName,
   }) {
     return ProductModel(
       id: id ?? this.id,
@@ -417,6 +545,7 @@ class ProductModel {
       costPrice: costPrice ?? this.costPrice,
       sellingPrice: sellingPrice ?? this.sellingPrice,
       mrp: mrp ?? this.mrp,
+      nextPrice: nextPrice ?? this.nextPrice,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,
@@ -428,6 +557,8 @@ class ProductModel {
       lastVendorId: lastVendorId ?? this.lastVendorId,
       lastVendorName: lastVendorName ?? this.lastVendorName,
       vendorPrices: vendorPrices ?? this.vendorPrices,
+      vendorPriceDays: vendorPriceDays ?? this.vendorPriceDays,
+      vendorPricesBefore: vendorPricesBefore ?? this.vendorPricesBefore,
       barcode: barcode ?? this.barcode,
       hsnCode: hsnCode ?? this.hsnCode,
       taxRate: taxRate ?? this.taxRate,
@@ -435,6 +566,10 @@ class ProductModel {
       variantAttributes: variantAttributes ?? this.variantAttributes,
       customConversion: customConversion ?? this.customConversion,
       unitsConvertedAt: unitsConvertedAt ?? this.unitsConvertedAt,
+      racks: racks ?? this.racks,
+      finishedAt: finishedAt ?? this.finishedAt,
+      finishedBy: finishedBy ?? this.finishedBy,
+      finishedByName: finishedByName ?? this.finishedByName,
     );
   }
 }

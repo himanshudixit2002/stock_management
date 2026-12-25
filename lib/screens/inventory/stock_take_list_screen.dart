@@ -16,6 +16,7 @@ import '../../widgets/records.dart';
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/on_open.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../config/routes.dart';
@@ -31,9 +32,18 @@ class StockTakeListScreen extends StatelessWidget {
     return PermissionGate(
       permission: AppPermissions.manageStockTakes,
       featureName: 'Count stock',
-      child: Builder(builder: _buildContent),
+      child: OnOpen(
+        action: _load,
+        child: Builder(builder: _buildContent),
+      ),
     );
   }
+
+  static void _load(BuildContext context, {bool again = false}) =>
+      context.read<StockTakeProvider>().open(
+        context.read<AuthProvider>().currentUser?.companyId ?? '',
+        again: again,
+      );
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<StockTakeProvider>();
@@ -46,9 +56,9 @@ class StockTakeListScreen extends StatelessWidget {
             (MediaQuery.sizeOf(context).width - 860) / 2,
           );
     void add() => context.pushAppRoute(AppRoutes.createStockTake);
-    void load() => context.read<StockTakeProvider>().initialize(
-      companyId: context.read<AuthProvider>().currentUser?.companyId ?? '',
-    );
+    void load() => _load(context, again: true);
+    void open(StockTakeModel count) =>
+        context.pushAppRoute(AppRoutes.stockTakeCount, extra: count);
 
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -101,14 +111,13 @@ class StockTakeListScreen extends StatelessWidget {
                           records: stockTakes,
                           idOf: (count) => count.id,
                           // The page of a count is a table itself, and too wide
-                          // to stand beside this one. A finished one opens too:
-                          // it shows what was missing.
-                          onOpen: (count) => context.pushAppRoute(
-                            AppRoutes.stockTakeCount,
-                            extra: count,
-                          ),
+                          // to stand beside this one.
+                          onOpen: open,
                           columns: _columns(stockTakes),
-                          card: (_, count) => _StockTakeCard(stockTake: count),
+                          card: (_, count) => _StockTakeCard(
+                            stockTake: count,
+                            onTap: () => open(count),
+                          ),
                         ),
                       )
                     : ListView.builder(
@@ -118,7 +127,10 @@ class StockTakeListScreen extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 8),
                           child: AnimatedListItem(
                             index: index,
-                            child: _StockTakeCard(stockTake: stockTakes[index]),
+                            child: _StockTakeCard(
+                              stockTake: stockTakes[index],
+                              onTap: () => open(stockTakes[index]),
+                            ),
                           ),
                         ),
                       ),
@@ -128,34 +140,21 @@ class StockTakeListScreen extends StatelessWidget {
   }
 }
 
+/// Begun, and nothing counted yet, is still counting: a "draft" lies in no shop.
 (IconData, String, Color) _stateOf(BuildContext context, StockTakeModel st) =>
-    switch (st.status) {
-      StockTakeStatus.draft => (
-        Icons.edit_note_rounded,
-        'Draft',
-        AppTheme.primary(context),
-      ),
-      StockTakeStatus.inProgress => (
+    st.isDone
+    ? (Icons.check_rounded, 'Done', AppTheme.success(context))
+    : (
         Icons.hourglass_top_rounded,
         'Still counting',
         AppTheme.warning(context),
-      ),
-      StockTakeStatus.completed => (
-        Icons.check_rounded,
-        'Done',
-        AppTheme.success(context),
-      ),
-    };
+      );
 
-/// Until the count is done a 0 mostly means "not counted yet". It is saved like
-/// that, and eight items still to count were "8 do not match".
-int _wrongIn(StockTakeModel st) => st.items
-    .where(
-      (i) =>
-          i.variance != 0 &&
-          (st.status == StockTakeStatus.completed || i.countedQty > 0),
-    )
-    .length;
+String _itemsOf(StockTakeModel st) => st.isDone && st.countedItems > 0
+    ? st.countedItems == 1
+          ? '1 counted'
+          : '${st.countedItems} counted'
+    : '${st.countedItems} of ${st.items.length} counted';
 
 List<RecordColumn<StockTakeModel>> _columns(List<StockTakeModel> counts) => [
   RecordColumn(
@@ -215,22 +214,25 @@ List<RecordColumn<StockTakeModel>> _columns(List<StockTakeModel> counts) => [
       ),
     ),
   RecordColumn(
-    'Items',
-    width: 60,
+    'Counted',
+    width: 92,
     end: true,
-    by: (st) => st.items.length,
-    cell: (_, st) => FigureCell('${st.items.length}', strong: false),
+    by: (st) => st.countedItems,
+    cell: (_, st) => FigureCell(
+      st.countedItems == st.items.length
+          ? '${st.countedItems}'
+          : '${st.countedItems} of ${st.items.length}',
+      strong: false,
+    ),
   ),
   RecordColumn(
     'Do not match',
     width: 100,
     end: true,
-    by: _wrongIn,
+    by: (st) => st.wrongItems,
     cell: (context, st) {
-      final wrong = _wrongIn(st);
-      final done = st.status == StockTakeStatus.completed;
-      // Before the count is done, none only means not counted yet.
-      return wrong == 0 && done && st.items.isNotEmpty
+      final wrong = st.wrongItems;
+      return wrong == 0 && st.isDone && st.countedItems > 0
           ? TextCell('All matched', color: AppTheme.success(context))
           : FigureCell(
               wrong == 0 ? null : '$wrong',
@@ -241,24 +243,24 @@ List<RecordColumn<StockTakeModel>> _columns(List<StockTakeModel> counts) => [
 ];
 
 class _StockTakeCard extends StatelessWidget {
-  const _StockTakeCard({required this.stockTake});
+  const _StockTakeCard({required this.stockTake, required this.onTap});
 
   final StockTakeModel stockTake;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final st = stockTake;
-    final done = st.status == StockTakeStatus.completed;
+    final done = st.isDone;
     final (icon, label, color) = _stateOf(context, st);
-    final wrong = _wrongIn(st);
-    // Before the count is done, no difference only means not counted yet.
+    final wrong = st.wrongItems;
     final note = wrong > 0
         ? done
               ? 'did not match'
               : wrong == 1
               ? 'does not match'
               : 'do not match'
-        : done && st.items.isNotEmpty
+        : done && st.countedItems > 0
         ? 'All matched'
         : null;
     final tone = wrong > 0
@@ -275,7 +277,7 @@ class _StockTakeCard extends StatelessWidget {
       title: st.name,
       // The place last: it can be long, and is the first to be cut off.
       subtitle: [
-        st.items.length == 1 ? '1 item' : '${st.items.length} items',
+        _itemsOf(st),
         AppDates.day.format(st.startedAt),
         if (st.categoryFilter.isNotEmpty) st.categoryFilter,
         if (st.locationFilter.isNotEmpty) st.locationFilter,
@@ -297,9 +299,15 @@ class _StockTakeCard extends StatelessWidget {
       amountColor: tone,
       note: under ? null : note,
       noteColor: wrong > 0 ? null : tone,
-      onTap: done
+      footer: done || st.countedItems == 0
           ? null
-          : () => context.pushAppRoute(AppRoutes.stockTakeCount, extra: st),
+          : LinearProgressIndicator(
+              value: st.countedItems / math.max(1, st.items.length),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(6),
+              backgroundColor: AppTheme.well(context),
+            ),
+      onTap: onTap,
     );
   }
 }

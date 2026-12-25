@@ -11,8 +11,10 @@ import '../../models/recurring_invoice_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/customer_provider.dart';
+import '../../providers/price_list_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/recurring_invoice_provider.dart';
+import '../../utils/bill_sums.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
@@ -32,6 +34,7 @@ import '../../widgets/product_visuals.dart';
 import '../../widgets/records.dart' show FigureCell;
 import '../../widgets/searchable_picker.dart';
 import 'widgets/desk_tools.dart';
+import 'widgets/schedule_shop.dart';
 
 /// Creates or edits a recurring billing schedule.
 class RecurringInvoiceEditorScreen extends StatefulWidget {
@@ -132,11 +135,32 @@ class _RecurringInvoiceEditorScreenState
     final customer = customers.where((c) => c.id == selected).firstOrNull;
     if (customer == null) return;
     setState(() {
+      _items = [for (final item in _items) _pricedFor(customer.id, item)];
       _customerId = customer.id;
       _customerName = customer.name;
       _customerPhone = customer.phone;
       _customerAddress = customer.address;
     });
+  }
+
+  double _priceOf(ProductModel product, String customerId, int many) => context
+      .read<PriceListProvider>()
+      .priceFor(product: product, customerId: customerId, quantity: many)
+      .unitPrice;
+
+  /// [item] at the price [customerId] pays, unless somebody typed another one.
+  InvoiceItem _pricedFor(String customerId, InvoiceItem item) {
+    final product = context
+        .read<ProductProvider>()
+        .analyticsProducts
+        .where((p) => p.id == item.productId)
+        .firstOrNull;
+    if (product == null) return item;
+    final usual = _priceOf(product, _customerId, item.quantity);
+    if ((item.unitPrice - usual).abs() > 0.004) return item;
+    return item.copyWith(
+      unitPrice: _priceOf(product, customerId, item.quantity),
+    );
   }
 
   Future<void> _addItem() async {
@@ -151,10 +175,7 @@ class _RecurringInvoiceEditorScreenState
   }
 
   void _addProduct(ProductModel picked) {
-    final defaultTax = context
-        .read<BillingSettingsProvider>()
-        .settings
-        .defaultTaxRate;
+    final bs = context.read<BillingSettingsProvider>().settings;
     setState(() {
       _rows.add(UniqueKey());
       _items = [
@@ -163,9 +184,10 @@ class _RecurringInvoiceEditorScreenState
           productId: picked.id,
           productName: picked.name,
           quantity: 1,
-          unit: picked.unit,
-          unitPrice: picked.sellingPrice,
-          taxRate: defaultTax,
+          unit: picked.baseUnit,
+          unitPrice: _priceOf(picked, _customerId, 1),
+          taxRate: gstRateOf(picked, bs),
+          hsnCode: picked.hsnCode,
         ),
       ];
     });
@@ -193,7 +215,7 @@ class _RecurringInvoiceEditorScreenState
       // A schedule can be older than that, and then its own date is the first.
       firstDate: initial.isBefore(earliest) ? initial : earliest,
       lastDate: DateTime(now.year + 10),
-      helpText: start ? 'First invoice date' : 'Stop after',
+      helpText: start ? 'First bill date' : 'Stop after',
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -276,7 +298,7 @@ class _RecurringInvoiceEditorScreenState
       context,
       title: 'Delete this schedule?',
       message:
-          'Invoices already made stay as they are. Only the repeat is deleted.',
+          'Bills already made stay as they are. Only the repeat is deleted.',
     );
     if (!confirmed || !mounted) return;
     final provider = context.read<RecurringInvoiceProvider>();
@@ -294,7 +316,7 @@ class _RecurringInvoiceEditorScreenState
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageRecurringInvoices,
-      featureName: 'Billing Schedules',
+      featureName: 'Bills that repeat',
       child: Builder(builder: _buildContent),
     );
   }
@@ -312,6 +334,7 @@ class _RecurringInvoiceEditorScreenState
         createdAt: _startDate,
         updatedAt: _startDate,
       ),
+      scheduleShopOf(context),
     );
 
     final title = TextFormField(
@@ -335,7 +358,7 @@ class _RecurringInvoiceEditorScreenState
     final notes = TextFormField(
       controller: _notes,
       decoration: const InputDecoration(
-        labelText: 'Notes on each invoice',
+        labelText: 'Notes on each bill',
         alignLabelWithHint: true,
       ),
       maxLines: 3,
@@ -364,7 +387,7 @@ class _RecurringInvoiceEditorScreenState
           stackedSpacing: 14,
           children: [
             _DateField(
-              label: 'First invoice',
+              label: 'First bill',
               value: AppDates.day.format(_startDate),
               onTap: () => _pickDate(start: true),
             ),
@@ -382,21 +405,19 @@ class _RecurringInvoiceEditorScreenState
         ),
         if (_nextRunAt != null && _isEditing)
           Text(
-            'Next invoice on ${AppDates.day.format(_nextRunAt!)}',
+            'Next bill on ${AppDates.day.format(_nextRunAt!)}',
             style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
         TextFormField(
           controller: _paymentTerms,
-          decoration: const InputDecoration(
-            labelText: 'Days to pay each invoice',
-          ),
+          decoration: const InputDecoration(labelText: 'Days to pay each bill'),
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         ),
         DropdownButtonFormField<InvoiceStatus>(
           initialValue: _issueStatus,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'A new invoice is'),
+          decoration: const InputDecoration(labelText: 'A new bill is'),
           items: const [
             DropdownMenuItem(
               value: InvoiceStatus.draft,
@@ -442,7 +463,7 @@ class _RecurringInvoiceEditorScreenState
       ),
       const SizedBox(height: 10),
       Text(
-        'Press Make to make the invoices. The app does not make them by '
+        'Press Make to make the bills. The app does not make them by '
         'itself when it is closed.',
         textAlign: TextAlign.center,
         style: TextStyle(

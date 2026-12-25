@@ -17,8 +17,8 @@ class PosHelp extends StatelessWidget {
     (['Up', 'Down'], 'Move through the bill'),
     (['+', '-'], 'One more or one less'),
     (['Del'], 'Remove the item'),
-    (['F8'], 'Hold the bill'),
-    (['Shift', 'F8'], 'Bills on hold'),
+    (['F8'], 'Finish this bill later'),
+    (['Shift', 'F8'], 'Bills to finish'),
     (['F9'], 'Pay, then finish the sale'),
     (['Esc'], 'Clear the search or close a panel'),
   ];

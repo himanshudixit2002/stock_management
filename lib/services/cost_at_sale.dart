@@ -255,6 +255,8 @@ class CostAtSale {
     returnedQuantity: item.returnedQuantity,
     unitPrice: item.unitPrice,
     unitCostAtSale: cost,
+    sentFrom: item.sentFrom,
+    billedQuantity: item.billedQuantity,
   );
 
   static InvoiceItem _invoiceWithCost(
@@ -273,6 +275,8 @@ class CostAtSale {
     hsnCode: item.hsnCode,
     costPrice: costPrice ?? (cost ?? item.costPrice),
     unitCostAtSale: cost,
+    sentBefore: item.sentBefore,
+    listPrice: item.listPrice,
   );
 
   static int? _matchIndex({

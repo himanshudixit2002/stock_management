@@ -184,9 +184,7 @@ class BomModel {
       components: rawComponents is List
           ? rawComponents
                 .whereType<Map>()
-                .map(
-                  (e) => BomComponent.fromMap(Map<String, dynamic>.from(e)),
-                )
+                .map((e) => BomComponent.fromMap(Map<String, dynamic>.from(e)))
                 .toList()
           : const [],
       status: _statusFromString(safeString(map['status'], 'draft')),

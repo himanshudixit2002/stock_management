@@ -2,6 +2,7 @@ import '../models/batch_model.dart';
 import '../models/invoice_model.dart';
 import '../models/product_model.dart';
 import '../models/purchase_order_model.dart';
+import '../utils/currency.dart';
 import '../utils/date_formats.dart';
 
 /// How loud an alert is. Drives icon, colour, and whether it is allowed to
@@ -18,6 +19,10 @@ class AlertType {
   static const String batchExpiring = 'batch_expiring';
   static const String invoiceOverdue = 'invoice_overdue';
   static const String purchaseOrderOverdue = 'po_overdue';
+
+  /// Somebody came into the shop with a code. Written by `PeopleService`, not by
+  /// the engine, and only for whoever may add and remove people.
+  static const String personJoined = 'user_joined';
 
   /// Every type the engine emits, in the order the settings screen lists them.
   static const List<String> all = [
@@ -37,11 +42,13 @@ class AlertType {
     required bool batches,
     required bool invoices,
     required bool purchaseOrders,
+    bool people = false,
   }) => {
     if (products) ...[outOfStock, lowStock],
     if (batches) ...[batchExpiring, batchExpired],
     if (invoices) invoiceOverdue,
     if (purchaseOrders) purchaseOrderOverdue,
+    if (people) personJoined,
   };
 
   /// The name of [type] on a switch and on a filter. It has to read well after
@@ -52,7 +59,8 @@ class AlertType {
     batchExpired => 'Expired stock',
     batchExpiring => 'Stock that expires soon',
     invoiceOverdue => 'Late invoices',
-    purchaseOrderOverdue => 'Late purchase orders',
+    purchaseOrderOverdue => 'Goods that are late',
+    personJoined => 'New people',
     _ => 'Other',
   };
 
@@ -62,7 +70,8 @@ class AlertType {
     batchExpired => 'It is past its date and must come off the shelf.',
     batchExpiring => 'There is still time to sell it first.',
     invoiceOverdue => 'An invoice was not paid in time.',
-    purchaseOrderOverdue => 'The goods you ordered did not come in time.',
+    purchaseOrderOverdue =>
+      'What you asked a supplier for did not come in time.',
     _ => '',
   };
 }
@@ -110,6 +119,7 @@ class AlertScanConfig {
     this.expiryWarningDays = 30,
     this.summaryThreshold = 5,
     this.maxPerType = 5,
+    this.symbol = Money.fallbackSymbol,
   });
 
   /// Alert types the user still wants. Anything outside this set is skipped
@@ -128,17 +138,22 @@ class AlertScanConfig {
   /// [summaryThreshold] is not what happened but a summary is undesirable.
   final int maxPerType;
 
+  /// The shop's money, for alerts that say how much.
+  final String symbol;
+
   AlertScanConfig copyWith({
     Set<String>? enabledTypes,
     int? expiryWarningDays,
     int? summaryThreshold,
     int? maxPerType,
+    String? symbol,
   }) {
     return AlertScanConfig(
       enabledTypes: enabledTypes ?? this.enabledTypes,
       expiryWarningDays: expiryWarningDays ?? this.expiryWarningDays,
       summaryThreshold: summaryThreshold ?? this.summaryThreshold,
       maxPerType: maxPerType ?? this.maxPerType,
+      symbol: symbol ?? this.symbol,
     );
   }
 }
@@ -427,54 +442,86 @@ class NotificationEngine {
     if (!config.enabledTypes.contains(AlertType.invoiceOverdue)) {
       return const [];
     }
-    // Drafts were never issued and cancelled/paid ones owe nothing, so due
-    // date alone is not enough — amountDue is the real test.
-    final overdue =
-        invoices
-            .where(
-              (i) =>
-                  !i.isDraft &&
-                  !i.isCancelled &&
-                  !i.isPaid &&
-                  i.amountDue > 0.005 &&
-                  i.dueDate.isBefore(now),
-            )
-            .toList()
-          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    // Something is left to pay, a day was agreed, and it is here or went by.
+    // Without the day every bill on credit was an alert the minute it was made.
+    List<InvoiceModel> late(bool Function(InvoiceModel) kind) => [
+      for (final i in invoices)
+        if (kind(i) &&
+            !i.isPaid &&
+            i.outstanding > 0 &&
+            i.hasPayDay &&
+            AppDates.daysUntil(i.dueDate, now: now) <= 0)
+          i,
+    ]..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
-    return _collapse(
-      type: AlertType.invoiceOverdue,
-      items: overdue,
-      now: now,
-      config: config,
-      itemBuilder: (i) {
-        final late = -AppDates.daysUntil(i.dueDate, now: now);
-        final who = i.isPurchase ? i.vendorName : i.customerName;
-        return NotificationCandidate(
+    String money(num amount) => Money.short(config.symbol, amount);
+    String since(InvoiceModel i) => [
+      // Nobody is late on the day itself.
+      if (i.daysLate(now: now) == 0)
+        'Today is the day'
+      else
+        i.ageWords(now: now),
+      i.invoiceNumber,
+    ].join(' · ');
+    double sum(List<InvoiceModel> bills) =>
+        bills.fold(0.0, (sum, i) => sum + i.outstanding);
+
+    // Money to get and money to give are two different things to do. One alert
+    // for both offered to remind a supplier of what the shop owes them.
+    final collect = late((i) => i.isSales);
+    final pay = late((i) => i.isPurchase);
+    return [
+      ..._collapse(
+        type: AlertType.invoiceOverdue,
+        items: collect,
+        now: now,
+        config: config,
+        itemBuilder: (i) => NotificationCandidate(
           id: _id(AlertType.invoiceOverdue, i.id, now),
           type: AlertType.invoiceOverdue,
-          // Nobody is late on the day itself.
           title:
-              'Invoice ${i.invoiceNumber} is '
-              '${late <= 0 ? 'due today' : 'late'}',
-          message: [
-            if (who.isNotEmpty) who,
-            if (late > 0) late == 1 ? '1 day late' : '$late days late',
-          ].join(' · '),
+              '${i.customerName.trim().isEmpty ? 'A customer' : i.customerName.trim()} '
+              'has ${money(i.outstanding)} left to pay',
+          message: since(i),
           severity: AlertSeverity.warning,
           entityType: 'invoice',
           entityId: i.id,
-        );
-      },
-      summaryBuilder: (count) => NotificationCandidate(
-        id: _summaryId(AlertType.invoiceOverdue, now),
-        type: AlertType.invoiceOverdue,
-        title: '$count invoices are late',
-        message: 'Tap to see which ones.',
-        severity: AlertSeverity.warning,
-        entityType: 'invoice_list',
+        ),
+        summaryBuilder: (count) => NotificationCandidate(
+          id: _summaryId(AlertType.invoiceOverdue, now),
+          type: AlertType.invoiceOverdue,
+          title: '$count bills are late, ${money(sum(collect))} in all',
+          message: 'Tap to see who has to pay.',
+          severity: AlertSeverity.warning,
+          entityType: 'invoice_list',
+        ),
       ),
-    );
+      ..._collapse(
+        type: AlertType.invoiceOverdue,
+        items: pay,
+        now: now,
+        config: config,
+        itemBuilder: (i) => NotificationCandidate(
+          id: _id(AlertType.invoiceOverdue, i.id, now),
+          type: AlertType.invoiceOverdue,
+          title:
+              'Pay ${i.vendorName.trim().isEmpty ? 'a supplier' : i.vendorName.trim()} '
+              '${money(i.outstanding)}',
+          message: since(i),
+          severity: AlertSeverity.warning,
+          entityType: 'invoice',
+          entityId: i.id,
+        ),
+        summaryBuilder: (count) => NotificationCandidate(
+          id: _id(AlertType.invoiceOverdue, 'summary_to_pay', now),
+          type: AlertType.invoiceOverdue,
+          title: 'Pay $count supplier bills, ${money(sum(pay))} in all',
+          message: 'Tap to see whom.',
+          severity: AlertSeverity.warning,
+          entityType: 'invoice_list',
+        ),
+      ),
+    ];
   }
 
   List<NotificationCandidate> _orderAlerts({
@@ -524,7 +571,7 @@ class NotificationEngine {
       summaryBuilder: (count) => NotificationCandidate(
         id: _summaryId(AlertType.purchaseOrderOverdue, now),
         type: AlertType.purchaseOrderOverdue,
-        title: '$count purchase orders are late',
+        title: '$count orders from suppliers are late',
         message: 'Tap to see which ones, and call the suppliers.',
         severity: AlertSeverity.info,
         entityType: 'purchase_order_list',

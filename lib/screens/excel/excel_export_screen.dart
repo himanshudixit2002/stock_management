@@ -1,455 +1,745 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../services/excel_service.dart';
-import '../../services/database_service.dart';
-import '../../providers/auth_provider.dart';
-import '../../providers/category_provider.dart';
-import '../../providers/product_provider.dart';
+
+import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
-import '../../utils/dialogs.dart';
+import '../../models/audit_log_model.dart';
+import '../../models/khata_model.dart';
+import '../../models/product_model.dart';
+import '../../models/user_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/billing_settings_provider.dart';
+import '../../providers/customer_provider.dart';
+import '../../providers/product_provider.dart';
+import '../../providers/vendor_provider.dart';
+import '../../services/database_service.dart';
+import '../../services/excel_service.dart';
+import '../../services/file_helper.dart' as file_helper;
+import '../../services/lists/book_files.dart';
+import '../../services/lists/list_files.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/error_helpers.dart';
+import '../../utils/responsive.dart';
+import '../../utils/stock_places.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
-import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_sides.dart';
-import '../../widgets/glass_panel.dart';
-import '../../widgets/loading_widget.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
-import '../../utils/responsive.dart';
-import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
-import '../../widgets/animations.dart';
-import '../../widgets/success_overlay.dart';
 import '../pos/widgets/pos_ui.dart';
+import 'widgets/list_answers.dart';
 
-class ExcelExportScreen extends StatefulWidget {
-  const ExcelExportScreen({super.key});
+/// What can be taken out, in the order it is offered.
+enum TakeOut {
+  products('Products', Icons.inventory_2_rounded, AppTheme.primaryColor),
+  customers('Customers', Icons.people_alt_rounded, AppTheme.warningColor),
+  suppliers('Suppliers', Icons.local_shipping_rounded, AppTheme.indigoColor),
+  bills('Bills', Icons.receipt_long_rounded, AppTheme.dangerColor),
+  stock('Stock changes', Icons.swap_vert_rounded, AppTheme.successColor),
+  all('All my lists', Icons.all_inbox_rounded, AppTheme.infoColor);
 
-  @override
-  State<ExcelExportScreen> createState() => _ExcelExportScreenState();
+  const TakeOut(this.title, this.icon, this.color);
+
+  final String title;
+  final IconData icon;
+  final Color color;
+
+  /// It is the file of one month.
+  bool get byMonth => this == bills || this == stock || this == all;
 }
 
-class _ExcelExportScreenState extends State<ExcelExportScreen> {
-  final ExcelService _excelService = ExcelService();
-  final DatabaseService _databaseService = DatabaseService();
+/// The lists of the shop as a file: to change many things in Excel, to print, or
+/// for whoever does the books.
+class ExcelExportScreen extends StatelessWidget {
+  const ExcelExportScreen({super.key, this.db, this.save, this.send});
 
-  bool _isExporting = false;
-  ExportResult? _exportResult;
-  String? _error;
+  /// For tests. Else the file goes onto the phone, or to another app.
+  final DatabaseService? db;
+  final Future<bool> Function(ExportResult file)? save;
+  final Future<void> Function(ExportResult file)? send;
 
-  String _format = 'csv';
-  String _reportType = 'products';
+  @override
+  Widget build(BuildContext context) => PermissionGate(
+    permission: AppPermissions.exportData,
+    featureName: 'Take your list out',
+    child: _TakeOut(this),
+  );
+}
 
-  Future<void> _export() async {
-    setState(() {
-      _isExporting = true;
-      _error = null;
-      _exportResult = null;
-    });
+class _TakeOut extends StatefulWidget {
+  const _TakeOut(this.screen);
 
-    try {
-      ExportResult result;
+  final ExcelExportScreen screen;
 
-      switch (_reportType) {
-        case 'products':
-          result = await _exportProducts();
-          break;
-        case 'transactions':
-          result = await _exportTransactions();
-          break;
-        case 'categories':
-          result = await _exportCategories();
-          break;
-        case 'full':
-          result = await _exportFull();
-          break;
-        default:
-          throw Exception('Unknown report type');
-      }
+  @override
+  State<_TakeOut> createState() => _TakeOutState();
+}
 
-      if (!mounted) return;
-      setState(() {
-        _exportResult = result;
-        _isExporting = false;
-      });
+class _TakeOutState extends State<_TakeOut> {
+  TakeOut _what = TakeOut.products;
+  late DateTime _month = _thisMonth;
+  bool _csv = false;
+  bool _kinds = false;
 
-      {
-        HapticFeedback.mediumImpact();
-        showSuccessOverlay(context, message: 'File ready!', popAfter: false);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        final detail = e.toString().replaceAll('Exception: ', '');
-        _error = detail.isNotEmpty
-            ? 'Could not make the file: $detail'
-            : 'Could not make the file. Try again, or choose the other kind.';
-        _isExporting = false;
-      });
-    }
+  /// Making the file, to save it or to send it.
+  bool _saving = false;
+  bool _sending = false;
+
+  /// The file that went out last.
+  String _done = '';
+  String _error = '';
+
+  static DateTime get _thisMonth {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
   }
 
-  Future<ExportResult> _exportProducts() async {
-    final categories = context.read<CategoryProvider>().categories;
-    _databaseService.setCompanyId(
-      context.read<AuthProvider>().currentUser!.companyId,
-    );
-    final products = await _databaseService.getAllProductsOnce();
-    if (products.isEmpty) {
-      throw Exception('No products to export. Products may still be loading.');
-    }
+  DateTime get _until => DateTime(_month.year, _month.month + 1);
+  bool get _busy => _saving || _sending;
 
-    if (_format == 'csv') {
-      return await _excelService.exportProductsToCsv(products);
-    } else {
-      return await _excelService.exportProducts(products, categories);
-    }
+  UserModel get _user => context.read<AuthProvider>().currentUser!;
+
+  /// The shop's name, for the name of the file.
+  String get _shop {
+    final onBills = context
+        .read<BillingSettingsProvider>()
+        .settings
+        .businessName
+        .trim();
+    return onBills.isNotEmpty ? onBills : _user.companyName;
   }
 
-  Future<ExportResult> _exportTransactions() async {
-    _databaseService.setCompanyId(
-      context.read<AuthProvider>().currentUser!.companyId,
-    );
-    final transactions = await _databaseService.getAllTransactionsOnce();
-    if (transactions.isEmpty) throw Exception('No transactions to export');
-    return await _excelService.exportTransactionsToCsv(transactions);
+  /// Only what somebody may see in the app goes into a file of theirs.
+  bool _may(TakeOut what) => switch (what) {
+    TakeOut.customers => _user.hasPermission(AppPermissions.viewCustomers),
+    TakeOut.suppliers => _user.hasPermission(AppPermissions.viewVendors),
+    TakeOut.bills => _user.hasPermission(AppPermissions.viewInvoices),
+    _ => true,
+  };
+
+  /// What everybody owes, in one list, is not for every key.
+  bool _seesOpen(KhataSide side) {
+    final rights = KhataRights.of(context, listen: false);
+    return rights.seeWhoOwes && rights.seeSide(side);
   }
 
-  Future<ExportResult> _exportCategories() async {
-    final productProvider = context.read<ProductProvider>();
-    return await _excelService.exportCategoryReportToCsv(
-      productCount: productProvider.productCountByCategory,
-      lowStock: productProvider.lowStockByCategory,
-      outOfStock: productProvider.outOfStockByCategory,
-    );
+  void _choose(TakeOut what) => setState(() {
+    _what = what;
+    // A CSV holds one list.
+    if (what == TakeOut.all) _csv = false;
+    _forget();
+  });
+
+  void _forget() {
+    _done = '';
+    _error = '';
   }
 
-  Future<ExportResult> _exportFull() async {
-    final productProvider = context.read<ProductProvider>();
-    _databaseService.setCompanyId(
-      context.read<AuthProvider>().currentUser!.companyId,
-    );
-    final products = await _databaseService.getAllProductsOnce();
-    if (products.isEmpty) {
-      throw Exception('No products to export. Products may still be loading.');
-    }
-    final transactions = await _databaseService.getAllTransactionsOnce();
+  // ------------------------------------------------------------------ the file
 
-    if (_format == 'excel') {
-      return await _excelService.exportFullReport(
-        products: products,
-        transactions: transactions,
-        productCount: productProvider.productCountByCategory,
-        lowStock: productProvider.lowStockByCategory,
-        outOfStock: productProvider.outOfStockByCategory,
-        totalProducts: productProvider.totalProducts,
-        lowStockCount: productProvider.lowStockCount,
-        outOfStockCount: productProvider.outOfStockCount,
-        healthScore: productProvider.inventoryHealthScore,
+  Future<(ExportResult, int)> _make() async {
+    final (shop, costs) = (_shop, _user.seesCosts);
+    final what = switch (_what) {
+      TakeOut.bills ||
+      TakeOut.stock => '${_what.title.toLowerCase()} ${_monthName(_month)}',
+      _ => _what.title.toLowerCase(),
+    };
+    final (sheets, count) = switch (_what) {
+      TakeOut.products => await _products(costs: costs),
+      TakeOut.customers => await _people(suppliers: false),
+      TakeOut.suppliers => await _people(suppliers: true),
+      TakeOut.bills => _bills(costs: costs),
+      TakeOut.stock => await _stock(costs: costs),
+      TakeOut.all => await _all(costs: costs),
+    };
+    return (listFile(shop, what, sheets, csv: _csv), count);
+  }
+
+  DatabaseService get _db =>
+      widget.screen.db ?? (DatabaseService()..setCompanyId(_user.companyId));
+
+  static const _patience = Duration(seconds: 40);
+
+  Future<(List<OutSheet>, int)> _products({required bool costs}) async {
+    final products = await _db.getAllProductsOnce().timeout(_patience);
+    if (products.isEmpty) throw const _Nothing('There are no products yet.');
+    return (productsFile(products, withCosts: costs), products.length);
+  }
+
+  Future<(List<OutSheet>, int)> _people({required bool suppliers}) async {
+    final side = suppliers ? KhataSide.supplier : KhataSide.customer;
+    final withOpen = _seesOpen(side);
+    final book = withOpen ? oweBook(context, side: side, listen: false) : null;
+    final people = peopleToTake(
+      suppliers: suppliers,
+      customers: suppliers
+          ? const []
+          : await _db.getCustomersOnce().timeout(_patience),
+      vendors: suppliers
+          ? await _db.getVendorsOnce().timeout(_patience)
+          : const [],
+      book: book,
+    );
+    if (people.isEmpty) {
+      throw _Nothing(
+        suppliers
+            ? 'There are no suppliers yet.'
+            : 'There are no customers yet.',
       );
     }
-    return await _excelService.exportFullReportToCsv(
-      products: products,
-      transactions: transactions,
-      productCount: productProvider.productCountByCategory,
-      lowStock: productProvider.lowStockByCategory,
-      outOfStock: productProvider.outOfStockByCategory,
-      totalProducts: productProvider.totalProducts,
-      lowStockCount: productProvider.lowStockCount,
-      outOfStockCount: productProvider.outOfStockCount,
+    return (
+      peopleFile(people, suppliers: suppliers, withOpen: withOpen),
+      people.length,
     );
   }
 
-  /// Another choice is another file, so the one that is ready goes: "Save or
-  /// share it" would give the one from before.
-  void _choose({String? report, String? format}) {
-    if ((report ?? _reportType) == _reportType &&
-        (format ?? _format) == _format) {
-      return;
-    }
-    setState(() {
-      _reportType = report ?? _reportType;
-      _format = format ?? _format;
-      _exportResult = null;
-      _error = null;
-    });
+  (List<OutSheet>, int) _bills({required bool costs}) {
+    final sheets = billsFile(
+      allBills(context, listen: false),
+      from: _month,
+      until: _until,
+      withSuppliers: costs,
+    );
+    return (sheets, _billCount(listen: false));
   }
 
-  Future<void> _shareFile() async {
-    if (_exportResult != null) {
+  int _billCount({bool listen = true}) => billsIn(
+    allBills(context, listen: listen),
+    from: _month,
+    until: _until,
+    withSuppliers: _user.seesCosts,
+  );
+
+  Future<(List<OutSheet>, int)> _stock({
+    required bool costs,
+    bool mayBeEmpty = false,
+  }) async {
+    final all = await _db
+        .getAllTransactionsOnce(startDate: _month, endDate: _until)
+        .timeout(_patience);
+    final changes = [
+      for (final t in all)
+        if (t.date.isBefore(_until)) t,
+    ];
+    if (changes.isEmpty && !mayBeEmpty) {
+      throw _Nothing('No stock changed in ${_monthName(_month)}.');
+    }
+    return ([stockChangesSheet(changes, withSuppliers: costs)], changes.length);
+  }
+
+  Future<(List<OutSheet>, int)> _all({required bool costs}) async {
+    final (products, count) = await _products(costs: costs);
+    final sheets = [...products];
+    for (final what in [TakeOut.customers, TakeOut.suppliers]) {
+      if (!mounted || !_may(what)) continue;
       try {
-        await _excelService.saveAndShare(_exportResult!);
-      } catch (e) {
-        if (mounted) {
-          showErrorSnackBar(context, 'Could not share the file. Try again.');
-        }
+        sheets.addAll((await _people(suppliers: what == TakeOut.suppliers)).$1);
+      } on _Nothing {
+        // A shop without suppliers has no list of them.
       }
     }
+    if (mounted && _may(TakeOut.bills)) sheets.addAll(_bills(costs: costs).$1);
+    sheets.addAll((await _stock(costs: costs, mayBeEmpty: true)).$1);
+    return (sheets, count);
   }
 
-  Future<void> _onPullRefreshCatalog() async {
-    final product = context.read<ProductProvider>();
-    final cid = product.companyId;
-    if (cid.isNotEmpty) {
-      await product.refreshProducts();
+  Future<void> _go({required bool send}) async {
+    if (_busy) return;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      send ? _sending = true : _saving = true;
+      _forget();
+    });
+    final (what, user, db) = (_what, _user, _db);
+    try {
+      // So that the wheel turns before a big file is written.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      final (file, count) = await _make();
+      if (send) {
+        await (widget.screen.send?.call(file) ??
+            file_helper.saveAndShareFile(file.fileName, file.bytes));
+      } else {
+        final saved =
+            await (widget.screen.save?.call(file) ??
+                file_helper.saveFile(file.fileName, file.bytes));
+        // They closed the window that asks where to.
+        if (!saved) return;
+      }
+      // Whoever leaves with the customers of a shop should not do so unseen.
+      unawaited(
+        db
+            .addAuditLog(
+              AuditLogModel(
+                id: '',
+                action: 'list_taken',
+                entityType: 'List',
+                entityName: what.title,
+                userId: user.uid,
+                userName: user.name,
+                changes: {'file': file.fileName, 'lines': count},
+                timestamp: DateTime.now(),
+              ),
+            )
+            .catchError((Object e) => debugPrint('TakeOut: not noted: $e')),
+      );
+      if (mounted) setState(() => _done = file.fileName);
+    } on _Nothing catch (e) {
+      if (mounted) setState(() => _error = e.words);
+    } catch (e) {
       if (!mounted) return;
-      context.read<CategoryProvider>().initialize(companyId: cid);
+      setState(
+        () => _error = friendlyError(
+          e,
+          fallback: 'Could not make the file. Try again.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = _sending = false);
     }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+
+  // ------------------------------------------------------------------ the page
+
+  static String _monthName(DateTime month) =>
+      AppDates.of('MMMM yyyy').format(month);
+
+  String _about(TakeOut what) {
+    final products = context.watch<ProductProvider>().products.length;
+    final customers = context.watch<CustomerProvider>().activeCustomers.length;
+    final suppliers = context.watch<VendorProvider>().activeVendors.length;
+    return switch (what) {
+      TakeOut.products => '$products, with prices and stock',
+      TakeOut.customers =>
+        _seesOpen(KhataSide.customer)
+            ? '$customers, with what they owe'
+            : '$customers, with their phones',
+      TakeOut.suppliers =>
+        _seesOpen(KhataSide.supplier)
+            ? '$suppliers, with what you owe'
+            : '$suppliers, with their phones',
+      TakeOut.bills => 'Of one month, for your CA',
+      TakeOut.stock => 'What came in and went out',
+      TakeOut.all => 'Everything in one file',
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    return PermissionGate(
-      permission: AppPermissions.exportData,
-      featureName: 'Export Data',
-      child: Builder(builder: _buildContent),
-    );
-  }
-
-  /// What can be saved, in the order it is offered.
-  static const _reports = [
-    (
-      id: 'products',
-      title: 'Products',
-      about: 'Every product with its stock and prices',
-      icon: Icons.inventory_2_rounded,
-      color: AppTheme.primaryColor,
-    ),
-    (
-      id: 'transactions',
-      title: 'Stock changes',
-      about: 'What came in, went out and was damaged',
-      icon: Icons.swap_vert_rounded,
-      color: AppTheme.successColor,
-    ),
-    (
-      id: 'categories',
-      title: 'Categories',
-      about: 'How many products each has, and how many are low',
-      icon: Icons.category_rounded,
-      color: AppTheme.indigoColor,
-    ),
-    (
-      id: 'full',
-      title: 'Everything',
-      about: 'All of these in one file',
-      icon: Icons.summarize_rounded,
-      color: AppTheme.warningColor,
-    ),
-  ];
-
-  Widget _buildContent(BuildContext context) {
-    final hPad = Responsive.horizontalPadding(context);
-    final heading = Theme.of(context).textTheme.titleLarge;
-    final excelWorks = _reportType == 'products' || _reportType == 'full';
-
-    final reports = RowPanel(
+    final hasCustomers = context.watch<CustomerProvider>().customers.isNotEmpty;
+    final hasSuppliers = context.watch<VendorProvider>().vendors.isNotEmpty;
+    final choices = [
+      for (final what in TakeOut.values)
+        if (_may(what))
+          if (switch (what) {
+            TakeOut.customers => hasCustomers,
+            TakeOut.suppliers => hasSuppliers,
+            _ => true,
+          })
+            what,
+    ];
+    final list = RowPanel(
       children: [
-        for (final (i, report) in _reports.indexed)
+        for (final (i, what) in choices.indexed)
           MergeSemantics(
             child: Semantics(
               inMutuallyExclusiveGroup: true,
-              checked: _reportType == report.id,
+              checked: _what == what,
               child: AppListRow(
                 index: i,
-                icon: report.icon,
-                accent: report.color,
-                title: report.title,
-                subtitle: report.about,
-                trailing: _Chosen(_reportType == report.id),
-                onTap: _isExporting ? null : () => _choose(report: report.id),
+                icon: what.icon,
+                accent: what.color,
+                title: what.title,
+                subtitle: _about(what),
+                trailing: Icon(
+                  _what == what
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 24,
+                  color: _what == what
+                      ? AppTheme.primary(context)
+                      : AppTheme.iconMute(context),
+                ),
+                onTap: _busy ? null : () => _choose(what),
               ),
             ),
           ),
       ],
     );
-    final kinds = [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ChoiceChip(
-            label: const Text('CSV file'),
-            selected: _format == 'csv',
-            onSelected: _isExporting ? null : (_) => _choose(format: 'csv'),
-          ),
-          ChoiceChip(
-            label: const Text('Excel file'),
-            selected: _format == 'excel',
-            onSelected: excelWorks && !_isExporting
-                ? (_) => _choose(format: 'excel')
-                : null,
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        _format == 'csv'
-            ? 'Opens in Excel, Google Sheets and most other apps.'
-            : excelWorks
-            ? 'Opens in Excel and Google Sheets.'
-            : 'Only "Products" and "Everything" can be an Excel '
-                  'file. This one is saved as CSV.',
-        style: TextStyle(
-          fontSize: 13,
-          color: _format == 'excel' && !excelWorks
-              ? AppTheme.warning(context)
-              : AppTheme.textSec(context),
-        ),
-      ),
+    final wide = FormSides.fitsIn(context);
+    final about = [
+      if (_what.byMonth) _monthPicker(),
+      ..._words(),
+      const SizedBox(height: 10),
+      _kindOfFile(),
     ];
-    final makeIt = [
-      if (_error != null) ...[
-        PosNotice(_error!, tone: PosTone.danger),
-        const SizedBox(height: 14),
-      ],
-      if (_isExporting)
-        const LoadingWidget(message: 'Making your file...')
-      else if (_exportResult case final file?) ...[
-        _ReadyFile(file.fileName),
-        const SizedBox(height: 14),
-        ShimmerButton(
-          label: 'Save or share it',
-          icon: Icons.share_rounded,
-          onPressed: _shareFile,
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: _export,
-          child: const Text('Make another file'),
-        ),
-      ] else
-        ShimmerButton(
-          label: 'Make the file',
-          icon: Icons.download_rounded,
-          onPressed: _export,
-        ),
-    ];
-
+    const question = BigQuestion(
+      'What do you want to take out?',
+      note: 'As a file, to change it in Excel, to print it, or for your CA.',
+    );
     return PageScaffold(
       maxWidth: _deskWidth,
       appBar: AppBar(
-        title: AppBarTitleRow(
+        title: const AppBarTitleRow(
           icon: Icons.file_download_rounded,
           color: AppTheme.successColor,
-          title: 'Export to Excel',
+          title: 'Take your list out',
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: _onPullRefreshCatalog,
-        child: FormSides.fitsIn(context)
-            // What is chosen, and beside it the kind of file with the button.
-            ? FormSides(
-                maxWidth: _deskWidth,
-                main: [
-                  Text('What do you want in the file?', style: heading),
-                  const SizedBox(height: 10),
-                  reports,
-                ],
-                side: [
-                  Text('Which kind of file?', style: heading),
-                  const SizedBox(height: 10),
-                  GlassPanel(
-                    useContentVariant: true,
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: kinds,
+      body: wide
+          ? FormSides(
+              maxWidth: _deskWidth,
+              main: [question, const SizedBox(height: 16), list],
+              side: [
+                Text(
+                  _what.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                ...about,
+                const SizedBox(height: 20),
+                _buttons(),
+              ],
+            )
+          : FormSides(
+              main: [
+                question,
+                const SizedBox(height: 16),
+                list,
+                const SizedBox(height: 16),
+                ...about,
+              ],
+              side: const [],
+            ),
+      bottomNavigationBar: wide
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  10,
+                  Responsive.horizontalPadding(context),
+                  12,
+                ),
+                child: _buttons(),
+              ),
+            ),
+    );
+  }
+
+  static const double _deskWidth = 1040;
+
+  Widget _quiet(String words) => Text(
+    words,
+    style: TextStyle(
+      fontSize: 15.5,
+      height: 1.45,
+      color: AppTheme.textSec(context),
+    ),
+  );
+
+  /// What the chosen file is good for.
+  List<Widget> _words() {
+    final brings = _user.hasPermission(AppPermissions.importData);
+    return switch (_what) {
+      TakeOut.products when brings => [
+        _YellowColumn(context.watch<ProductProvider>().products),
+        const SizedBox(height: 12),
+        _quiet(
+          'Many new prices at once? Write them into the file, and new counts '
+          'into the yellow column. Then bring it back: only what you changed is '
+          'changed. An empty cell changes nothing.',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: AppTheme.flushText,
+            onPressed: () =>
+                Navigator.of(context).pushNamed(AppRoutes.excelImport),
+            child: const Text('Bring your list'),
+          ),
+        ),
+      ],
+      TakeOut.customers || TakeOut.suppliers when brings => [
+        _quiet(
+          'You can write names, phones and addresses into the file and bring it '
+          'back. What is open does not change with a file.',
+        ),
+      ],
+      TakeOut.bills => [
+        _quiet(
+          'Every bill with its GST, and what was on it. The files for GSTR-1, '
+          'GSTR-3B and Tally are in Tax summary.',
+        ),
+      ],
+      _ => const [],
+    };
+  }
+
+  Widget _monthPicker() {
+    final isLast = !_month.isBefore(_thisMonth);
+    void go(int by) => setState(() {
+      _month = DateTime(_month.year, _month.month + by);
+      _forget();
+    });
+    final bills = _what == TakeOut.stock || !_may(TakeOut.bills)
+        ? null
+        : _billCount();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: AppTheme.card(context),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'The month before',
+                iconSize: 30,
+                onPressed: _busy ? null : () => go(-1),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      _monthName(_month),
+                      textAlign: TextAlign.center,
+                      style: AppTheme.display(
+                        18,
+                        weight: FontWeight.w700,
+                        color: AppTheme.textPri(context),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  ...makeIt,
-                ],
-              )
-            : SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: Responsive.formMaxWidth(context),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('What do you want in the file?', style: heading),
-                        const SizedBox(height: 10),
-                        reports,
-                        const SizedBox(height: 22),
-                        Text('Which kind of file?', style: heading),
-                        const SizedBox(height: 10),
-                        ...kinds,
-                        const SizedBox(height: 24),
-                        ...makeIt,
-                      ],
-                    ),
-                  ),
+                    if (bills != null)
+                      Text(
+                        switch (bills) {
+                          0 => 'No bills',
+                          1 => '1 bill',
+                          _ => '$bills bills',
+                        },
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+              IconButton(
+                tooltip: 'The month after',
+                iconSize: 30,
+                onPressed: _busy || isLast ? null : () => go(1),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  /// Four choices and a button need no more on a computer.
-  static const double _deskWidth = 1040;
-}
-
-/// Says which one of a few is chosen.
-class _Chosen extends StatelessWidget {
-  const _Chosen(this.chosen);
-
-  final bool chosen;
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    chosen ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-    size: 24,
-    color: chosen ? AppTheme.primary(context) : AppTheme.iconMute(context),
-  );
-}
-
-class _ReadyFile extends StatelessWidget {
-  const _ReadyFile(this.fileName);
-
-  final String fileName;
-
-  @override
-  Widget build(BuildContext context) => FadeSlideIn(
-    child: GlassPanel(
-      useContentVariant: true,
-      padding: const EdgeInsets.all(16),
-      child: Row(
+  Widget _kindOfFile() {
+    if (_what == TakeOut.all) return const SizedBox.shrink();
+    if (!_kinds) {
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const ToyBlock(
-            icon: Icons.check_rounded,
-            color: AppTheme.successColor,
-            size: 44,
+          _quiet(_csv ? 'It is a CSV file.' : 'It is an Excel file.'),
+          TextButton(
+            onPressed: () => setState(() => _kinds = true),
+            child: const Text('Another kind'),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your file is ready',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  fileName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final csv in const [false, true])
+              ChoiceChip(
+                label: Text(csv ? 'CSV file' : 'Excel file'),
+                selected: _csv == csv,
+                onSelected: _busy
+                    ? null
+                    : (_) => setState(() {
+                        _csv = csv;
+                        _forget();
+                      }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        _quiet(
+          _csv
+              ? _what == TakeOut.products
+                    ? 'For other apps. To change prices, take the Excel file.'
+                    : 'For other apps.'
+              : 'Opens in Excel and Google Sheets.',
+        ),
+      ],
+    );
+  }
+
+  Widget _buttons() {
+    final nothing = _what == TakeOut.bills && _billCount() == 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error.isNotEmpty) ...[
+          PosNotice(_error, tone: PosTone.danger),
+          const SizedBox(height: 10),
+        ],
+        if (_done.isNotEmpty) ...[
+          PosNotice('Your file is out: $_done', tone: PosTone.success),
+          const SizedBox(height: 10),
+        ],
+        ShimmerButton(
+          label: _saving
+              ? 'Making your file...'
+              : kIsWeb
+              ? 'Save the file'
+              : 'Save on this phone',
+          icon: Icons.download_rounded,
+          onPressed: _busy || nothing ? null : () => _go(send: false),
+        ),
+        // A browser saves a file, and cannot hand it to WhatsApp.
+        if (!kIsWeb) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: _busy || nothing ? null : () => _go(send: true),
+              icon: const Icon(Icons.send_rounded, size: 20),
+              label: Text(_sending ? 'Making your file...' : 'Send it'),
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// There is nothing to put into the file, and that is no fault.
+class _Nothing implements Exception {
+  const _Nothing(this.words);
+
+  final String words;
+}
+
+/// The file as it looks in Excel, with goods of this shop and the column that is
+/// to be written in.
+class _YellowColumn extends StatelessWidget {
+  const _YellowColumn(this.products);
+
+  final List<ProductModel> products;
+
+  static const _line = Color(0xFFD5DDDA);
+  static const _ink = Color(0xFF1B2B2B);
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = products.take(3).toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+    Widget cell(
+      String text, {
+      Color color = Colors.white,
+      bool right = false,
+      Widget? child,
+    }) => Container(
+      height: 30,
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      color: color,
+      child:
+          child ??
+          Text(
+            text,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            // It is a picture of a file, so it does not grow with the letters.
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(fontSize: 12, color: _ink),
+          ),
+    );
+    Widget head(String text, {bool fill = false, bool right = false}) => cell(
+      text,
+      color: fill ? const Color(0xFFB45309) : AppTheme.peacock,
+      right: right,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
-    ),
-  );
+    );
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Table(
+          columnWidths: const {
+            0: FlexColumnWidth(2.3),
+            1: FlexColumnWidth(),
+            2: FlexColumnWidth(1.1),
+            3: FlexColumnWidth(1.15),
+          },
+          border: const TableBorder.symmetric(
+            inside: BorderSide(color: _line, width: .7),
+          ),
+          children: [
+            TableRow(
+              children: [
+                head('Name'),
+                head('Price', right: true),
+                head('Stock now', right: true),
+                head('New stock', fill: true, right: true),
+              ],
+            ),
+            for (final (i, p) in shown.indexed)
+              TableRow(
+                children: [
+                  cell(p.name),
+                  cell(
+                    p.sellingPrice == p.sellingPrice.roundToDouble()
+                        ? '${p.sellingPrice.round()}'
+                        : p.sellingPrice.toStringAsFixed(2),
+                    right: true,
+                  ),
+                  cell('${onShelves(p.locationQuantities)}', right: true),
+                  cell(
+                    '',
+                    color: const Color(0xFFFFF4C7),
+                    child: i == 1
+                        ? const Icon(
+                            Icons.edit_rounded,
+                            size: 16,
+                            color: Color(0xFFB45309),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -366,7 +366,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
       return 'Fill $count $label up to their low stock limit';
     }
     if (mode == 'suggested') {
-      return 'Draft a purchase order for each of $count $label';
+      return 'Put $count $label on your lists to buy';
     }
     if (args is Map) {
       final delta = args['qty_change'];

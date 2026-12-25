@@ -55,11 +55,6 @@ class _Billing extends BillingProvider {
   @override
   String? get saveWarning => saved == null ? null : warning;
   @override
-  Future<String?> getNextInvoiceNumber(
-    String prefix, {
-    InvoiceType type = InvoiceType.sales,
-  }) async => 'DOC-0001';
-  @override
   Future<String?> addInvoice(
     InvoiceModel incoming, {
     String userId = '',
@@ -67,6 +62,10 @@ class _Billing extends BillingProvider {
     String defaultLocation = 'Main',
     bool autoCreateStandaloneSalesOrder = false,
     bool autoCreateStandalonePurchaseOrder = false,
+    bool costsHaveGst = false,
+    bool mayMoveStock = true,
+    String prefix = '',
+    bool isNew = true,
   }) async {
     saved = incoming;
     return 'doc1';
@@ -74,11 +73,7 @@ class _Billing extends BillingProvider {
 }
 
 /// Opens the form from another screen, adds one line and saves it.
-Future<_Billing> _save(
-  WidgetTester tester,
-  InvoiceType type,
-  String? warning,
-) async {
+Future<_Billing> _save(WidgetTester tester, String? warning) async {
   tester.view.physicalSize = const Size(390, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -105,12 +100,10 @@ Future<_Billing> _save(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => CreateInvoiceScreen(
-                    initialType: type,
-                    preselectedCustomerId: 'k1',
-                    preselectedCustomerName: 'Neha Rao',
-                    preselectedVendorId: 'v1',
-                    preselectedVendorName: 'Tea Traders',
+                  builder: (_) => const CreateInvoiceScreen(
+                    start: NewBillStart(kind: InvoiceType.purchase),
+                    vendorId: 'v1',
+                    vendorName: 'Tea Traders',
                   ),
                 ),
               ),
@@ -141,9 +134,7 @@ Future<_Billing> _save(
   // Let the "Added" message leave, so it cannot stand in for the warning.
   await tester.pump(const Duration(seconds: 5));
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.text(type == InvoiceType.purchase ? 'Create Bill' : 'Create Invoice'),
-  );
+  await tester.tap(find.text('Save the bill'));
   await tester.pump();
   // The tick plays, the form closes, and the person is back where they were.
   await tester.pump(const Duration(milliseconds: 1500));
@@ -155,29 +146,25 @@ Future<_Billing> _save(
 void main() {
   setUpAll(setupFirebaseForTests);
 
-  for (final (type, order) in const [
-    (InvoiceType.sales, 'sales order'),
-    (InvoiceType.purchase, 'purchase order'),
-  ]) {
-    testWidgets('a saved ${type.name} document says its $order is missing', (
-      tester,
-    ) async {
-      final warning = 'Saved, but the linked $order was not created.';
-      final billing = await _save(tester, type, warning);
-      expect(billing.saved?.invoiceType, type);
-      expect(find.byType(CreateInvoiceScreen), findsNothing);
-      expect(find.text('Open form').hitTestable(), findsOneWidget);
-      expect(find.text(warning).hitTestable(), findsOneWidget);
-      // A saved document is not a failure for the other billing screens.
-      expect(billing.errorMessage, isNull);
-      await tester.pumpAndSettle(const Duration(seconds: 10));
-    });
-  }
+  // A customer's bill writes its order in the same step, or not at all.
+  testWidgets("a supplier's bill that is saved says its order is missing", (
+    tester,
+  ) async {
+    const warning = 'The bill is saved, but its list was not made.';
+    final billing = await _save(tester, warning);
+    expect(billing.saved?.invoiceType, InvoiceType.purchase);
+    expect(find.byType(CreateInvoiceScreen), findsNothing);
+    expect(find.text('Open form').hitTestable(), findsOneWidget);
+    expect(find.text(warning).hitTestable(), findsOneWidget);
+    // A saved document is not a failure for the other billing screens.
+    expect(billing.errorMessage, isNull);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+  });
 
   testWidgets('nothing extra is shown when all of it was saved', (
     tester,
   ) async {
-    final billing = await _save(tester, InvoiceType.sales, null);
+    final billing = await _save(tester, null);
     expect(billing.saved, isNotNull);
     expect(find.byType(CreateInvoiceScreen), findsNothing);
     expect(find.byType(SnackBar), findsNothing);

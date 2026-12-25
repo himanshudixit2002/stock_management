@@ -14,12 +14,15 @@ import 'config/routes.dart';
 import 'config/router.dart' as app_router;
 import 'config/theme.dart';
 import 'services/notification_engine.dart';
+import 'utils/currency.dart';
 import 'utils/error_helpers.dart';
 import 'providers/auth_provider.dart';
+import 'providers/brought_lists_provider.dart';
 import 'providers/product_provider.dart';
 import 'providers/category_provider.dart';
 import 'providers/stock_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/place_work.dart';
 import 'providers/vendor_provider.dart';
 import 'providers/purchase_order_provider.dart';
 import 'providers/sales_order_provider.dart';
@@ -46,6 +49,8 @@ import 'providers/billing_settings_provider.dart';
 import 'providers/role_provider.dart';
 import 'providers/connectivity_provider.dart';
 import 'providers/pos_sync_provider.dart';
+import 'providers/goods_in_provider.dart';
+import 'providers/khata_provider.dart';
 import 'providers/bom_provider.dart';
 import 'providers/serial_provider.dart';
 import 'providers/transfer_order_provider.dart';
@@ -55,12 +60,15 @@ import 'providers/price_list_provider.dart';
 import 'providers/landed_cost_provider.dart';
 import 'providers/quotation_provider.dart';
 import 'providers/shipment_provider.dart';
+import 'providers/slip_provider.dart';
 import 'providers/expense_provider.dart';
 import 'providers/register_session_provider.dart';
+import 'providers/shop_day_provider.dart';
 import 'providers/commission_provider.dart';
 import 'providers/budget_provider.dart';
 import 'providers/service_job_provider.dart';
 import 'providers/job_work_provider.dart';
+import 'screens/auth/opened_link.dart';
 import 'screens/landing_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/company/company_switcher_screen.dart'
@@ -71,6 +79,7 @@ import 'services/feature_usage.dart';
 import 'services/firestore_config.dart';
 import 'services/local_notification_service.dart';
 import 'utils/notification_routing.dart';
+import 'utils/parcel_words.dart';
 import 'utils/html_splash.dart';
 import 'utils/web_device.dart';
 import 'widgets/brand/toy_elephant.dart';
@@ -141,9 +150,16 @@ class StockManagementApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider(create: (_) => BroughtListsProvider()),
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => StockProvider()),
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(
+          create: (context) => PlaceWork(
+            settings: context.read<SettingsProvider>(),
+            products: context.read<ProductProvider>(),
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => VendorProvider()),
         ChangeNotifierProvider(create: (_) => PurchaseOrderProvider()),
         ChangeNotifierProvider(create: (_) => SalesOrderProvider()),
@@ -173,9 +189,25 @@ class StockManagementApp extends StatelessWidget {
           update: (_, connectivity, sync) =>
               sync!..setOnline(connectivity.isOnline),
         ),
+        // With the app too: money taken offline waits in the same queue.
+        ChangeNotifierProxyProvider<PosSyncProvider, KhataProvider>(
+          lazy: false,
+          create: (_) => KhataProvider(),
+          update: (_, sync, khata) => khata!..attach(sync),
+        ),
+        ChangeNotifierProxyProvider<PosSyncProvider, GoodsInProvider>(
+          lazy: false,
+          create: (_) => GoodsInProvider(),
+          update: (_, sync, goods) => goods!..attach(sync),
+        ),
+        ChangeNotifierProvider(create: (_) => SlipProvider()),
         ChangeNotifierProvider(create: (_) => BomProvider()),
         ChangeNotifierProvider(create: (_) => SerialProvider()),
-        ChangeNotifierProvider(create: (_) => TransferOrderProvider()),
+        ChangeNotifierProxyProvider<PosSyncProvider, TransferOrderProvider>(
+          lazy: false,
+          create: (_) => TransferOrderProvider(),
+          update: (_, sync, parcels) => parcels!..attach(sync),
+        ),
         ChangeNotifierProvider(create: (_) => RequisitionProvider()),
         ChangeNotifierProvider(create: (_) => RecurringInvoiceProvider()),
         ChangeNotifierProvider(create: (_) => PriceListProvider()),
@@ -184,6 +216,7 @@ class StockManagementApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ShipmentProvider()),
         ChangeNotifierProvider(create: (_) => ExpenseProvider()),
         ChangeNotifierProvider(create: (_) => RegisterSessionProvider()),
+        ChangeNotifierProvider(create: (_) => ShopDayProvider()),
         ChangeNotifierProvider(create: (_) => CommissionProvider()),
         ChangeNotifierProvider(create: (_) => BudgetProvider()),
         ChangeNotifierProvider(create: (_) => ServiceJobProvider()),
@@ -353,6 +386,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     super.didChangeAppLifecycleState(state);
     if (state != AppLifecycleState.resumed) return;
     if (_providersBoundCompanyId == null) return;
+    unawaited(context.read<SettingsProvider>().refreshIfOld());
     _runAlertScan();
   }
 
@@ -364,6 +398,7 @@ class _AuthWrapperState extends State<AuthWrapper>
       batches: vis.allowsId('batchTracking') || vis.allowsId('expiryAlerts'),
       invoices: vis.gates.billing && vis.has(AppPermissions.viewInvoices),
       purchaseOrders: vis.allowsId('purchaseOrders'),
+      people: vis.has(AppPermissions.manageUsers),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NotificationProvider>().setRelevantTypes(types);
@@ -375,6 +410,17 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// reason the app looks broken.
   void _runAlertScan() {
     if (!mounted) return;
+    // By now the sales are here, which say where a shop sells from that never
+    // said so itself.
+    final user = context.read<AuthProvider>().currentUser;
+    if (user != null &&
+        user.hasPermission(AppPermissions.manageCompanySettings)) {
+      unawaited(context.read<SettingsProvider>().settleMainPlace());
+      final places = context.read<PlaceWork>();
+      if (places.isNeeded && user.hasPermission(AppPermissions.transfer)) {
+        unawaited(places.run(userId: user.uid, userName: user.name));
+      }
+    }
     final notifications = context.read<NotificationProvider>();
     unawaited(
       notifications.runScan(
@@ -382,6 +428,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         batches: context.read<BatchProvider>().batches,
         invoices: context.read<BillingProvider>().invoices,
         purchaseOrders: context.read<PurchaseOrderProvider>().orders,
+        symbol: Money.symbolOf(context, listen: false),
       ),
     );
   }
@@ -614,6 +661,17 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// is closed, including dialogs and sheets. Unless [clearAfter] is false
   /// (the workspace-less screen shows the notice itself, until the user acts),
   /// the notice is shown as a snack bar and then dropped.
+  bool _followedLink = false;
+
+  /// An invite, or the key of somebody else, that this visit was opened with.
+  void _followLink() {
+    if (_followedLink) return;
+    _followedLink = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(OpenedLink.follow(context));
+    });
+  }
+
   void _handleAccessNotice(AuthProvider auth, {required bool clearAfter}) {
     final notice = auth.accessNotice;
     if (notice == null) return;
@@ -671,6 +729,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     context.read<BomProvider>().reset();
     context.read<SerialProvider>().reset();
     context.read<TransferOrderProvider>().reset();
+    context.read<SlipProvider>().reset();
     context.read<RequisitionProvider>().reset();
     context.read<RecurringInvoiceProvider>().reset();
     context.read<PriceListProvider>().reset();
@@ -679,11 +738,14 @@ class _AuthWrapperState extends State<AuthWrapper>
     context.read<ShipmentProvider>().reset();
     context.read<ExpenseProvider>().reset();
     context.read<RegisterSessionProvider>().reset();
+    context.read<ShopDayProvider>().reset();
     context.read<CommissionProvider>().reset();
     context.read<BudgetProvider>().reset();
     context.read<ServiceJobProvider>().reset();
     context.read<JobWorkProvider>().reset();
     context.read<PosSyncProvider>().reset();
+    context.read<KhataProvider>().reset();
+    context.read<GoodsInProvider>().reset();
     _providersInitializing = false;
   }
 
@@ -740,6 +802,14 @@ class _AuthWrapperState extends State<AuthWrapper>
       // Streams start immediately and resolve in parallel.
       catProvider.initialize(companyId: companyId);
       stockProvider.initialize(companyId: companyId);
+      settingsProvider.learnPlacesFrom(
+        history: () => stockProvider.allTransactions,
+        goods: () => productProvider.piecesByPlace,
+        onNames: productProvider.readPlacesAnew,
+      );
+      productProvider
+        ..removeListener(settingsProvider.lookForNewPlaces)
+        ..addListener(settingsProvider.lookForNewPlaces);
       // Billing toggle gates the Home grid, so load it now. [SettingsProvider]
       // has just read `companies/{id}`; hand over that map so this does not
       // read the same document a second time.
@@ -810,6 +880,20 @@ class _AuthWrapperState extends State<AuthWrapper>
       context.read<PriceListProvider>().initialize(companyId: companyId);
       final user = context.read<AuthProvider>().currentUser;
       if (user != null) {
+        context.read<GoodsInProvider>()
+          ..onSent = context.read<ProductProvider>().bringIn
+          ..initialize(
+            companyId: companyId,
+            userId: user.uid,
+            userName: user.name,
+            mayMakeBills: user.hasPermission(AppPermissions.createInvoices),
+            seesCosts: user.seesCosts,
+          );
+        context.read<KhataProvider>().initialize(
+          companyId: companyId,
+          userId: user.uid,
+          userName: user.name,
+        );
         unawaited(
           context.read<PosSyncProvider>().bind(
             companyId: companyId,
@@ -826,9 +910,23 @@ class _AuthWrapperState extends State<AuthWrapper>
       _backgroundProvidersTimer = Timer(const Duration(milliseconds: 250), () {
         if (!mounted || _providersBoundCompanyId != companyId) return;
         context.read<ReturnProvider>().initialize(companyId: companyId);
+        context.read<SlipProvider>().bind(companyId);
+        // What waits to be opened is known on every page, not only in its list.
+        if (user?.maySeeParcels ?? false) {
+          context.read<TransferOrderProvider>().watchOpen(companyId: companyId);
+        }
         context.read<BatchProvider>().initialize(companyId: companyId);
         context.read<StockTakeProvider>().initialize(companyId: companyId);
-        context.read<NotificationProvider>().initialize(companyId: companyId);
+        context.read<NotificationProvider>().initialize(
+          companyId: companyId,
+          userId: user?.uid ?? '',
+        );
+        // Home says whether the day is closed, and what was noted for tomorrow.
+        context.read<ShopDayProvider>().ensureLoaded(
+          companyId: companyId,
+          mayRead:
+              user?.hasPermission(AppPermissions.viewRegisterSessions) ?? false,
+        );
         context.read<PriceHistoryProvider>().initialize(companyId: companyId);
         context.read<RecurringInvoiceProvider>().initialize(
           companyId: companyId,
@@ -998,6 +1096,7 @@ class _AuthWrapperState extends State<AuthWrapper>
       if (currentCompanyId.isEmpty) {
         _releaseProviders();
         _handleAccessNotice(authProvider, clearAfter: false);
+        _followLink();
         // Like Home below: this is the root route, and popping it on web
         // throws the user off the site.
         _companySwitchLoad ??= company_switch.loadLibrary();
@@ -1013,6 +1112,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         );
       }
       _handleAccessNotice(authProvider, clearAfter: true);
+      _followLink();
 
       // A genuine company SWITCH (already bound to a *different* company) must
       // hard-reset and reload to avoid showing the previous tenant's data. The

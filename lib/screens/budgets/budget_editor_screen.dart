@@ -293,9 +293,9 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
         label: const Text('Add an expense'),
       ),
       Text(
-        'Sales come from sales invoices without tax. Buying comes '
-        'from purchase orders. Expenses come from the expenses you '
-        'saved.',
+        'Sales come from your bills, without tax. Buying comes from the '
+        'bills of your suppliers, and from lists you sent that have no bill '
+        'yet. Expenses come from the expenses you saved.',
         style: TextStyle(
           fontSize: 12.5,
           height: 1.4,

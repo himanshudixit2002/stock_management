@@ -1,15 +1,25 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../models/batch_model.dart';
 import '../../models/product_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/batch_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/give_back.dart';
+import '../../utils/back_rights.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
+import '../returns/widgets/lay_aside_sheet.dart';
 
 /// What the date on a pack means today, for the card and for the filters above
 /// the list, so that both always say the same.
@@ -47,8 +57,9 @@ String _howFar(int days) => switch (days) {
 /// of them gets no column.
 List<RecordColumn<BatchModel>> batchColumns(
   BuildContext context,
-  List<BatchModel> batches,
-) {
+  List<BatchModel> batches, {
+  bool canGoBack = false,
+}) {
   final products = context.watch<ProductProvider>();
   String nameOf(BatchModel b) => b.productName.trim().isEmpty
       ? 'Batch ${b.batchNumber}'
@@ -138,6 +149,18 @@ List<RecordColumn<BatchModel>> batchColumns(
         from: 1360,
         cell: (_, b) => TextCell(b.notes.replaceAll('\n', ' ')),
       ),
+    if (canGoBack && batches.any((b) => mayGoBack(context, b)))
+      RecordColumn(
+        '',
+        width: 112,
+        from: 900,
+        cell: (context, b) => mayGoBack(context, b)
+            ? TextButton(
+                onPressed: () => giveBatchBack(context, b),
+                child: const Text('Goes back'),
+              )
+            : const SizedBox.shrink(),
+      ),
     RecordColumn(
       'How many',
       width: 90,
@@ -162,9 +185,13 @@ String _stateOf(BatchModel b) => b.status == BatchStatus.recalled
 
 /// One batch in a list: the goods on the left, when they expire on the right.
 class BatchCard extends StatelessWidget {
-  const BatchCard({super.key, required this.batch});
+  const BatchCard({super.key, required this.batch, this.canGoBack = false});
 
   final BatchModel batch;
+
+  /// Shows "Goes back to the supplier" under goods that are too old, or soon will
+  /// be.
+  final bool canGoBack;
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +257,58 @@ class BatchCard extends StatelessWidget {
             ),
           ),
       ],
+      footer: canGoBack && mayGoBack(context, batch)
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 44),
+                ),
+                onPressed: () => giveBatchBack(context, batch),
+                icon: const Icon(Icons.assignment_return_rounded, size: 18),
+                label: const Text('Goes back to the supplier'),
+              ),
+            )
+          : null,
     );
   }
+}
+
+/// Whether [batch] is on a shelf, and this person may take it off for the van of
+/// its supplier.
+bool mayGoBack(BuildContext context, BatchModel batch) {
+  final product = context.read<ProductProvider>().productById(batch.productId);
+  return product != null &&
+      product.sellableQuantity > 0 &&
+      (batch.isOver || batch.endsSoon) &&
+      BackRights.of(context).lay &&
+      context.read<SettingsProvider>().vendorsEnabled;
+}
+
+/// Lays a batch on the pile of its supplier. What went is not in the batch any
+/// more, or the alert would go on about goods that are not on the shelf.
+Future<void> giveBatchBack(BuildContext context, BatchModel batch) async {
+  final batches = context.read<BatchProvider>();
+  final mayChange =
+      context.read<AuthProvider>().currentUser?.hasPermission(
+        AppPermissions.manageBatches,
+      ) ??
+      false;
+  final product = context.read<ProductProvider>().productById(batch.productId)!;
+  final gone = await showLayAside(
+    context,
+    product: product,
+    why: BackWhy.old,
+    quantity: batch.quantity.clamp(1, product.sellableQuantity),
+    note: 'Batch ${batch.batchNumber}',
+    onBack: mayChange ? () => unawaited(batches.updateBatch(batch)) : null,
+  );
+  if (gone <= 0 || !mayChange) return;
+  await batches.updateBatch(
+    batch.copyWith(
+      quantity: math.max(0, batch.quantity - gone),
+      updatedAt: DateTime.now(),
+    ),
+  );
 }

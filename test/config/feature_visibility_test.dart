@@ -148,5 +148,17 @@ void main() {
       );
       expect(types, {AlertType.outOfStock, AlertType.lowStock});
     });
+
+    test('who joined the shop is only for whoever may remove them', () {
+      Set<String> types({required bool people}) => AlertType.relevantFor(
+        products: true,
+        batches: false,
+        invoices: false,
+        purchaseOrders: false,
+        people: people,
+      );
+      expect(types(people: true), contains(AlertType.personJoined));
+      expect(types(people: false), isNot(contains(AlertType.personJoined)));
+    });
   });
 }

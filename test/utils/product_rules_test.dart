@@ -71,7 +71,7 @@ void main() {
       expect(p.stockLevel, StockLevel.out);
       expect(p.isOutOfStock, isTrue);
       expect(p.isLowStock, isFalse, reason: 'never low and out together');
-      expect(p.stockStatus, 'Out of Stock');
+      expect(p.stockStatus, 'Out of stock');
     });
 
     test('low includes the limit itself', () {
@@ -149,6 +149,10 @@ void main() {
     test('a price inside the digits is not a match', () {
       expect(find('8907012345678', product(price: 70)), isEmpty);
       expect(find('70', product(price: 70)), ['p']);
+    });
+
+    test('what goods cost cannot be found by trying numbers', () {
+      expect(find('43', product(price: 70, cost: 43)), isEmpty);
     });
 
     test('nearly the same code is another product', () {
@@ -291,47 +295,6 @@ void main() {
   });
 
   group('changing many prices', () {
-    PriceChange change(
-      double amount, {
-      bool up = true,
-      bool percent = true,
-      double round = 1,
-    }) => PriceChange(
-      field: PriceField.selling,
-      amount: amount,
-      up: up,
-      percent: percent,
-      roundTo: round,
-    );
-
-    test('moves by percent or by money, and rounds', () {
-      expect(change(5).apply(product(price: 140)), 147);
-      expect(change(5).apply(product(price: 45)), 47);
-      expect(change(5, round: 5).apply(product(price: 99)), 105);
-      expect(change(5, round: 0).apply(product(price: 45)), 47.25);
-      expect(
-        change(2, up: false, percent: false).apply(product(price: 45)),
-        43,
-      );
-    });
-
-    test('never invents a price or gives one away', () {
-      expect(change(10).apply(product()), isNull);
-      expect(change(100, up: false).apply(product(price: 40)), isNull);
-      expect(
-        change(10, up: false, round: 5).apply(product(price: 2)),
-        closeTo(1.8, 0.001),
-      );
-    });
-
-    test('leaves out those that stay the same', () {
-      final plan = change(1).plan([
-        product(id: 'small', price: 10),
-        product(id: 'big', price: 1000),
-      ]);
-      expect(plan, {'big': 1010});
-    });
-
     test('ideas for a price are round and never above MRP', () {
       expect(priceIdeas(210), [235, 255, 275]);
       expect(priceIdeas(95, mrp: 110), [105, 110]);

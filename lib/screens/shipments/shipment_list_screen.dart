@@ -88,7 +88,7 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.inventory_rounded,
-      title: 'Pick, Pack & Ship',
+      title: 'Pack and send',
       subtitle: [
         '${provider.open.length} open',
         if (provider.inTransit.isNotEmpty)

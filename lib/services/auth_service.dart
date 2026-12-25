@@ -1,18 +1,20 @@
-import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import '../config/dev_emulators.dart';
 import '../config/feature_map.dart';
 import '../models/company_plan_model.dart';
 import '../models/user_model.dart';
 import '../models/workspace_member_model.dart';
+import 'key_service.dart';
 import 'member_removal_service.dart';
 import 'membership_access.dart';
+import 'people_service.dart';
 import 'promo_service.dart';
 import 'rag_api_service.dart';
+import 'shop_code_service.dart';
+import 'side_accounts.dart';
 import '../models/role_model.dart';
+import '../utils/parse_helpers.dart';
+import '../utils/person_key.dart';
 import '../utils/signup_defaults.dart';
 
 class AuthService {
@@ -22,17 +24,7 @@ class AuthService {
     firestore: _firestore,
   );
 
-  static const _joinCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
   User? get currentUser => _auth.currentUser;
-
-  String _randomJoinCode() {
-    final rng = Random.secure();
-    return List.generate(
-      6,
-      (_) => _joinCodeChars[rng.nextInt(_joinCodeChars.length)],
-    ).join();
-  }
 
   /// Records the user in `companies/{companyId}/members/{uid}` — the
   /// server-verifiable record of who belongs to a workspace.
@@ -55,6 +47,7 @@ class AuthService {
     String joinCode = '',
     String email = '',
     String name = '',
+    DocumentReference<Map<String, dynamic>>? invite,
   }) async {
     if (companyId.isEmpty || uid.isEmpty) return;
     try {
@@ -67,15 +60,24 @@ class AuthService {
       // granted, and only its admins may change that; rewriting it from the
       // account's own cached role was refused, or worse, undid a role change.
       if ((await ref.get()).exists) return;
-      await ref.set({
-        'uid': uid,
-        'role': role,
-        'roleId': roleId,
-        'email': email,
-        'name': name,
-        if (joinCode.isNotEmpty) 'joinCode': joinCode,
-        'joinedAt': Timestamp.now(),
-      }, SetOptions(merge: true));
+      final step = _firestore.batch()
+        ..set(ref, {
+          'uid': uid,
+          'role': role,
+          'roleId': roleId,
+          'email': email,
+          'name': name,
+          if (joinCode.isNotEmpty) 'joinCode': joinCode,
+          'joinedAt': Timestamp.now(),
+        }, SetOptions(merge: true));
+      // An invite is for one person. It lets nobody in after this.
+      if (invite != null) {
+        step.update(invite, {
+          'usedBy': uid,
+          'usedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await step.commit();
     } catch (e) {
       // Deliberately swallowed — see the doc comment above.
     }
@@ -87,7 +89,7 @@ class AuthService {
     String companyName,
   ) async {
     for (var attempt = 0; attempt < 40; attempt++) {
-      final code = _randomJoinCode();
+      final code = ShopCodeService.random();
       final indexRef = _firestore.collection('joinCodeIndex').doc(code);
       try {
         await _firestore.runTransaction((txn) async {
@@ -122,7 +124,7 @@ class AuthService {
         rethrow;
       }
     }
-    throw Exception('Could not make a company code. Try again.');
+    throw Exception('Could not make a shop code. Try again.');
   }
 
   /// Ensures the company has a permanent join code (for existing tenants). Creator only.
@@ -138,27 +140,15 @@ class AuthService {
     if (existing.isNotEmpty) return existing;
     final adminUid = data['adminUid'] as String? ?? '';
     if (adminUid != uid) {
-      throw Exception('Only the company creator can make the first join code.');
+      throw Exception('Only the owner can make the first shop code.');
     }
     final name = (data['companyName'] as String?)?.trim() ?? '';
     return _allocatePermanentJoinCode(companyId, name);
   }
 
-  /// Regenerates permanent code (invalidates old index entry). Admin only on client.
-  Future<String> regeneratePermanentJoinCode({
-    required String companyId,
-    required String companyName,
-  }) async {
-    final companyRef = _firestore.collection('companies').doc(companyId);
-    final snap = await companyRef.get();
-    if (!snap.exists) throw Exception('Company not found');
-    final old = (snap.data()!['permanentJoinCode'] as String?)?.trim() ?? '';
-    if (old.isNotEmpty) {
-      await _firestore.collection('joinCodeIndex').doc(old).delete();
-    }
-    await companyRef.update({'permanentJoinCode': FieldValue.delete()});
-    return _allocatePermanentJoinCode(companyId, companyName);
-  }
+  /// A new code for the shop. The old one lets nobody in any more.
+  Future<String> regeneratePermanentJoinCode(String companyId) =>
+      ShopCodeService(firestore: _firestore).change(companyId);
 
   /// Fetches [permanentJoinCode] from company docs the user may need for the switcher UI.
   Future<Map<String, String>> getPermanentJoinCodesForCompanies(
@@ -168,6 +158,22 @@ class AuthService {
     return meta.joinCodes;
   }
 
+  /// What the owner of [companyId] is called. Empty when nobody can tell.
+  ///
+  /// The member doc, not the owner's own record: that one can only be read
+  /// while the owner has this shop open.
+  Future<String> ownerNameOf(String companyId) async {
+    try {
+      final company = _firestore.collection('companies').doc(companyId);
+      final uid = (await company.get()).data()?['adminUid'];
+      if (uid is! String || uid.isEmpty) return '';
+      final member = await company.collection('members').doc(uid).get();
+      return (member.data()?['name'] as String?)?.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   /// Join codes + which companies the user created (for generating first code / regenerate UX).
   Future<({Map<String, String> joinCodes, Set<String> creatorCompanyIds})>
   getCompanySwitcherMeta(Iterable<String> companyIds, String uid) async {
@@ -175,13 +181,21 @@ class AuthService {
     final creatorCompanyIds = <String>{};
     final ids = companyIds.toSet().where((id) => id.isNotEmpty).toList();
     // Independent document reads — fetched together so the company switcher
-    // opens in one round trip instead of one per membership.
+    // opens in one round trip instead of one per membership. One that this person
+    // is not in any more is passed over.
     final docs = await Future.wait(
-      ids.map((id) => _firestore.collection('companies').doc(id).get()),
+      ids.map((id) async {
+        try {
+          return await _firestore.collection('companies').doc(id).get();
+        } on FirebaseException catch (e) {
+          if (e.code != 'permission-denied') rethrow;
+          return null;
+        }
+      }),
     );
     for (var i = 0; i < ids.length; i++) {
       final doc = docs[i];
-      if (!doc.exists) continue;
+      if (doc == null || !doc.exists) continue;
       final id = ids[i];
       final data = doc.data()!;
       final code = (data['permanentJoinCode'] as String?)?.trim() ?? '';
@@ -223,14 +237,23 @@ class AuthService {
     ).toMap();
   }
 
-  /// The settings a workspace starts with. Only the module list: everything
-  /// else falls back to its default when absent.
+  /// The settings a workspace starts with. Everything else falls back to its
+  /// default when absent.
   ///
   /// Specialised modules start hidden so a new owner is not met with every
   /// feature at once (see [FeatureMap.hiddenForNewWorkspaces]); each can be
   /// switched on from Workspace features.
   static Map<String, dynamic> _newWorkspaceSettings() => {
     'hiddenFeatures': FeatureMap.hiddenForNewWorkspaces.toList()..sort(),
+    // Shops from before keep what they have.
+    'billing': {
+      // A bill of 116.82 is paid with 117, and the 18 paise stayed open.
+      'enableRoundOff': true,
+      // An order beside every bill is for the few who check goods against orders.
+      // For the others it filled the list of customer orders with every sale.
+      'autoCreateSalesOrderForStandaloneSales': false,
+      'autoCreatePurchaseOrderForStandaloneBills': false,
+    },
   };
 
   /// Register a new admin user: creates Firebase Auth account, a company doc,
@@ -343,18 +366,30 @@ class AuthService {
     }
   }
 
+  /// Makes sure it is the owner who holds the phone, not a helper who found it
+  /// open. The session stays as it is.
+  Future<void> confirmOwner(String password) async {
+    final owner = _auth.currentUser;
+    final email = owner?.email ?? '';
+    if (owner == null || email.isEmpty) {
+      throw Exception('Sign in again first.');
+    }
+    try {
+      await owner.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: password),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!SideAccounts.isWrongPassword(e)) rethrow;
+      throw Exception('Your password was not accepted. Nothing was changed.');
+    }
+  }
+
   /// Register a staff user under an existing company.
   ///
-  /// The account is created on a separate Auth instance ([_provisioningAuth]),
-  /// so the admin's session never changes. Creating it on the app's own
-  /// instance signed the session in as the new account until the admin was
-  /// signed back in, and every Firestore listener open at that moment was
-  /// re-sent as an account with no user doc, refused, and closed for good:
-  /// stock, orders, invoices and notifications stopped updating until a
-  /// restart.
+  /// The account is created on a separate Auth instance ([SideAccounts]), so the
+  /// admin's session never changes.
   ///
-  /// [adminPassword] confirms it is the admin at the keyboard. It is checked
-  /// by reauthenticating, which leaves the session as it is.
+  /// [adminPassword] confirms it is the admin at the keyboard.
   Future<UserModel?> registerStaff({
     required String name,
     required String email,
@@ -363,117 +398,51 @@ class AuthService {
     required String companyName,
     required String adminPassword,
     String roleId = '',
+    RoleModel? newRole,
   }) async {
-    final admin = _auth.currentUser;
-    final adminEmail = admin?.email ?? '';
-    if (admin == null || adminEmail.isEmpty) {
-      throw Exception('Sign in again to add staff.');
-    }
-    try {
-      await admin.reauthenticateWithCredential(
-        EmailAuthProvider.credential(
-          email: adminEmail,
-          password: adminPassword,
-        ),
-      );
-    } on FirebaseAuthException catch (e) {
-      if (const {
-        'wrong-password',
-        'invalid-credential',
-        'invalid-login-credentials',
-        'user-mismatch',
-      }.contains(e.code)) {
-        throw Exception(
-          'Your password was not accepted. No account was created.',
-        );
-      }
-      rethrow;
-    }
-
+    await confirmOwner(adminPassword);
     final effectiveRoleId = roleId.isEmpty ? RoleModel.staffRoleId : roleId;
-    final provisioning = await _provisioningAuth();
-    final result = await provisioning.createUserWithEmailAndPassword(
-      email: email,
+    await _makeRole(companyId, newRole);
+    final roleField = RoleModel.userRoleFieldForRoleId(effectiveRoleId);
+    UserModel? staffUser;
+    await const SideAccounts().create(
+      address: email,
       password: password,
+      write: (uid) async {
+        final made = staffUser = UserModel(
+          uid: uid,
+          name: name,
+          email: email,
+          role: roleField,
+          roleId: effectiveRoleId,
+          companyId: companyId,
+          companyName: companyName,
+          createdAt: DateTime.now(),
+          permissions: const {},
+          companyMemberships: [
+            CompanyMembership(
+              companyId: companyId,
+              companyName: companyName,
+              role: roleField,
+              roleId: effectiveRoleId,
+            ),
+          ],
+        );
+        // Written by the admin, on the app's own instance: a self-create may
+        // not claim a privileged role (that is the escalation the rules close),
+        // and the admin provisioning the account is the one entitled to set it.
+        await _firestore.collection('users').doc(uid).set(made.toMap());
+        await _ensureMemberDoc(
+          companyId: companyId,
+          uid: uid,
+          role: made.role,
+          roleId: made.roleId,
+          email: made.email,
+          name: made.name,
+        );
+      },
     );
-    final newUser = result.user;
-    if (newUser == null) return null;
-
-    try {
-      final roleField = RoleModel.userRoleFieldForRoleId(effectiveRoleId);
-      final staffUser = UserModel(
-        uid: newUser.uid,
-        name: name,
-        email: email,
-        role: roleField,
-        roleId: effectiveRoleId,
-        companyId: companyId,
-        companyName: companyName,
-        createdAt: DateTime.now(),
-        permissions: const {},
-        companyMemberships: [
-          CompanyMembership(
-            companyId: companyId,
-            companyName: companyName,
-            role: roleField,
-            roleId: effectiveRoleId,
-          ),
-        ],
-      );
-
-      // Written by the admin, on the app's own instance: a self-create may not
-      // claim a privileged role (that is the escalation the rules close), and
-      // the admin provisioning the account is the one entitled to set it.
-      await _firestore
-          .collection('users')
-          .doc(staffUser.uid)
-          .set(staffUser.toMap());
-      await _ensureMemberDoc(
-        companyId: companyId,
-        uid: staffUser.uid,
-        role: staffUser.role,
-        roleId: staffUser.roleId,
-        email: staffUser.email,
-        name: staffUser.name,
-      );
-      return staffUser;
-    } catch (_) {
-      // Not left behind as a login that belongs to no workspace, which would
-      // also keep the email from being used again.
-      try {
-        await newUser.delete();
-      } catch (_) {}
-      rethrow;
-    } finally {
-      try {
-        await provisioning.signOut();
-      } catch (_) {}
-    }
-  }
-
-  static const _provisioningAppName = 'staff-provisioning';
-
-  /// An Auth instance of its own, for creating other people's accounts.
-  ///
-  /// Created once and kept: Auth instances are cached by app name, so an app
-  /// deleted and re-created under the same name would get the old instance
-  /// back. On web it keeps no session in browser storage.
-  Future<FirebaseAuth> _provisioningAuth() async {
-    for (final app in Firebase.apps) {
-      if (app.name == _provisioningAppName) {
-        return FirebaseAuth.instanceFor(app: app);
-      }
-    }
-    final app = await Firebase.initializeApp(
-      name: _provisioningAppName,
-      options: Firebase.app().options,
-    );
-    final auth = FirebaseAuth.instanceFor(app: app);
-    if (DevEmulators.enabled) {
-      await auth.useAuthEmulator(DevEmulators.host, DevEmulators.authPort);
-    }
-    if (kIsWeb) await auth.setPersistence(Persistence.NONE);
-    return auth;
+    return staffUser;
   }
 
   Future<UserModel?> login({
@@ -519,82 +488,6 @@ class AuthService {
     } catch (e) {
       rethrow;
     }
-  }
-
-  Future<void> updateUserRole(String uid, String newRole) async {
-    await _firestore.collection('users').doc(uid).update({'role': newRole});
-  }
-
-  /// Updates `roleId`, derived `role`, and matching `companyMemberships` entry.
-  /// Gives [uid] the role [roleId] in [companyId], the workspace the admin is
-  /// managing.
-  ///
-  /// The member doc is written first: it is the record the rules check a role
-  /// against when the member later switches back into this workspace. This
-  /// used to change the user doc alone, and only for whichever workspace the
-  /// member happened to be active in, so a demotion did not stick (the member
-  /// could restore the old role from the unchanged member doc) and a
-  /// promotion locked them out of switching back ("not recorded as a member").
-  Future<void> updateUserRoleAssignment(
-    String uid,
-    String roleId, {
-    required String companyId,
-  }) async {
-    final roleField = RoleModel.userRoleFieldForRoleId(roleId);
-    await _firestore
-        .collection('companies')
-        .doc(companyId)
-        .collection('members')
-        .doc(uid)
-        .set({
-          'uid': uid,
-          'role': roleField,
-          'roleId': roleId,
-        }, SetOptions(merge: true));
-
-    final ref = _firestore.collection('users').doc(uid);
-    final snap = await ref.get();
-    if (!snap.exists) {
-      throw Exception('That account no longer exists.');
-    }
-    final data = snap.data()!;
-    // Someone active in another workspace keeps that workspace's role on
-    // their user doc; this one applies when they switch back (switchCompany
-    // reads the member doc), and an admin here may not write their doc.
-    if ((data['companyId'] ?? '') != companyId) return;
-
-    final rawList = data['companyMemberships'];
-    final List<Map<String, dynamic>> updatedMemberships = [];
-    if (rawList is List) {
-      for (final e in rawList) {
-        if (e is! Map) continue;
-        final m = Map<String, dynamic>.from(e);
-        if (m['companyId']?.toString() == companyId) {
-          m['role'] = roleField;
-          m['roleId'] = roleId;
-        }
-        updatedMemberships.add(m);
-      }
-    }
-
-    final update = <String, dynamic>{'role': roleField, 'roleId': roleId};
-    if (updatedMemberships.isNotEmpty) {
-      update['companyMemberships'] = updatedMemberships;
-    }
-    await ref.update(update);
-  }
-
-  /// Sets [uid]'s per-user overrides, scoped to [companyId] (the workspace
-  /// whose admin is setting them). See overridesApplyTo in firestore.rules.
-  Future<void> updateUserPermissions(
-    String uid,
-    Map<String, bool> perms, {
-    required String companyId,
-  }) async {
-    await _firestore.collection('users').doc(uid).update({
-      'permissions': perms,
-      'permissionsCompanyId': companyId,
-    });
   }
 
   /// Ties overrides written before scoping to the workspace the account is
@@ -700,7 +593,7 @@ class AuthService {
 
     final credential = EmailAuthProvider.credential(
       email: user.email!,
-      password: password,
+      password: PersonKey.secretOf(user.email!, password),
     );
     await user.reauthenticateWithCredential(credential);
 
@@ -740,10 +633,10 @@ class AuthService {
     // and their user docs with it.
     for (final entry in owned.entries) {
       if (await _hasOtherMembers(entry.key, uid)) {
-        final name = entry.value.isEmpty ? 'a business' : entry.value;
+        final name = entry.value.isEmpty ? 'a shop' : entry.value;
         throw Exception(
-          'You own $name, and other people still use it. Remove them in Users '
-          'first. If you delete your account, their business is deleted too.',
+          'You own $name, and other people still work in it. Remove them under '
+          'People first. If you delete your account, their shop is deleted too.',
         );
       }
     }
@@ -793,6 +686,9 @@ class AuthService {
     'notifications',
     'warehouseZones',
     'invoices',
+    'khata',
+    'receipts',
+    'imports',
     'billingSequences',
     'boms',
     'serials',
@@ -811,12 +707,19 @@ class AuthService {
     'jobWorkOrders',
     'feedback',
     'invites',
+    'keys',
     'removedMembers',
     'auditLogs',
     'priceHistory',
     'roles',
     'members',
   ];
+
+  /// Collections under the documents of those. Deleting a document leaves them:
+  /// the parts of a list that was brought would go on holding buying prices.
+  static const Map<String, List<String>> _nestedCollections = {
+    'imports': ['parts'],
+  };
 
   /// Deletes a workspace [uid] owns and nobody else uses.
   ///
@@ -852,6 +755,7 @@ class AuthService {
         await _firestore.collection('joinCodeIndex').doc(code).delete();
       }
     } catch (_) {}
+    await KeyService.dropTags(companyId, firestore: _firestore);
 
     for (final sub in _companyCollections) {
       try {
@@ -862,6 +766,11 @@ class AuthService {
               .where((d) => !(sub == 'members' && d.id == uid))
               .toList();
           if (docs.isEmpty) break;
+          for (final below in _nestedCollections[sub] ?? const <String>[]) {
+            for (final doc in docs) {
+              await _drain(doc.reference.collection(below));
+            }
+          }
           final batch = _firestore.batch();
           for (final doc in docs) {
             batch.delete(doc.reference);
@@ -882,6 +791,19 @@ class AuthService {
     } catch (_) {}
   }
 
+  Future<void> _drain(CollectionReference all) async {
+    QuerySnapshot snapshot;
+    do {
+      snapshot = await all.limit(400).get();
+      if (snapshot.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in snapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    } while (snapshot.docs.length == 400);
+  }
+
   /// Removes [uid] from [companyId] without touching their other workspaces.
   ///
   /// This used to delete the person's user doc outright. That doc holds every
@@ -892,7 +814,7 @@ class AuthService {
   ///
   /// The Firebase Auth account survives either way. Deleting another user's
   /// account needs the Admin SDK and cannot be done from the client.
-  Future<void> removeMember({
+  Future<bool> removeMember({
     required String companyId,
     required String uid,
     String removedByUid = '',
@@ -1066,12 +988,12 @@ class AuthService {
           // never let them back in, so drop it rather than offer it forever.
           await _forgetMembership(uid, companyId);
           throw Exception(
-            'You were removed from $companyName, so it is not in your list now. Ask an '
-            'admin there for a new invite.',
+            'You were taken out of $companyName, so it is not in your list now. '
+            'Ask the owner there for a new invite.',
           );
         }
         throw Exception(
-          'You are not a member of $companyName yet. Ask an admin for the join code.',
+          'You are not in $companyName yet. Ask the owner for the shop code.',
         );
       }
       rethrow;
@@ -1119,15 +1041,25 @@ class AuthService {
     } catch (_) {}
   }
 
+  /// A job of `ShopRooms` gets its role when the first person is given it.
+  Future<void> _makeRole(String companyId, RoleModel? role) async {
+    if (role == null) return;
+    await _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('roles')
+        .doc(role.id)
+        .set(role.toMap());
+  }
+
   Future<String> generateInviteCode({
     required String companyId,
     required String companyName,
+    String roleId = RoleModel.staffRoleId,
+    RoleModel? newRole,
   }) async {
-    final rng = Random.secure();
-    final code = List.generate(
-      6,
-      (_) => _joinCodeChars[rng.nextInt(_joinCodeChars.length)],
-    ).join();
+    final code = ShopCodeService.random();
+    await _makeRole(companyId, newRole);
 
     await _firestore
         .collection('companies')
@@ -1138,6 +1070,10 @@ class AuthService {
           'code': code,
           'companyId': companyId,
           'companyName': companyName,
+          // What they will be. The rules let them in with this and nothing
+          // else, and never as an admin.
+          'roleId': roleId,
+          'role': RoleModel.userRoleFieldForRoleId(roleId),
           // Server time, because the rules compare it with the time a member
           // was removed: only an invite issued after the removal re-admits them.
           'createdAt': FieldValue.serverTimestamp(),
@@ -1163,6 +1099,36 @@ class AuthService {
     return code;
   }
 
+  /// The name of the shop that [code] lets one into. Empty when that is not
+  /// known.
+  Future<String> shopOfCode(String code) async {
+    try {
+      final entry = await _firestore
+          .collection('joinCodeIndex')
+          .doc(code)
+          .get();
+      return safeString(entry.data()?['companyName']);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Map<String, dynamic> _newRecordOf(User? user) {
+    final email = user?.email ?? '';
+    final name = (user?.displayName ?? '').trim();
+    return UserModel(
+      uid: user?.uid ?? '',
+      name: name.isEmpty ? email.split('@').first : name,
+      email: email,
+      role: 'staff',
+      companyId: '',
+      createdAt: DateTime.now(),
+      // Their job says what they may do. The rules take nothing else from
+      // somebody who writes their own record.
+      permissions: const {},
+    ).toMap();
+  }
+
   Future<CompanyMembership> joinCompany({
     required String uid,
     required String inviteCode,
@@ -1174,6 +1140,9 @@ class AuthService {
 
     String companyId;
     String companyName;
+    // The shop's own code lets in as Staff, an invite as what it says.
+    var job = ('staff', RoleModel.staffRoleId);
+    DocumentReference<Map<String, dynamic>>? invite;
 
     // Best-effort only. There is no collection-group rule for `invites` — and
     // one cannot be written safely, since rules cannot constrain a query, so
@@ -1196,22 +1165,22 @@ class AuthService {
     }
 
     if (inviteQuery != null && inviteQuery.docs.isNotEmpty) {
-      final invite = inviteQuery.docs.first.data();
-      final expiresAt = (invite['expiresAt'] as Timestamp?)?.toDate();
+      final found = inviteQuery.docs.first.data();
+      final expiresAt = (found['expiresAt'] as Timestamp?)?.toDate();
       if (expiresAt != null && DateTime.now().isAfter(expiresAt)) {
-        throw Exception(
-          'This invite code is too old. Ask the admin for a new one.',
-        );
+        throw Exception('This invite is too old. Ask the owner for a new one.');
       }
-      companyId = invite['companyId'] as String;
-      companyName = invite['companyName'] as String? ?? '';
+      companyId = found['companyId'] as String;
+      companyName = found['companyName'] as String? ?? '';
     } else {
       final indexSnap = await _firestore
           .collection('joinCodeIndex')
           .doc(normalized)
           .get();
       if (!indexSnap.exists) {
-        throw Exception('Wrong code. Use the company code or a new invite.');
+        throw Exception(
+          'Wrong code. Ask the owner of that shop for a new one.',
+        );
       }
       final idx = indexSnap.data()!;
       companyId = idx['companyId'] as String;
@@ -1229,18 +1198,34 @@ class AuthService {
           .doc(normalized)
           .get();
       if (inviteDoc.exists) {
-        final expiresAt = (inviteDoc.data()?['expiresAt'] as Timestamp?)
-            ?.toDate();
+        invite = inviteDoc.reference;
+        final invited = inviteDoc.data()!;
+        // Not for whoever used it themselves: the internet went away half-way,
+        // and they try again.
+        if (!['', null, uid].contains(invited['usedBy'])) {
+          throw Exception(
+            'Somebody came in with this invite already. Ask the owner for one '
+            'of your own.',
+          );
+        }
+        if (invited['roleId'] case final String id
+            when id.isNotEmpty && !RoleModel.fullIds.contains(id)) {
+          job = (RoleModel.userRoleFieldForRoleId(id), id);
+        }
+        final expiresAt = (invited['expiresAt'] as Timestamp?)?.toDate();
         if (expiresAt != null && DateTime.now().isAfter(expiresAt)) {
           throw Exception(
-            'This invite code is too old. Ask the admin for a new one.',
+            'This invite is too old. Ask the owner for a new one.',
           );
         }
       }
     }
 
-    final userDoc = await _firestore.collection('users').doc(uid).get();
-    final data = userDoc.data() ?? {};
+    final userRef = _firestore.collection('users').doc(uid);
+    final userDoc = await userRef.get();
+    // An older build deleted the record of whoever was taken out of their only
+    // shop. An invite makes them a new one: there was no other way back in.
+    final data = userDoc.data() ?? _newRecordOf(_auth.currentUser);
     final existing =
         (data['companyMemberships'] as List?)?.cast<Map<String, dynamic>>() ??
         [];
@@ -1255,7 +1240,7 @@ class AuthService {
     if (mine != null || data['companyId'] == companyId) {
       if (data['companyId'] == companyId) {
         throw Exception(
-          'You are already in ${companyName.isEmpty ? 'this business' : companyName}.',
+          'You are already in ${companyName.isEmpty ? 'this shop' : companyName}.',
         );
       }
       await switchCompany(
@@ -1271,8 +1256,8 @@ class AuthService {
     var membership = CompanyMembership(
       companyId: companyId,
       companyName: companyName,
-      role: 'staff',
-      roleId: RoleModel.staffRoleId,
+      role: job.$1,
+      roleId: job.$2,
     );
 
     // Record the server-verifiable membership. The code is passed through so
@@ -1286,6 +1271,7 @@ class AuthService {
       joinCode: normalized,
       email: (data['email'] ?? '') as String,
       name: (data['name'] ?? '') as String,
+      invite: invite,
     );
     // A member doc that already existed keeps the role it records, and the
     // rules compare the user doc against it.
@@ -1336,7 +1322,9 @@ class AuthService {
     }
 
     try {
-      await _firestore.collection('users').doc(uid).update(update);
+      await (userDoc.exists
+          ? userRef.update(update)
+          : userRef.set({...data, ...update}));
       RagApiService.clearSession();
     } on FirebaseException catch (e) {
       // The rules refused the member doc above (the code is not live, or this
@@ -1346,15 +1334,23 @@ class AuthService {
       if (e.code != 'permission-denied') rethrow;
       if (await _members.wasRemovedFrom(companyId: companyId, uid: uid)) {
         throw Exception(
-          'You were removed from $companyName. Ask an admin there for a new invite code.',
+          'You were taken out of $companyName. Ask the owner there for a new '
+          'invite.',
         );
       }
       throw Exception(
-        'This code could not add you to $companyName. Ask an admin for a new '
-        'code.',
+        'This code did not let you into $companyName. Ask the owner for a new '
+        'one.',
       );
     }
 
+    final name = (data['name'] ?? '') as String;
+    await PeopleService(
+      companyId: companyId,
+      byUid: uid,
+      byName: name,
+      firestore: _firestore,
+    ).tellJoined(uid: uid, name: name, invited: invite != null);
     return membership;
   }
 
@@ -1416,7 +1412,7 @@ class AuthService {
         await _dropMemberDoc(companyId: membership.companyId, uid: uid);
         return;
       }
-      throw Exception('You are not a member of ${membership.companyName}.');
+      throw Exception('You are not in ${membership.companyName}.');
     }
 
     final remaining = List<Map<String, dynamic>>.from(list);
@@ -1562,6 +1558,8 @@ class AuthService {
           return 'The password is wrong. Try again.';
         case 'user-disabled':
           return 'This account was stopped. Ask support.';
+        case 'network-request-failed':
+          return 'No internet. Check it, then try again.';
         case 'too-many-requests':
           return 'You tried too many times. Wait a few minutes and try again.';
         case 'invalid-credential':

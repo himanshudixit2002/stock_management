@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/goods_in.dart';
 import 'package:stock_management/models/landed_cost_model.dart';
 import 'package:stock_management/models/quotation_model.dart';
 import 'package:stock_management/models/return_model.dart';
@@ -9,13 +10,13 @@ import 'package:stock_management/models/sales_order_model.dart';
 import 'package:stock_management/models/shipment_model.dart';
 import 'package:stock_management/screens/landed_costs/landed_cost_editor_screen.dart';
 import 'package:stock_management/screens/landed_costs/landed_cost_list_screen.dart';
-import 'package:stock_management/screens/orders/create_purchase_order_screen.dart';
 import 'package:stock_management/screens/orders/create_sales_order_screen.dart';
-import 'package:stock_management/screens/orders/purchase_order_detail_screen.dart';
+import 'package:stock_management/screens/buying/sent_list_screen.dart';
 import 'package:stock_management/screens/orders/purchase_order_list_screen.dart';
 import 'package:stock_management/screens/orders/sales_order_detail_screen.dart';
 import 'package:stock_management/screens/orders/sales_order_list_screen.dart';
 import 'package:stock_management/screens/orders/widgets/order_kit.dart';
+import 'package:stock_management/screens/billing/widgets/bill_paper.dart';
 import 'package:stock_management/screens/quotations/quotation_detail_screen.dart';
 import 'package:stock_management/screens/quotations/quotation_editor_screen.dart';
 import 'package:stock_management/screens/quotations/quotation_list_screen.dart';
@@ -28,12 +29,15 @@ import 'package:stock_management/screens/returns/returns_list_screen.dart';
 import 'package:stock_management/screens/shipments/create_shipment_screen.dart';
 import 'package:stock_management/screens/shipments/shipment_detail_screen.dart';
 import 'package:stock_management/screens/shipments/shipment_list_screen.dart';
-import 'package:stock_management/screens/transfers/create_transfer_order_screen.dart';
-import 'package:stock_management/screens/transfers/transfer_order_detail_screen.dart';
-import 'package:stock_management/screens/transfers/transfer_order_list_screen.dart';
+import 'package:stock_management/screens/transfers/parcel_list_screen.dart';
+import 'package:stock_management/screens/transfers/parcel_screen.dart';
+import 'package:stock_management/screens/transfers/send_parcel_screen.dart';
+import 'package:stock_management/screens/transfers/widgets/parcel_opening.dart';
+import 'package:stock_management/screens/transfers/widgets/parcel_road.dart';
 import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/bottom_action_bar.dart';
+import 'package:stock_management/widgets/buying/slip_paper.dart';
 import 'package:stock_management/widgets/goods_table.dart';
 import 'package:stock_management/widgets/record_card.dart';
 import 'package:stock_management/widgets/records.dart';
@@ -96,8 +100,8 @@ void main() {
     for (final (page, headings, always) in const [
       (
         PurchaseOrderListScreen(),
-        ['Supplier', 'Number', 'Ordered', 'Expected', 'Came', 'Made by'],
-        'Amount',
+        ['Supplier', 'Number', 'Asked on', 'Should come', 'Came', 'Asked by'],
+        'About',
       ),
       (
         SalesOrderListScreen(),
@@ -120,9 +124,9 @@ void main() {
         'Picked',
       ),
       (
-        TransferOrderListScreen(),
-        ['Items', 'From', 'To', 'Came', 'Expected', 'Carrier', 'State'],
-        'Units',
+        ParcelListScreen(),
+        ['What is in it', 'From', 'To', 'Number', 'When', 'Who takes it'],
+        'How many',
       ),
       (
         LandedCostListScreen(),
@@ -169,13 +173,14 @@ void main() {
       for (final cell in tester.widgetList<NameCell>(find.byType(NameCell)))
         cell.name,
     ];
-    expect(names(), ['Metro Supplies', longName, 'Unknown supplier']);
+    // The open one stands on "To buy", not here.
+    expect(names(), ['Metro Supplies', longName]);
     await tap(tester, find.text('Supplier'));
     await tap(tester, find.text('Supplier'));
-    expect(names(), ['Unknown supplier', longName, 'Metro Supplies']);
+    expect(names(), [longName, 'Metro Supplies']);
     // Of amounts one looks for the largest.
-    await tap(tester, find.text('Amount'));
-    expect(names().last, 'Unknown supplier');
+    await tap(tester, find.text('About'));
+    expect(names(), hasLength(2));
     await tap(tester, find.text('Metro Supplies'));
     expect(shop.opened.last, (AppRoutes.purchaseOrderDetail, 'ndcrgraaaa'));
   });
@@ -186,14 +191,9 @@ void main() {
     final shop = OrdersShop.full();
     for (final (page, button, words) in const [
       (
-        PurchaseOrderListScreen(),
-        'New order',
-        ['Draft', 'Sent', 'Some received', 'Received', 'Cancelled'],
-      ),
-      (
         SalesOrderListScreen(),
         'New order',
-        ['Draft', 'Confirmed', 'Dispatched', 'Delivered', 'Cancelled'],
+        ['Draft', 'Confirmed', 'Sent', 'Delivered', 'Cancelled'],
       ),
       (
         ReturnsListScreen(),
@@ -203,7 +203,7 @@ void main() {
       (
         QuotationListScreen(),
         'New quote',
-        ['Draft', 'Accepted', 'Ordered', 'Open quotes', 'Said yes'],
+        ['Not sent yet', 'Said no', 'Taken', 'Open quotes', 'Said yes'],
       ),
       (
         ShipmentListScreen(),
@@ -211,9 +211,9 @@ void main() {
         ['Picking', 'Packed', 'To pick', 'Ready to go'],
       ),
       (
-        TransferOrderListScreen(),
-        'New transfer',
-        ['On the way', 'Received', 'Units on the way', 'Late'],
+        ParcelListScreen(),
+        'Send something',
+        ['On the way', 'Packed', 'Arrived'],
       ),
       (LandedCostListScreen(), 'New sheet', ['Charges added', 'Still a draft']),
     ]) {
@@ -264,19 +264,19 @@ void main() {
   /// Every page of one record, words that must be on it, and its next step.
   List<(Widget, List<String>, String?)> records(OrdersShop shop) => [
     (
-      const PurchaseOrderDetailScreen(orderId: 'longaaaaaa'),
-      ['Create bill', 'Cancel order', 'Sunita Pawar', 'Share on WhatsApp'],
-      'Receive items',
+      const SentListScreen(orderId: 'longaaaaaa'),
+      ['Write down their bill', 'Call it off', 'Send it again', 'As a PDF'],
+      'The rest came',
     ),
     (
       const SalesOrderDetailScreen(orderId: 'longaaaaaa'),
-      ['3 of 100000 sent', 'Pick and pack', 'Create invoice', 'Cancel order'],
-      'Dispatch',
+      ['3 of 100000 sent', 'Pick and pack', 'Make the bill', 'Cancel order'],
+      'Send',
     ),
     (
       const QuotationDetailScreen(quotationId: 'q1'),
-      ['What did the customer say?', 'No', 'Tax included', 'Sunita Pawar'],
-      'Yes',
+      ['30 pcs at ₹132', '2.5% off', 'GST', 'Sunita Pawar', 'WhatsApp'],
+      'Make the bill',
     ),
     (
       const ReturnDetailScreen(returnId: 'vg7fxcaaaa'),
@@ -289,9 +289,9 @@ void main() {
       'Record the pick',
     ),
     (
-      const TransferOrderDetailScreen(orderId: 't1'),
-      ['12 of 40 received', 'Shivam Roadlines', 'On the way'],
-      'Receive',
+      const ParcelScreen(parcelId: 't1'),
+      ['Count it', 'Shivam Roadlines', 'On the way'],
+      'All of it is there',
     ),
     (
       const RequisitionDetailScreen(requisitionId: 'r1'),
@@ -316,7 +316,24 @@ void main() {
           final look = '${page.runtimeType} on $width px, letters x$text';
           expect(tester.takeException(), isNull, reason: look);
           expect(find.byType(BottomActionBar), findsNothing, reason: look);
-          final goods = find.byType(GoodsTable);
+          // A parcel is counted along, line by line, and is no table.
+          // Nor is a paper slip.
+          final (goods, beside) = switch (page) {
+            ParcelScreen() => (
+              find.byType(OpenParcelLines),
+              find.byType(ParcelRoad),
+            ),
+            SentListScreen() => (
+              find.byType(SlipLines),
+              find.byType(ShimmerButton),
+            ),
+            // The same paper as a bill.
+            QuotationDetailScreen() => (
+              find.byType(BillPaper),
+              find.byType(ShimmerButton),
+            ),
+            _ => (find.byType(GoodsTable), find.byType(OrderHead)),
+          };
           expect(goods, findsOne, reason: look);
           if (text > 1) continue;
           for (final word in words) {
@@ -328,7 +345,7 @@ void main() {
           }
           expect(
             tester.getTopLeft(goods).dx,
-            lessThan(tester.getTopLeft(find.byType(OrderHead)).dx),
+            lessThan(tester.getTopLeft(beside).dx),
             reason: look,
           );
           if (button == null) continue;
@@ -417,21 +434,17 @@ void main() {
     }
   });
 
-  testWidgets('goods are taken in at a place that is there to be clicked', (
-    tester,
-  ) async {
+  testWidgets('"It came" opens the page for goods here too', (tester) async {
     final shop = OrdersShop();
     await shop.show(
       tester,
-      const PurchaseOrderDetailScreen(orderId: 'ndcrgraaaa'),
+      const SentListScreen(orderId: 'ndcrgraaaa'),
       size: const Size(1216, 900),
     );
-    await tap(tester, find.text('Receive items'));
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Warehouse'));
-    await tap(tester, find.widgetWithText(ElevatedButton, 'Receive'));
-    expect(shop.done.single.toString(), '(Warehouse, {0: 30, 1: 6})');
-    expect(tester.takeException(), isNull);
-    await tester.pumpAndSettle(const Duration(seconds: 2));
+    await tap(tester, find.text('It came'));
+    final (page, start) = shop.opened.single;
+    expect(page, AppRoutes.goodsIn);
+    expect((start! as GoodsInStart).orderId, 'ndcrgraaaa');
   });
 
   testWidgets('a form has its button in view, and nothing is missing', (
@@ -439,17 +452,6 @@ void main() {
   ) async {
     final shop = OrdersShop.full();
     for (final (page, words, button) in [
-      (
-        const CreatePurchaseOrderScreen(),
-        [
-          'Supplier *',
-          'Expected date *',
-          'Notes (optional)',
-          'Fill with low stock items',
-          'Save draft',
-        ],
-        'Send',
-      ),
       (
         const CreateSalesOrderScreen(),
         ['Customer *', 'Notes (optional)', 'Save draft'],
@@ -463,15 +465,14 @@ void main() {
           'Quote number (optional)',
           'Notes',
           'Terms shown on the quote',
-          'Before tax and discount',
+          'Before tax',
         ],
         'Save changes',
       ),
       (
         const CreateReturnScreen(),
         [
-          'From a customer',
-          'To a supplier',
+          'Does it go back to a supplier?',
           'Order it came from (optional)',
           'Notes (optional)',
         ],
@@ -480,7 +481,7 @@ void main() {
       (
         const CreateShipmentScreen(salesOrderId: 's1v9sdaaaa'),
         [
-          'Sales order',
+          'Customer order',
           'Picking from',
           'On the shelf',
           'Packages',
@@ -493,18 +494,16 @@ void main() {
         'Create shipment',
       ),
       (
-        CreateTransferOrderScreen(order: shop.transfers[2]),
+        SendParcelScreen(parcel: shop.transfers[2]),
         [
           'From',
           'To',
-          'Expected on (optional)',
-          'Carrier (optional)',
-          'Tracking number (optional)',
-          'Reference (optional)',
-          'Notes',
-          'Stock not known',
+          'It goes now',
+          'It is there already',
+          'Who takes it?',
+          'Not in your products now',
         ],
-        'Save changes',
+        'Send it to Main Store',
       ),
       (
         CreateRequisitionScreen(requisition: shop.requests[1]),
@@ -523,7 +522,7 @@ void main() {
       (
         LandedCostEditorScreen(sheet: shop.sheets[0]),
         [
-          'Purchase order (optional)',
+          'The list it was asked with (optional)',
           'Came on',
           'Add another charge',
           'Reference',
@@ -558,10 +557,9 @@ void main() {
   testWidgets('goods in boxes keep room for their names', (tester) async {
     final shop = OrdersShop.full();
     for (final page in const [
-      CreatePurchaseOrderScreen(),
       CreateSalesOrderScreen(),
       CreateReturnScreen(),
-      CreateTransferOrderScreen(),
+      SendParcelScreen(),
       CreateRequisitionScreen(),
       QuotationEditorScreen(),
     ]) {
@@ -588,7 +586,7 @@ void main() {
     }
   });
 
-  testWidgets('a sales order is written without the mouse', (tester) async {
+  testWidgets('a customer order is written without the mouse', (tester) async {
     final shop = OrdersShop();
     await show(tester, shop, const CreateSalesOrderScreen());
     // The cursor stands in the customer, and the list is open.
@@ -621,55 +619,33 @@ void main() {
     expect(find.textContaining('Check how many'), findsOne);
   });
 
-  testWidgets('a supplier is found by typing, and not lost by it', (
-    tester,
-  ) async {
+  testWidgets('a name is found by typing, and not lost by it', (tester) async {
     final shop = OrdersShop();
-    await show(tester, shop, const CreatePurchaseOrderScreen());
-    await type(tester, 'met');
+    await show(tester, shop, const CreateSalesOrderScreen());
+    await type(tester, 'ash');
     await enter(tester);
-    final supplier = find.widgetWithText(TextField, 'Metro Supplies');
-    expect(supplier, findsOne);
+    final chosen = find.widgetWithText(TextField, 'Asha Tea Stall');
+    expect(chosen, findsOne);
     // Half a name, and then away: the one that was chosen still stands.
-    await tester.tap(supplier);
+    await tester.tap(chosen);
     await tester.pumpAndSettle();
     await type(tester, 'shr');
     await tester.tap(goodsSearch);
     await tester.pumpAndSettle();
-    expect(supplier, findsOne);
+    expect(chosen, findsOne);
     // The whole list is back, and Enter keeps who is there.
-    await tester.tap(supplier);
+    await tester.tap(chosen);
     await tester.pumpAndSettle();
     expect(find.text(longName), findsOne);
     await enter(tester);
-    expect(supplier, findsOne);
+    expect(chosen, findsOne);
     expect(find.text(longName), findsNothing);
     // Nobody of that name: then it is a new one.
-    await tester.tap(supplier);
+    await tester.tap(chosen);
     await tester.pumpAndSettle();
     await type(tester, 'nobody');
     await enter(tester);
-    expect(shop.opened.last.$1, AppRoutes.addVendor);
-  });
-
-  testWidgets('what is low comes on an order with one click', (tester) async {
-    final shop = OrdersShop();
-    await show(tester, shop, const CreatePurchaseOrderScreen());
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tap(tester, find.text('Fill with low stock items'));
-    expect(find.byType(GoodsName), findsNWidgets(2));
-    expect(find.text('Total of 2 items'), findsOne);
-    for (var i = 0; i < 2; i++) {
-      await tap(tester, find.byTooltip('Remove').first);
-    }
-    expect(find.byType(GoodsName), findsNothing);
-    expect(find.textContaining('Nothing on it yet'), findsOne);
-    // A line can still be added after the last one went.
-    await tester.tap(goodsSearch);
-    await tester.pumpAndSettle();
-    await type(tester, 'salt');
-    await enter(tester);
-    expect(find.byType(GoodsName), findsOne);
+    expect(shop.opened.last.$1, AppRoutes.addCustomer);
   });
 
   testWidgets('a quotation is typed and saved', (tester) async {
@@ -774,13 +750,13 @@ void main() {
 
   testWidgets('a transfer says when there is too little', (tester) async {
     final shop = OrdersShop.full();
-    await show(tester, shop, const CreateTransferOrderScreen());
-    // From and To are filled in, so the cursor is in the goods.
+    await show(tester, shop, SendParcelScreen(parcel: shop.transfers[2]));
+    // The way is known, so only the goods are typed.
+    await tap(tester, goodsSearch);
     await type(tester, 'salt');
     await enter(tester);
     await type(tester, '900');
     expect(find.text('Only 400 pcs in Main Store'), findsOne);
-    expect(find.text('900 units'), findsOne);
   });
 
   testWidgets('a request goes from its title to its goods', (tester) async {

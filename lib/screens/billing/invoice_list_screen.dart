@@ -6,10 +6,14 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/invoice_model.dart';
+import '../../models/khata_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/billing_settings_provider.dart';
+import '../../utils/back_rights.dart';
+import '../../utils/bill_words.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/give_back_ui.dart' show chooseWhoseVan;
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../../utils/invoice_search.dart';
@@ -17,6 +21,7 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
@@ -24,6 +29,31 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../utils/currency.dart';
 
+/// Which bills are shown. "What is left to pay" is the one question of the evening,
+/// and it took three taps before: not paid, part paid, late.
+enum _Show {
+  all('All'),
+  left('Left to pay'),
+  late('Late'),
+  paid('Paid'),
+  notFinished('Not finished'),
+  cancelled('Cancelled');
+
+  const _Show(this.label);
+
+  final String label;
+
+  bool has(InvoiceModel bill) => switch (this) {
+    all => true,
+    left => bill.outstanding > 0 && !bill.isDraft && !bill.isCancelled,
+    late => billStateOf(bill) == BillState.late,
+    paid => billStateOf(bill) == BillState.paid,
+    notFinished => bill.isDraft,
+    cancelled => bill.isCancelled,
+  };
+}
+
+/// Every bill, the newest first: who, whether it is paid, and what is left.
 class InvoiceListScreen extends StatefulWidget {
   const InvoiceListScreen({super.key});
 
@@ -33,47 +63,50 @@ class InvoiceListScreen extends StatefulWidget {
 
 class _InvoiceListScreenState extends State<InvoiceListScreen> {
   InvoiceType? _typeFilter;
-  InvoiceStatus? _statusFilter;
+  _Show _show = _Show.all;
   String _searchQuery = '';
   final _searchController = TextEditingController();
 
-  static const _kinds = <(String, InvoiceType?)>[
-    ('All bills', null),
-    ('Sales', InvoiceType.sales),
-    ('Purchase', InvoiceType.purchase),
-    ('Challan', InvoiceType.deliveryChallan),
-    ('Proforma', InvoiceType.proforma),
-    ('Credit Note', InvoiceType.creditNote),
-    ('Debit Note', InvoiceType.debitNote),
+  static const _allKinds = <(String, InvoiceType?)>[
+    ('All papers', null),
+    ("Customers' bills", InvoiceType.sales),
+    ("Suppliers' bills", InvoiceType.purchase),
+    ('Delivery slips', InvoiceType.deliveryChallan),
+    ('Bills before the sale', InvoiceType.proforma),
+    ('Goods came back', InvoiceType.creditNote),
+    ('Goods went back', InvoiceType.debitNote),
   ];
 
-  Color _statusColor(BuildContext context, InvoiceStatus status) {
-    final outline = Theme.of(context).colorScheme.outline;
-    return switch (status) {
-      InvoiceStatus.draft => outline,
-      InvoiceStatus.sent => AppTheme.info(context),
-      InvoiceStatus.partiallyPaid => AppTheme.warning(context),
-      InvoiceStatus.paid => AppTheme.success(context),
-      InvoiceStatus.overdue => AppTheme.danger(context),
-      InvoiceStatus.cancelled => outline,
-      InvoiceStatus.refunded => AppTheme.indigo(context),
-    };
-  }
+  /// A supplier's bill says what the goods cost, and that is not for everybody.
+  bool get _seesBuying =>
+      KhataRights.of(context, listen: false).seeSide(KhataSide.supplier);
 
-  List<InvoiceModel> _filteredInvoices(List<InvoiceModel> invoices) {
-    var result = invoices;
-    if (_typeFilter != null) {
-      result = result.where((i) => i.invoiceType == _typeFilter).toList();
-    }
-    if (_statusFilter != null) {
-      result = result.where((i) => i.status == _statusFilter).toList();
-    }
-    if (_searchQuery.isNotEmpty) {
-      result = result
-          .where((i) => invoiceMatchesSearch(i, _searchQuery))
-          .toList();
-    }
-    return result;
+  List<(String, InvoiceType?)> get _kinds => _seesBuying
+      ? _allKinds
+      : [
+          for (final kind in _allKinds)
+            if (kind.$2 != InvoiceType.purchase &&
+                kind.$2 != InvoiceType.debitNote)
+              kind,
+        ];
+
+  List<InvoiceModel> _filteredInvoices(List<InvoiceModel> papers) {
+    final found = [
+      for (final bill in papers)
+        if (_typeFilter == null || bill.invoiceType == _typeFilter)
+          if (_show.has(bill))
+            if (_searchQuery.isEmpty ||
+                invoiceMatchesSearch(bill, _searchQuery))
+              bill,
+    ];
+    if (_searchQuery.isEmpty) return found;
+    // 590 stands in many phone numbers. The bill of 590 comes first.
+    return [
+      for (final bill in found)
+        if (isJustThatInvoice(bill, _searchQuery)) bill,
+      for (final bill in found)
+        if (!isJustThatInvoice(bill, _searchQuery)) bill,
+    ];
   }
 
   @override
@@ -104,17 +137,23 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     final billing = context.watch<BillingProvider>();
     final bs = context.watch<BillingSettingsProvider>().settings;
     final sym = Money.symbolOrFallback(bs.currencySymbol);
-    final invoices = _filteredInvoices(billing.invoices);
+    final papers = _seesBuying
+        ? billing.invoices
+        : [
+            for (final bill in billing.invoices)
+              if (!bill.isVendorSide) bill,
+          ];
+    final invoices = _filteredInvoices(papers);
     final canCreate =
         user?.hasPermission(AppPermissions.createInvoices) ?? false;
     // Until the bills have come, none does not mean that there are none.
     final waiting =
-        billing.invoices.isEmpty &&
+        papers.isEmpty &&
         (billing.isLoading ||
             (!billing.hasLoaded && billing.errorMessage == null));
     // Then there is nothing to look through, and the page has a button of its
     // own for the first bill.
-    final noneYet = billing.invoices.isEmpty && !waiting;
+    final noneYet = papers.isEmpty && !waiting;
 
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
@@ -122,34 +161,26 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       actions: [
         if (canCreate)
           PopupMenuButton<InvoiceType>(
-            tooltip: 'New document',
+            tooltip: 'Another kind of paper',
             icon: const Icon(Icons.note_add_rounded),
-            onSelected: (type) => Navigator.pushNamed(
-              context,
-              AppRoutes.createInvoice,
-              arguments: <String, dynamic>{'type': type},
-            ),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: InvoiceType.sales,
-                child: Text('New Tax Invoice'),
-              ),
-              PopupMenuItem(
-                value: InvoiceType.purchase,
-                child: Text('New Purchase Bill'),
-              ),
-              PopupMenuItem(
-                value: InvoiceType.deliveryChallan,
-                child: Text('New Delivery Challan'),
-              ),
-              PopupMenuItem(
-                value: InvoiceType.proforma,
-                child: Text('New Proforma Invoice'),
-              ),
-              PopupMenuItem(
-                value: InvoiceType.debitNote,
-                child: Text('New Debit Note'),
-              ),
+            // By itself that was only a paper: nothing left the stock, and the shop
+            // still owed for it.
+            onSelected: (type) => type == InvoiceType.debitNote
+                ? chooseWhoseVan(context)
+                : Navigator.pushNamed(
+                    context,
+                    AppRoutes.createInvoice,
+                    arguments: <String, dynamic>{'type': type},
+                  ),
+            itemBuilder: (_) => [
+              for (final (type, words) in [
+                if (_seesBuying) (InvoiceType.purchase, "A supplier's bill"),
+                (InvoiceType.deliveryChallan, 'A delivery slip'),
+                (InvoiceType.proforma, 'A bill before the sale'),
+                if (BackRights.of(context, listen: false).took)
+                  (InvoiceType.debitNote, 'Goods go back to a supplier'),
+              ])
+                PopupMenuItem(value: type, child: Text(words)),
             ],
           ),
         IconButton(
@@ -180,7 +211,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                 },
               ),
             ),
-          if (!noneYet) _buildFilters(),
+          if (!noneYet) _filters(papers),
           Expanded(
             child: RefreshIndicator(
               color: AppTheme.primary(context),
@@ -189,6 +220,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                 context,
                 billing: billing,
                 waiting: waiting,
+                noneYet: noneYet,
+                papers: papers,
                 invoices: invoices,
                 sym: sym,
                 canCreate: canCreate,
@@ -197,17 +230,14 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           ),
         ],
       ),
-      floatingActionButton: canCreate && !noneYet
-          ? Semantics(
-              label: 'New invoice',
-              button: true,
-              child: FloatingActionButton.extended(
-                tooltip: 'New invoice',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.createInvoice),
-                icon: const Icon(Icons.add),
-                label: const Text('New Invoice'),
-              ),
+      // One button that shines. An empty list has its own.
+      floatingActionButton:
+          canCreate && !noneYet && (invoices.isNotEmpty || !_showsAll(papers))
+          ? FloatingActionButton.extended(
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.createInvoice),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New bill'),
             )
           : null,
     );
@@ -217,14 +247,15 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     BuildContext context, {
     required BillingProvider billing,
     required bool waiting,
+    required bool noneYet,
+    required List<InvoiceModel> papers,
     required List<InvoiceModel> invoices,
     required String sym,
     required bool canCreate,
   }) {
     final hPad = Responsive.horizontalPadding(context);
 
-    // Room under the last card for the New Invoice button, which otherwise
-    // sat on top of it.
+    // Room under the last card for the button, which otherwise sat on top of it.
     final bottomPad = canCreate ? 96.0 : 16.0;
 
     if (waiting) {
@@ -242,12 +273,12 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
         children: [
-          billing.invoices.isEmpty
+          noneYet
               ? EmptyStateWidget(
                   icon: Icons.receipt_long_rounded,
                   title: 'No bills yet',
                   subtitle: 'Make your first bill. It will show here.',
-                  buttonText: canCreate ? 'New invoice' : null,
+                  buttonText: canCreate ? 'New bill' : null,
                   onButtonPressed: canCreate
                       ? () => Navigator.pushNamed(
                           context,
@@ -255,11 +286,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                         )
                       : null,
                 )
-              : const EmptyStateWidget(
-                  icon: Icons.search_off_rounded,
-                  title: 'No bills found',
-                  subtitle: 'Try another word, or choose All bills and All.',
-                ),
+              : _nothing(papers),
         ],
       );
     }
@@ -267,7 +294,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     return Records<InvoiceModel>(
       // The totals are for every bill of the chosen kind. Over a list of only
       // the late ones they would be read as the total of the late ones.
-      head: _statusFilter == null && _searchQuery.isEmpty
+      head: _show == _Show.all && _searchQuery.isEmpty
           ? _buildTotals(billing, sym)
           : null,
       records: invoices,
@@ -279,42 +306,78 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       card: (context, invoice) => _InvoiceCard(
         invoice: invoice,
         symbol: sym,
-        badges: _badges(context, invoice),
+        isNamed: _typeFilter == null,
       ),
+    );
+  }
+
+  /// Whether an empty list offers to show more.
+  bool _showsAll(List<InvoiceModel> papers) =>
+      _searchQuery.isEmpty ||
+      papers.any((i) => invoiceMatchesSearch(i, _searchQuery));
+
+  /// Nothing here. When it is among the others, one tap shows it.
+  Widget _nothing(List<InvoiceModel> papers) {
+    final others = _searchQuery.isEmpty
+        ? 0
+        : papers.where((i) => invoiceMatchesSearch(i, _searchQuery)).length;
+    return EmptyStateWidget(
+      icon: Icons.search_off_rounded,
+      title: _searchQuery.isEmpty ? 'None of these' : 'No bill found',
+      subtitle: others > 0
+          ? 'There ${others == 1 ? 'is one' : 'are $others'} among the others.'
+          : _searchQuery.isEmpty
+          ? 'There is no such bill now.'
+          : 'Try the name, the phone number, the number of the bill or an '
+                'amount.',
+      buttonText: others > 0
+          ? 'Show ${others == 1 ? 'it' : 'them'}'
+          : _searchQuery.isEmpty
+          ? 'Show all'
+          : null,
+      onButtonPressed: () => setState(() {
+        _show = _Show.all;
+        _typeFilter = null;
+      }),
     );
   }
 
   List<RecordColumn<InvoiceModel>> _columns(String sym) => [
     RecordColumn(
-      _typeFilter == InvoiceType.purchase ||
-              _typeFilter == InvoiceType.debitNote
-          ? 'Supplier'
-          : 'Customer',
+      switch (_typeFilter) {
+        InvoiceType.purchase || InvoiceType.debitNote => 'Supplier',
+        // Suppliers stand among them, for who may see their bills.
+        null when _seesBuying => 'Name',
+        _ => 'Customer',
+      },
       flex: 3,
       by: (i) => i.partyName.trim().toLowerCase(),
       cell: (context, i) {
-        final name = i.partyName.trim();
+        final name = billNameOf(i);
         return NameCell(
-          name.isEmpty ? 'No name' : name,
-          picture: LetterBlock(name.isEmpty ? i.invoiceNumber : name, size: 36),
+          name,
+          picture: _pictureOf(i, size: 36),
           line: [
-            if (_typeFilter == null && !i.isSales) i.typeLabel,
-            if (!Records.roomFor(context, 720)) i.invoiceNumber,
-          ].join(' '),
+            if (_typeFilter == null && i.isPurchase) paperNameOf(i.invoiceType),
+            if (!Records.roomFor(context, 760)) ...[
+              if (i.invoiceNumber.isNotEmpty) i.invoiceNumber,
+              AppDates.shortDay.format(i.invoiceDate),
+            ],
+          ].join(', '),
         );
       },
     ),
     RecordColumn(
       'Number',
       width: 104,
-      from: 720,
+      from: 760,
       by: (i) => i.invoiceNumber,
       cell: (_, i) => TextCell(i.invoiceNumber),
     ),
     RecordColumn(
       'Date',
       width: 100,
-      from: 600,
+      from: 760,
       by: (i) => i.invoiceDate,
       cell: (_, i) => TextCell(AppDates.day.format(i.invoiceDate)),
     ),
@@ -324,22 +387,19 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       from: 1060,
       by: (i) => i.dueDate,
       cell: (_, i) => TextCell(
-        i.isPaid || i.isCancelled || i.isNonTaxDocument || i.isCreditNote
-            ? ''
-            : AppDates.day.format(i.dueDate),
+        _due(i) > 0 && i.hasPayDay ? AppDates.day.format(i.dueDate) : '',
       ),
     ),
     RecordColumn(
       'State',
-      width: 116,
-      by: (i) => i.statusLabel,
-      cell: (context, i) => _badges(context, i, kind: false).last,
+      width: 128,
+      by: _stateOf,
+      cell: (context, i) => _badge(context, i),
     ),
     RecordColumn(
       'Left to pay',
       width: 112,
       end: true,
-      from: 820,
       by: _due,
       cell: (context, i) => FigureCell(
         _due(i) <= 0 ? null : Money.withSymbol(sym, _due(i)),
@@ -351,77 +411,109 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       width: 112,
       end: true,
       by: (i) => i.grandTotal,
-      cell: (_, i) => FigureCell(Money.withSymbol(sym, i.grandTotal)),
+      cell: (_, i) =>
+          FigureCell(Money.withSymbol(sym, i.grandTotal), strong: false),
     ),
   ];
 
-  /// A cancelled bill still carries what it once asked for. Nobody owes it.
-  static double _due(InvoiceModel invoice) =>
-      invoice.isCancelled ? 0 : invoice.amountDue;
+  /// Not the stored amount: a draft and a cancelled bill still carry what they
+  /// would ask for, and nobody owes it.
+  static double _due(InvoiceModel invoice) => invoice.outstanding;
 
-  List<Widget> _badges(
-    BuildContext context,
-    InvoiceModel invoice, {
-    bool kind = true,
-  }) {
-    // A credit note is money we owe back. It cannot be paid late to us.
-    final daysLate = invoice.isCreditNote ? 0 : invoice.overdueDays;
-    return [
-      // Nearly every bill is a sale, so only another kind is worth a word.
-      if (kind && !invoice.isSales)
-        StatusBadge(invoice.typeLabel, color: AppTheme.textSec(context)),
-      if (!invoice.isOverdue || daysLate == 0)
-        StatusBadge(
-          invoice.statusLabel,
-          color: _statusColor(context, invoice.status),
-        ),
-      if (daysLate > 0)
-        StatusBadge(
-          daysLate == 1 ? '1 day late' : '$daysLate days late',
-          color: AppTheme.danger(context),
-        ),
-    ];
+  /// The letter of a name. Somebody who came in off the street has none, and "J" for
+  /// "Just came in" looked like a customer.
+  static Widget _pictureOf(InvoiceModel bill, {double size = 40}) {
+    final name = billNameOf(bill);
+    return isWalkIn(bill)
+        ? ToyBlock(
+            icon: Icons.directions_walk_rounded,
+            color: AppTheme.primaryColor,
+            size: size,
+          )
+        : LetterBlock(name, size: size);
   }
 
-  static void _open(BuildContext context, InvoiceModel invoice) => openRecord(
-    context,
-    AppRoutes.invoiceDetail,
-    arguments: invoice.id,
-    id: invoice.id,
+  /// How it stands, in a word or two. A paper that nobody pays only says what it is.
+  static String _stateOf(InvoiceModel bill) => switch (billStateOf(bill)) {
+    BillState.paper => paperTitleOf(bill),
+    _ => billStateWords(bill),
+  };
+
+  static Widget _badge(BuildContext context, InvoiceModel bill) => StatusBadge(
+    _stateOf(bill),
+    color: switch (billStateOf(bill)) {
+      BillState.paid => AppTheme.success(context),
+      BillState.late => AppTheme.danger(context),
+      BillState.partly || BillState.notPaid => AppTheme.warning(context),
+      BillState.notFinished => AppTheme.indigo(context),
+      BillState.cancelled || BillState.paper => AppTheme.textSec(context),
+    },
   );
 
-  Widget _buildTotals(BillingProvider billing, String sym) {
-    List<InvoiceModel> source = billing.invoices;
-    if (_typeFilter != null) {
-      source = source.where((i) => i.invoiceType == _typeFilter).toList();
+  /// An unfinished one opens where somebody stopped writing.
+  static void _open(BuildContext context, InvoiceModel invoice) {
+    final user = context.read<AuthProvider>().currentUser;
+    if (invoice.isDraft &&
+        (user?.hasPermission(AppPermissions.createInvoices) ?? false)) {
+      Navigator.pushNamed(
+        context,
+        AppRoutes.createInvoice,
+        arguments: <String, dynamic>{
+          'draftId': invoice.id,
+          'type': invoice.invoiceType,
+        },
+      );
+      return;
     }
-    final invoiced = source
-        .where((i) => !i.isCancelled)
-        .fold(0.0, (s, i) => s + i.grandTotal);
-    final received = source
-        .where((i) => !i.isCancelled)
-        .fold(0.0, (s, i) => s + i.amountPaid);
-    return _Totals(symbol: sym, billed: invoiced, paid: received);
+    openRecord(
+      context,
+      AppRoutes.invoiceDetail,
+      arguments: invoice.id,
+      id: invoice.id,
+    );
   }
 
-  /// One line: search, the states, and what kind of bill.
-  Widget _tools(Widget search) => ListTools(
-    search: search,
-    chips: [
-      ChoiceChip(
-        label: const Text('All'),
-        selected: _statusFilter == null,
-        onSelected: (_) => setState(() => _statusFilter = null),
-      ),
-      for (final status in InvoiceStatus.values)
-        ChoiceChip(
-          label: Text(InvoiceModel.labelFor(status)),
-          selected: _statusFilter == status,
-          onSelected: (_) => setState(() => _statusFilter = status),
-        ),
-    ],
-    end: PopupMenuButton<(String, InvoiceType?)>(
-      tooltip: 'What kind of bill',
+  /// What is still to come in, or with supplier bills chosen, to go out. The same
+  /// number as on "Who owes": with old balances, and without the money the shop
+  /// holds for somebody.
+  ///
+  /// The sums of the whole shop are for those who may see its reports.
+  Widget? _buildTotals(BillingProvider billing, String sym) {
+    final user = context.read<AuthProvider>().currentUser;
+    if (!(user?.hasPermission(AppPermissions.viewReports) ?? false)) {
+      return null;
+    }
+    final buying = _typeFilter == InvoiceType.purchase;
+    if (_typeFilter != null && !buying && _typeFilter != InvoiceType.sales) {
+      return null;
+    }
+    var paid = 0.0;
+    for (final i in billing.invoices) {
+      if (i.isDraft || i.isCancelled) continue;
+      if (buying ? i.isPurchase : i.isSales) paid += i.amountPaid;
+      // Money that was handed back for returned goods.
+      if (!buying && i.isCreditNote) paid -= i.amountPaid;
+    }
+    return _Totals(
+      symbol: sym,
+      label: buying ? 'To pay' : 'To collect',
+      left: oweBook(
+        context,
+        side: buying ? KhataSide.supplier : KhataSide.customer,
+      ).total,
+      paid: paid,
+    );
+  }
+
+  /// One line on a computer, two on a phone: search with the kind of paper, and what
+  /// is asked about them.
+  Widget _filters(List<InvoiceModel> papers) {
+    final waiting = papers.where((bill) => bill.isDraft).length;
+    final desk = Desk.of(context);
+    final kind = _kinds.firstWhere((kind) => kind.$2 == _typeFilter).$1;
+    final kinds = PopupMenuButton<(String, InvoiceType?)>(
+      key: const Key('bills-kind'),
+      tooltip: 'What kind of paper',
       onSelected: (kind) => setState(() => _typeFilter = kind.$2),
       itemBuilder: (_) => [
         for (final kind in _kinds)
@@ -431,17 +523,26 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
             child: Text(kind.$1),
           ),
       ],
-      child: MenuChoice(_kinds.firstWhere((kind) => kind.$2 == _typeFilter).$1),
-    ),
-  );
-
-  Widget _buildFilters() {
-    final hPad = Responsive.horizontalPadding(context);
+      child: desk
+          ? MenuChoice(kind)
+          : Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryTint(context),
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              ),
+              child: Icon(
+                Icons.filter_list_rounded,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+    );
     final search = TextField(
       controller: _searchController,
       style: TextStyle(color: AppTheme.textPri(context)),
       decoration: InputDecoration(
-        hintText: 'Search name, number, phone or amount',
+        hintText: 'Name, phone, number or amount',
         prefixIcon: const Icon(Icons.search, size: 20),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -458,109 +559,75 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       ),
       onChanged: (v) => setState(() => _searchQuery = v.trim()),
     );
-    if (Desk.of(context)) return _tools(search);
-    final kinds = _Choices<InvoiceType?>(
-      options: _kinds,
-      chosen: _typeFilter,
-      onChosen: (type) => setState(() => _typeFilter = type),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (Responsive.isMobile(context)) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 4),
-            child: search,
-          ),
-          kinds,
-        ] else
-          Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 4, 0, 0),
-            child: Row(
+    return ListTools(
+      search: desk
+          ? search
+          : Row(
               children: [
-                SizedBox(width: 340, child: search),
-                Expanded(child: kinds),
+                Expanded(child: search),
+                const SizedBox(width: 8),
+                kinds,
               ],
             ),
+      chips: [
+        // On a phone the menu is only a picture, so what was chosen stands here.
+        if (!desk && _typeFilter != null)
+          InputChip(
+            label: Text(kind),
+            onDeleted: () => setState(() => _typeFilter = null),
+            deleteButtonTooltipMessage: 'All papers again',
           ),
-        _Choices<InvoiceStatus?>(
-          options: [
-            ('All', null),
-            for (final status in InvoiceStatus.values)
-              (InvoiceModel.labelFor(status), status),
-          ],
-          chosen: _statusFilter,
-          onChosen: (status) => setState(() => _statusFilter = status),
-        ),
+        for (final show in _Show.values)
+          ChoiceChip(
+            key: Key('bills-${show.name}'),
+            label: Text(
+              // Somebody was called away and has to come back to these.
+              show == _Show.notFinished && waiting > 0
+                  ? '$waiting not finished'
+                  : show.label,
+            ),
+            selected: _show == show,
+            onSelected: (_) => setState(() => _show = show),
+          ),
       ],
+      end: desk ? kinds : null,
     );
   }
 }
 
-/// One line of choices, which can be pulled sideways when it is too long. A
-/// phone has two of them; on a computer the kinds are a list that opens.
-class _Choices<T> extends StatelessWidget {
-  const _Choices({
-    required this.options,
-    required this.chosen,
-    required this.onChosen,
-  });
-
-  final List<(String, T)> options;
-  final T chosen;
-  final ValueChanged<T> onChosen;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: EdgeInsets.symmetric(
-      horizontal: Responsive.horizontalPadding(context),
-    ),
-    child: Row(
-      spacing: 8,
-      children: [
-        for (final (label, value) in options)
-          ChoiceChip(
-            label: Text(label),
-            selected: chosen == value,
-            onSelected: (_) => onChosen(value),
-          ),
-      ],
-    ),
-  );
-}
-
-/// What is still to be paid, and how much of everything billed has been paid.
+/// What is still to be paid, and how much of it all has been paid.
 class _Totals extends StatelessWidget {
   const _Totals({
     required this.symbol,
-    required this.billed,
+    required this.label,
+    required this.left,
     required this.paid,
   });
 
   final String symbol;
-  final double billed;
+  final String label;
+  final double left;
   final double paid;
 
   @override
   Widget build(BuildContext context) {
+    final billed = left + paid;
     final words = TextStyle(
       fontSize: 13,
       height: 1.35,
       color: AppTheme.textSec(context),
     );
-    final left = Column(
+    final open = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Left to pay', style: words.copyWith(fontWeight: FontWeight.w600)),
+        Text(label, style: words.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            Money.withSymbol(symbol, billed - paid),
+            Money.withSymbol(symbol, left),
             style: AppTheme.display(24, color: AppTheme.textPri(context)),
           ),
         ),
@@ -593,11 +660,11 @@ class _Totals extends StatelessWidget {
       child: Responsive.isMobile(context)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [left, const SizedBox(height: 10), progress],
+              children: [open, const SizedBox(height: 10), progress],
             )
           : Row(
               children: [
-                left,
+                open,
                 const SizedBox(width: 32),
                 Expanded(child: progress),
               ],
@@ -609,31 +676,39 @@ class _Totals extends StatelessWidget {
 class _InvoiceCard extends StatelessWidget {
   final InvoiceModel invoice;
   final String symbol;
-  final List<Widget> badges;
+
+  /// Bills of customers and of suppliers stand in one list.
+  final bool isNamed;
 
   const _InvoiceCard({
     required this.invoice,
     required this.symbol,
-    required this.badges,
+    required this.isNamed,
   });
 
   @override
   Widget build(BuildContext context) {
-    final name = invoice.partyName.trim();
-    final date = AppDates.day.format(invoice.invoiceDate);
-    final due = _InvoiceListScreenState._due(invoice);
+    final name = billNameOf(invoice);
+    final left = _InvoiceListScreenState._due(invoice);
+    final total = Money.withSymbol(symbol, invoice.grandTotal);
+    // What is still to come stands in front. Of a paid bill, what it was.
+    final open = left > 0;
     return RecordCard(
-      leading: LetterBlock(name.isEmpty ? invoice.invoiceNumber : name),
-      title: name.isEmpty ? invoice.invoiceNumber : name,
-      subtitle: name.isEmpty ? date : '${invoice.invoiceNumber}, $date',
-      amount: Money.withSymbol(symbol, invoice.grandTotal),
-      note: due <= 0
+      leading: _InvoiceListScreenState._pictureOf(invoice),
+      title: name,
+      subtitle: [
+        if (isNamed && invoice.isPurchase) paperNameOf(invoice.invoiceType),
+        if (invoice.invoiceNumber.isNotEmpty) invoice.invoiceNumber,
+        AppDates.day.format(invoice.invoiceDate),
+      ].join(', '),
+      amount: open ? Money.withSymbol(symbol, left) : total,
+      amountColor: open ? AppTheme.danger(context) : null,
+      note: !open
           ? null
-          : due < invoice.grandTotal
-          ? 'Due ${Money.withSymbol(symbol, due)}'
-          : 'Not paid',
-      noteColor: AppTheme.danger(context),
-      badges: badges,
+          : left < invoice.grandTotal - 0.01
+          ? 'left of $total'
+          : 'to pay',
+      badges: [_InvoiceListScreenState._badge(context, invoice)],
       onTap: () => _InvoiceListScreenState._open(context, invoice),
     );
   }

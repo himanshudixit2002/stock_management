@@ -7,7 +7,10 @@ import '../../../providers/category_provider.dart';
 import '../../../providers/product_provider.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/vendor_provider.dart';
+import '../../../utils/category_tree.dart';
+import '../../../utils/name_order.dart';
 import '../../../utils/responsive.dart';
+import '../../../utils/stock_places.dart';
 import '../../pos/widgets/pos_ui.dart';
 
 /// Opens the less used filters: a sheet on a phone, a window on a laptop.
@@ -59,12 +62,18 @@ class CategoryChips extends StatelessWidget {
     final products = context.watch<ProductProvider>();
     final categories = context.watch<CategoryProvider>().categories;
     if (categories.isEmpty) return const SizedBox.shrink();
-    final counts = products.countByCategoryId;
+    final own = products.countByCategoryId;
     final chosen = products.selectedCategoryId;
+    final tree = CategoryTree(categories);
+    int count(String id) =>
+        tree.within(id).fold(0, (sum, id) => sum + (own[id] ?? 0));
+    // The small ones wait behind their big one until that is chosen.
+    final open = chosen == null ? null : tree.bigIdOf(chosen);
     // Empty ones only get in the way, unless one is what is being shown.
     final shown = [
-      for (final c in categories)
-        if ((counts[c.id] ?? 0) > 0 || c.id == chosen) c,
+      for (final c in tree.inOrder)
+        if (!tree.isSmall(c.id) || tree.bigIdOf(c.id) == open)
+          if (count(c.id) case final n when n > 0 || c.id == chosen) (c, n),
     ];
     if (shown.isEmpty) return const SizedBox.shrink();
     final pad = Responsive.isMobile(context) ? 16.0 : 0.0;
@@ -79,12 +88,18 @@ class CategoryChips extends StatelessWidget {
             isSelected: chosen == null,
             onTap: () => products.filterByCategory(null),
           ),
-          for (final c in shown)
+          for (final (c, n) in shown)
             _FilterChipItem(
-              label: '${c.name} ${counts[c.id] ?? 0}',
+              label: '${c.name} $n',
               isSelected: chosen == c.id,
-              onTap: () =>
-                  products.filterByCategory(chosen == c.id ? null : c.id),
+              // A second tap on a small one goes back to all of the big one.
+              onTap: () => products.filterByCategory(
+                chosen != c.id
+                    ? c.id
+                    : tree.isSmall(c.id)
+                    ? tree.bigIdOf(c.id)
+                    : null,
+              ),
             ),
         ],
       ),
@@ -221,9 +236,10 @@ class _FilterContent extends StatelessWidget {
         // Company filter
         Consumer<SettingsProvider>(
           builder: (context, settings, _) {
-            final companies = settings.companies.isNotEmpty
-                ? settings.companies
-                : productProvider.availableCompaniesFromProducts;
+            final companies = _listed(
+              settings.companies,
+              productProvider.availableCompaniesFromProducts,
+            );
             if (companies.isEmpty) return const SizedBox.shrink();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,15 +274,16 @@ class _FilterContent extends StatelessWidget {
         // Size filter
         Consumer<SettingsProvider>(
           builder: (context, settings, _) {
-            final sizes = settings.sizes.isNotEmpty
-                ? settings.sizes
-                : productProvider.availableSizesFromProducts;
+            final sizes = _listed(
+              settings.sizes,
+              productProvider.availableSizesFromProducts,
+            );
             if (sizes.isEmpty) return const SizedBox.shrink();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 12),
-                const _FilterLabel(label: 'Sub-Category'),
+                const _FilterLabel(label: 'Size or type'),
                 const SizedBox(height: 6),
                 _FilterChipGroup(
                   children: [
@@ -297,14 +314,16 @@ class _FilterContent extends StatelessWidget {
         // Location filter
         Consumer<SettingsProvider>(
           builder: (context, settings, _) {
-            final locations = settings.locations.isNotEmpty
-                ? settings.locations
-                : productProvider.availableLocationsFromProducts;
+            // The shop's own order: the main place first.
+            final locations = {
+              ...settings.locations,
+              ...productProvider.availableLocationsFromProducts.where(isShelf),
+            }.toList();
             if (locations.isEmpty) return const SizedBox.shrink();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _FilterLabel(label: 'Location'),
+                const _FilterLabel(label: 'Place'),
                 const SizedBox(height: 6),
                 _FilterChipGroup(
                   children: [
@@ -407,6 +426,12 @@ class _FilterLabel extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Filter chip item with scale animation
 // ---------------------------------------------------------------------------
+/// The names of a list and those that only stand on products, in one order. A
+/// name from a file, brought in by somebody who may not change the lists, could
+/// not be filtered by.
+List<String> _listed(List<String> list, List<String> onProducts) =>
+    {...list, ...onProducts}.toList()..sort(compareNames);
+
 class _FilterChipItem extends StatefulWidget {
   final String label;
   final bool isSelected;
@@ -477,14 +502,19 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      color: widget.isSelected
-                          ? selectedFg
-                          : AppTheme.textPri(context),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
+                  // A long name of a place or a company ran out of its chip.
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: widget.isSelected
+                            ? selectedFg
+                            : AppTheme.textPri(context),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ),
                 ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,9 +7,10 @@ import '../../config/app_navigation.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/invoice_model.dart';
 import '../../models/recurring_invoice_model.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/billing_settings_provider.dart';
+import '../../providers/product_provider.dart';
 import '../../providers/recurring_invoice_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
@@ -15,6 +18,7 @@ import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
+import '../../utils/stock_rights.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -25,6 +29,7 @@ import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
 import 'widgets/desk_tools.dart';
+import 'widgets/schedule_shop.dart';
 
 /// Recurring billing schedules, and the button that issues what they owe.
 class RecurringInvoiceListScreen extends StatefulWidget {
@@ -57,12 +62,23 @@ class _RecurringInvoiceListScreenState
     final provider = context.read<RecurringInvoiceProvider>();
     final due = provider.due;
     final symbol = Money.symbolOf(context, listen: false);
+    final shop = scheduleShopOf(context, listen: false);
+    // Its goods leave the stock, and the database asks for the right to do that.
+    if (!mayMoveStock(user) &&
+        due.any((s) => s.issueStatus != InvoiceStatus.draft)) {
+      showInfoSnackBar(
+        context,
+        'These bills take goods out of the stock, and you may not do that. Ask '
+        'the owner to make them.',
+      );
+      return;
+    }
 
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Make ${due.length} invoice${due.length == 1 ? '' : 's'}?',
+      title: 'Make ${due.length} bill${due.length == 1 ? '' : 's'}?',
       message:
-          'Total ${Money.withSymbol(symbol, provider.dueValue)}. Each one then moves to its next date, so nobody is '
+          'Total ${Money.withSymbol(symbol, provider.dueValue(shop))}. Each one then moves to its next date, so nobody is '
           'billed twice if you press again.',
       confirmLabel: 'Make',
       icon: Icons.autorenew_rounded,
@@ -71,14 +87,18 @@ class _RecurringInvoiceListScreenState
     );
     if (!confirmed || !mounted) return;
 
-    final prefix = context
-        .read<BillingSettingsProvider>()
-        .settings
-        .invoicePrefix;
+    final products = context.read<ProductProvider>();
     final result = await provider.generateAllDue(
-      invoicePrefix: prefix,
+      shop: shop,
       userId: user.uid,
       userName: user.name,
+    );
+    // Their goods are gone from every page that shows them.
+    unawaited(
+      products.refreshProductsByIds({
+        for (final schedule in due)
+          for (final item in schedule.items) item.productId,
+      }),
     );
     if (!mounted) return;
 
@@ -86,10 +106,18 @@ class _RecurringInvoiceListScreenState
       showInfoSnackBar(context, 'Nothing was due after all.');
       return;
     }
-    if (result.isClean) {
+    if (result.isClean && result.short.isNotEmpty) {
+      showInfoSnackBar(
+        context,
+        '${result.count == 1 ? '1 bill' : '${result.count} bills'} made. Your '
+        'stock had too few of ${result.short.take(3).join(', ')}. Count '
+        '${result.short.length == 1 ? 'it' : 'them'} when you can.',
+        duration: const Duration(seconds: 9),
+      );
+    } else if (result.isClean) {
       showSuccessSnackBar(
         context,
-        '${result.count} invoice${result.count == 1 ? '' : 's'} made.',
+        result.count == 1 ? '1 bill made.' : '${result.count} bills made.',
       );
     } else {
       // Named, not counted: the operator has to know which customer was not
@@ -105,7 +133,7 @@ class _RecurringInvoiceListScreenState
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewRecurringInvoices,
-      featureName: 'Billing Schedules',
+      featureName: 'Bills that repeat',
       child: Builder(builder: _buildContent),
     );
   }
@@ -121,10 +149,11 @@ class _RecurringInvoiceListScreenState
     );
     final symbol = Money.symbolOf(context);
     final due = provider.due;
+    final shop = scheduleShopOf(context);
 
     return AppScreenScaffold(
       icon: Icons.event_repeat_rounded,
-      title: 'Billing Schedules',
+      title: 'Bills that repeat',
       subtitle: provider.schedules.length == 1
           ? '1 schedule'
           : '${provider.schedules.length} schedules',
@@ -142,7 +171,7 @@ class _RecurringInvoiceListScreenState
         icon: Icons.event_repeat_rounded,
         title: 'No billing schedules yet',
         subtitle:
-            'Choose a customer, the items and how often. Then make the invoice '
+            'Choose a customer, the items and how often. Then make the bill '
             'each time with one tap.',
         buttonText: canManage ? 'Create a schedule' : null,
         onButtonPressed: canManage
@@ -150,7 +179,7 @@ class _RecurringInvoiceListScreenState
             : null,
       ),
       body: Desk.of(context)
-          ? _table(provider, symbol, canManage)
+          ? _table(provider, symbol, shop, canManage)
           : ResponsiveCenter(
               maxWidth: 720,
               child: Column(
@@ -195,7 +224,7 @@ class _RecurringInvoiceListScreenState
                                     child: Text(
                                       Money.withSymbol(
                                         symbol,
-                                        provider.dueValue,
+                                        provider.dueValue(shop),
                                       ),
                                       style: AppTheme.display(
                                         20,
@@ -228,6 +257,7 @@ class _RecurringInvoiceListScreenState
                             child: _ScheduleCard(
                               schedule: schedule,
                               symbol: symbol,
+                              shop: shop,
                               onTap: canManage ? () => _open(schedule) : null,
                               onTogglePause: canManage
                                   ? () => _togglePause(schedule)
@@ -259,6 +289,7 @@ class _RecurringInvoiceListScreenState
   Widget _table(
     RecurringInvoiceProvider provider,
     String symbol,
+    ScheduleShop shop,
     bool canManage,
   ) {
     final due = provider.due;
@@ -282,7 +313,7 @@ class _RecurringInvoiceListScreenState
                       ),
                       DeskSum(
                         'Together',
-                        Money.withSymbol(symbol, provider.dueValue),
+                        Money.withSymbol(symbol, provider.dueValue(shop)),
                       ),
                     ],
                     end: FilledButton(
@@ -296,10 +327,11 @@ class _RecurringInvoiceListScreenState
             card: (context, s) => _ScheduleCard(
               schedule: s,
               symbol: symbol,
+              shop: shop,
               onTap: canManage ? () => _open(s) : null,
               onTogglePause: canManage ? () => _togglePause(s) : null,
             ),
-            columns: _columns(symbol, canManage),
+            columns: _columns(symbol, shop, canManage),
           ),
         ),
       ],
@@ -308,6 +340,7 @@ class _RecurringInvoiceListScreenState
 
   List<RecordColumn<RecurringInvoiceModel>> _columns(
     String symbol,
+    ScheduleShop shop,
     bool canManage,
   ) => [
     RecordColumn(
@@ -385,9 +418,9 @@ class _RecurringInvoiceListScreenState
       'Each time',
       width: 116,
       end: true,
-      by: RecurringInvoiceProvider.totalOf,
+      by: (s) => RecurringInvoiceProvider.totalOf(s, shop),
       cell: (_, s) => FigureCell(
-        Money.withSymbol(symbol, RecurringInvoiceProvider.totalOf(s)),
+        Money.withSymbol(symbol, RecurringInvoiceProvider.totalOf(s, shop)),
       ),
     ),
     if (canManage)
@@ -405,12 +438,14 @@ class _ScheduleCard extends StatelessWidget {
   const _ScheduleCard({
     required this.schedule,
     required this.symbol,
+    required this.shop,
     this.onTap,
     this.onTogglePause,
   });
 
   final RecurringInvoiceModel schedule;
   final String symbol;
+  final ScheduleShop shop;
   final VoidCallback? onTap;
   final VoidCallback? onTogglePause;
 
@@ -466,7 +501,7 @@ class _ScheduleCard extends StatelessWidget {
       badges: [badge(context, schedule)],
       amount: Money.withSymbol(
         symbol,
-        RecurringInvoiceProvider.totalOf(schedule),
+        RecurringInvoiceProvider.totalOf(schedule, shop),
       ),
       onTap: onTap,
       footer: ended

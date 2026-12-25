@@ -8,6 +8,7 @@ import '../providers/purchase_order_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/stock_provider.dart';
 import '../providers/vendor_provider.dart';
+import '../services/buy_lists.dart';
 import '../services/stock_plan.dart';
 
 /// The [StockPlan] of this shop, from everything the app holds.
@@ -29,6 +30,18 @@ ProductPlan productPlan(
 }) =>
     shopPlan(context, listen: listen)[product.id] ??
     _planOf(context, [product], listen).lines.single;
+
+/// What to buy, as one slip for each supplier, and what is on its way. From the
+/// same plan as everything else that says what runs low.
+BuyLists shopBuyLists(BuildContext context, {bool listen = true}) {
+  T from<T>() => Provider.of<T>(context, listen: listen);
+  return BuyLists.of(
+    plan: shopPlan(context, listen: listen),
+    orders: from<PurchaseOrderProvider>().orders,
+    vendors: from<VendorProvider>().vendors,
+    history: from<StockProvider>().allTransactions,
+  );
+}
 
 extension PlanColor on ProductPlan {
   /// Red for what finishes this week, amber for this month. The same on every

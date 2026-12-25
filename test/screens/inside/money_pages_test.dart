@@ -2,33 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/routes.dart';
-import 'package:stock_management/models/bill_scan_model.dart';
-import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/budget_model.dart';
 import 'package:stock_management/models/commission_plan_model.dart';
-import 'package:stock_management/models/customer_model.dart';
 import 'package:stock_management/models/expense_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/price_list_model.dart';
 import 'package:stock_management/models/recurring_invoice_model.dart';
 import 'package:stock_management/screens/billing/create_invoice_screen.dart';
-import 'package:stock_management/screens/billing/credit_note_screen.dart';
 import 'package:stock_management/screens/billing/customer_statement_screen.dart';
 import 'package:stock_management/screens/billing/invoice_detail_screen.dart';
 import 'package:stock_management/screens/billing/invoice_list_screen.dart';
 import 'package:stock_management/screens/billing/payments_ledger_screen.dart';
-import 'package:stock_management/screens/billing/record_payment_sheet.dart';
 import 'package:stock_management/screens/billing/recurring_invoice_editor_screen.dart';
 import 'package:stock_management/screens/billing/recurring_invoice_list_screen.dart';
-import 'package:stock_management/screens/billing/widgets/statement_view.dart';
-import 'package:stock_management/screens/bills/bill_review_screen.dart';
 import 'package:stock_management/screens/budgets/budget_detail_screen.dart';
 import 'package:stock_management/screens/budgets/budget_editor_screen.dart';
 import 'package:stock_management/screens/budgets/budget_list_screen.dart';
 import 'package:stock_management/screens/commissions/commission_plan_editor_screen.dart';
 import 'package:stock_management/screens/commissions/commission_plan_list_screen.dart';
 import 'package:stock_management/screens/commissions/commission_statement_screen.dart';
-import 'package:stock_management/screens/credit/credit_control_screen.dart';
+import 'package:stock_management/screens/credit/who_owes_screen.dart';
 import 'package:stock_management/screens/expenses/expense_editor_screen.dart';
 import 'package:stock_management/screens/expenses/expense_list_screen.dart';
 import 'package:stock_management/screens/pricing/price_list_editor_screen.dart';
@@ -36,83 +29,23 @@ import 'package:stock_management/screens/pricing/price_list_screen.dart';
 import 'package:stock_management/screens/register/register_session_detail_screen.dart';
 import 'package:stock_management/screens/register/register_session_list_screen.dart';
 import 'package:stock_management/utils/date_formats.dart';
-import 'package:stock_management/widgets/animations.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import '../../helpers/screen_shots.dart';
 import 'money_test_app.dart';
 
-/// A supplier bill as it comes back from reading a photo.
-BillScanResult _scan() => BillScanResult(
-  supplierName: longName,
-  billNumber: 'INV-2026-27/000007',
-  billDate: '2026-12-20',
-  totalAmount: 186.5,
-  lines: [
-    BillScanLine(
-      lineId: '1',
-      rawName: 'ASSM TEA PREMIUM 250G PACK OF 12 CARTON',
-      qty: 10,
-      unit: 'pcs',
-      buyRate: 118,
-      status: BillLineStatus.matched,
-      lowConfidenceRate: true,
-      matchedProduct: const BillCandidate(
-        productId: 'tea',
-        name: longProduct,
-        currentStock: 15,
-      ),
-      beforeStock: 15,
-      afterStock: 25,
-    ),
-    BillScanLine(
-      lineId: '2',
-      rawName: 'Cannula',
-      qty: 5,
-      unit: 'pcs',
-      buyRate: 12,
-      status: BillLineStatus.ambiguous,
-      lowConfidenceQty: true,
-      candidates: const [
-        BillCandidate(productId: 'a', name: longProduct, currentStock: 100),
-        BillCandidate(productId: 'b', name: 'Cannula 20G', currentStock: 80),
-      ],
-    ),
-  ],
-);
-
-StatementView _statement(List<InvoiceModel> bills) => StatementView(
-  title: 'Customer Statement',
-  partyName: longName,
-  icon: Icons.people_alt_rounded,
-  askTitle: '',
-  askText: '',
-  askButton: '',
-  onChoose: () {},
-  from: MoneyShop.day(30),
-  to: MoneyShop.day(0),
-  onFrom: (_) {},
-  onTo: (_) {},
-  symbol: '₹',
-  leftToPay: hugeAmount,
-  sums: const [('Billed', hugeAmount), ('Paid', 500.5)],
-  invoices: bills,
-  makingPdf: false,
-  onMakePdf: () {},
-);
-
 /// Words that must be on the page when it opens, and the page.
 typedef _Page = (List<String>, Widget Function(MoneyShop));
 
 final _toRead = <_Page>[
-  (['Billing', 'Left to pay', 'New Invoice'], (_) => const InvoiceListScreen()),
+  (['Billing', 'To collect', 'New bill'], (_) => const InvoiceListScreen()),
   (
-    ['Part paid', '₹12,34,56,789.50', longName],
+    ['Left to pay', '₹12,34,56,789.50', longName],
     (_) => const InvoiceDetailScreen(invoiceId: 'INV-2026-27/000007'),
   ),
-  (['No name'], (_) => const InvoiceDetailScreen(invoiceId: 'INV-8')),
+  (['Just came in'], (_) => const InvoiceDetailScreen(invoiceId: 'INV-8')),
   (
-    ['Credit Note', 'Sent'],
+    ['Goods came back', 'CAME BACK'],
     (_) => const InvoiceDetailScreen(invoiceId: 'CN-1'),
   ),
   (['Received', 'Paid out'], (_) => const PaymentsLedgerScreen()),
@@ -124,9 +57,12 @@ final _toRead = <_Page>[
     ['For which customer?', 'Choose customer'],
     (_) => const CustomerStatementScreen(),
   ),
-  (['Left to pay', longName, 'Make PDF'], (s) => _statement(s.bills)),
-  (['Owed', 'Blocked', 'All good'], (_) => const CreditControlScreen()),
-  (['Price Lists', '12.5%', 'New list'], (_) => const PriceListScreen()),
+  (
+    ['You gave', longName, 'Make PDF'],
+    (_) => const CustomerStatementScreen(customerId: 'long'),
+  ),
+  (['To collect', 'To ask', 'You owe'], (_) => const WhoOwesScreen()),
+  (['Price lists', '12.5%', 'New list'], (_) => const PriceListScreen()),
   (['Spent', 'Not paid', 'Add expense'], (_) => const ExpenseListScreen()),
   ([longName, 'Running now', 'New budget'], (_) => const BudgetListScreen()),
   (
@@ -138,7 +74,7 @@ final _toRead = <_Page>[
     (_) => const RegisterSessionListScreen(),
   ),
   (
-    ['Sales so far, 0 bills', '₹2,000.00'],
+    ['Sales so far, 0 bills', 'Count the drawer'],
     (_) => const RegisterSessionDetailScreen(sessionId: 'open'),
   ),
   (
@@ -150,30 +86,11 @@ final _toRead = <_Page>[
 ];
 
 final _toFillIn = <_Page>[
+  (['Who buys?', longName], (_) => const CreateInvoiceScreen()),
   (
-    ['Create Invoice', 'Save Draft', longName],
+    ["A supplier's bill", 'Save the bill', 'Finish it later'],
     (_) => const CreateInvoiceScreen(
-      preselectedCustomerId: 'long',
-      preselectedCustomerName: longName,
-    ),
-  ),
-  (
-    [longName, 'You can credit'],
-    (s) => CreditNoteScreen(
-      invoice: s.bills.firstWhere((b) => b.grandTotal == hugeAmount),
-    ),
-  ),
-  (
-    ['Record Payment', 'How was it paid?'],
-    (_) => const Scaffold(
-      body: Align(
-        alignment: Alignment.bottomCenter,
-        child: RecordPaymentSheet(
-          invoiceId: 'x',
-          invoiceNumber: 'INV-2026-27/000007',
-          amountDue: hugeAmount,
-        ),
-      ),
+      start: NewBillStart(kind: InvoiceType.purchase),
     ),
   ),
   (
@@ -181,11 +98,7 @@ final _toFillIn = <_Page>[
     (s) => RecurringInvoiceEditorScreen(schedule: s.schedules.first),
   ),
   (
-    ['2 items on this bill', 'In your shop'],
-    (_) => BillReviewScreen(scan: _scan()),
-  ),
-  (
-    ['Edit Price List', 'The list'],
+    ['Change a price list', 'The list'],
     (s) => PriceListEditorScreen(list: s.priceLists.first),
   ),
   (
@@ -288,10 +201,10 @@ void main() {
       const InvoiceDetailScreen(invoiceId: 'CN-1'),
       size: tall,
     );
-    expect(find.text('Sales order'), findsNothing);
+    expect(find.text('Customer order'), findsNothing);
     // The money goes the other way: nothing of it is due from the customer.
-    expect(find.text('Due'), findsNothing);
-    await _tap(tester, find.text('Bill'));
+    expect(find.text('Left to pay'), findsNothing);
+    await _tap(tester, find.text('Bill INV-1'));
     expect(shop.opened, [(AppRoutes.invoiceDetail, 'INV-1')]);
 
     // A sale made from an order still opens the order. And what a credit note
@@ -308,7 +221,8 @@ void main() {
     );
     expect(find.text('- ₹400.00'), findsOneWidget);
     expect(find.text('₹600.00'), findsOneWidget);
-    await _tap(tester, find.text('Sales order'));
+    expect(find.text('₹600 LEFT'), findsOneWidget);
+    await _tap(tester, find.text('Customer order'));
     expect(shop.opened, [(AppRoutes.salesOrderDetail, 'SO-4')]);
   });
 
@@ -339,13 +253,12 @@ void main() {
       size: const Size(390, 1200),
     );
     expect(find.textContaining('2,350'), findsNothing);
-    await _tap(tester, find.text('Count the drawer'));
-    await tester.enterText(find.byType(TextField), '2300');
+    expect(find.text('Close the shift'), findsNothing);
+    await tester.enterText(find.byKey(const Key('drawer-count')), '2300');
     await _tap(tester, find.text('Check'));
-    expect(find.text('₹2,350.00'), findsOneWidget);
-    expect(find.text('Short'), findsOneWidget);
+    expect(find.text('₹2,350'), findsOneWidget);
+    expect(find.text('₹50 short'), findsOneWidget);
     await _tap(tester, find.text('Close the shift'));
-    await _tap(tester, find.text('Close shift'));
     expect(shop.saved, ['counted 2300.0, expected 2350.0']);
   });
 
@@ -395,7 +308,7 @@ void main() {
     expect(_field('7'), findsNothing);
 
     // It began long ago, and its first day can still be looked at.
-    await _tap(tester, find.text('First invoice'));
+    await _tap(tester, find.text('First bill'));
     expect(tester.takeException(), isNull);
     await _tap(tester, find.text('Cancel'));
 
@@ -504,40 +417,11 @@ void main() {
     );
   });
 
-  testWidgets('credit is stopped from the page that shows who owes', (
-    tester,
-  ) async {
-    final shop = MoneyShop();
-    await shop.show(
-      tester,
-      const CreditControlScreen(),
-      size: const Size(390, 1400),
-    );
-    expect(find.text('Credit is stopped for this customer.'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilterChip, 'All good'));
-    expect(find.text('Om Sai Canteen'), findsNothing);
-    await _tap(tester, find.text('Asha Tea Stall'));
-    await _tap(tester, find.text('Stop credit'));
-    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save'));
-    final saved = shop.saved.single as CustomerModel;
-    expect(
-      (saved.id, saved.creditHold, saved.creditLimit),
-      ('Asha', true, 5000),
-    );
-  });
-
   testWidgets('a number nobody touched is saved as it was, with its paise', (
     tester,
   ) async {
     const tall = Size(390, 1800);
     final shop = MoneyShop();
-    shop.customers.first = shop.customers.first.copyWith(creditLimit: 5000.5);
-    await shop.show(tester, const CreditControlScreen(), size: tall);
-    await _tap(tester, find.text('Asha Tea Stall'));
-    await _tap(tester, find.text('Stop credit'));
-    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save'));
-    expect((shop.saved.last as CustomerModel).creditLimit, 5000.5);
-
     final plan = shop.plans.first.copyWith(minimumSaleValue: 499.75);
     await shop.show(tester, CommissionPlanEditorScreen(plan: plan), size: tall);
     await _tap(tester, find.text('Save changes'));
@@ -579,6 +463,9 @@ void main() {
     final shop = MoneyShop()
       ..bills = []
       ..billsHaveCome = false;
+    // What the shop spent is a payment too, and cash put into the drawer.
+    shop.expenses = [];
+    shop.shifts = [];
     for (final (page, none) in const [
       (InvoiceListScreen(), 'No bills yet'),
       (PaymentsLedgerScreen(), 'No payments yet'),
@@ -597,7 +484,7 @@ void main() {
     ];
     await shop.show(tester, const InvoiceListScreen());
     // Only the late one. Nobody owes a cancelled bill.
-    expect(find.text('Not paid'), findsOneWidget);
+    expect(find.text('to pay'), findsOneWidget);
     expect(find.text('1 day late'), findsOneWidget);
     await _tap(
       tester,
@@ -608,14 +495,13 @@ void main() {
 
   testWidgets('what could not be done with a bill says why', (tester) async {
     for (final (bill, steps, done) in const [
-      ('INV-3', ['Cancel Invoice', 'Yes, Cancel'], 'Invoice cancelled'),
-      ('INV-3', ['Copy document'], 'Invoice NEW-10 created'),
-      ('DC-1', ['Convert to Tax Invoice'], 'Converted to Tax Invoice NEW-10'),
+      ('INV-3', ['Cancel this bill', 'Yes, cancel it'], 'Bill cancelled'),
+      ('DC-1', ['Cancel this bill', 'Yes, cancel it'], 'Bill cancelled'),
     ]) {
       for (final why in ['There is no internet now.', null]) {
         final shop = MoneyShop()..refuses = why;
         await shop.show(tester, InvoiceDetailScreen(invoiceId: bill));
-        await _tap(tester, find.byTooltip('Invoice actions'));
+        await _tap(tester, find.byTooltip('What else can be done'));
         for (final step in steps) {
           await _tap(tester, find.text(step));
         }
@@ -639,10 +525,11 @@ void main() {
       findsWidgets,
     );
     await _tap(tester, find.text('Make'));
-    expect(find.textContaining('Total ₹236.00.'), findsOneWidget);
+    // Two at 118, and the shop's 18 percent on top, as on any bill of this shop.
+    expect(find.textContaining('Total ₹278.48.'), findsOneWidget);
     await _tap(tester, find.text('Make').last);
     expect(shop.saved, ['made [s1]']);
-    expect(find.text('1 invoice made.'), findsOneWidget);
+    expect(find.text('1 bill made.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
   });
 
@@ -679,7 +566,9 @@ void main() {
     final shop = MoneyShop();
     await shop.show(
       tester,
-      const CreateInvoiceScreen(),
+      const CreateInvoiceScreen(
+        start: NewBillStart(kind: InvoiceType.purchase),
+      ),
       size: const Size(320, 1700),
     );
     for (final (i, name) in ['Assam Tea 250g', 'Tata Salt 1kg'].indexed) {
@@ -695,87 +584,32 @@ void main() {
     await _tap(tester, find.byTooltip('Remove line item').first);
     expect(find.text('Assam Tea 250g'), findsNothing);
     expect(_field('7'), findsOneWidget);
-    // Seven times 28, and 18% on top.
-    expect(find.text('₹231.28'), findsOneWidget);
+    // Seven times 22.40, and 18% on top.
+    expect(find.text('₹185.02'), findsOneWidget);
 
     final today = find.text(AppDates.day.format(DateTime.now()));
     expect(
       tester.renderObject<RenderParagraph>(today.first).didExceedMaxLines,
       isFalse,
     );
-    await _tap(tester, find.text('Create Invoice'));
-    expect(
-      find.text('Choose the customer this document is for'),
-      findsOneWidget,
-    );
+    await _tap(tester, find.text('Save the bill'));
+    expect(find.text('Which supplier is it from?'), findsOneWidget);
   });
 
   testWidgets('a statement of a whole year opens any of its bills', (
     tester,
   ) async {
-    final shop = MoneyShop();
-    await shop.show(
-      tester,
-      _statement([
+    final shop = MoneyShop()
+      ..bills = [
         for (var i = 1; i <= 365; i++) MoneyShop.bill('INV-$i', ago: 365 - i),
-      ]),
-    );
-    expect(find.text('365 bills'), findsOneWidget);
-    // Only what is seen gets built, not the year.
-    expect(find.textContaining('INV-').evaluate().length, lessThan(40));
-    final last = find.text('INV-365');
-    await tester.scrollUntilVisible(
-      last,
-      3000,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await _tap(tester, last);
+      ];
+    await shop.show(tester, const CustomerStatementScreen(customerId: 'Asha'));
+    await _tap(tester, find.byTooltip('Which days'));
+    await _tap(tester, find.text('From the beginning'));
+    // Only the page that is open gets built, not the year.
+    expect(find.textContaining('Bill INV-').evaluate().length, lessThan(20));
+    expect(find.text('Brought forward'), findsOneWidget);
+    await _tap(tester, find.text('Bill INV-365'));
     expect(shop.opened, [(AppRoutes.invoiceDetail, 'INV-365')]);
-  });
-
-  testWidgets('a supplier bill is read in the money of the shop', (
-    tester,
-  ) async {
-    final shop = MoneyShop(
-      billSettings: const BillingSettings(currencySymbol: r'$'),
-    );
-    await shop.show(
-      tester,
-      BillReviewScreen(scan: _scan()),
-      size: const Size(390, 1600),
-    );
-    expect(find.text(r'$ '), findsWidgets);
-    expect(find.textContaining('₹'), findsNothing);
-    // Which number to look at stands there in words too.
-    expect(find.text('Check the price'), findsOneWidget);
-    expect(find.text('Check how many'), findsOneWidget);
-    expect(find.text('1 item still needs a choice'), findsOneWidget);
-    await _tap(tester, find.text('Cannula 20G'));
-    expect(find.text('Add 2 items to stock'), findsOneWidget);
-  });
-
-  testWidgets('half a bill is paid by UPI in three taps', (tester) async {
-    final shop = MoneyShop();
-    await shop.show(
-      tester,
-      const Scaffold(
-        body: RecordPaymentSheet(invoiceId: 'INV-3', amountDue: 1180),
-      ),
-    );
-    final button = find.widgetWithText(ShimmerButton, 'Record Payment');
-    await tester.enterText(find.byType(TextFormField).first, '5000');
-    await _tap(tester, button);
-    expect(
-      find.text('Cannot be more than the amount left to pay'),
-      findsOneWidget,
-    );
-    expect(shop.saved, isEmpty);
-
-    await _tap(tester, find.text('50% (₹590.00)'));
-    await _tap(tester, find.text('UPI'));
-    await _tap(tester, button);
-    final payment = shop.saved.single as PaymentRecord;
-    expect((payment.amount, payment.method), (590, 'upi'));
-    await tester.pump(const Duration(seconds: 3));
   });
 }

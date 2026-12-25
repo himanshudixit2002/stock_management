@@ -8,8 +8,7 @@ import '../models/promo_config_model.dart';
 /// — which is why the document lives in a world-readable collection rather than
 /// under `metadata`, whose read rule requires authentication.
 class PromoService {
-  PromoService({FirebaseFirestore? firestore})
-    : _injectedFirestore = firestore;
+  PromoService({FirebaseFirestore? firestore}) : _injectedFirestore = firestore;
 
   final FirebaseFirestore? _injectedFirestore;
 

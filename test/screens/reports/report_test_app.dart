@@ -38,10 +38,11 @@ class _Auth extends AuthProvider {
 }
 
 class _Settings extends SettingsProvider {
+  _Settings(this.locations);
   @override
   String get companyId => 'c1';
   @override
-  List<String> get locations => const ['Shop'];
+  final List<String> locations;
 }
 
 class _Bills extends BillingProvider {
@@ -83,12 +84,21 @@ class TestBillSettings extends BillingSettingsProvider {
 }
 
 class _Stock extends StockProvider {
-  _Stock(this.rows);
-  final List<StockTransactionModel> rows;
+  _Stock(this.shop);
+  final ReportShop shop;
   @override
-  List<StockTransactionModel> get allTransactions => rows;
+  List<StockTransactionModel> get allTransactions => shop.stock;
   @override
-  bool get transactionsTruncated => false;
+  List<StockTransactionModel> get history => shop.stock;
+  @override
+  bool get transactionsTruncated => shop.knownFrom != null;
+  @override
+  DateTime? get knownFrom => shop.knownFrom;
+  @override
+  Future<bool> loadOlder(DateTime from) async {
+    shop.lookedBackTo = from;
+    return true;
+  }
 }
 
 class _Products extends ProductProvider {
@@ -322,6 +332,10 @@ class ReportShop {
   late List<ExpenseModel> expenses;
   late List<PriceHistoryModel> prices;
   List<PurchaseOrderModel> orders = [];
+
+  /// Since when all stock changes are loaded, in a shop with more than that.
+  DateTime? knownFrom;
+  DateTime? lookedBackTo;
   final opened = <(String, Object?)>[];
   late TestBillSettings settings;
 
@@ -346,6 +360,7 @@ class ReportShop {
       costIncludesTax: true,
     ),
     Set<String> without = const {},
+    List<String> places = const ['Shop'],
   }) async {
     SharedPreferences.setMockInitialValues({});
     if (HiddenAmounts.instance.value) await HiddenAmounts.instance.toggle();
@@ -366,12 +381,14 @@ class ReportShop {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(user)),
-          ChangeNotifierProvider<SettingsProvider>(create: (_) => _Settings()),
+          ChangeNotifierProvider<SettingsProvider>(
+            create: (_) => _Settings(places),
+          ),
           ChangeNotifierProvider<BillingSettingsProvider>.value(
             value: settings,
           ),
           ChangeNotifierProvider<BillingProvider>(create: (_) => _Bills(bills)),
-          ChangeNotifierProvider<StockProvider>(create: (_) => _Stock(stock)),
+          ChangeNotifierProvider<StockProvider>(create: (_) => _Stock(this)),
           ChangeNotifierProvider<ProductProvider>(
             create: (_) => _Products(products),
           ),

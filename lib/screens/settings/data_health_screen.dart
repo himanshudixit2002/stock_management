@@ -3,13 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../../utils/responsive.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 
 import '../../models/product_model.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/khata_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
+import '../../providers/transfer_order_provider.dart';
 import '../../services/data_health_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/desk.dart';
@@ -23,6 +28,7 @@ import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../transfers/widgets/settle_strays.dart';
 import 'settings_page_shell.dart';
 
 /// Admin diagnostic: scans workspace data for the inconsistencies that stock
@@ -50,6 +56,9 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
 
   Future<void> _load({bool force = false}) async {
     if (!mounted) return;
+    context.read<TransferOrderProvider>().watchOpen(
+      companyId: context.read<SettingsProvider>().companyId,
+    );
     await context.read<ProductProvider>().loadAnalytics(force: force);
   }
 
@@ -60,10 +69,10 @@ class _DataHealthScreenState extends State<DataHealthScreen> {
 
     return PermissionGate(
       permission: AppPermissions.manageCompanySettings,
-      featureName: 'Data Health',
+      featureName: 'Check the numbers',
       child: AppScreenScaffold(
         icon: Icons.health_and_safety_rounded,
-        title: 'Data Health',
+        title: 'Check the numbers',
         subtitle: 'Do all your numbers match?',
         iconColor: AppTheme.infoColor,
         maxWidth: settingsWidth,
@@ -92,15 +101,24 @@ class _Results extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final holds = context.watch<StockProvider>().stockHolds;
+    final stock = context.watch<StockProvider>();
+    final holds = stock.stockHolds;
     final invoices = context.watch<BillingProvider>().invoices;
     final orders = context.watch<SalesOrderProvider>().orders;
+    final parcels = context.watch<TransferOrderProvider>();
+    final khata = context.watch<KhataProvider?>();
+    final knowsKhata = khata?.hasLoaded ?? false;
 
     final checks = const DataHealthService().scan(
       products: products,
       holds: holds,
       invoices: invoices,
       salesOrders: orders,
+      parcels: parcels.knowsOpen ? parcels.orders : null,
+      purchaseOrders: context.watch<PurchaseOrderProvider>().orders,
+      history: stock.allTransactions,
+      khatas: knowsKhata ? khata!.khatas : null,
+      slips: knowsKhata ? khata!.receipts : null,
       symbol: Money.symbolOf(context),
     );
 
@@ -168,7 +186,7 @@ class _Summary extends StatelessWidget {
   }) {
     final counted = '$scanned ${scanned == 1 ? 'product' : 'products'}';
     if (clean) {
-      return 'Checked $counted. Stock, kept-aside stock and invoices all match.';
+      return 'Checked $counted. Stock, kept-aside stock, bills and money all match.';
     }
     if (critical == 0) return 'Nothing serious. Checked $counted.';
     return '$critical serious. Checked $counted.';
@@ -227,6 +245,18 @@ class _FindingCard extends StatelessWidget {
 
   final DataHealthFinding finding;
 
+  /// Where a money slip or a khata is put right.
+  String? get _page => switch (finding.checkId) {
+    DataHealthService.slipOnBills ||
+    DataHealthService.khataAddsUp => switch (finding.entityType) {
+      'Customer' => AppRoutes.customerDetail,
+      'Vendor' => AppRoutes.vendorKhata,
+      'Invoice' => AppRoutes.invoiceDetail,
+      _ => null,
+    },
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final (word, color) = switch (finding.severity) {
@@ -254,6 +284,7 @@ class _FindingCard extends StatelessWidget {
                 'Product' => Icons.inventory_2_rounded,
                 'Location' => Icons.location_on_rounded,
                 'StockHold' => Icons.pause_circle_rounded,
+                'Customer' || 'Vendor' => Icons.menu_book_rounded,
                 _ => Icons.receipt_long_rounded,
               },
               color: AppTheme.infoColor,
@@ -287,6 +318,33 @@ class _FindingCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 StatusBadge(word, color: color),
+                if (finding.checkId == DataHealthService.inNoParcel) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: () => showSettleStrays(
+                      context,
+                      productId: finding.entityId,
+                      many: finding.pieces,
+                    ),
+                    child: const Text('Say where they are'),
+                  ),
+                ],
+                if (_page case final route?
+                    when finding.entityId.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      route,
+                      arguments: finding.entityId,
+                    ),
+                    child: Text(
+                      route == AppRoutes.invoiceDetail
+                          ? 'Open the bill'
+                          : 'Open the khata',
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

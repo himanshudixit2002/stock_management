@@ -21,6 +21,7 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/success_overlay.dart';
+import 'widgets/price_sheet.dart' show priceInput;
 
 /// Bulk-creates product SKUs for every combination of attribute axes
 /// (for example Size: S, M, L × Color: Red, Blue) sharing one `itemGroupId`.
@@ -86,6 +87,26 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     return VariantHelpers.generateCombinations(axes);
   }
 
+  /// Names that are in the products. Trying again after "8 of 12 added" used to
+  /// add all twelve once more.
+  Set<String> get _taken => {
+    for (final p in context.read<ProductProvider>().analyticsProducts)
+      p.name.trim().toLowerCase(),
+    ..._added,
+  };
+  final _added = <String>{};
+
+  /// The same for a second try, so that they stay one family.
+  String? _groupId;
+  int _done = 0;
+
+  bool _isNew(Set<String> taken, Map<String, String> combo) => !taken.contains(
+    VariantHelpers.variantSkuName(
+      _baseNameCtrl.text.trim(),
+      combo,
+    ).toLowerCase(),
+  );
+
   Future<void> _generate() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCategoryId == null) {
@@ -104,6 +125,15 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
       showErrorSnackBar(context, 'You can make up to 50 at one time');
       return;
     }
+    final taken = _taken;
+    final todo = [
+      for (final combo in combos)
+        if (_isNew(taken, combo)) combo,
+    ];
+    if (todo.isEmpty) {
+      showInfoSnackBar(context, 'All of these are in your products already.');
+      return;
+    }
 
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) {
@@ -115,7 +145,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
       _selectedCategoryId!,
     );
     final productProvider = context.read<ProductProvider>();
-    final groupId = 'grp_${DateTime.now().microsecondsSinceEpoch}';
+    final groupId = _groupId ??= 'grp_${DateTime.now().microsecondsSinceEpoch}';
     final baseName = _baseNameCtrl.text.trim();
     final hsn = _hsnCtrl.text.trim();
     final cost = double.tryParse(_costCtrl.text.trim()) ?? 0;
@@ -124,9 +154,11 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
         int.tryParse(_lowStockCtrl.text.trim()) ?? _lowStockDefault;
     final now = DateTime.now();
 
-    setState(() => _saving = true);
-    var created = 0;
-    for (final attrs in combos) {
+    setState(() {
+      _saving = true;
+      _done = 0;
+    });
+    for (final attrs in todo) {
       final sku = ProductModel(
         id: '',
         name: VariantHelpers.variantSkuName(baseName, attrs),
@@ -146,18 +178,29 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
         updatedBy: user.uid,
         updatedByName: user.name,
       );
-      final ok = await productProvider.addProduct(sku);
-      if (ok) created++;
+      // What stops one stops the others too.
+      if (!await productProvider.addProduct(sku)) break;
+      _added.add(sku.name.toLowerCase());
+      if (!mounted) return;
+      setState(() => _done++);
     }
 
     if (!mounted) return;
+    final created = _done;
     setState(() => _saving = false);
-    if (created == combos.length) {
-      await showSuccessOverlay(context, message: '$created products added');
+    if (created == todo.length) {
+      // The next ones are another family.
+      _groupId = null;
+      await showSuccessOverlay(
+        context,
+        message: created == 1 ? '1 product added' : '$created products added',
+      );
     } else if (created > 0) {
       showInfoSnackBar(
         context,
-        '$created of ${combos.length} products added. Check the errors and try the rest again.',
+        '$created of ${todo.length} are added. '
+        '${productProvider.errorMessage ?? 'The others could not be saved.'} '
+        'Press once more for the other ${todo.length - created}.',
       );
     } else {
       showErrorSnackBar(
@@ -231,16 +274,19 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
           ResponsiveFormRow(
             stackedSpacing: 12,
             children: [
-              TextFormField(
-                controller: _costCtrl,
-                decoration: InputDecoration(
-                  labelText: 'You buy at',
-                  prefixText: '${Money.symbolOf(context)} ',
+              if (context.watch<AuthProvider>().currentUser?.seesCosts ?? false)
+                TextFormField(
+                  controller: _costCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'You buy at',
+                    prefixText: '${Money.symbolOf(context)} ',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  // "1,200" was saved as 0.
+                  inputFormatters: [priceInput],
                 ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-              ),
               TextFormField(
                 controller: _priceCtrl,
                 decoration: InputDecoration(
@@ -250,6 +296,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: [priceInput],
               ),
             ],
           ),
@@ -328,12 +375,19 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
         ],
       ),
     );
+    context.watch<ProductProvider>();
+    final taken = _taken;
+    final todo = combos.where((c) => _isNew(taken, c)).length;
     final button = ShimmerButton(
       label: _saving
-          ? 'Saving…'
+          ? '$_done of ${_done + todo}'
           : combos.isEmpty
           ? 'Add sizes and colours'
-          : 'Add ${combos.length} products',
+          : todo == 0
+          ? 'They are all in your products'
+          : todo == 1
+          ? 'Add 1 product'
+          : 'Add $todo products',
       icon: Icons.add_rounded,
       onPressed: _saving ? null : _generate,
     );
@@ -351,7 +405,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
             ? FormSides(
                 main: [about, const SizedBox(height: 14), kinds],
                 side: [
-                  _namesPanel(context, baseName, combos),
+                  _namesPanel(context, baseName, combos, taken),
                   const SizedBox(height: 14),
                   button,
                 ],
@@ -390,6 +444,13 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                             children: [
                               for (final c in combos)
                                 Chip(
+                                  avatar: _isNew(taken, c)
+                                      ? null
+                                      : Icon(
+                                          Icons.check_rounded,
+                                          size: 16,
+                                          color: AppTheme.success(context),
+                                        ),
                                   label: Text(
                                     VariantHelpers.variantSkuName(baseName, c),
                                     style: const TextStyle(fontSize: 12),
@@ -415,6 +476,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     BuildContext context,
     String baseName,
     List<Map<String, String>> combos,
+    Set<String> taken,
   ) {
     const most = 10;
     final quiet = TextStyle(fontSize: 13.5, color: AppTheme.textTer(context));
@@ -439,14 +501,21 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
           for (final c in combos.take(most))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Text(
-                VariantHelpers.variantSkuName(baseName, c),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.textPri(context),
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      VariantHelpers.variantSkuName(baseName, c),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.textPri(context),
+                      ),
+                    ),
+                  ),
+                  if (!_isNew(taken, c)) Text('is there', style: quiet),
+                ],
               ),
             ),
           if (combos.length > most)

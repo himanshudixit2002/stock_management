@@ -11,7 +11,9 @@ import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/stock_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/old_packs.dart';
 import '../../utils/price_change.dart';
 import '../../utils/product_hints.dart';
 import '../../utils/product_tidy.dart';
@@ -23,6 +25,7 @@ import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
 import '../pos/widgets/pos_ui.dart';
 import '../stock/widgets/stock_desk.dart' show DeskPanel;
+import 'widgets/old_packs_answer.dart';
 import 'widgets/price_sheet.dart';
 
 /// "Fix them one by one": one product, one question, the next product.
@@ -85,6 +88,27 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
         : task.product.copyWith(sellingPrice: value),
   );
 
+  Future<void> _answerOldPacks(TidyTask task, Future<bool> writing) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final products = context.read<ProductProvider>();
+    final saved = await writing;
+    if (!mounted) return;
+    if (saved) HapticFeedback.mediumImpact();
+    setState(() {
+      _saving = false;
+      if (saved) {
+        _fixed++;
+        _skipped.add(task.key);
+      } else {
+        _error = products.errorMessage ?? 'Could not save. Try again.';
+      }
+    });
+  }
+
   void _skip(TidyTask task) {
     HapticFeedback.selectionClick();
     setState(() {
@@ -103,7 +127,17 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
   Widget _body(BuildContext context) {
     final products = context.watch<ProductProvider>();
     final pricing = context.watch<SettingsProvider>().pricingEnabled;
-    final tidy = ProductTidy.of(products.analyticsProducts, pricing: pricing);
+    final costs = context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
+    final tidy = ProductTidy.of(
+      products.analyticsProducts,
+      pricing: pricing,
+      costs: costs,
+      categories: context.watch<CategoryProvider>().idsIfLoaded,
+      oldPacksGone: OldPacks.gone(
+        products.analyticsProducts,
+        context.watch<StockProvider>().allTransactions,
+      ),
+    );
     final left = [
       for (final t in tidy.tasks)
         if (!_skipped.contains(t.key)) t,
@@ -232,6 +266,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                       flex: 2,
                       child: Text(
                         switch (t.kind) {
+                          TidyKind.oldPacksGone => 'New price',
                           TidyKind.noPrice => 'No price',
                           TidyKind.noCost => 'No buying price',
                           TidyKind.belowCost => 'Below cost',
@@ -299,8 +334,9 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
   Widget _question(BuildContext context, TidyTask task) {
     final p = task.product;
     final symbol = Money.symbolOf(context);
+    final costs = context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
     final facts = [
-      if (task.kind != TidyKind.noCost && p.hasCost)
+      if (costs && task.kind != TidyKind.noCost && p.hasCost)
         'You bought it at ${Money.short(symbol, p.costPrice)}',
       if (task.kind == TidyKind.noCost && p.hasPrice)
         'You sell it at ${Money.short(symbol, p.sellingPrice)}',
@@ -308,6 +344,9 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
       if (p.quantity > 0) '${p.formatQuantity(p.quantity)} in the shop',
     ];
     final question = switch (task.kind) {
+      TidyKind.oldPacksGone =>
+        'The old packs should be finished. '
+            '${Money.short(symbol, p.nextPrice?.selling ?? 0)} from now?',
       TidyKind.noPrice => 'What do you sell it for?',
       TidyKind.noCost =>
         p.baseUnit == 'pcs'
@@ -363,6 +402,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                 ],
                 const SizedBox(height: 20),
                 Semantics(
+                  container: true,
                   header: true,
                   child: Text(
                     question,
@@ -378,6 +418,19 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                 const SizedBox(height: 14),
                 if (task.kind == TidyKind.noCategory)
                   _categories(context, task)
+                else if (task.kind == TidyKind.oldPacksGone)
+                  p.nextPrice == null
+                      ? const SizedBox.shrink()
+                      : OldPacksAnswer(
+                          product: p,
+                          saving: _saving,
+                          onStart: () =>
+                              _answerOldPacks(task, startNextPrice(context, p)),
+                          onLeft: (left) => _answerOldPacks(
+                            task,
+                            waitLonger(context, p, left),
+                          ),
+                        )
                 else
                   _PriceAnswer(
                     task: task,
@@ -493,7 +546,10 @@ class _PriceAnswerState extends State<_PriceAnswer> {
     final p = widget.task.product;
     final symbol = Money.symbolOf(context);
     final asksCost = widget.task.kind == TidyKind.noCost;
-    final ideas = asksCost ? <double>[] : priceIdeas(p.costPrice, mrp: p.mrp);
+    final cost = context.watch<AuthProvider>().currentUser?.seesCosts ?? false
+        ? p.costPrice
+        : 0.0;
+    final ideas = asksCost ? <double>[] : priceIdeas(cost, mrp: p.mrp);
     final typed = double.tryParse(_amount.text) ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -539,7 +595,7 @@ class _PriceAnswerState extends State<_PriceAnswer> {
         else
           EarningsLine(
             price: asksCost ? p.sellingPrice : typed,
-            cost: asksCost ? typed : p.costPrice,
+            cost: asksCost ? typed : cost,
             mrp: p.mrp,
             unit: p.baseUnit,
           ),

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -12,14 +13,18 @@ import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/models/vendor_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
+import 'package:stock_management/services/database_service.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/favorites_provider.dart';
+import 'package:stock_management/providers/price_history_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/purchase_order_provider.dart';
+import 'package:stock_management/providers/return_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 
+import '../../helpers/exact_firestore.dart';
 import '../../helpers/firebase_test_setup.dart';
 
 final shopDay = DateTime.now().subtract(const Duration(days: 40));
@@ -94,13 +99,12 @@ class _Auth extends AuthProvider {
 
 /// The real provider with its writes kept here instead of sent.
 class TestProducts extends ProductProvider {
-  TestProducts(List<ProductModel> items) {
+  TestProducts(List<ProductModel> items, {super.database}) {
     debugLoad(items);
   }
 
   final created = <(ProductModel, bool)>[];
   final updated = <ProductModel>[];
-  final patches = <Map<String, Map<String, Object?>>>[];
   final deleted = <String>[];
   String? failWith;
 
@@ -113,9 +117,6 @@ class TestProducts extends ProductProvider {
 
   @override
   Future<void> loadAnalytics({bool force = false}) async {}
-
-  @override
-  Future<void> refreshProductsByIds(Iterable<String> ids) async {}
 
   @override
   Future<String?> createProduct(
@@ -141,7 +142,11 @@ class TestProducts extends ProductProvider {
   }
 
   @override
-  Future<bool> deleteProduct(String productId) async {
+  Future<bool> deleteProduct(
+    String productId, {
+    required String userId,
+    required String userName,
+  }) async {
     if (failWith != null) return false;
     deleted.add(productId);
     debugLoad([
@@ -149,16 +154,6 @@ class TestProducts extends ProductProvider {
         if (p.id != productId) p,
     ]);
     return true;
-  }
-
-  @override
-  Future<int> patchProducts(
-    Map<String, Map<String, Object?>> changes, {
-    required String userId,
-    required String userName,
-  }) async {
-    patches.add(changes);
-    return changes.length;
   }
 }
 
@@ -304,14 +299,55 @@ class ProductTestApp {
     List<ProductModel>? items,
     TestProducts? products,
     List<StockTransactionModel> history = const [],
-    this.places = const ['Main'],
-    this.suppliers = const [],
-    this.buying = const [],
-    this.usualLimit = 10,
+    List<String> places = const ['Main', 'Second Warehouse Near The Station'],
+    List<VendorModel> suppliers = const [],
+    List<PurchaseOrderModel> buying = const [],
+    int usualLimit = 10,
     UserModel? user,
-  }) : products = products ?? TestProducts(items ?? shopProducts()),
-       stock = TestStock(history),
-       user = user ?? testOwner();
+  }) : this._(
+         ExactFirestore(),
+         items: items,
+         products: products,
+         history: history,
+         places: places,
+         suppliers: suppliers,
+         buying: buying,
+         usualLimit: usualLimit,
+         user: user ?? testOwner(),
+       );
+
+  ProductTestApp._(
+    this.db, {
+    required List<ProductModel>? items,
+    required TestProducts? products,
+    required List<StockTransactionModel> history,
+    required this.places,
+    required this.suppliers,
+    required this.buying,
+    required this.usualLimit,
+    required this.user,
+  }) : products =
+           products ??
+           TestProducts(
+             items ?? shopProducts(),
+             database: DatabaseService.on(db, companyId: 'c1'),
+           ),
+       stock = TestStock(history);
+
+  /// The database behind changes to many products. Empty until [store].
+  final ExactFirestore db;
+  CollectionReference<Map<String, dynamic>> col(String name) =>
+      db.collection('companies').doc('c1').collection(name);
+
+  /// Puts the products of the list into the database.
+  Future<void> store() async {
+    for (final p in products.analyticsProducts) {
+      await col('products').doc(p.id).set(p.toMap());
+    }
+  }
+
+  Future<Map<String, dynamic>> stored(String id) async =>
+      (await col('products').doc(id).get()).data()!;
 
   final TestProducts products;
   final TestStock stock;
@@ -359,7 +395,14 @@ class ProductTestApp {
           ChangeNotifierProvider<PurchaseOrderProvider>(
             create: (_) => _Buying(buying),
           ),
+          // Nothing waits here for a supplier's van.
+          ChangeNotifierProvider(create: (_) => ReturnProvider()),
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
+          ChangeNotifierProvider(
+            create: (_) => PriceHistoryProvider(
+              database: DatabaseService.on(db, companyId: 'c1'),
+            ),
+          ),
           ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ],
         child: MaterialApp(

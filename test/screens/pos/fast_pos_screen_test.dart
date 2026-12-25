@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/models/price_list_model.dart';
+import 'package:stock_management/providers/price_list_provider.dart';
+import 'package:stock_management/services/price_list_resolver.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/customer_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/models/user_model.dart';
-import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/pos/widgets/bill_panel.dart';
-import 'package:stock_management/screens/pos/widgets/pos_ui.dart';
-import 'package:stock_management/screens/pos/widgets/refund_sheet.dart';
-import 'package:stock_management/utils/sale_refund.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import 'pos_test_app.dart';
@@ -33,6 +32,36 @@ Future<void> _scan(
   }
   if (enter) await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await tester.pumpAndSettle();
+}
+
+/// Price lists that come at the second try: 10% off for Gupta Stores.
+class _LatePrices extends PriceListProvider {
+  bool _come = false;
+
+  @override
+  bool get loadFailed => !_come;
+
+  @override
+  List<PriceListModel> get lists => [
+    if (_come)
+      PriceListModel(
+        id: 'l',
+        name: 'Regulars',
+        defaultDiscountPercent: 10,
+        customerIds: const ['gupta'],
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+  ];
+
+  @override
+  PriceListResolver get resolver => PriceListResolver(lists);
+
+  @override
+  void initialize({required String companyId}) {
+    _come = true;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -247,6 +276,46 @@ void main() {
     expect(await app.stored('invoices'), isEmpty);
   });
 
+  testWidgets('special prices that did not come are not kept quiet', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    final prices = _LatePrices();
+    final app = PosTestApp(
+      prices: prices,
+      customers: [
+        CustomerModel(
+          id: 'gupta',
+          name: 'Gupta Stores',
+          phone: '9811100001',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    await app.pump(tester);
+    await tester.tap(_tile('Assam Tea').first);
+    await tester.pumpAndSettle();
+    // Nobody is promised anything yet.
+    expect(find.textContaining('special prices did not load'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('pos-customer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gupta Stores'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('right for Gupta Stores'), findsOneWidget);
+
+    // They come now: the bill that is open takes them.
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('special prices did not load'), findsNothing);
+    await tester.tap(find.byKey(const Key('pos-pay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-finish')));
+    await tester.pumpAndSettle();
+    expect((await app.stored('invoices')).single['grandTotal'], 36);
+  });
+
   testWidgets('a held bill makes room for the next customer', (tester) async {
     final app = PosTestApp();
     await app.pump(tester);
@@ -257,11 +326,33 @@ void main() {
     await tester.tap(find.byKey(const Key('pos-hold-confirm')));
     await tester.pumpAndSettle();
     expect(find.text('New bill'), findsOneWidget);
-    await tester.tap(find.text('1 held'));
+    await tester.tap(find.text('1 to finish'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Assam Tea'));
     await tester.pumpAndSettle();
     expect(find.text('1 item'), findsOneWidget);
+  });
+
+  testWidgets('on a phone the next customer starts at the shelf', (
+    tester,
+  ) async {
+    final app = PosTestApp();
+    await app.pump(tester, size: _phone);
+    await tester.tap(find.text('Assam Tea').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-open-bill')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-hold')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-hold-confirm')));
+    await tester.pumpAndSettle();
+    // The empty bill lay over the products.
+    expect(find.byTooltip('Back to products'), findsNothing);
+    expect(
+      find.text('Assam Tea waits under "Bills to finish"').hitTestable(),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 4));
   });
 
   testWidgets('something not in the list can be sold', (tester) async {
@@ -305,19 +396,15 @@ void main() {
     );
     await app.pump(tester);
     expect(
-      find.textContaining('not allowed to take stock out'),
+      find.textContaining('may not take goods out of stock'),
       findsOneWidget,
     );
   });
 
-  testWidgets('a paid bill can be refunded in part from recent bills', (
+  testWidgets('goods of a recent bill come back the same way as everywhere', (
     tester,
   ) async {
-    InvoiceModel? asked;
-    RefundQuote? taken;
-    String? how;
-    bool? back;
-    final now = DateTime(2026, 12, 23);
+    final now = DateTime.now();
     final paid = InvoiceModel(
       id: 's1',
       invoiceNumber: 'INV-0007',
@@ -341,59 +428,24 @@ void main() {
       createdAt: now,
       updatedAt: now,
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.lightTheme,
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async => asked = await showPosPanel<InvoiceModel>(
-                context,
-                builder: (_) => PosRefundSheet(
-                  invoice: paid,
-                  creditNotes: const [],
-                  symbol: '₹',
-                  onRefund:
-                      ({
-                        required quote,
-                        required method,
-                        required restock,
-                        required reason,
-                      }) async {
-                        taken = quote;
-                        how = method;
-                        back = restock;
-                        return paid;
-                      },
-                ),
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pos-refund-confirm')));
-    await tester.pumpAndSettle();
-    expect(find.text('Choose what is coming back.'), findsOneWidget);
-
-    for (var i = 0; i < 2; i++) {
-      await tester.ensureVisible(find.byKey(const Key('pos-refund-more-0')));
-      await tester.tap(find.byKey(const Key('pos-refund-more-0')));
+    Future<void> menu(PosTestApp app) async {
+      await app.pump(tester);
+      await tester.tap(find.byKey(const Key('pos-recent')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Actions for INV-0007'));
       await tester.pumpAndSettle();
     }
-    expect(find.text('Refund ₹80.00'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('pos-refund-restock')));
-    await tester.tap(find.byKey(const Key('pos-refund-restock')));
+
+    await menu(PosTestApp(bills: [paid]));
+    await tester.tap(find.text('Goods came back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pos-refund-confirm')));
+    expect(find.text('What came back?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('back-line-0')));
     await tester.pumpAndSettle();
-    expect(taken!.moneyBack, 80);
-    expect(how, 'upi');
-    expect(back, isFalse);
-    expect(asked, isNotNull);
+    // A till has room for both: the goods, and what becomes of the money.
+    expect(find.text('Take back, give ₹40 by UPI'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a product without a price asks for one', (tester) async {

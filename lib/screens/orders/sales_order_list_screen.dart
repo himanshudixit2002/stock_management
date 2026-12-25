@@ -63,7 +63,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewSalesOrders,
-      featureName: 'Sales Orders',
+      featureName: 'Customer orders',
       child: Builder(builder: _buildContent),
     );
   }
@@ -89,7 +89,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
-      title: 'Sales Orders',
+      title: 'Customer orders',
       body: Column(
         children: [
           if (errorMessage != null)
@@ -118,7 +118,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
               _buildFilterChip('All', null),
               _buildFilterChip('Draft', SOStatus.draft),
               _buildFilterChip('Confirmed', SOStatus.confirmed),
-              _buildFilterChip('Dispatched', SOStatus.dispatched),
+              _buildFilterChip('Sent', SOStatus.dispatched),
               _buildFilterChip('Delivered', SOStatus.delivered),
               _buildFilterChip('Cancelled', SOStatus.cancelled),
             ],
@@ -130,7 +130,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                 ? EmptyStateWidget(
                     icon: Icons.receipt_long_rounded,
                     title: allOrders.isEmpty
-                        ? 'No sales orders yet'
+                        ? 'No customer orders yet'
                         : 'Nothing found',
                     subtitle: allOrders.isEmpty
                         ? 'When a customer orders goods for later, write it '

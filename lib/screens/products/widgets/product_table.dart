@@ -109,7 +109,7 @@ class ProductTableHead extends StatelessWidget {
             padding: EdgeInsets.only(left: 12),
             child: SizedBox(
               width: ProductColumns.aboutWidth - 12,
-              child: _Heading('Category and brand'),
+              child: _Heading('Category and company'),
             ),
           ),
         SizedBox(

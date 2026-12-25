@@ -369,7 +369,7 @@ void main() {
       final back = talk.turns.whereType<NovaSays>().firstWhere(
         (t) => t.more.contains('pencil'),
       );
-      expect(back.text, 'Brands you sell: None.');
+      expect(back.text, 'Companies you sell: None.');
 
       // Without a GST number there is no GST: asked first, on a card.
       final bills = await open(
@@ -892,7 +892,7 @@ void main() {
     );
     talk.change(ShopOptions.byId('stock.places')!);
     await talk.answerList(['Godown'], ['Old shed']);
-    expect(shop.settings.locations, ['Godown', 'Main']);
+    expect(shop.settings.locations, ['Main', 'Godown']);
     expect(
       (await shop.saved())['locations'],
       unorderedEquals(['Main', 'Godown']),

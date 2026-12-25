@@ -260,6 +260,7 @@ class ConsoleSectionTitle extends StatelessWidget {
           children: [
             Expanded(
               child: Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   title,
@@ -310,6 +311,7 @@ class ConsoleCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Semantics(
+                    container: true,
                     header: true,
                     child: Text(
                       title,
@@ -506,7 +508,7 @@ class _ConsoleRowState extends State<ConsoleRow> {
   }
 }
 
-/// A handful of names. With commas between them "Pick, Pack & Ship" would be two.
+/// A handful of names. One of them may have a comma of its own.
 class ConsoleNames extends StatelessWidget {
   const ConsoleNames(this.names, {super.key});
 
@@ -1408,6 +1410,7 @@ class ConsoleEditorPart extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
+          container: true,
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),

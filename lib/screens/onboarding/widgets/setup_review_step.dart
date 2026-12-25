@@ -401,13 +401,13 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
           ),
           if (_plan.sizes.isNotEmpty)
             _LabelEditor(
-              title: 'Sizes',
+              title: 'Sizes or types',
               labels: _plan.sizes,
               onChanged: (v) => widget.onChanged(_plan.copyWith(sizes: v)),
             ),
           if (_plan.brands.isNotEmpty)
             _LabelEditor(
-              title: 'Brands',
+              title: 'Companies',
               labels: _plan.brands,
               onChanged: (v) => widget.onChanged(_plan.copyWith(brands: v)),
             ),

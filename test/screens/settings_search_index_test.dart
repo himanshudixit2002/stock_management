@@ -83,7 +83,7 @@ void main() {
         accent: SettingsCatalog.leaves.first.accent,
         destination: SettingsCatalog.leaves.first.destination,
       );
-      expect(breadcrumbFor(leaf), 'Import, export and tools');
+      expect(breadcrumbFor(leaf), 'Lists and tools');
     });
   });
 

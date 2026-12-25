@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'feature_map.dart';
 import 'permissions.dart';
 import 'routes.dart';
 import 'theme.dart';
@@ -54,10 +55,10 @@ class HomeActionsRegistry {
   static final List<HomeAction> allActions = [
     HomeAction(
       id: 'stockIn',
-      label: 'Stock In',
-      icon: Icons.add_circle_rounded,
+      label: 'Goods came in',
+      icon: Icons.local_shipping_rounded,
       gradient: AppTheme.successGradient,
-      route: AppRoutes.stockIn,
+      route: AppRoutes.goodsIn,
       permissionKey: AppPermissions.stockIn,
     ),
     HomeAction(
@@ -69,8 +70,16 @@ class HomeActionsRegistry {
       permissionKey: AppPermissions.addProducts,
     ),
     HomeAction(
+      id: 'whereIsIt',
+      label: 'Where is it?',
+      icon: Icons.pin_drop_rounded,
+      gradient: AppTheme.primaryGradient,
+      route: AppRoutes.whereIsIt,
+      permissionKey: AppPermissions.viewProducts,
+    ),
+    HomeAction(
       id: 'stockOut',
-      label: 'Stock Out',
+      label: 'Goods went out',
       icon: Icons.remove_circle_rounded,
       gradient: AppTheme.primaryGradient,
       route: AppRoutes.stockOut,
@@ -86,8 +95,9 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'transfer',
-      label: 'Transfer',
-      icon: Icons.swap_horiz_rounded,
+      // Its whole name does not fit under a block.
+      label: 'To another place',
+      icon: Icons.outbox_rounded,
       gradient: AppTheme.indigoGradient,
       route: AppRoutes.stockTransfer,
       permissionKey: AppPermissions.transfer,
@@ -102,39 +112,31 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'hold',
-      label: 'Keep stock aside',
-      icon: Icons.pause_circle_rounded,
+      label: 'Keep for someone',
+      icon: Icons.loyalty_rounded,
       gradient: AppTheme.warningGradient,
       route: AppRoutes.stockHold,
       permissionKey: AppPermissions.holdStock,
     ),
     HomeAction(
-      id: 'release',
-      label: 'Free or send',
-      icon: Icons.play_circle_rounded,
-      gradient: AppTheme.successGradient,
-      route: AppRoutes.stockRelease,
-      permissionKey: AppPermissions.releaseStock,
-    ),
-    HomeAction(
       id: 'holds',
       label: 'Kept aside',
-      icon: Icons.lock_clock_rounded,
+      icon: Icons.sell_rounded,
       gradient: AppTheme.indigoGradient,
       route: AppRoutes.stockHolds,
       permissionKey: AppPermissions.viewStockHolds,
     ),
     HomeAction(
       id: 'purchaseOrders',
-      label: 'Purchase Orders',
-      icon: Icons.receipt_long,
+      label: 'To buy',
+      icon: Icons.shopping_cart_rounded,
       gradient: AppTheme.primaryGradient,
       route: AppRoutes.purchaseOrders,
       permissionKey: AppPermissions.viewPurchaseOrders,
     ),
     HomeAction(
       id: 'salesOrders',
-      label: 'Sales Orders',
+      label: 'Customer orders',
       icon: Icons.local_shipping,
       gradient: AppTheme.successGradient,
       route: AppRoutes.salesOrders,
@@ -165,14 +167,6 @@ class HomeActionsRegistry {
       permissionKey: AppPermissions.manageBatches,
     ),
     HomeAction(
-      id: 'reorder',
-      label: 'Buy again',
-      icon: Icons.shopping_cart_checkout,
-      gradient: AppTheme.dangerGradient,
-      route: AppRoutes.reorderSuggestions,
-      permissionKey: AppPermissions.viewReorderSuggestions,
-    ),
-    HomeAction(
       id: 'stockForecast',
       label: 'How long stock lasts',
       icon: Icons.trending_up,
@@ -190,7 +184,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'dashboard',
-      label: 'Dashboard',
+      label: 'My shelves',
       icon: Icons.dashboard_rounded,
       gradient: AppTheme.heroGradient,
       route: AppRoutes.dashboard,
@@ -198,7 +192,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'lowStock',
-      label: 'Low Stock',
+      label: 'Low stock',
       icon: Icons.warning_amber_rounded,
       gradient: AppTheme.warningGradient,
       route: AppRoutes.lowStock,
@@ -206,7 +200,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'barcodeScanner',
-      label: 'Barcode Scanner',
+      label: 'Scan a code',
       icon: Icons.qr_code_scanner,
       gradient: AppTheme.indigoGradient,
       route: AppRoutes.barcodeScanner,
@@ -242,7 +236,8 @@ class HomeActionsRegistry {
   ];
 
   static HomeAction? getById(String id) {
-    final idx = allActions.indexWhere((a) => a.id == id);
+    final now = FeatureMap.nowCalled(id);
+    final idx = allActions.indexWhere((a) => a.id == now);
     return idx == -1 ? null : allActions[idx];
   }
 }

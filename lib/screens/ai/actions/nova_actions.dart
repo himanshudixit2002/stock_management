@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,14 +6,16 @@ import '../../../models/audit_log_model.dart';
 import '../../../models/category_model.dart';
 import '../../../models/customer_model.dart';
 import '../../../models/expense_model.dart';
-import '../../../models/invoice_model.dart';
-import '../../../models/price_history_model.dart';
-import '../../../models/product_model.dart';
+import '../../../models/khata_model.dart';
 import '../../../models/vendor_model.dart';
+import '../../../services/change_book.dart';
 import '../../../services/database_service.dart';
+import '../../../services/khata_service.dart';
 import '../../../services/rag_api_service.dart';
+import '../../../services/shop_money.dart' show payWayOf;
 import '../../../utils/currency.dart';
 import '../../../utils/error_helpers.dart';
+import '../../../utils/parse_helpers.dart';
 
 /// What came of carrying out a card.
 class NovaOutcome {
@@ -77,9 +78,20 @@ class NovaActionRunner {
     required this.userId,
     required this.userName,
     this.symbol = Money.fallbackSymbol,
-  });
+    KhataService? khata,
+    ChangeBook? changes,
+  }) : _khata = khata,
+       _givenChanges = changes;
 
   final DatabaseService _db;
+  final KhataService? _khata;
+  final ChangeBook? _givenChanges;
+
+  /// The book of the pages Change prices and Change together: what Nova changed
+  /// stands in What was changed too, and can be put back any day.
+  late final ChangeBook _changes =
+      _givenChanges ??
+      ChangeBook(companyId: _db.companyId, firestore: _db.firestore);
   final String userId;
   final String userName;
   final String symbol;
@@ -182,40 +194,56 @@ class NovaActionRunner {
   // Money
   // ---------------------------------------------------------------------------
 
+  /// The same slip as "Take money" makes: in the khata, in the day's money, and
+  /// it can be taken back.
   Future<NovaOutcome> _recordPayment(Map<String, dynamic> args) async {
-    final customer = _text(args['customer']);
     final parts = _rows(args['allocations']);
-    var recorded = 0.0;
-    for (final part in parts) {
-      final amount = _double(part['amount']);
-      try {
-        await _db.recordPaymentOnInvoice(
-          _text(part['invoice_id']),
-          PaymentRecord(
-            id: const Uuid().v4(),
-            amount: amount,
-            date: DateTime.now(),
-            method: _text(args['method']),
-            notes: 'Recorded with Nova',
-          ),
-        );
-        recorded += amount;
-      } catch (e) {
-        final why = friendlyError(e, fallback: 'it was not allowed.');
-        if (recorded == 0) {
-          return NovaOutcome.failed('Nothing was recorded: $why');
-        }
-        return NovaOutcome.failed(
-          'I recorded **${_money(recorded)}**, then stopped at '
-          '**${_text(part['invoice_number'])}**: $why',
-          wroteSome: true,
-        );
-      }
+    final ids = [for (final part in parts) _text(part['invoice_id'])];
+    final bill = ids.isEmpty ? null : await _db.getInvoiceById(ids.first);
+    if (bill == null) {
+      return const NovaOutcome.failed(
+        'Nothing was recorded: the bill is not there any more.',
+      );
     }
-    final left = _double(args['owed_after']);
+    final khata = _khata ?? KhataService(companyId: _db.companyId);
+    final actor = KhataActor(userId: userId, userName: userName);
+    final ReceiptModel slip;
+    try {
+      slip = await khata.takeMoney(
+        TakeMoney(
+          receiptId: const Uuid().v4(),
+          party: KhataParty.ofBill(bill),
+          ways: [
+            MoneyWay(
+              _text(args['method']),
+              parts.fold(0, (sum, part) => sum + _double(part['amount'])),
+            ),
+          ],
+          openBillIds: ids,
+          // The bill the card names is the one that is meant.
+          first: ids.first,
+          takenBy: actor,
+          at: DateTime.now(),
+          note: 'Recorded with Nova',
+        ),
+        actor: actor,
+      );
+    } catch (e) {
+      final why = friendlyError(e, fallback: 'it was not allowed.');
+      return NovaOutcome.failed('Nothing was recorded: $why');
+    }
+    final left = slip.owedAfter;
     return NovaOutcome(
-      'Recorded **${_money(recorded)}** from **$customer**. '
-      '${left > 0 ? 'They still owe **${_money(left)}**.' : 'They owe nothing now.'}',
+      'Recorded **${_money(slip.amount)}** from **${slip.partyName}**. '
+      '${left > 0
+          ? 'They still owe **${_money(left)}**.'
+          : left < 0
+          ? 'All clear, and **${_money(-left)}** is kept for them.'
+          : 'They owe nothing now.'}',
+      undo: () async {
+        await khata.takeBack(receiptId: slip.id, actor: actor);
+        return const NovaOutcome('Taken back. It does not count any more.');
+      },
     );
   }
 
@@ -236,6 +264,11 @@ class NovaActionRunner {
         expenseDate: now,
         paidAt: paid ? now : null,
         notes: category == ExpenseCategory.other ? '' : label,
+        // Cash paid in a shop comes out of the drawer. In Expenses it can be said
+        // that it did not.
+        fromDrawer: paid && payWayOf(_text(args['method'])) == 'cash'
+            ? true
+            : null,
         createdBy: userId,
         createdByName: userName,
         createdAt: now,
@@ -344,50 +377,50 @@ class NovaActionRunner {
   // Products
   // ---------------------------------------------------------------------------
 
-  Map<String, Object?> _stamp(Map<String, Object?> fields) => {
-    ...fields,
-    'updatedAt': Timestamp.now(),
-    'updatedBy': userId,
-    'updatedByName': userName,
-  };
-
-  Future<Map<String, ProductModel>> _read(
-    List<Map<String, dynamic>> rows,
-  ) async {
-    final found = await Future.wait([
-      for (final row in rows) _db.getProduct(_text(row['product_id'])),
-    ]);
-    return {for (final p in found.nonNulls) p.id: p};
-  }
-
   Future<NovaOutcome> _changePrice(Map<String, dynamic> args) async {
     final field = _text(args['field']) == 'costPrice'
         ? 'costPrice'
         : 'sellingPrice';
-    double priceOf(ProductModel p) =>
-        field == 'costPrice' ? p.costPrice : p.sellingPrice;
-
-    final rows = _rows(args['changes']);
-    final now = await _read(rows);
-    // The card promised "28 → 30". If someone has changed it to 29 since, that
-    // promise no longer holds, so that one is left for a person to look at.
-    final good = [
-      for (final row in rows)
-        if (now[row['product_id']] case final p?
-            when (priceOf(p) - _double(row['from'])).abs() < 0.005)
-          row,
-    ];
+    final rows = {
+      for (final row in _rows(args['changes'])) _text(row['product_id']): row,
+    };
+    final done = await _changes.change(
+      kind: field == 'costPrice' ? ChangeKind.costs : ChangeKind.prices,
+      title: rows.length == 1
+          ? '${_text(rows.values.first['name'])}, by Nova'
+          : 'New prices, by Nova',
+      productIds: rows.keys,
+      next: (id, now) {
+        // The card promised "28 → 30". If someone has changed it to 29 since,
+        // that promise no longer holds, so that one is left for a person to
+        // look at.
+        final row = rows[id]!;
+        return (safeDouble(now[field]) - _double(row['from'])).abs() < 0.005
+            ? {field: _double(row['to'])}
+            : null;
+      },
+      userId: userId,
+      userName: userName,
+    );
+    final good = [for (final id in done.changed.keys) rows[id]!];
     final moved = rows.length - good.length;
     if (good.isEmpty) {
       return NovaOutcome.failed(
         rows.length == 1
-            ? 'The price of **${_text(rows.first['name'])}** changed after I showed you this, so I did '
+            ? 'The price of **${_text(rows.values.first['name'])}** changed after I showed you this, so I did '
                   'not touch it. Ask me again.'
             : 'Those prices changed after I showed you this, so I did not touch '
                   'them. Ask me again.',
       );
     }
-    await _write(good, field, 'from', 'to');
+    if (done.interrupted != null) {
+      return NovaOutcome.failed(
+        'Only **${good.length} of ${rows.length} prices** were changed, then '
+        'the connection broke. You can put them back in *What was changed*, or '
+        'ask me again for the rest.',
+        wroteSome: true,
+      );
+    }
     final one = good.first;
     return NovaOutcome(
       (good.length == 1
@@ -398,50 +431,26 @@ class NovaActionRunner {
               ? ''
               : ' I left $moved alone because ${moved == 1 ? 'its' : 'their'} '
                     'price had changed since.'),
-      productIds: [for (final r in good) _text(r['product_id'])],
+      productIds: done.changed.keys.toList(),
       undo: () async {
-        await _write(good, field, 'to', 'from');
+        final back = await _putBack(done);
         return NovaOutcome(
-          good.length == 1
+          back.changedSince > 0
+              ? 'Put ${back.changed.length} back. ${back.changedSince} got '
+                    'another price since, so I left '
+                    '${back.changedSince == 1 ? 'it' : 'them'}.'
+              : good.length == 1
               ? '**${_text(one['name'])}** is back to '
                     '**${_money(_double(one['from']))}**.'
               : 'Put all ${good.length} prices back.',
-          productIds: [for (final r in good) _text(r['product_id'])],
+          productIds: done.changed.keys.toList(),
         );
       },
     );
   }
 
-  Future<void> _write(
-    List<Map<String, dynamic>> rows,
-    String field,
-    String from,
-    String to,
-  ) async {
-    await _db.patchProducts({
-      for (final r in rows)
-        _text(r['product_id']): _stamp({field: _double(r[to])}),
-    });
-    for (final r in rows) {
-      try {
-        await _db.addPriceHistory(
-          PriceHistoryModel(
-            id: '',
-            productId: _text(r['product_id']),
-            productName: _text(r['name']),
-            field: field,
-            oldValue: _double(r[from]),
-            newValue: _double(r[to]),
-            changedBy: userId,
-            changedByName: userName,
-            timestamp: DateTime.now(),
-          ),
-        );
-      } catch (e) {
-        debugPrint('Nova: price history not written: $e');
-      }
-    }
-  }
+  Future<ChangeOutcome> _putBack(ChangeOutcome done) =>
+      _changes.putBack(done.id!, userId: userId, userName: userName);
 
   Future<NovaOutcome> _setSupplier(Map<String, dynamic> args) async {
     final wanted = _text(args['supplier']);
@@ -457,10 +466,7 @@ class NovaActionRunner {
     return _repoint(
       _rows(args['products']),
       to: {'preferredVendorId': vendor.id, 'preferredVendorName': vendor.name},
-      back: (p) => {
-        'preferredVendorId': p.preferredVendorId,
-        'preferredVendorName': p.preferredVendorName,
-      },
+      title: (what) => '$what from ${vendor.name}',
       done: (what) => '**${vendor.name}** now supplies $what.',
     );
   }
@@ -476,7 +482,7 @@ class NovaActionRunner {
     return _repoint(
       _rows(args['products']),
       to: {'categoryId': category.id, 'categoryName': category.name},
-      back: (p) => {'categoryId': p.categoryId, 'categoryName': p.categoryName},
+      title: (what) => '$what to ${category.name}',
       done: (what) => 'Moved $what to **${category.name}**.',
     );
   }
@@ -486,29 +492,41 @@ class NovaActionRunner {
   Future<NovaOutcome> _repoint(
     List<Map<String, dynamic>> rows, {
     required Map<String, Object?> to,
-    required Map<String, Object?> Function(ProductModel) back,
+    required String Function(String what) title,
     required String Function(String what) done,
   }) async {
-    final before = await _read(rows);
-    if (before.isEmpty) {
+    final names = {
+      for (final row in rows) _text(row['product_id']): _text(row['name']),
+    };
+    final changed = await _changes.change(
+      kind: ChangeKind.together,
+      title: title(
+        names.length == 1 ? names.values.first : '${names.length} products',
+      ),
+      productIds: names.keys,
+      next: (_, _) => to,
+      userId: userId,
+      userName: userName,
+    );
+    final there = names.length - changed.gone;
+    if (there <= 0) {
       return const NovaOutcome.failed('Those products are no longer there.');
     }
-    final what = before.length == 1
-        ? '**${before.values.first.name}**'
-        : '**${before.length} products**';
-    await _db.patchProducts({for (final id in before.keys) id: _stamp(to)});
+    final what = there == 1
+        ? '**${names[changed.changed.keys.firstOrNull] ?? names.values.first}**'
+        : '**$there products**';
     return NovaOutcome(
       done(what),
-      productIds: before.keys.toList(),
-      undo: () async {
-        await _db.patchProducts({
-          for (final p in before.values) p.id: _stamp(back(p)),
-        });
-        return NovaOutcome(
-          'Put $what back as before.',
-          productIds: before.keys.toList(),
-        );
-      },
+      productIds: changed.changed.keys.toList(),
+      undo: changed.changed.isEmpty
+          ? null
+          : () async {
+              await _putBack(changed);
+              return NovaOutcome(
+                'Put $what back as before.',
+                productIds: changed.changed.keys.toList(),
+              );
+            },
     );
   }
 

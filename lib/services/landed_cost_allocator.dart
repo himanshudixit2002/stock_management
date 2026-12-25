@@ -44,9 +44,7 @@ class LandedCostAllocator {
     }
 
     final rounded = totals.map(_round).toList();
-    final chargeTotal = _round(
-      charges.fold(0.0, (acc, c) => acc + c.amount),
-    );
+    final chargeTotal = _round(charges.fold(0.0, (acc, c) => acc + c.amount));
     final allocated = _round(rounded.fold(0.0, (acc, v) => acc + v));
     final residue = _round(chargeTotal - allocated);
     if (residue != 0) {
@@ -67,9 +65,7 @@ class LandedCostAllocator {
   ) {
     switch (basis) {
       case AllocationBasis.value:
-        return [
-          for (final l in lines) l.baseValue > 0 ? l.baseValue : 0.0,
-        ];
+        return [for (final l in lines) l.baseValue > 0 ? l.baseValue : 0.0];
       case AllocationBasis.quantity:
         return [
           for (final l in lines) l.quantity > 0 ? l.quantity.toDouble() : 0.0,
@@ -116,8 +112,7 @@ class LandedCostAllocator {
     }
 
     return [
-      for (final productId in order)
-        _changeFor(productId, grouped[productId]!),
+      for (final productId in order) _changeFor(productId, grouped[productId]!),
     ];
   }
 

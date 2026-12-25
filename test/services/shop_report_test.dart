@@ -137,6 +137,25 @@ ShopReport report(
 );
 
 void main() {
+  test('goods that went back, into a hamper or a repair were not sold', () {
+    // Ten cups called off with the supplier stood here as a sale of 100.
+    final r = report(
+      [
+        bill('0007', [line('a', 5)]),
+      ],
+      stock: [
+        out('a', 5, reason: 'INV #INV-0007'),
+        out('a', 10, reason: 'Cancelled PO #a1b2c3'),
+        out('a', 4, reason: 'Assembly build — Gift hamper'),
+        out('a', 1, reason: 'Service job SJ-12'),
+        out('a', 2, reason: 'Used in the shop'),
+        out('b', 3, reason: 'Sold'),
+      ],
+    );
+    expect(r.withoutBill, 30);
+    expect(r.sold, 50);
+  });
+
   test('goods kept aside for a bill are not counted again as unbilled', () {
     final sale = bill('0007', [line('a', 5)]);
     final r = report(

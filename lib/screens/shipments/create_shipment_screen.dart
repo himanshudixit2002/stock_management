@@ -11,6 +11,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/sales_order_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
+import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
@@ -61,9 +62,8 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
       if (companyId.isNotEmpty) {
         context.read<ShipmentProvider>().initialize(companyId: companyId);
       }
-      final locations = context.read<SettingsProvider>().locations;
       setState(() {
-        _location = locations.isNotEmpty ? locations.first : 'Main';
+        _location = defaultStockLocation(context.read<SettingsProvider>());
       });
       final preselected = widget.salesOrderId;
       if (preselected != null && preselected.isNotEmpty) {
@@ -154,7 +154,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     if (orders.isEmpty) {
       showInfoSnackBar(
         context,
-        'No confirmed sales orders have anything left to send.',
+        'No confirmed customer orders have anything left to send.',
       );
       return;
     }
@@ -173,7 +173,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final order = _order;
     if (order == null) {
-      showErrorSnackBar(context, 'Choose the sales order being shipped.');
+      showErrorSnackBar(context, 'Choose the customer order being shipped.');
       return;
     }
     final lines = _lines.where((l) => l.orderedQuantity > 0).toList();
@@ -364,7 +364,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
               index: 0,
               children: [
                 OrderPickField(
-                  label: 'Sales order',
+                  label: 'Customer order',
                   icon: Icons.receipt_long_rounded,
                   name: order == null ? '' : SalesOrderCard.nameOf(order),
                   detail: order == null ? '' : _orderWords(order),
@@ -457,7 +457,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
   Widget _buildOrderField(SalesOrderModel? order) {
     final orders = _shippable(context.watch<SalesOrderProvider>());
     return OrderFindField(
-      label: 'Sales order',
+      label: 'Customer order',
       icon: Icons.receipt_long_rounded,
       hint: orders.isEmpty
           ? 'No confirmed order has anything left to send'

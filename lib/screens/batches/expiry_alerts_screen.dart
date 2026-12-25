@@ -35,7 +35,7 @@ class ExpiryAlertsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewExpiryAlerts,
-      featureName: 'Expiry Alerts',
+      featureName: 'Expiring soon',
       child: Builder(builder: _buildContent),
     );
   }
@@ -53,7 +53,7 @@ class ExpiryAlertsScreen extends StatelessWidget {
             title: const AppBarTitleRow(
               icon: Icons.warning_amber_rounded,
               color: AppTheme.warningColor,
-              title: 'Expiry Alerts',
+              title: 'Expiring soon',
             ),
             bottom: TabBar(
               // On a wide screen they would stand a hand's width apart.
@@ -146,8 +146,8 @@ class _ExpiryTab extends StatelessWidget {
               head: _summary(context, expired.length, expiring.length),
               records: combined,
               idOf: (batch) => batch.id,
-              columns: batchColumns(context, combined),
-              card: (_, batch) => BatchCard(batch: batch),
+              columns: batchColumns(context, combined, canGoBack: true),
+              card: (_, batch) => BatchCard(batch: batch, canGoBack: true),
             )
           : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -159,7 +159,7 @@ class _ExpiryTab extends StatelessWidget {
                   padding: EdgeInsets.only(bottom: index == 0 ? 12 : 8),
                   child: index == 0
                       ? _summary(context, expired.length, expiring.length)
-                      : BatchCard(batch: combined[index - 1]),
+                      : BatchCard(batch: combined[index - 1], canGoBack: true),
                 ),
               ),
             ),

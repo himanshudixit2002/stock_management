@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/purchase_order_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/vendor_model.dart';
-import 'package:stock_management/screens/inventory/reorder_suggestions_screen.dart';
+import 'package:stock_management/screens/buying/slip_screen.dart';
+import 'package:stock_management/screens/buying/to_buy_screen.dart';
 import 'package:stock_management/screens/inventory/stock_forecast_screen.dart';
-import 'package:stock_management/screens/orders/create_purchase_order_screen.dart';
 import 'package:stock_management/screens/products/product_detail_screen.dart';
 import 'package:stock_management/services/stock_plan.dart';
 import 'package:stock_management/utils/date_formats.dart';
@@ -94,14 +93,17 @@ Future<ProductPlan> _planIn(
   return plan;
 }
 
-/// How many "Buy again" says to buy, of the only product on it.
+/// How many the slip of the supplier asks for, of the only product on it.
 int _toBuy(WidgetTester tester) {
-  final box = find.ancestor(
-    of: find.text('to buy'),
-    matching: find.byType(Column),
+  final line = find.ancestor(
+    of: find.text('Glucose Biscuits'),
+    matching: find.byType(SlipEditLine),
   );
-  final number = find.descendant(of: box.first, matching: find.byType(Text));
-  return int.parse(tester.widget<Text>(number.first).data!);
+  final number = find.descendant(
+    of: line,
+    matching: find.textContaining(' pcs'),
+  );
+  return int.parse(tester.widget<Text>(number).data!.split(' ').first);
 }
 
 /// Every page goes by the one plan of the shop, so a product cannot last four
@@ -111,14 +113,13 @@ void main() {
 
   final until = AppDates.of('d MMM').format(_day(-4));
 
-  testWidgets('its page says what "Buy again" says', (tester) async {
+  testWidgets('its page says what the list to buy says', (tester) async {
     final app = _shop();
-    await app.pump(tester, const ReorderSuggestionsScreen());
+    await app.pump(tester, const SlipScreen(supplierId: 'v1'));
     expect(
       find.text('5 left, limit 10. 3 on the way. Sells about 1 a day.'),
       findsOneWidget,
     );
-    expect(find.text('Lasts 4 days'), findsOneWidget);
     final many = _toBuy(tester);
     expect(many, greaterThan(5));
 
@@ -144,37 +145,22 @@ void main() {
     expect(find.text('until $until'), findsOneWidget);
   });
 
-  testWidgets('a new order and the text to the supplier ask for as many', (
+  testWidgets('the slip and the text to the supplier ask for as many', (
     tester,
   ) async {
-    final sent = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('dev.fluttercommunity.plus/share'),
-      (call) async {
-        sent.add((call.arguments as Map)['text'] as String);
-        return 'sent';
-      },
-    );
     final app = _shop();
-    await app.pump(tester, const ReorderSuggestionsScreen());
-    final many = _toBuy(tester);
-
     await app.pump(
       tester,
-      const CreatePurchaseOrderScreen(),
+      const SlipScreen(supplierId: 'v1'),
       size: const Size(390, 2400),
     );
-    await tester.tap(find.text('Fill with low stock items'));
-    await tester.pumpAndSettle();
-    expect(find.text('Glucose Biscuits'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, '$many'), findsOneWidget);
-
-    await app.pump(tester, ProductDetailScreen(product: _biscuits));
-    await tester.tap(find.text('Ask the supplier on WhatsApp'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
-    expect(sent.single, contains('Please reorder $many pcs.'));
+    final many = _toBuy(tester);
+    expect(
+      find.textContaining('1. Glucose Biscuits - $many pcs'),
+      findsOneWidget,
+    );
+    await app.pump(tester, const ToBuyScreen());
+    expect(find.text('$many pcs'), findsOneWidget);
   });
 
   testWidgets('one that has not loaded with the others has the same plan', (

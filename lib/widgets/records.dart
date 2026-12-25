@@ -233,49 +233,51 @@ class _RecordsState<T> extends State<Records<T>> {
             padding: EdgeInsets.fromLTRB(side, 0, side, 12),
             sliver: SliverToBoxAdapter(child: head),
           ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            side,
-            0,
-            side,
-            24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          sliver: DecoratedSliver(
-            decoration: BoxDecoration(
-              color: AppTheme.card(context),
-              borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-              border: Border.fromBorderSide(edge),
+        // The head of a table with nothing in it says nothing.
+        if (rows.isNotEmpty)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              side,
+              0,
+              side,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                PinnedHeaderSliver(
-                  child: _Head<T>(
-                    columns: columns,
-                    by: _by,
-                    down: _down,
-                    onSort: _sort,
-                  ),
-                ),
-                SliverList.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) {
-                    final (record, id) = rows[i];
-                    if (record == null) return _GroupRow(id);
-                    return _Row<T>(
-                      key: ValueKey(id),
-                      record: record,
-                      id: id,
+            sliver: DecoratedSliver(
+              decoration: BoxDecoration(
+                color: AppTheme.card(context),
+                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+                border: Border.fromBorderSide(edge),
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  PinnedHeaderSliver(
+                    child: _Head<T>(
                       columns: columns,
-                      height: widget.rowHeight,
-                      last: i == rows.length - 1,
-                      onOpen: onOpen == null ? null : () => onOpen(record),
-                    );
-                  },
-                ),
-              ],
+                      by: _by,
+                      down: _down,
+                      onSort: _sort,
+                    ),
+                  ),
+                  SliverList.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (context, i) {
+                      final (record, id) = rows[i];
+                      if (record == null) return _GroupRow(id);
+                      return _Row<T>(
+                        key: ValueKey(id),
+                        record: record,
+                        id: id,
+                        columns: columns,
+                        height: widget.rowHeight,
+                        last: i == rows.length - 1,
+                        onOpen: onOpen == null ? null : () => onOpen(record),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
         if (widget.foot case final foot?) SliverToBoxAdapter(child: foot),
       ],
     );

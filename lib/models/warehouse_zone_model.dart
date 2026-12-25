@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 class WarehouseZoneModel {
   final String id;
@@ -29,7 +30,7 @@ class WarehouseZoneModel {
   factory WarehouseZoneModel.fromMap(Map<String, dynamic> map, String docId) {
     return WarehouseZoneModel(
       id: docId,
-      locationName: safeString(map['locationName']),
+      locationName: PlaceNames.now.of(safeString(map['locationName'])),
       zoneName: safeString(map['zoneName']),
       binCode: safeString(map['binCode']),
       description: safeString(map['description']),

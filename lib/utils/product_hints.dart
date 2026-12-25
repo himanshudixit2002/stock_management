@@ -54,14 +54,17 @@ List<ProductModel> productsLike(
   return [for (final f in found.take(limit)) f.$1];
 }
 
-/// Everyday goods, and what the category they go in is usually called.
+/// Everyday goods: the shelf they stand on, what stands there, and what else a
+/// shop calls that shelf.
 ///
-/// Only for a first guess: on the first day there is nothing to learn from, and
-/// that is when every product still has to be put somewhere. The names on the
-/// right include the starter categories of each kind of shop.
-const _usual = <(Set<String>, Set<String>)>[
+/// Only for a first guess. On the first day there is nothing to learn from, and
+/// that is when every product still has to be put somewhere. The names of the
+/// shelves are the starter categories of the shops (`shop_type_presets.dart`);
+/// what they were called before is among the others, since shops go on using it.
+const _usual = <({String shelf, Set<String> goods, Set<String> alsoCalled})>[
   (
-    {
+    shelf: 'Atta & dal',
+    goods: {
       'salt',
       'sugar',
       'rice',
@@ -72,39 +75,75 @@ const _usual = <(Set<String>, Set<String>)>[
       'maida',
       'besan',
       'suji',
+      'sooji',
       'rava',
       'poha',
-      'oil',
-      'ghee',
-      'masala',
-      'spice',
-      'haldi',
-      'mirch',
-      'jeera',
       'wheat',
       'rajma',
       'chana',
       'chawal',
       'namak',
       'chini',
+      'cheeni',
       'gur',
       'jaggery',
+      'moong',
+      'toor',
+      'urad',
+      'masoor',
+      'basmati',
       'aashirvaad',
-      'fortune',
-      'saffola',
-      'everest',
-      'mdh',
+      'sabudana',
       'आटा',
       'चावल',
       'दाल',
       'नमक',
       'चीनी',
-      'तेल',
     },
-    {'staples', 'staple', 'grocery', 'ration', 'grains', 'masala', 'spices'},
+    alsoCalled: {
+      'staples',
+      'staple',
+      'grocery',
+      'groceries',
+      'ration',
+      'grains',
+      'grain',
+      'kirana',
+    },
   ),
   (
-    {
+    shelf: 'Oil & masala',
+    goods: {
+      'oil',
+      'ghee',
+      'masala',
+      'spice',
+      'haldi',
+      'turmeric',
+      'mirch',
+      'chilli',
+      'jeera',
+      'dhaniya',
+      'coriander',
+      'elaichi',
+      'hing',
+      'mustard',
+      'fortune',
+      'saffola',
+      'dhara',
+      'sundrop',
+      'everest',
+      'mdh',
+      'catch',
+      'तेल',
+      'मसाला',
+      'घी',
+    },
+    alsoCalled: {'staples', 'staple', 'grocery', 'ration', 'spices', 'spice'},
+  ),
+  (
+    shelf: 'Biscuits & namkeen',
+    goods: {
       'biscuit',
       'biscuits',
       'cookie',
@@ -131,16 +170,21 @@ const _usual = <(Set<String>, Set<String>)>[
       'lays',
       'bingo',
       'haldiram',
+      'haldirams',
       'yippee',
       'cadbury',
       'kitkat',
       'munch',
+      'pasta',
+      'mixture',
       'बिस्कुट',
+      'नमकीन',
     },
-    {'snacks', 'snack', 'biscuits', 'confectionery', 'sweets', 'namkeen'},
+    alsoCalled: {'snacks', 'snack', 'confectionery', 'sweets', 'eatables'},
   ),
   (
-    {
+    shelf: 'Tea & cold drinks',
+    goods: {
       'tea',
       'chai',
       'coffee',
@@ -168,16 +212,35 @@ const _usual = <(Set<String>, Set<String>)>[
       'bisleri',
       'चाय',
     },
-    {'beverages', 'beverage', 'drinks', 'cold', 'tea'},
+    alsoCalled: {'beverages', 'beverage', 'drinks', 'cold'},
   ),
   (
-    {'milk', 'curd', 'dahi', 'paneer', 'butter', 'cheese', 'ghee', 'दूध'},
-    {'dairy', 'milk'},
+    shelf: 'Milk & bread',
+    goods: {
+      'milk',
+      'curd',
+      'dahi',
+      'paneer',
+      'butter',
+      'cheese',
+      'ghee',
+      'bread',
+      'bun',
+      'egg',
+      'eggs',
+      'cake',
+      'pastry',
+      'pav',
+      'दूध',
+    },
+    alsoCalled: {'dairy', 'bakery'},
   ),
   (
-    {
+    shelf: 'Soap & shampoo',
+    goods: {
       'soap',
       'shampoo',
+      'conditioner',
       'toothpaste',
       'toothbrush',
       'lotion',
@@ -188,6 +251,7 @@ const _usual = <(Set<String>, Set<String>)>[
       'razor',
       'sanitary',
       'handwash',
+      'hair',
       'colgate',
       'pepsodent',
       'sensodyne',
@@ -201,12 +265,21 @@ const _usual = <(Set<String>, Set<String>)>[
       'gillette',
       'whisper',
       'stayfree',
+      'parachute',
       'साबुन',
     },
-    {'personal', 'toiletries', 'cosmetics', 'skin', 'beauty'},
+    alsoCalled: {
+      'personal',
+      'toiletries',
+      'cosmetics',
+      'skin',
+      'beauty',
+      'care',
+    },
   ),
   (
-    {
+    shelf: 'Washing & cleaning',
+    goods: {
       'detergent',
       'surf',
       'cleaner',
@@ -227,78 +300,275 @@ const _usual = <(Set<String>, Set<String>)>[
       'odonil',
       'goodknight',
       'pril',
-      'agarbatti',
-      'matchbox',
+      'scrubber',
       'bucket',
     },
-    {'household', 'cleaning', 'home'},
+    alsoCalled: {'household', 'home'},
   ),
   (
-    {'tablet', 'tablets', 'capsule', 'capsules', 'paracetamol', 'dolo'},
-    {'tablets', 'medicines', 'medicine'},
+    shelf: 'Pooja',
+    goods: {
+      'agarbatti',
+      'dhoop',
+      'camphor',
+      'kapoor',
+      'diya',
+      'candle',
+      'matchbox',
+      'incense',
+      'pooja',
+      'puja',
+      'kumkum',
+      'अगरबत्ती',
+    },
+    alsoCalled: {'puja', 'household', 'home'},
   ),
-  ({'syrup', 'tonic', 'suspension'}, {'syrups', 'medicines', 'medicine'}),
-  ({'diaper', 'diapers', 'cerelac', 'baby'}, {'baby', 'kids'}),
   (
-    {'charger', 'cable', 'adapter', 'usb'},
-    {'chargers', 'cables', 'accessories'},
+    shelf: 'Baby',
+    goods: {'diaper', 'diapers', 'cerelac', 'baby', 'pampers', 'huggies'},
+    alsoCalled: {'kids'},
   ),
-  ({'earphone', 'earphones', 'headphone', 'speaker', 'earbuds'}, {'audio'}),
-  ({'phone', 'mobile', 'smartphone'}, {'mobiles', 'mobile', 'phones'}),
-  ({'bulb', 'led', 'switch', 'wire', 'socket', 'fan'}, {'electrical'}),
-  ({'pipe', 'tap', 'valve', 'pvc', 'elbow'}, {'plumbing', 'fittings'}),
-  ({'screw', 'nail', 'bolt', 'nut', 'washer'}, {'fasteners'}),
-  ({'hammer', 'drill', 'spanner', 'plier', 'screwdriver'}, {'tools'}),
-  ({'paint', 'primer', 'putty'}, {'paint', 'paints'}),
-  ({'pen', 'pencil', 'marker', 'eraser'}, {'pens', 'pencils', 'stationery'}),
-  ({'notebook', 'register', 'diary'}, {'notebooks', 'stationery'}),
-  ({'shoe', 'shoes', 'sandal', 'slipper', 'chappal'}, {'footwear'}),
-  ({'saree', 'kurti', 'dupatta', 'legging'}, {'women'}),
-  ({'bread', 'bun', 'cake', 'pastry'}, {'bakery'}),
   (
-    {'potato', 'onion', 'tomato', 'fruit', 'vegetable'},
-    {'vegetables', 'fruit'},
+    shelf: 'Tablets',
+    goods: {
+      'tablet',
+      'tablets',
+      'capsule',
+      'capsules',
+      'paracetamol',
+      'dolo',
+      'crocin',
+    },
+    alsoCalled: {'medicines', 'medicine'},
+  ),
+  (
+    shelf: 'Syrups',
+    goods: {'syrup', 'tonic', 'suspension'},
+    alsoCalled: {'medicines', 'medicine'},
+  ),
+  (
+    shelf: 'Creams & drops',
+    goods: {'ointment', 'balm', 'drops', 'gel'},
+    alsoCalled: {'medicines', 'medicine', 'otc'},
+  ),
+  (
+    shelf: 'Bandage & surgical',
+    goods: {
+      'bandage',
+      'gauze',
+      'cotton',
+      'mask',
+      'gloves',
+      'syringe',
+      'needle',
+      'thermometer',
+    },
+    alsoCalled: {'surgical'},
+  ),
+  (
+    shelf: 'Vegetables & fruit',
+    goods: {
+      'potato',
+      'onion',
+      'tomato',
+      'fruit',
+      'vegetable',
+      'banana',
+      'apple',
+      'mango',
+      'lemon',
+    },
+    alsoCalled: {'sabzi'},
+  ),
+  (
+    shelf: 'Mobiles',
+    goods: {'phone', 'mobile', 'smartphone', 'iphone'},
+    alsoCalled: {'phones'},
+  ),
+  (
+    shelf: 'Chargers & cables',
+    goods: {'charger', 'cable', 'adapter', 'usb', 'powerbank'},
+    alsoCalled: {'accessories'},
+  ),
+  (
+    shelf: 'Earphones & speakers',
+    goods: {
+      'earphone',
+      'earphones',
+      'headphone',
+      'headphones',
+      'speaker',
+      'earbuds',
+    },
+    alsoCalled: {'audio'},
+  ),
+  (
+    shelf: 'Wires & switches',
+    goods: {
+      'bulb',
+      'led',
+      'switch',
+      'wire',
+      'socket',
+      'fan',
+      'plug',
+      'holder',
+      'mcb',
+    },
+    alsoCalled: {'electrical', 'electricals'},
+  ),
+  (
+    shelf: 'Pipes & taps',
+    goods: {'pipe', 'tap', 'valve', 'pvc', 'elbow'},
+    alsoCalled: {'plumbing', 'fittings', 'sanitary'},
+  ),
+  (
+    shelf: 'Nails & screws',
+    goods: {'screw', 'nail', 'bolt', 'nut', 'washer', 'hinge'},
+    alsoCalled: {'fasteners'},
+  ),
+  (
+    shelf: 'Tools',
+    goods: {'hammer', 'drill', 'spanner', 'plier', 'screwdriver'},
+    alsoCalled: {'tool'},
+  ),
+  (
+    shelf: 'Paint',
+    goods: {'paint', 'primer', 'putty', 'brush'},
+    alsoCalled: {'paints'},
+  ),
+  (
+    shelf: 'Pens & pencils',
+    goods: {'pen', 'pencil', 'marker', 'eraser', 'sharpener', 'crayon'},
+    alsoCalled: {'stationery'},
+  ),
+  (
+    shelf: 'Notebooks',
+    goods: {'notebook', 'register', 'diary', 'copy'},
+    alsoCalled: {'stationery'},
+  ),
+  (
+    shelf: 'Toys',
+    goods: {'toy', 'toys', 'doll', 'puzzle'},
+    alsoCalled: {'games'},
+  ),
+  (
+    shelf: 'Footwear',
+    goods: {'shoe', 'shoes', 'sandal', 'slipper', 'chappal'},
+    alsoCalled: {'shoes'},
+  ),
+  (
+    shelf: 'Women',
+    goods: {'saree', 'kurti', 'dupatta', 'legging'},
+    alsoCalled: {'ladies'},
+  ),
+  (
+    shelf: 'Men',
+    goods: {'shirt', 'trouser', 'jeans', 'kurta'},
+    alsoCalled: {'gents'},
   ),
 ];
 
+/// The shelf a product usually stands on, by its name: "Biscuits & namkeen" for
+/// "Parle-G 70g". The last word that says something wins, as in "tea biscuit".
+/// Null when the name says nothing.
+String? usualShelfOf(String name) {
+  final words = _wordsOf(name).toList();
+  // Hair oil is no cooking oil, and face cream no ice cream.
+  if (words.any(const {'hair', 'face', 'body', 'skin'}.contains)) {
+    return 'Soap & shampoo';
+  }
+  for (final word in words.reversed) {
+    for (final group in _usual) {
+      if (group.goods.contains(word)) return group.shelf;
+    }
+  }
+  return null;
+}
+
 /// The categories [name] most likely belongs to, best first.
 ///
-/// Learned from the shop's own list: if every other chai is under Beverages, so
-/// is this one. Before there is a list, from what is [_usual]. A category whose own name is in the product's name counts too.
+/// For many names at once use [ShelfGuess], which reads the shop's list once.
 List<CategoryModel> likelyCategories(
   String name,
   Iterable<ProductModel> products,
   Iterable<CategoryModel> categories, {
   int limit = 3,
-}) {
-  final words = _wordsOf(name);
-  if (words.isEmpty) return const [];
-  final votes = <String, double>{};
-  for (final p in products) {
-    if (p.categoryId.isEmpty) continue;
-    final shared = words.intersection(_wordsOf(p.name)).length;
-    if (shared == 0) continue;
-    votes[p.categoryId] = (votes[p.categoryId] ?? 0) + shared / words.length;
-  }
-  for (final (things, kinds) in _usual) {
-    if (words.intersection(things).isEmpty) continue;
-    for (final c in categories) {
-      // Weaker than what this shop has done before, so its own way wins.
-      if (_wordsOf(c.name).intersection(kinds).isNotEmpty) {
-        votes[c.id] = (votes[c.id] ?? 0) + 0.4;
+}) => ShelfGuess(products, categories).likely(name, limit: limit);
+
+/// Guesses which category a product belongs to.
+///
+/// Learned from the shop's own list: if every other chai is under Beverages, so
+/// is this one. Before there is a list, from what is [_usual]. A category whose
+/// own name is in the product's name counts too.
+class ShelfGuess {
+  ShelfGuess(
+    Iterable<ProductModel> products,
+    Iterable<CategoryModel> categories,
+  ) : _categories = categories.toList() {
+    for (final p in products) {
+      if (p.categoryId.isEmpty) continue;
+      for (final word in _wordsOf(p.name)) {
+        final by = _seen[word] ??= {};
+        by[p.categoryId] = (by[p.categoryId] ?? 0) + 1;
       }
     }
   }
-  for (final c in categories) {
-    final own = _wordsOf(c.name);
-    final said = own.any(
-      (w) => words.any((t) => t == w || '${t}s' == w || t == '${w}s'),
-    );
-    if (said) votes[c.id] = (votes[c.id] ?? 0) + 2;
+
+  final List<CategoryModel> _categories;
+
+  /// How often each word is in the names of a category's products.
+  final Map<String, Map<String, int>> _seen = {};
+
+  List<CategoryModel> likely(String name, {int limit = 3}) {
+    final votes = _votes(name);
+    final ranked = [
+      for (final c in _categories)
+        if ((votes[c.id] ?? 0) > 0) c,
+    ]..sort((a, b) => votes[b.id]!.compareTo(votes[a.id]!));
+    return ranked.take(limit).toList();
   }
-  final ranked = [
-    for (final c in categories)
-      if ((votes[c.id] ?? 0) > 0) c,
-  ]..sort((a, b) => votes[b.id]!.compareTo(votes[a.id]!));
-  return ranked.take(limit).toList();
+
+  /// The one it belongs to, when nothing else comes near. For putting goods away
+  /// many at a time, where nobody looks at each.
+  CategoryModel? clearly(String name) {
+    final votes = _votes(name);
+    CategoryModel? best;
+    var most = 0.0, next = 0.0;
+    for (final c in _categories) {
+      final n = votes[c.id] ?? 0;
+      if (n > most) {
+        (best, next, most) = (c, most, n);
+      } else if (n > next) {
+        next = n;
+      }
+    }
+    return most >= .4 && most >= next * 1.5 ? best : null;
+  }
+
+  Map<String, double> _votes(String name) {
+    final words = _wordsOf(name);
+    final votes = <String, double>{};
+    if (words.isEmpty) return votes;
+    void vote(String category, double weight) =>
+        votes[category] = (votes[category] ?? 0) + weight;
+    for (final word in words) {
+      _seen[word]?.forEach((id, times) => vote(id, times / words.length));
+    }
+    for (final group in _usual) {
+      if (words.intersection(group.goods).isEmpty) continue;
+      final names = {..._wordsOf(group.shelf), ...group.alsoCalled};
+      for (final c in _categories) {
+        // Weaker than what this shop has done before, so its own way wins.
+        if (_wordsOf(c.name).intersection(names).isNotEmpty) vote(c.id, .4);
+      }
+    }
+    for (final c in _categories) {
+      final said = _wordsOf(
+        c.name,
+      ).any((w) => words.any((t) => t == w || '${t}s' == w || t == '${w}s'));
+      if (said) vote(c.id, 2);
+    }
+    return votes;
+  }
 }

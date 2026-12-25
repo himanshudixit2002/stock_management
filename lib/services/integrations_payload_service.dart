@@ -30,10 +30,7 @@ class IntegrationsPayloadService {
         'name': invoice.customerName,
         if (invoice.customerPhone.isNotEmpty) 'contact': invoice.customerPhone,
       },
-      'notify': {
-        'sms': invoice.customerPhone.isNotEmpty,
-        'email': false,
-      },
+      'notify': {'sms': invoice.customerPhone.isNotEmpty, 'email': false},
       'reminder_enable': true,
     };
   }
@@ -81,7 +78,7 @@ class IntegrationsPayloadService {
         {
           'sku': p.barcode.isNotEmpty ? p.barcode : p.id,
           'title': p.name,
-          'available_quantity': p.availableQuantity,
+          'available_quantity': p.sellableQuantity,
           'price': p.sellingPrice,
           'cost_price': p.costPrice,
           'hsn_code': p.hsnCode,

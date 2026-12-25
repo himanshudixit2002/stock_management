@@ -127,6 +127,30 @@ void main() {
     expect(sum(hsn.values.map((r) => r.last)), closeTo(bill.grandTotal, .01));
   });
 
+  test('GSTR-1 has the notes for customers, none for suppliers', () {
+    InvoiceModel note(InvoiceType type, String number) =>
+        inclusiveBill().copyWith(
+          invoiceType: type,
+          invoiceNumber: number,
+          vendorName: 'Gupta',
+        );
+    final gstr1 = GstExportService.buildGstr1Excel(
+      [
+        note(InvoiceType.creditNote, 'CN-0001'),
+        note(InvoiceType.debitNote, 'DN-0001'),
+      ],
+      period,
+      bs,
+    );
+    final words = [
+      for (final sheet in Excel.decodeBytes(gstr1.bytes).tables.values)
+        for (final row in sheet.rows)
+          for (final cell in row) '${cell?.value}',
+    ];
+    expect(words, contains('CN-0001'));
+    expect(words, isNot(contains('DN-0001')));
+  });
+
   test('GSTR-3B reports the tax the bill charged', () {
     final gstr3b = GstExportService.buildGstr3bExcel(
       [inclusiveBill()],

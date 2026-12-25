@@ -25,8 +25,7 @@ class BudgetLineVariance {
 
   /// Signed the way a reader expects: positive is good. Under budget on a spend
   /// line and over target on a revenue line both read as a positive variance.
-  double get variance =>
-      line.isSpend ? budget - actual : actual - budget;
+  double get variance => line.isSpend ? budget - actual : actual - budget;
 
   /// Share of the budget consumed, 0..1+. Null when nothing was budgeted — a
   /// line with no budget has no percentage, which is different from 0%.
@@ -113,7 +112,8 @@ class BudgetVarianceService {
   /// Sales revenue in `[from, to)`, net of tax.
   ///
   /// Tax collected on behalf of the state was never revenue, and a budget built
-  /// on tax-inclusive totals would look met a month early.
+  /// on tax-inclusive totals would look met a month early. What came back is no
+  /// revenue either: it is taken off on the day it came back, as in the reports.
   static double revenueIn({
     required List<InvoiceModel> invoices,
     required DateTime from,
@@ -121,30 +121,47 @@ class BudgetVarianceService {
   }) {
     var total = 0.0;
     for (final invoice in invoices) {
-      if (!invoice.isSales) continue;
+      if (!invoice.isSales && !invoice.isCreditNote) continue;
       if (invoice.isCancelled || invoice.isDraft) continue;
       final date = invoice.invoiceDate;
       if (date.isBefore(from) || !date.isBefore(to)) continue;
-      total += invoice.grandTotal - invoice.totalTax;
+      final value = invoice.grandTotal - invoice.totalTax;
+      total += invoice.isSales ? value : -value;
     }
     return total;
   }
 
-  /// Purchase commitment in `[from, to)`, by the date the order was raised.
+  /// What was bought in `[from, to)`, net of tax: the bills of suppliers by their
+  /// day, less what went back to them, and lists that were sent and have no bill
+  /// yet, by the day they were sent.
   ///
-  /// Raised, not received: a budget is about committing money, and an order
-  /// placed in March against the March budget is March's whether or not the
-  /// goods turn up in April.
+  /// Sent, not received: a budget is about committing money, and goods asked for in
+  /// March are March's whether or not they turn up in April. Once their bill is
+  /// there it says what they really cost. A list nobody has sent asks for nothing.
   static double purchasesIn({
     required List<PurchaseOrderModel> orders,
+    List<InvoiceModel> invoices = const [],
     required DateTime from,
     required DateTime to,
   }) {
+    bool isIn(DateTime day) => !day.isBefore(from) && day.isBefore(to);
     var total = 0.0;
+    final billed = <String>{};
+    for (final bill in invoices) {
+      if (!bill.isVendorSide || bill.isCancelled || bill.isDraft) continue;
+      billed.add(bill.id);
+      if (!isIn(bill.invoiceDate)) continue;
+      final value = bill.grandTotal - bill.totalTax;
+      total += bill.isPurchase ? value : -value;
+    }
     for (final order in orders) {
-      if (order.status == POStatus.cancelled) continue;
-      final date = order.createdAt;
-      if (date.isBefore(from) || !date.isBefore(to)) continue;
+      if (order.status == POStatus.cancelled ||
+          order.status == POStatus.draft ||
+          billed.contains(order.invoiceId) ||
+          billed.contains(order.originInvoiceId) ||
+          !isIn(order.askedOn)) {
+        continue;
+      }
       total += order.totalAmount;
     }
     return total;
@@ -189,6 +206,7 @@ class BudgetVarianceService {
         ),
         BudgetLineType.purchases => purchasesIn(
           orders: purchaseOrders,
+          invoices: invoices,
           from: from,
           to: to,
         ),

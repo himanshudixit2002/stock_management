@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -14,24 +15,31 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/stock_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/debouncer.dart';
+import '../../utils/dialogs.dart';
+import '../../utils/old_packs.dart';
 import '../../utils/product_tidy.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/desk/desk_nav.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/page_scaffold.dart' show PageHead;
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../shelves/lost_goods_card.dart';
 import 'product_actions.dart';
 import 'product_page_view.dart';
 import 'widgets/add_products_ways.dart';
-import 'widgets/change_prices_sheet.dart';
 import 'widgets/list_header.dart';
+import 'widgets/pick_bar.dart';
 import 'widgets/product_filters.dart';
 import 'widgets/product_row.dart';
 import 'widgets/product_table.dart';
@@ -63,13 +71,17 @@ enum ProductListLayout {
 }
 
 class ProductListScreen extends StatefulWidget {
-  const ProductListScreen({super.key});
+  const ProductListScreen({super.key, this.picking = false});
+
+  /// Opened to pick some, not to look one up.
+  final bool picking;
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
 }
 
-class _ProductListScreenState extends State<ProductListScreen> {
+class _ProductListScreenState extends State<ProductListScreen>
+    implements OpenPane {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _scroll = ScrollController();
@@ -97,10 +109,17 @@ class _ProductListScreenState extends State<ProductListScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     _loadTidyHidden();
+    DeskNav.instance.addPane(this);
+    if (widget.picking) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startPicking();
+      });
+    }
   }
 
   @override
   void dispose() {
+    DeskNav.instance.removePane(this);
     _search.dispose();
     _searchFocus.dispose();
     _scroll.dispose();
@@ -181,14 +200,23 @@ class _ProductListScreenState extends State<ProductListScreen> {
     _onSearch(code);
   }
 
+  /// The box says what the list was searched for, also when that was done on
+  /// another page: six jars under an empty box look like the whole shop.
+  void _sameWords(ProductProvider products) {
+    bool differs() =>
+        !_typing && !products.isLoading && _search.text != products.searchQuery;
+    if (!differs()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && differs()) {
+        setState(() => _search.text = products.searchQuery);
+      }
+    });
+  }
+
   Future<void> _refresh() async {
     _debounce.cancel();
-    final products = context.read<ProductProvider>();
-    await products.refreshProducts();
-    // Loading again forgets the search, but the words are still in the box.
-    if (mounted && _search.text.isNotEmpty) {
-      await products.search(_search.text);
-    }
+    setState(() => _typing = false);
+    await context.read<ProductProvider>().refreshProducts();
   }
 
   // -- Opening and picking --------------------------------------------------
@@ -202,12 +230,36 @@ class _ProductListScreenState extends State<ProductListScreen> {
     Navigator.pushNamed(context, AppRoutes.productDetail, arguments: product);
   }
 
-  void _pick(String id) {
+  /// All of them have to be here: "Pick all" would mean the first page.
+  void _startPicking() {
+    setState(() => _picking = true);
+    final products = context.read<ProductProvider>();
+    if (!products.isFullCatalogLoaded) unawaited(products.loadAnalytics());
+  }
+
+  /// The box that was ticked last. With Shift, all from there to the next one.
+  String? _lastTicked;
+
+  void _pick(String id, {bool table = false}) {
     HapticFeedback.selectionClick();
+    final shown = _products?.products ?? const <ProductModel>[];
+    final from = table && HardwareKeyboard.instance.isShiftPressed
+        ? shown.indexWhere((p) => p.id == _lastTicked)
+        : -1;
+    final to = from < 0 ? -1 : shown.indexWhere((p) => p.id == id);
+    if (!_picking) _startPicking();
     setState(() {
-      _picking = true;
-      if (!_picked.remove(id)) _picked.add(id);
-      if (_picked.isEmpty) _picking = false;
+      _lastTicked = id;
+      if (to >= 0) {
+        for (var i = math.min(from, to); i <= math.max(from, to); i++) {
+          _picked.add(shown[i].id);
+        }
+      } else if (!_picked.remove(id)) {
+        _picked.add(id);
+      }
+      // In a table the boxes are always there. On a phone the last tick taken
+      // away does not end it: mostly another one follows.
+      if (table && _picked.isEmpty) _picking = false;
     });
   }
 
@@ -216,21 +268,67 @@ class _ProductListScreenState extends State<ProductListScreen> {
     _picked.clear();
   });
 
-  void _pickAll(List<ProductModel> shown) => setState(() {
-    final all = shown.every((p) => _picked.contains(p.id));
-    if (all) {
-      _picked.clear();
-      _picking = false;
-    } else {
-      _picked.addAll([for (final p in shown) p.id]);
-      _picking = true;
-    }
-  });
+  /// By the cross or by "back". A slip of the thumb costs no twenty ticks.
+  void _letGo() {
+    final had = {..._picked};
+    _stopPicking();
+    if (had.length < 3) return;
+    showUndoSnackBar(context, '${had.length} are not picked any more', () {
+      if (!mounted) return;
+      setState(() {
+        _picking = true;
+        _picked.addAll(had);
+      });
+    });
+  }
+
+  /// Everything that is shown now. What was picked before with other words in
+  /// the search stays picked.
+  void _pickAll(List<ProductModel> shown) {
+    final ids = [for (final p in shown) p.id];
+    final all = ids.every(_picked.contains);
+    HapticFeedback.selectionClick();
+    if (!_picking) _startPicking();
+    setState(() => all ? _picked.removeAll(ids) : _picked.addAll(ids));
+  }
+
+  Future<void> _run(PickAction action) async {
+    final products = context.read<ProductProvider>();
+    final done = await action.run(context, [
+      for (final id in _picked) ?products.productById(id),
+    ]);
+    if (done && mounted) _stopPicking();
+  }
+
+  /// What there is to do with a single one.
+  Future<void> _runForOne(ProductModel product, ProductAction action) async {
+    await doProductAction(context, product, action);
+    if (mounted) _stopPicking();
+  }
+
+  // On a tab, "back" asks the tabs and the page alike. While picking it is for
+  // the ticks.
+  @override
+  bool get takesBack => mounted && _picking && Visibility.of(context);
+
+  /// Going to another page does not lose them.
+  @override
+  bool get stays => true;
+
+  @override
+  Future<bool> closePane() async => true;
 
   /// Up and down go through the table while a product is open beside it.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || _openId == null) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (_openId == null) {
+      if (!_picking || key != LogicalKeyboardKey.escape) {
+        return KeyEventResult.ignored;
+      }
+      _letGo();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape) {
       setState(() => _openId = null);
       return KeyEventResult.handled;
@@ -279,16 +377,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final products = context.watch<ProductProvider>();
     _products = products;
     _watchLoading(products.isLoading);
+    _sameWords(products);
     final open = layout == ProductListLayout.tableAndPage && _openId != null
         ? products.productById(_openId!)
         : null;
     final list = _list(context, layout, products, open);
-    return Scaffold(
+    final thumb = _picking && !layout.isTable;
+    final page = Scaffold(
       backgroundColor: AppTheme.bg(context),
       floatingActionButton: _showTop
           ? Padding(
               padding: EdgeInsets.only(
-                bottom: floatingNavContentInset(context),
+                bottom:
+                    floatingNavContentInset(context) +
+                    (thumb ? PickBar.heightOf(context) : 0),
               ),
               child: FloatingActionButton.small(
                 heroTag: 'products-to-top',
@@ -309,7 +411,41 @@ class _ProductListScreenState extends State<ProductListScreen> {
         child: Center(
           child: SizedBox(
             width: width,
-            child: open == null
+            child: thumb
+                ? Stack(
+                    children: [
+                      Positioned.fill(child: list),
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        // Clear of the tabs, and of Nova in the middle of them.
+                        // A page of its own has none.
+                        bottom: math.max(
+                          Navigator.canPop(context)
+                              ? 0
+                              : floatingNavContentInset(context) - 10,
+                          MediaQuery.viewPaddingOf(context).bottom + 12,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: FadeSlideIn(
+                              child: PickBar(
+                                actions: _actions(context),
+                                picked: _picked.length,
+                                one: _picked.length == 1
+                                    ? products.productById(_picked.first)
+                                    : null,
+                                onRun: _run,
+                                onOne: _runForOne,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : open == null
                 ? list
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,7 +471,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
         ),
       ),
     );
+    return PopScope(
+      canPop: !_picking,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && takesBack) _letGo();
+      },
+      child: page,
+    );
   }
+
+  List<PickAction> _actions(BuildContext context) => PickAction.allowed(
+    context,
+    ProductRights.watch(context),
+    QuickStockMode.allowed(context.watch<AuthProvider>().currentUser),
+  );
 
   Widget _list(
     BuildContext context,
@@ -385,7 +534,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
               ),
             ..._content(context, layout, products, rights, modes, open, pad),
             SliverToBoxAdapter(
-              child: SizedBox(height: floatingNavContentInset(context) + 16),
+              child: SizedBox(
+                height:
+                    floatingNavContentInset(context) +
+                    16 +
+                    (_picking && !layout.isTable
+                        ? PickBar.heightOf(context)
+                        : 0),
+              ),
             ),
           ],
         ),
@@ -421,17 +577,41 @@ class _ProductListScreenState extends State<ProductListScreen> {
       leading: _picking
           ? IconButton(
               tooltip: 'Stop picking',
-              onPressed: _stopPicking,
+              onPressed: _letGo,
               icon: const Icon(Icons.close_rounded),
             )
           : null,
-      title: Text(
-        _picking ? '${_picked.length} picked' : 'Products',
-        style: title,
-      ),
+      title: !_picking
+          ? Text('Products', style: title)
+          : Row(
+              children: [
+                Text(
+                  _picked.isEmpty ? 'Tap to pick' : '${_picked.length} picked',
+                  style: title,
+                ),
+                if (layout.isTable) ...[
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: PickButtons(
+                      actions: _actions(context),
+                      picked: _picked.length,
+                      onRun: _run,
+                    ),
+                  ),
+                  SizedBox(width: pad),
+                ],
+              ],
+            ),
       actions: _picking
           ? null
           : [
+              IconButton(
+                key: const Key('open-shelves'),
+                tooltip: 'Your shelves',
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.categories),
+                icon: const Icon(Icons.shelves),
+              ),
               if (rights.add)
                 wide
                     ? Padding(
@@ -467,17 +647,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 icon: const Icon(Icons.more_vert_rounded),
                 onSelected: (run) => run(),
                 itemBuilder: (context) => [
-                  if (rights.canPick)
-                    _menuLine(
-                      Icons.check_box_rounded,
-                      'Pick many',
-                      () => setState(() => _picking = true),
-                    ),
                   for (final entry in shortcuts)
                     _menuLine(
                       entry.icon,
                       entry.label,
                       () => Navigator.pushNamed(this.context, entry.route),
+                    ),
+                  if (rights.edit || rights.bulk)
+                    _menuLine(
+                      Icons.history_rounded,
+                      'What was changed',
+                      () => Navigator.pushNamed(
+                        this.context,
+                        AppRoutes.priceHistory,
+                      ),
                     ),
                 ],
               ),
@@ -487,12 +670,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         preferredSize: const Size.fromHeight(62),
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 0, pad, 10),
-          child: SizedBox(
-            height: 52,
-            child: _picking
-                ? _pickActions(context, products, rights)
-                : _searchRow(context, products),
-          ),
+          child: SizedBox(height: 52, child: _searchRow(context, products)),
         ),
       ),
     );
@@ -530,7 +708,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             textInputAction: TextInputAction.search,
             onChanged: _onSearch,
             decoration: InputDecoration(
-              hintText: 'Search name, brand or barcode',
+              hintText: 'Search name, company or barcode',
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
               prefixIcon: busy
                   ? const Padding(
@@ -583,77 +761,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  Widget _pickActions(
-    BuildContext context,
-    ProductProvider products,
-    ProductRights rights,
-  ) {
-    final picked = [
-      for (final p in products.analyticsProducts)
-        if (_picked.contains(p.id)) p,
-    ];
-    final shown = products.products;
-    final all = shown.isNotEmpty && shown.every((p) => _picked.contains(p.id));
-    final none = picked.isEmpty;
-    return ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      children: [
-        _pickButton(
-          all ? Icons.deselect_rounded : Icons.select_all_rounded,
-          all ? 'None' : 'All ${shown.length}',
-          () => _pickAll(shown),
-        ),
-        if (rights.edit && rights.prices)
-          _pickButton(
-            Icons.sell_rounded,
-            'Change prices',
-            none
-                ? null
-                : () async {
-                    final changed = await showChangePrices(context, picked);
-                    if (changed && mounted) _stopPicking();
-                  },
-          ),
-        if (rights.bulk)
-          _pickButton(
-            Icons.edit_note_rounded,
-            'Edit together',
-            none
-                ? null
-                : () async {
-                    await context.pushAppRoute(
-                      AppRoutes.bulkEdit,
-                      extra: {..._picked},
-                    );
-                    if (mounted) _stopPicking();
-                  },
-          ),
-        if (rights.prices)
-          _pickButton(
-            Icons.share_rounded,
-            'Share prices',
-            none ? null : () => sharePrices(context, picked),
-          ),
-      ],
-    );
-  }
-
-  Widget _pickButton(IconData icon, String label, VoidCallback? onTap) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            backgroundColor: AppTheme.card(context),
-          ),
-          onPressed: onTap,
-          icon: Icon(icon, size: 19),
-          label: Text(label),
-        ),
-      );
-
   /// Tiles, the "fix your list" card, categories, and how it is sorted.
   Widget _top(
     BuildContext context,
@@ -662,8 +769,17 @@ class _ProductListScreenState extends State<ProductListScreen> {
     ProductRights rights,
     double pad,
   ) {
-    final tidy = !_tidyHidden && rights.edit && !_picking && !products.isLoading
-        ? ProductTidy.of(products.analyticsProducts, pricing: rights.prices)
+    final tidy = !_tidyHidden && rights.edit && !products.isLoading
+        ? ProductTidy.of(
+            products.analyticsProducts,
+            pricing: rights.prices,
+            costs: rights.costs,
+            categories: context.watch<CategoryProvider>().idsIfLoaded,
+            oldPacksGone: OldPacks.gone(
+              products.analyticsProducts,
+              context.watch<StockProvider>().allTransactions,
+            ),
+          )
         : null;
     final card = tidy == null || tidy.isDone
         ? null
@@ -679,6 +795,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       children: [
         // While searching, results matter and everything else is in the way.
         if (!searching) ...[
+          LostGoodsCard(padding: EdgeInsets.fromLTRB(pad, 12, pad, 0)),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
             child: rows || card == null
@@ -702,9 +819,18 @@ class _ProductListScreenState extends State<ProductListScreen> {
           padding: EdgeInsets.symmetric(horizontal: rows ? 0 : pad),
           child: const ActiveFilters(),
         ),
+        if (products.isOnlyPart)
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
+            child: _OnlyPart(
+              here: products.allProducts.length,
+              busy: products.isLoadingAnalytics,
+              onRest: () => products.loadAnalytics(force: true),
+            ),
+          ),
         Padding(
           padding: EdgeInsets.fromLTRB(pad, 4, pad - 8, 2),
-          child: _countAndSort(context, products),
+          child: _countAndSort(context, products, rights),
         ),
       ],
     );
@@ -741,13 +867,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
     });
   }
 
-  Widget _countAndSort(BuildContext context, ProductProvider products) {
+  Widget _countAndSort(
+    BuildContext context,
+    ProductProvider products,
+    ProductRights rights,
+  ) {
     final n = products.products.length;
+    final part = products.isOnlyPart;
     final count = products.hasMoreProducts && !products.isInSearchMode
         ? '$n+ products'
         : n == 1
         ? '1 product'
         : '$n products';
+    final all = n > 0 && products.products.every((p) => _picked.contains(p.id));
+    final some = products.hasActiveFilters;
     final prices = context.watch<SettingsProvider>().pricingEnabled;
     final sort = _sorts
         .where((s) => s.$1 == products.sortBy)
@@ -756,13 +889,46 @@ class _ProductListScreenState extends State<ProductListScreen> {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            products.isLoading ? '' : count,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textTer(context),
-            ),
+          child: Row(
+            children: [
+              if (_picking && n > 0 && products.isFullCatalogLoaded && !part)
+                Flexible(
+                  child: _wordButton(
+                    key: const Key('pick-all'),
+                    // It says what "all" is: with words in the search it is not the
+                    // whole shop.
+                    all
+                        ? some
+                              ? 'Untick these $n'
+                              : 'Untick all'
+                        : some
+                        ? 'Pick these $n'
+                        : 'Pick all $n',
+                    () => _pickAll(products.products),
+                  ),
+                )
+              else ...[
+                Flexible(
+                  child: Text(
+                    products.isLoading ? '' : count,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textTer(context),
+                    ),
+                  ),
+                ),
+                if (!_picking && n > 1 && rights.canPick && !products.isLoading)
+                  _wordButton(
+                    key: const Key('pick-many'),
+                    'Pick',
+                    _startPicking,
+                    icon: Icons.check_box_outlined,
+                  ),
+              ],
+            ],
           ),
         ),
         PopupMenuButton<String>(
@@ -817,6 +983,23 @@ class _ProductListScreenState extends State<ProductListScreen> {
       ],
     );
   }
+
+  Widget _wordButton(
+    String label,
+    VoidCallback onTap, {
+    Key? key,
+    IconData? icon,
+  }) => TextButton.icon(
+    key: key,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    ),
+    onPressed: onTap,
+    icon: icon == null ? null : Icon(icon, size: 18),
+    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+  );
 
   List<Widget> _content(
     BuildContext context,
@@ -968,7 +1151,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     selected: open?.id == p.id,
                     picking: _picking,
                     picked: _picked.contains(p.id),
-                    onPick: rights.canPick ? () => _pick(p.id) : null,
+                    onPick: rights.canPick
+                        ? () => _pick(p.id, table: true)
+                        : null,
                     onTap: () =>
                         _open(p, ProductListLayout.forWidth(_fullWidth)),
                   );
@@ -1076,6 +1261,47 @@ class _ProductListScreenState extends State<ProductListScreen> {
       updatedAt: now,
     );
   }
+}
+
+/// The line was slow, and only the first products came. It used to look as if
+/// they were all of them: a raise of all prices left the rest at the old one.
+class _OnlyPart extends StatelessWidget {
+  const _OnlyPart({
+    required this.here,
+    required this.busy,
+    required this.onRest,
+  });
+
+  final int here;
+  final bool busy;
+  final VoidCallback onRest;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+    decoration: BoxDecoration(
+      color: AppTheme.tint(context, AppTheme.warning(context)),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Only $here of your products are here. The internet was slow.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.35,
+              color: AppTheme.textPri(context),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: busy ? null : onRest,
+          child: Text(busy ? 'Loading...' : 'Load the rest'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Waiting extends StatelessWidget {

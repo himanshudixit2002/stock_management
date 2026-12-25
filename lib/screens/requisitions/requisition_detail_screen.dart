@@ -10,7 +10,9 @@ import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/requisition_provider.dart';
 import '../../utils/currency.dart';
+import '../../providers/vendor_provider.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/supplier_list_ui.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animations.dart';
@@ -72,7 +74,8 @@ class RequisitionDetailScreen extends StatelessWidget {
         for (final p in context.watch<ProductProvider>().analyticsProducts)
           p.id: p.quantity,
     };
-    final priced = requisition.estimatedTotal > 0;
+    final sees = user?.seesCosts ?? false;
+    final priced = sees && requisition.estimatedTotal > 0;
 
     return OrderPage(
       icon: Icons.assignment_rounded,
@@ -98,7 +101,7 @@ class RequisitionDetailScreen extends StatelessWidget {
           if (requisition.neededBy != null)
             'needed by ${shortDate(requisition.neededBy!)}',
         ].join(', '),
-        amount: requisition.estimatedTotal > 0
+        amount: priced
             ? 'About ${Money.withSymbol(symbol, requisition.estimatedTotal)}'
             : units,
         badges: RequisitionCard.badgesOf(context, requisition),
@@ -135,7 +138,7 @@ class RequisitionDetailScreen extends StatelessWidget {
             OrderLine(
               name: line.productName,
               words: [
-                if (line.estimatedTotal > 0)
+                if (sees && line.estimatedTotal > 0)
                   '${amountOf(line.quantity, line.unit)}, about '
                       '${Money.short(symbol, line.estimatedUnitCost)} each'
                 else if (line.note.isNotEmpty)
@@ -143,10 +146,10 @@ class RequisitionDetailScreen extends StatelessWidget {
                 if (Desk.of(context) && stock[line.productId] != null)
                   '${stock[line.productId]} in stock',
               ].join(', '),
-              note: line.estimatedTotal > 0 && line.note.isNotEmpty
+              note: sees && line.estimatedTotal > 0 && line.note.isNotEmpty
                   ? line.note
                   : null,
-              amount: line.estimatedTotal > 0
+              amount: sees && line.estimatedTotal > 0
                   ? Money.withSymbol(symbol, line.estimatedTotal)
                   : amountOf(line.quantity, line.unit),
             ),
@@ -198,7 +201,7 @@ class RequisitionDetailScreen extends StatelessWidget {
           (rejected ? 'Rejected by' : 'Approved by', requisition.decidedByName),
         ],
         if (requisition.purchaseOrderId.isNotEmpty)
-          ('Purchase order', orderNumber('PO', requisition.purchaseOrderId)),
+          ('On the list', orderNumber('PO', requisition.purchaseOrderId)),
       ],
       next: canEdit && requisition.canSubmit
           ? ShimmerButton(
@@ -237,7 +240,7 @@ class RequisitionDetailScreen extends StatelessWidget {
           ? ShimmerButton(
               onPressed: busy ? null : () => _convert(context, requisition),
               icon: Icons.shopping_cart_rounded,
-              label: 'Make a purchase order',
+              label: 'Put it on the list to buy',
             )
           : null,
       more: [
@@ -299,20 +302,16 @@ class RequisitionDetailScreen extends StatelessWidget {
   ) async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
-    final now = DateTime.now();
-    final expected = await pickOrderDay(
-      context,
-      at: requisition.neededBy ?? now.add(const Duration(days: 7)),
-      first: now,
-      last: DateTime(now.year + 2),
-      helpText: 'Expected delivery date',
+    final wanted = requisition.neededBy;
+    final supplier = context.read<VendorProvider>().getVendorById(
+      requisition.vendorId,
     );
-    if (expected == null || !context.mounted) return;
-
     final provider = context.read<RequisitionProvider>();
     final orderId = await provider.convertToPurchaseOrder(
       requisition: requisition,
-      expectedDate: expected,
+      expectedDate: wanted != null && !AppDates.isOver(wanted)
+          ? wanted
+          : dayTheyCome(supplier),
       userId: user.uid,
       userName: user.name,
     );
@@ -324,8 +323,11 @@ class RequisitionDetailScreen extends StatelessWidget {
       );
       return;
     }
-    showSuccessSnackBar(context, 'Draft purchase order made.');
-    context.pushAppRoute(AppRoutes.purchaseOrders);
+    showSuccessSnackBar(context, 'It is on the list to buy.');
+    context.pushAppRoute(
+      supplier == null ? AppRoutes.purchaseOrders : AppRoutes.buySlip,
+      extra: supplier?.id,
+    );
   }
 
   Future<void> _submit(

@@ -35,9 +35,6 @@ class _FakeDatabase implements DatabaseService {
   Future<InvoiceModel?> getInvoiceById(String id) async => bill;
 
   @override
-  Future<String> getNextCreditNoteNumber(String prefix) async => 'CN-0001';
-
-  @override
   Future<String> issueCreditNote({
     required String sourceInvoiceId,
     required InvoiceModel creditNote,

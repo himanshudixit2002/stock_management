@@ -279,7 +279,7 @@ class _AddBatchScreenState extends State<AddBatchScreen> {
                           TextFormField(
                             controller: _locationController,
                             decoration: const InputDecoration(
-                              labelText: 'Location',
+                              labelText: 'Place',
                               prefixIcon: Icon(Icons.location_on_outlined),
                             ),
                           ),

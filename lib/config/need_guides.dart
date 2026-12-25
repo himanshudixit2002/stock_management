@@ -36,7 +36,10 @@ class NeedGuide {
           'stock goes down by itself.',
       steps: ['Pick the items', 'Take the money', 'Print or send the bill'],
       opens: 'invoices',
-      words: ['bill', 'bills', 'billing', 'invoice', 'invoices', 'bil'],
+      words: [
+        'bill', 'bills', 'billing', 'invoice', 'invoices', 'bil', //
+        'day book', 'daily cash',
+      ],
     ),
     'counter': NeedGuide(
       what:
@@ -58,7 +61,7 @@ class NeedGuide {
         'See who owes what',
         'Send a reminder on WhatsApp',
       ],
-      opens: 'creditControl',
+      opens: 'aging',
       words: [
         'credit', 'udhaar', 'udhar', 'khata', 'pay later', 'baaki', //
         'credit control', 'उधार', 'खाता',
@@ -228,12 +231,12 @@ class NeedGuide {
     ),
     'locations': NeedGuide(
       what:
-          'See how much is in the shop and how much is in the godown. Move '
-          'stock from one to the other.',
+          'See how much is in the shop and how much is in the godown. The app '
+          'says what is nearly finished in one and lies in the other.',
       steps: [
         'Name your places',
-        'See the stock in each',
-        'Move stock between them',
+        'See each morning what to bring',
+        'Send the list, or pack a parcel',
       ],
       opens: 'transfer',
       words: [
@@ -273,17 +276,18 @@ class NeedGuide {
     ),
     'reserve': NeedGuide(
       what:
-          'Keep something aside for a customer. Nobody else can sell it until '
-          'you let it go.',
+          'Somebody wants it, but takes it later. Tie it up with their name on '
+          'it, and nobody else is sold it by mistake.',
       steps: [
-        'Keep it aside',
-        'It cannot be sold by mistake',
-        'Give it, or put it back',
+        'Write whose it is, and till when',
+        'Write down money they give now',
+        'They come: one tap makes the bill',
       ],
       opens: 'hold',
       words: [
         'hold', 'holds', 'hold stock', 'keep aside', 'reserve', //
-        'reserved', 'booking', 'advance booking', 'layaway',
+        'reserved', 'booking', 'advance booking', 'layaway', 'name slip',
+        'keep for someone', 'alag rakhna',
       ],
     ),
     'approvals': NeedGuide(
@@ -353,7 +357,7 @@ class NeedGuide {
           'has been lying on the shelf for months.',
       steps: [
         'Sell as you always do',
-        'Open Profit & Loss',
+        'Open Profit and loss',
         'See what does not sell',
       ],
       opens: 'profitLoss',
@@ -374,7 +378,7 @@ class NeedGuide {
       opens: 'expenses',
       words: [
         'expense', 'expenses', 'rent', 'salary', 'salaries', 'kharcha', //
-        'day book', 'daily cash', 'खर्चा',
+        'खर्चा',
       ],
     ),
     'planning': NeedGuide(
@@ -424,6 +428,10 @@ class WhereItIs {
     final entry = FeatureMap.getById(featureId)!;
     if (onHome.contains(featureId)) {
       return WhereItIs(AppTab.home, ['Home', entry.label]);
+    }
+    if (entry.partOf case final page?) {
+      final there = of(page, onHome: onHome);
+      return WhereItIs(there.tab, [...there.path, entry.label]);
     }
     if (kReportGroups.any((group) => group.$2.contains(featureId))) {
       return WhereItIs(AppTab.reports, ['Reports', entry.label]);

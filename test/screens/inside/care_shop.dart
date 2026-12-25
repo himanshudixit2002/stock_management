@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +35,7 @@ import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/providers/warehouse_zone_provider.dart';
 import 'package:stock_management/services/database_service.dart';
 
+import '../../helpers/exact_firestore.dart';
 import '../../helpers/firebase_test_setup.dart';
 
 /// A name of more than 60 letters, as somebody will type one day.
@@ -273,8 +275,13 @@ class _Jobs extends ServiceJobProvider {
 /// The database behind the two providers these pages bring: zones and counts.
 /// Both lists wait until they are sent, so that a page can be seen loading.
 class PretendStore implements DatabaseService {
+  /// Where a count writes into.
+  final db = ExactFirestore();
+  @override
+  FirebaseFirestore get firestore => db;
+
   var _zones = StreamController<List<WarehouseZoneModel>>();
-  var _takes = StreamController<List<StockTakeModel>>();
+  final _takes = <(bool open, StreamController<List<StockTakeModel>>)>[];
 
   /// How often a page asked for its list.
   int zonesAsked = 0;
@@ -284,18 +291,23 @@ class PretendStore implements DatabaseService {
   Object? refuses;
   final savedZones = <WarehouseZoneModel>[];
   final gone = <String>[];
-  final savedTakes = <StockTakeModel>[];
-
-  /// The stock that was put right: which product, and to how many.
-  final putRight = <(String, int?)>[];
-
-  /// The product whose stock cannot be changed just now.
-  String? stuck;
 
   void sendZones(List<WarehouseZoneModel> zones) => _zones.add(zones);
-  void sendTakes(List<StockTakeModel> takes) => _takes.add(takes);
+  void sendTakes(List<StockTakeModel> takes) {
+    for (final (open, list) in _takes) {
+      list.add([
+        for (final take in takes)
+          if (!open || !take.isDone) take,
+      ]);
+    }
+  }
+
   void breakZones() => _zones.addError(StateError('no line'));
-  void breakTakes() => _takes.addError(StateError('no line'));
+  void breakTakes() {
+    for (final (open, list) in [..._takes]) {
+      if (!open) list.addError(StateError('no line'));
+    }
+  }
 
   void _maybeRefuse() {
     if (refuses case final no?) throw no;
@@ -331,40 +343,12 @@ class PretendStore implements DatabaseService {
   }
 
   @override
-  Stream<List<StockTakeModel>> getStockTakes() {
-    takesAsked++;
-    _takes = StreamController<List<StockTakeModel>>();
-    return _takes.stream;
-  }
-
-  @override
-  Future<String> addStockTake(StockTakeModel st) async {
-    _maybeRefuse();
-    savedTakes.add(st);
-    return 'st-new';
-  }
-
-  @override
-  Future<void> updateStockTake(StockTakeModel st) async {
-    _maybeRefuse();
-    savedTakes.add(st);
-  }
-
-  @override
-  Future<void> recordAdjustment({
-    required String productId,
-    required String productName,
-    int? adjustmentDelta,
-    int? countedQuantity,
-    required String location,
-    required String userId,
-    required String userName,
-    String reason = '',
-    String? expectedBaseUnit,
-    DateTime? documentDate,
-  }) async {
-    if (productId == stuck) throw Exception('$productName is in two places.');
-    putRight.add((productId, countedQuantity));
+  Stream<List<StockTakeModel>> getStockTakes({bool open = false}) {
+    if (!open) takesAsked++;
+    final list = StreamController<List<StockTakeModel>>();
+    _takes.add((open, list));
+    list.onCancel = () => _takes.removeWhere((t) => identical(t.$2, list));
+    return list.stream;
   }
 
   @override
@@ -508,6 +492,27 @@ class CareShop {
   bool productsLoading = false;
 
   final store = PretendStore();
+
+  CollectionReference<Map<String, dynamic>> col(String name) =>
+      store.db.collection('companies').doc('c1').collection(name);
+
+  /// Puts a count into the database, with the products of the shop.
+  Future<void> has(StockTakeModel count) async {
+    for (final p in products) {
+      await col('products').doc(p.id).set(p.toMap());
+    }
+    await col('stockTakes').doc(count.id).set(count.toMap());
+  }
+
+  Future<StockTakeModel> kept(String id) async => StockTakeModel.fromMap(
+    (await col('stockTakes').doc(id).get()).data()!,
+    id,
+  );
+
+  /// How many of a product there are, in the database.
+  Future<int> stock(String id) async =>
+      (await col('products').doc(id).get()).data()!['quantity'] as int;
+
   final orders = <PurchaseOrderModel>[];
   final opened = <(String, Object?)>[];
   late PretendBatches batchList;

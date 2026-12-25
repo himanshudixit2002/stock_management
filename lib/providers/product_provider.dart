@@ -4,11 +4,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/price_history_model.dart';
 import '../models/product_model.dart';
+import '../models/user_model.dart';
+import '../services/change_book.dart';
 import '../services/database_service.dart';
+import '../services/shelf_book.dart';
 import '../services/stats_cache.dart';
+import '../utils/category_tree.dart';
 import '../utils/error_helpers.dart';
 import '../utils/name_order.dart';
 import '../utils/product_search.dart';
+import '../utils/stock_places.dart';
 
 /// The orders a product list can be shown in.
 abstract final class ProductSort {
@@ -22,7 +27,11 @@ abstract final class ProductSort {
 }
 
 class ProductProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  /// [database] is for tests.
+  ProductProvider({DatabaseService? database})
+    : _databaseService = database ?? DatabaseService();
+
+  final DatabaseService _databaseService;
   final StatsCache _statsCache = StatsCache();
 
   /// Shared in-flight analytics load so [search] can await the same future as [initialize].
@@ -115,6 +124,16 @@ class ProductProvider extends ChangeNotifier {
   /// page. Screens that read it during `build` gate on this.
   bool get isFullCatalogLoaded => _analyticsProducts != null;
 
+  /// The rest could not be loaded, and what is here only stands in for it.
+  /// Nothing may be called "all" then.
+  bool get isOnlyPart => _onlyPart;
+  bool _onlyPart = false;
+
+  /// Some products are not in [analyticsProducts]: the rest is still coming, or it
+  /// did not come. What is not found there may be in the shop all the same.
+  bool get someAreMissing =>
+      isOnlyPart || !isFullCatalogLoaded && hasMoreProducts;
+
   // --- Analytics cache ---
   Map<String, List<ProductModel>>? _cachedProductsByCategory;
   Map<String, int>? _cachedProductCountByCategory;
@@ -129,6 +148,7 @@ class ProductProvider extends ChangeNotifier {
   int? _cachedLowStockCount;
   Map<String, List<ProductModel>>? _cachedProductsByVendor;
   Map<String, int>? _cachedCountByCategoryId;
+  Map<String, int>? _cachedPiecesByPlace;
 
   void _invalidateAnalytics() {
     _facetCache.clear();
@@ -145,6 +165,7 @@ class ProductProvider extends ChangeNotifier {
     _cachedLowStockCount = null;
     _cachedProductsByVendor = null;
     _cachedCountByCategoryId = null;
+    _cachedPiecesByPlace = null;
   }
 
   List<ProductModel> get products => _searchResults ?? _filteredProducts;
@@ -228,9 +249,7 @@ class ProductProvider extends ChangeNotifier {
   }
 
   static void _collectStockedLocations(Set<String> into, ProductModel p) {
-    for (final entry in p.locationQuantities.entries) {
-      if (entry.value > 0) into.add(entry.key);
-    }
+    into.addAll(p.shelves.keys);
   }
 
   static void _collectCompany(Set<String> into, ProductModel p) {
@@ -307,6 +326,7 @@ class ProductProvider extends ChangeNotifier {
     _isSearching = false;
     _searchGeneration = 0;
     _analyticsProducts = null;
+    _onlyPart = false;
     _isLoadingAnalytics = false;
     _analyticsFetchedAt = null;
     _seedTotal = null;
@@ -342,6 +362,7 @@ class ProductProvider extends ChangeNotifier {
     _errorMessage = null;
     _products = [];
     _analyticsProducts = null;
+    _onlyPart = false;
     _analyticsFetchedAt = null;
     _lastDoc = null;
     _hasMoreProducts = true;
@@ -405,6 +426,9 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> loadMoreProducts() async {
+    // The whole of it was asked for once and did not come. "Show more" did
+    // nothing after that.
+    if (_onlyPart) return loadAnalytics(force: true);
     // Skip if full dataset already loaded via loadAnalytics().
     if (_analyticsProducts != null) return;
     if (!_hasMoreProducts || _isLoadingMore || _lastDoc == null) return;
@@ -436,7 +460,11 @@ class ProductProvider extends ChangeNotifier {
     }
   }
 
+  /// Loads everything anew. What was searched for is searched for again: the
+  /// words are still in the box, and the whole shop under them was taken for
+  /// what they had found.
   Future<void> refreshProducts() async {
+    final words = _searchQuery;
     _searchQuery = '';
     _searchResults = null;
     _searchResultsRaw = null;
@@ -445,6 +473,7 @@ class ProductProvider extends ChangeNotifier {
     _analyticsProducts = null;
     _analyticsFetchedAt = null;
     await initialize(companyId: _databaseService.companyId);
+    if (words.isNotEmpty && _searchQuery.isEmpty) await search(words);
   }
 
   /// Re-fetches only the given products and patches them in place so stock/hold
@@ -511,6 +540,17 @@ class ProductProvider extends ChangeNotifier {
     _afterLocalCatalogChange();
   }
 
+  /// Shows products that were changed or made somewhere else in the app, like the
+  /// new ones that came with a delivery.
+  Future<void> bringIn(Iterable<String> ids) async {
+    final known = {for (final p in _analyticsSource) p.id};
+    final wanted = ids.where((id) => id.isNotEmpty).toSet();
+    await refreshProductsByIds(wanted.where(known.contains));
+    for (final id in wanted.difference(known)) {
+      await _insertProductById(id);
+    }
+  }
+
   /// Drops a deleted product from every loaded list. Safe regardless of
   /// pagination — removing an id can never duplicate a row.
   void _removeProductLocally(String productId) {
@@ -571,6 +611,192 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The products that still name a place by what it was called before.
+  List<String> get withOldPlace => [
+    for (final p in _analyticsSource)
+      if (p.hasOldPlace) p.id,
+  ];
+
+  /// [ids] are written anew under the names of today, so they are here too. How
+  /// many there are of each has not changed.
+  void takeNewPlaces(Set<String> ids) {
+    ProductModel patch(ProductModel p) =>
+        ids.contains(p.id) && p.hasOldPlace ? p.copyWith() : p;
+    List<ProductModel> all(List<ProductModel> list) => list.map(patch).toList();
+    final whole = identical(_products, _analyticsProducts);
+    _products = all(_products);
+    _analyticsProducts = whole
+        ? _products
+        : switch (_analyticsProducts) {
+            final list? => all(list),
+            null => null,
+          };
+    _searchResultsRaw = switch (_searchResultsRaw) {
+      final list? => all(list),
+      null => null,
+    };
+    _searchResults = switch (_searchResults) {
+      final list? => all(list),
+      null => null,
+    };
+    _afterLocalCatalogChange();
+  }
+
+  /// A place has another name now. The lists are the same, and everything that
+  /// was worked out from them by place is not.
+  void readPlacesAnew() => _afterLocalCatalogChange();
+
+  /// Shows new values of some fields in every loaded list, without reading the
+  /// catalogue again.
+  ///
+  /// After a change to many products all of them used to be loaded anew. The list
+  /// was empty for a moment and back at its top, and it had forgotten what was
+  /// searched for while the words still stood in the box: the next "All" meant
+  /// the whole shop.
+  void applyFields(Map<String, Map<String, Object?>> changes) {
+    if (changes.isEmpty) return;
+    ProductModel patch(ProductModel product) {
+      final fields = changes[product.id];
+      return fields == null
+          ? product
+          : ProductModel.fromMap({...product.toMap(), ...fields}, product.id);
+    }
+
+    List<ProductModel> all(List<ProductModel> list) => list.map(patch).toList();
+    _products = all(_products);
+    _analyticsProducts = switch (_analyticsProducts) {
+      final list? => all(list),
+      null => null,
+    };
+    _searchResultsRaw = switch (_searchResultsRaw) {
+      final list? => all(list),
+      null => null,
+    };
+    _searchResults = switch (_searchResults) {
+      final list? => all(list),
+      null => null,
+    };
+    _afterLocalCatalogChange();
+  }
+
+  /// Says that [product] is finished, whatever the app counts, or with [by] null
+  /// that it is not. It stands on the list to buy with the name of who said it.
+  ///
+  /// It shows at once and is sent when there is internet: at the counter nobody
+  /// waits for a server to say what the shelf shows.
+  Future<bool> sayFinished(
+    ProductModel product, {
+    required UserModel? by,
+  }) async {
+    final now = by == null ? null : Timestamp.now();
+    Map<String, Object?> said(Object? at, String? id, String? name) => {
+      'finishedAt': at,
+      'finishedBy': id,
+      'finishedByName': name,
+    };
+    final before = product.finishedAt;
+    applyFields({product.id: said(now, by?.uid, by?.name)});
+    try {
+      await _databaseService.patchProducts({
+        product.id: {
+          for (final MapEntry(:key, :value) in said(
+            now,
+            by?.uid,
+            by?.name,
+          ).entries)
+            key: value ?? FieldValue.delete(),
+        },
+      });
+      return true;
+    } catch (e) {
+      _errorMessage = friendlyError(e, fallback: 'Could not write this down.');
+      applyFields({
+        product.id: said(
+          before == null ? null : Timestamp.fromDate(before),
+          product.finishedBy,
+          product.finishedByName,
+        ),
+      });
+      return false;
+    }
+  }
+
+  /// What was changed for many products at once.
+  ChangeBook get changeBook => ChangeBook(
+    companyId: _databaseService.companyId,
+    firestore: _databaseService.firestore,
+  );
+
+  /// Changes many products in one go, in a way that can be put back. See
+  /// [ChangeBook.change]. Null when it did not work; [errorMessage] says why,
+  /// also when only the first part of it went through.
+  Future<ChangeOutcome?> changeMany({
+    required String kind,
+    required String title,
+    required Iterable<String> productIds,
+    required Map<String, Object?>? Function(String id, Map<String, dynamic> now)
+    next,
+    required String userId,
+    required String userName,
+    String? changeId,
+    void Function(int done, int all)? onStep,
+  }) => _changing(
+    () => changeBook.change(
+      kind: kind,
+      title: title,
+      productIds: productIds,
+      next: next,
+      userId: userId,
+      userName: userName,
+      changeId: changeId,
+      onStep: onStep,
+    ),
+  );
+
+  /// Gives the products of a change what they had before it.
+  Future<ChangeOutcome?> putBackChange(
+    String changeId, {
+    required String userId,
+    required String userName,
+  }) => _changing(() async {
+    // With the shelf the goods stood on, when that is gone since. For all other
+    // changes it does what the book does.
+    final book = ShelfBook(
+      companyId: _databaseService.companyId,
+      firestore: _databaseService.firestore,
+    );
+    final back = await book.putBack(
+      changeId,
+      userId: userId,
+      userName: userName,
+    );
+    return back.goods;
+  });
+
+  Future<ChangeOutcome?> _changing(
+    Future<ChangeOutcome> Function() change,
+  ) async {
+    _errorMessage = null;
+    try {
+      final done = await change();
+      if (done.interrupted case final error?) {
+        _errorMessage = friendlyError(
+          error,
+          fallback: 'Could not change all of them.',
+        );
+      }
+      applyFields(done.changed);
+      for (final id in done.returned) {
+        await _insertProductById(id);
+      }
+      return done;
+    } catch (e) {
+      _errorMessage = friendlyError(e, fallback: 'Could not change products.');
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// Fetches the full product set for accurate analytics/reports.
   /// Cached for 2 minutes to avoid redundant fetches.
   /// Called automatically by initialize() and manually after stock operations.
@@ -612,6 +838,7 @@ class ProductProvider extends ChangeNotifier {
       if (_databaseService.companyId != loadForCompany) return;
       _products = products;
       _analyticsProducts = products;
+      _onlyPart = false;
       _analyticsFetchedAt = DateTime.now();
       _lowStockProducts = products.where((p) => p.needsReorder).toList();
       _lastDoc = null;
@@ -636,6 +863,7 @@ class ProductProvider extends ChangeNotifier {
       // Always set _analyticsProducts so isAnalyticsLoaded becomes true and
       // the UI stops showing loading spinners.
       _analyticsProducts = List.from(_products);
+      _onlyPart = _hasMoreProducts;
       _invalidateAnalytics();
     } finally {
       _isLoadingAnalytics = false;
@@ -695,7 +923,9 @@ class ProductProvider extends ChangeNotifier {
   List<ProductModel> _applyNonSearchFilters(Iterable<ProductModel> input) {
     Iterable<ProductModel> result = input;
     if (_selectedCategoryId != null) {
-      result = result.where((p) => p.categoryId == _selectedCategoryId);
+      // Whoever asks for "Biscuits" means its small shelves too.
+      final within = CategoryTree.now.within(_selectedCategoryId!);
+      result = result.where((p) => within.contains(p.categoryId));
     }
     if (_selectedCompany != null) {
       final companyLower = _selectedCompany!.toLowerCase();
@@ -877,7 +1107,7 @@ class ProductProvider extends ChangeNotifier {
   /// search results have already been matched and must not be re-filtered.
   bool _matchesQuery(ProductModel p, String query) =>
       p.name.toLowerCase().contains(query) ||
-      p.categoryName.toLowerCase().contains(query) ||
+      p.categoryWords.toLowerCase().contains(query) ||
       p.company.toLowerCase().contains(query) ||
       p.size.toLowerCase().contains(query) ||
       p.locations.any((l) => l.toLowerCase().contains(query)) ||
@@ -943,7 +1173,7 @@ class ProductProvider extends ChangeNotifier {
       await _databaseService.updateProduct(product, original: original);
       _notePrices(
         {product.id: ?before},
-        {product.id: (product.costPrice, product.sellingPrice)},
+        {product.id: (product.costPrice, product.sellingPrice, product.mrp)},
         userId: product.updatedBy,
         userName: product.updatedByName,
       );
@@ -963,7 +1193,7 @@ class ProductProvider extends ChangeNotifier {
   /// failure is let go, since the price itself is saved by then.
   void _notePrices(
     Map<String, ProductModel> before,
-    Map<String, (double? cost, double? selling)> after, {
+    Map<String, (double cost, double selling, double mrp)> after, {
     required String userId,
     required String userName,
   }) {
@@ -976,8 +1206,9 @@ class ProductProvider extends ChangeNotifier {
       for (final (field, old, next) in [
         ('costPrice', was.costPrice, prices.$1),
         ('sellingPrice', was.sellingPrice, prices.$2),
+        ('mrp', was.mrp, prices.$3),
       ]) {
-        if (next == null || (next - old).abs() < 0.001) continue;
+        if ((next - old).abs() < 0.001) continue;
         changes.add(
           PriceHistoryModel(
             id: '',
@@ -1001,10 +1232,19 @@ class ProductProvider extends ChangeNotifier {
     );
   }
 
-  Future<bool> deleteProduct(String productId) async {
+  /// True when it is gone. [undoDelete] brings the last one back.
+  Future<bool> deleteProduct(
+    String productId, {
+    required String userId,
+    required String userName,
+  }) async {
     try {
       _errorMessage = null;
-      await _databaseService.deleteProduct(productId);
+      _lastDeletion = await _databaseService.deleteProduct(
+        productId,
+        userId: userId,
+        userName: userName,
+      );
       _removeProductLocally(productId);
       return true;
     } catch (e) {
@@ -1012,6 +1252,19 @@ class ProductProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  String? _lastDeletion;
+
+  /// Brings the product back that was deleted last, with its stock and all.
+  Future<bool> undoDelete({
+    required String userId,
+    required String userName,
+  }) async {
+    final last = _lastDeletion;
+    if (last == null) return false;
+    final back = await putBackChange(last, userId: userId, userName: userName);
+    return back != null;
   }
 
   Future<int> bulkAddProducts(
@@ -1067,48 +1320,7 @@ class ProductProvider extends ChangeNotifier {
       );
       _notePrices(
         before,
-        {for (final p in products) p.id: (p.costPrice, p.sellingPrice)},
-        userId: userId,
-        userName: userName,
-      );
-      await refreshProducts();
-      return count;
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not update products.');
-      notifyListeners();
-      rethrow;
-    }
-  }
-
-  /// Writes only the named fields of each product — see
-  /// [DatabaseService.patchProducts] — stamping who changed them and when.
-  Future<int> patchProducts(
-    Map<String, Map<String, Object?>> patches, {
-    required String userId,
-    required String userName,
-  }) async {
-    _errorMessage = null;
-    try {
-      final now = Timestamp.now();
-      final before = {for (final id in patches.keys) id: ?productById(id)};
-      final count = await _databaseService.patchProducts({
-        for (final entry in patches.entries)
-          entry.key: {
-            ...entry.value,
-            'updatedAt': now,
-            'updatedBy': userId,
-            'updatedByName': userName,
-          },
-      });
-      _notePrices(
-        before,
-        {
-          for (final e in patches.entries)
-            e.key: (
-              (e.value['costPrice'] as num?)?.toDouble(),
-              (e.value['sellingPrice'] as num?)?.toDouble(),
-            ),
-        },
+        {for (final p in products) p.id: (p.costPrice, p.sellingPrice, p.mrp)},
         userId: userId,
         userName: userName,
       );
@@ -1159,6 +1371,18 @@ class ProductProvider extends ChangeNotifier {
     }
     return null;
   }
+
+  /// How many pieces lie under each name of a place.
+  Map<String, int> get piecesByPlace => _cachedPiecesByPlace ??= () {
+    final pieces = <String, int>{};
+    for (final p in _analyticsSource) {
+      for (final MapEntry(key: place, value: count)
+          in p.locationQuantities.entries) {
+        if (count > 0) pieces[place] = (pieces[place] ?? 0) + count;
+      }
+    }
+    return pieces;
+  }();
 
   /// How many products are in each category, by category id.
   Map<String, int> get countByCategoryId => _cachedCountByCategoryId ??= () {
@@ -1250,7 +1474,8 @@ class ProductProvider extends ChangeNotifier {
     for (final p in _analyticsSource) {
       for (final entry in p.locationQuantities.entries) {
         if (entry.value > 0) {
-          map[entry.key] = (map[entry.key] ?? 0) + entry.value;
+          final place = placeWords(entry.key);
+          map[place] = (map[place] ?? 0) + entry.value;
         }
       }
     }

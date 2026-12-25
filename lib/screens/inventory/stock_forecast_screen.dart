@@ -155,7 +155,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                 ),
                 if (buyAgain)
                   ShimmerButton(
-                    label: 'Buy again',
+                    label: 'To buy',
                     fullWidth: false,
                     height: 50,
                     onPressed: () => Navigator.pushNamed(
@@ -222,7 +222,7 @@ extension on _StockForecastScreenState {
       appBar: AppBar(title: const Text('How long stock lasts')),
       floatingActionButton: buyAgain
           ? ShimmerButton(
-              label: 'Buy again',
+              label: 'To buy',
               fullWidth: false,
               height: 42,
               onPressed: () =>

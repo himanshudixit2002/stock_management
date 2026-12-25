@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/date_formats.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 /// Credit/debit notes are separate document types so they never land in
 /// receivables/payables totals by accident. Delivery challans and proforma
@@ -32,7 +33,11 @@ class InvoiceItem {
   final double unitPrice;
   final double discountPercent;
   final double taxRate;
-  final String location;
+  final String _location;
+
+  /// Where they left from, and where they go when they come back: under the name
+  /// that place has today.
+  String get location => PlaceNames.now.of(_location);
   final String hsnCode;
 
   /// Cost per unit snapshotted at sale time so historical COGS does not shift
@@ -43,6 +48,17 @@ class InvoiceItem {
   /// recorded before cost-at-sale existed — unknown, not ₹0.
   final double? unitCostAtSale;
 
+  /// How many of [quantity] had left with their order before this bill was
+  /// made. They are on the bill, and it did not move them: taking it back brings
+  /// back only the others.
+  ///
+  /// Null where nobody asked: the bill has no order, or it is from before.
+  final int? sentBefore;
+
+  /// What one cost everybody else that day, when this customer paid another
+  /// price. While that has not changed, theirs still stands the next time.
+  final double? listPrice;
+
   InvoiceItem({
     required this.productId,
     this.productName = '',
@@ -51,11 +67,19 @@ class InvoiceItem {
     this.unitPrice = 0,
     this.discountPercent = 0,
     this.taxRate = 0,
-    this.location = '',
+    String location = '',
     this.hsnCode = '',
     this.costPrice = 0,
     this.unitCostAtSale,
-  });
+    this.sentBefore,
+    this.listPrice,
+  }) : _location = location;
+
+  /// How many of them this bill itself takes out of the stock.
+  int get moved {
+    final here = quantity - (sentBefore ?? 0);
+    return here > 0 ? here : 0;
+  }
 
   double get lineSubtotal => quantity * unitPrice;
   double get lineDiscount => lineSubtotal * discountPercent.clamp(0, 100) / 100;
@@ -81,6 +105,8 @@ class InvoiceItem {
       hsnCode: safeString(map['hsnCode']),
       costPrice: safeDouble(map['costPrice']),
       unitCostAtSale: _unitCostAtSaleFromMap(map),
+      sentBefore: map['sentBefore'] == null ? null : safeInt(map['sentBefore']),
+      listPrice: safeNullableDouble(map['listPrice']),
     );
   }
 
@@ -96,6 +122,8 @@ class InvoiceItem {
     if (hsnCode.isNotEmpty) 'hsnCode': hsnCode,
     if (costPrice > 0) 'costPrice': costPrice,
     if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
+    'sentBefore': ?sentBefore,
+    'listPrice': ?listPrice,
   };
 
   InvoiceItem copyWith({
@@ -110,6 +138,8 @@ class InvoiceItem {
     String? hsnCode,
     double? costPrice,
     double? unitCostAtSale,
+    int? sentBefore,
+    double? listPrice,
   }) {
     return InvoiceItem(
       productId: productId ?? this.productId,
@@ -123,6 +153,8 @@ class InvoiceItem {
       hsnCode: hsnCode ?? this.hsnCode,
       costPrice: costPrice ?? this.costPrice,
       unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
+      sentBefore: sentBefore ?? this.sentBefore,
+      listPrice: listPrice ?? this.listPrice,
     );
   }
 }
@@ -189,6 +221,8 @@ class PaymentRecord {
     'card' => 'Card',
     'bank' => 'Bank Transfer',
     'cheque' => 'Cheque',
+    // Money that was kept for them before.
+    'advance' => 'Given before',
     _ => method,
   };
 }
@@ -203,6 +237,12 @@ class InvoiceModel {
   final String customerAddress;
   final String vendorId;
   final String vendorName;
+
+  /// The number on the supplier's own bill. [invoiceNumber] is ours.
+  final String supplierBillNumber;
+
+  /// The day on the supplier's own bill, where somebody wrote it.
+  final DateTime? supplierBillDate;
   final InvoiceStatus status;
   final List<InvoiceItem> items;
   final double discountPercent;
@@ -249,12 +289,39 @@ class InvoiceModel {
   final String linkedPurchaseOrderId;
   final String linkedCreditNoteId;
 
+  /// The quotation this bill was made from.
+  final String quotationId;
+
+  /// The delivery slip, or the bill before the sale, that this bill was made
+  /// from.
+  final String fromPaperId;
+
+  /// The name slip its goods were tied up under.
+  final String nameSlipId;
+
+  /// The delivery that brought the goods of this supplier's bill before it was
+  /// written. The bill is then only for the money and the prices.
+  final String deliveryId;
+
   /// The till shift this sale belongs to, when it was rung up at a register.
   ///
   /// Stamped by Fast POS rather than inferred from a time window: two registers
   /// open at once would otherwise both claim the same sales, and a cash-up that
   /// counts somebody else's takings is worse than no cash-up.
   final String registerSessionId;
+
+  /// Let go by the shop: "leave it, the last 50". It is inside [creditedAmount]
+  /// as well, so that what is left is right in an app from before this field.
+  final double letGoAmount;
+
+  /// Who took the goods, when the customer sent somebody: "Ramu". Set when the
+  /// bill is made and never after, or it would settle no quarrel.
+  final String collectedBy;
+
+  /// What the customer owes besides this bill, for the foot of the paper. Never
+  /// stored: it is true only on the day the bill is printed or sent. Below nought
+  /// the shop holds money of theirs.
+  final double? owedBefore;
 
   /// Total credited back against this invoice by credit notes.
   final double creditedAmount;
@@ -276,6 +343,8 @@ class InvoiceModel {
     this.customerAddress = '',
     this.vendorId = '',
     this.vendorName = '',
+    this.supplierBillNumber = '',
+    this.supplierBillDate,
     this.status = InvoiceStatus.draft,
     this.items = const [],
     this.discountPercent = 0,
@@ -319,7 +388,14 @@ class InvoiceModel {
     this.linkedSalesOrderId = '',
     this.linkedPurchaseOrderId = '',
     this.linkedCreditNoteId = '',
+    this.quotationId = '',
+    this.fromPaperId = '',
+    this.nameSlipId = '',
+    this.deliveryId = '',
     this.registerSessionId = '',
+    this.letGoAmount = 0,
+    this.collectedBy = '',
+    this.owedBefore,
     this.creditedAmount = 0,
     this.stockDeducted = false,
     this.createdBy = '',
@@ -368,10 +444,15 @@ class InvoiceModel {
   /// Cancelled and draft documents owe nothing: one is void, the other is not
   /// yet a claim. The epsilon absorbs the float residue that unrounded totals
   /// leave behind, so a fully settled invoice reads as exactly zero.
+  ///
+  /// Only a bill is there to be paid. Credit notes, proformas and challans carry
+  /// an amount too: a statement added a 400 credit note to the 600 it had left,
+  /// and Late payments counted it as money we owe.
   double get outstanding {
-    if (isCancelled || isDraft) return 0;
+    if (isCancelled || isDraft || !(isSales || isPurchase)) return 0;
     final due = grandTotal - amountPaid - creditedAmount;
-    return due <= 0.01 ? 0 : due;
+    // One paisa is nothing, also when it comes out as 0.010000000002.
+    return due < 0.015 ? 0 : due;
   }
 
   /// What a line comes to on this document, tax and line discount counted.
@@ -385,12 +466,26 @@ class InvoiceModel {
   /// Kept on a device without a connection, and still waiting for its number.
   bool get hasTemporaryNumber => invoiceNumber.startsWith('OFF-');
 
-  String get statusLabel => labelFor(status);
+  /// How it stands, in a word. Nobody pays a delivery slip or a credit note, so
+  /// those are only there.
+  String get statusLabel => isSales || isPurchase || isDraft || isCancelled
+      ? labelFor(statusToday)
+      : 'Saved';
+
+  /// How the bill stands today. The stored status says late once and for all,
+  /// also on bills for which nobody agreed on a day.
+  InvoiceStatus get statusToday {
+    if (isOverdue) return InvoiceStatus.overdue;
+    if (status != InvoiceStatus.overdue) return status;
+    return amountPaid > 0.005
+        ? InvoiceStatus.partiallyPaid
+        : InvoiceStatus.sent;
+  }
 
   /// The display name of [status], shared by the cards and the filter chips.
   static String labelFor(InvoiceStatus status) => switch (status) {
-    InvoiceStatus.draft => 'Draft',
-    InvoiceStatus.sent => 'Sent',
+    InvoiceStatus.draft => 'Not finished',
+    InvoiceStatus.sent => 'Not paid',
     InvoiceStatus.partiallyPaid => 'Part paid',
     InvoiceStatus.paid => 'Paid',
     InvoiceStatus.overdue => 'Late',
@@ -400,18 +495,46 @@ class InvoiceModel {
 
   bool get isDraft => status == InvoiceStatus.draft;
   bool get isPaid => status == InvoiceStatus.paid;
-  bool get isOverdue => status == InvoiceStatus.overdue;
   bool get isCancelled => status == InvoiceStatus.cancelled;
 
-  /// Calendar days since it was to be paid, and 0 on that day itself. Counted in
-  /// hours, a bill that was due yesterday at ten was "0 days late" until ten
-  /// today, while its alert already said one.
-  int get overdueDays {
-    if (status == InvoiceStatus.paid || status == InvoiceStatus.cancelled) {
-      return 0;
-    }
-    final left = AppDates.daysUntil(dueDate);
+  /// Whether a day to pay was agreed that lies after the day of the bill. Most
+  /// credit in a shop has none: the bill then carries its own day.
+  bool get hasPayDay => agreedPayDay(billed: invoiceDate, due: dueDate);
+
+  static bool agreedPayDay({required DateTime billed, required DateTime due}) =>
+      AppDates.daysUntil(due, now: billed) > 0;
+
+  /// Calendar days since the agreed day, and 0 on that day itself. A bill
+  /// without one is not late, however old: that is [daysOld]. So is one that has
+  /// nothing left to pay.
+  ///
+  /// The one answer to "is it late", for lists, sums, alerts and reports. It was
+  /// worked out in seven places, three of them in hours, and credit given at the
+  /// counter was "Late" in red a minute later.
+  int daysLate({DateTime? now}) {
+    if (isPaid || outstanding <= 0 || !hasPayDay) return 0;
+    final left = AppDates.daysUntil(dueDate, now: now);
     return left < 0 ? -left : 0;
+  }
+
+  int get overdueDays => daysLate();
+  bool get isOverdue => daysLate() > 0;
+
+  /// Calendar days since the day of the bill.
+  int daysOld({DateTime? now}) {
+    final days = -AppDates.daysUntil(invoiceDate, now: now);
+    return days < 0 ? 0 : days;
+  }
+
+  /// `3 days late` once the agreed day went by, else `12 days old`.
+  String ageWords({DateTime? now}) {
+    final late = daysLate(now: now);
+    if (late > 0) return late == 1 ? '1 day late' : '$late days late';
+    return switch (daysOld(now: now)) {
+      0 => 'From today',
+      1 => 'From yesterday',
+      final days => '$days days old',
+    };
   }
 
   static InvoiceType _typeFromString(String s) => switch (s) {
@@ -453,18 +576,10 @@ class InvoiceModel {
   };
 
   factory InvoiceModel.fromMap(Map<String, dynamic> map, String docId) {
-    List<InvoiceItem> items = [];
-    if (map['items'] is List) {
-      items = (map['items'] as List)
-          .map((e) => InvoiceItem.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
-    }
-    List<PaymentRecord> payments = [];
-    if (map['payments'] is List) {
-      payments = (map['payments'] as List)
-          .map((e) => PaymentRecord.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
-    }
+    final items = safeMaps(map['items']).map(InvoiceItem.fromMap).toList();
+    final payments = safeMaps(
+      map['payments'],
+    ).map(PaymentRecord.fromMap).toList();
     return InvoiceModel(
       id: docId,
       invoiceType: _typeFromString(safeString(map['invoiceType'], 'sales')),
@@ -475,6 +590,10 @@ class InvoiceModel {
       customerAddress: safeString(map['customerAddress']),
       vendorId: safeString(map['vendorId']),
       vendorName: safeString(map['vendorName']),
+      supplierBillNumber: safeString(map['supplierBillNumber']),
+      supplierBillDate: map['supplierBillDate'] == null
+          ? null
+          : safeTimestamp(map['supplierBillDate']),
       status: _statusFromString(safeString(map['status'], 'draft')),
       items: items,
       discountPercent: safeDouble(map['discountPercent']),
@@ -520,7 +639,13 @@ class InvoiceModel {
       linkedSalesOrderId: safeString(map['linkedSalesOrderId']),
       linkedPurchaseOrderId: safeString(map['linkedPurchaseOrderId']),
       linkedCreditNoteId: safeString(map['linkedCreditNoteId']),
+      quotationId: safeString(map['quotationId']),
+      fromPaperId: safeString(map['fromPaperId']),
+      nameSlipId: safeString(map['nameSlipId']),
+      deliveryId: safeString(map['deliveryId']),
       registerSessionId: safeString(map['registerSessionId']),
+      letGoAmount: safeDouble(map['letGoAmount']),
+      collectedBy: safeString(map['collectedBy']),
       creditedAmount: safeDouble(map['creditedAmount']),
       stockDeducted: map['stockDeducted'] == true,
       createdBy: safeString(map['createdBy']),
@@ -539,6 +664,9 @@ class InvoiceModel {
     'customerAddress': customerAddress,
     'vendorId': vendorId,
     'vendorName': vendorName,
+    if (supplierBillNumber.isNotEmpty) 'supplierBillNumber': supplierBillNumber,
+    if (supplierBillDate != null)
+      'supplierBillDate': Timestamp.fromDate(supplierBillDate!),
     'status': _statusToString(status),
     'items': items.map((e) => e.toMap()).toList(),
     'discountPercent': discountPercent,
@@ -582,7 +710,13 @@ class InvoiceModel {
     'linkedSalesOrderId': linkedSalesOrderId,
     'linkedPurchaseOrderId': linkedPurchaseOrderId,
     'linkedCreditNoteId': linkedCreditNoteId,
+    if (quotationId.isNotEmpty) 'quotationId': quotationId,
+    if (fromPaperId.isNotEmpty) 'fromPaperId': fromPaperId,
+    if (nameSlipId.isNotEmpty) 'nameSlipId': nameSlipId,
+    if (deliveryId.isNotEmpty) 'deliveryId': deliveryId,
     'registerSessionId': registerSessionId,
+    if (letGoAmount > 0) 'letGoAmount': letGoAmount,
+    if (collectedBy.isNotEmpty) 'collectedBy': collectedBy,
     'creditedAmount': creditedAmount,
     'stockDeducted': stockDeducted,
     'createdBy': createdBy,
@@ -601,6 +735,8 @@ class InvoiceModel {
     String? customerAddress,
     String? vendorId,
     String? vendorName,
+    String? supplierBillNumber,
+    DateTime? supplierBillDate,
     InvoiceStatus? status,
     List<InvoiceItem>? items,
     double? discountPercent,
@@ -644,7 +780,14 @@ class InvoiceModel {
     String? linkedSalesOrderId,
     String? linkedPurchaseOrderId,
     String? linkedCreditNoteId,
+    String? quotationId,
+    String? fromPaperId,
+    String? nameSlipId,
+    String? deliveryId,
     String? registerSessionId,
+    double? letGoAmount,
+    String? collectedBy,
+    double? owedBefore,
     double? creditedAmount,
     bool? stockDeducted,
     String? createdBy,
@@ -662,6 +805,8 @@ class InvoiceModel {
       customerAddress: customerAddress ?? this.customerAddress,
       vendorId: vendorId ?? this.vendorId,
       vendorName: vendorName ?? this.vendorName,
+      supplierBillNumber: supplierBillNumber ?? this.supplierBillNumber,
+      supplierBillDate: supplierBillDate ?? this.supplierBillDate,
       status: status ?? this.status,
       items: items ?? this.items,
       discountPercent: discountPercent ?? this.discountPercent,
@@ -706,7 +851,14 @@ class InvoiceModel {
       linkedPurchaseOrderId:
           linkedPurchaseOrderId ?? this.linkedPurchaseOrderId,
       linkedCreditNoteId: linkedCreditNoteId ?? this.linkedCreditNoteId,
+      quotationId: quotationId ?? this.quotationId,
+      fromPaperId: fromPaperId ?? this.fromPaperId,
+      nameSlipId: nameSlipId ?? this.nameSlipId,
+      deliveryId: deliveryId ?? this.deliveryId,
       registerSessionId: registerSessionId ?? this.registerSessionId,
+      letGoAmount: letGoAmount ?? this.letGoAmount,
+      collectedBy: collectedBy ?? this.collectedBy,
+      owedBefore: owedBefore ?? this.owedBefore,
       creditedAmount: creditedAmount ?? this.creditedAmount,
       stockDeducted: stockDeducted ?? this.stockDeducted,
       createdBy: createdBy ?? this.createdBy,

@@ -1,16 +1,15 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:provider/provider.dart';
 
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/bill_scan_model.dart';
-import '../../providers/product_provider.dart';
 import '../../services/bill_scan_service.dart';
+import '../../services/goods_from_photo.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/show_sheet.dart';
-import 'bill_review_screen.dart';
 
 enum BillPickSource { camera, gallery, pdf }
 
@@ -18,14 +17,15 @@ enum BillPickSource { camera, gallery, pdf }
 typedef BillPickerFn =
     Future<List<BillPage>> Function(BillPickSource source, int most);
 
-/// Camera / gallery / PDF → progress pill → review. Nothing writes until Confirm.
+/// Camera, gallery or PDF, a moment to read it, and then its lines stand in "Goods
+/// came in". Nothing goes into the stock before somebody has looked at them.
 class BillScanFlow {
+  /// With [replaces] the list takes the place of the page it was started from.
   static Future<void> start(
     BuildContext context, {
     BillPickerFn? picker,
     BillScanFn? scanner,
-    BillCommitFn? committer,
-    List<BillCatalogItem>? catalog,
+    bool replaces = false,
   }) async {
     final source = await showSheet<BillPickSource>(
       context: context,
@@ -66,14 +66,7 @@ class BillScanFlow {
     final pages = await _allPages(context, source, picker ?? _defaultPicker);
     if (pages.isEmpty || !context.mounted) return;
 
-    await _scanAndReview(
-      context,
-      pages: pages,
-      scanner: scanner,
-      committer: committer,
-      catalog: catalog,
-      picker: picker,
-    );
+    await _read(context, pages: pages, scanner: scanner, replaces: replaces);
   }
 
   /// One photo is most bills. A long one is asked for page by page.
@@ -144,34 +137,11 @@ class BillScanFlow {
     return [for (final p in photos) BillPage(await p.readAsBytes())];
   }
 
-  static List<BillCatalogItem> catalogFrom(BuildContext context) {
-    try {
-      final products = context.read<ProductProvider>().analyticsProducts;
-      return products
-          .map(
-            (p) => BillCatalogItem(
-              productId: p.id,
-              name: p.name,
-              barcode: p.barcode,
-              currentStock: p.quantity,
-              unit: p.baseUnit,
-              unitsPerPack: p.unitsPerPack,
-              costPrice: p.costPrice,
-            ),
-          )
-          .toList();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static Future<void> _scanAndReview(
+  static Future<void> _read(
     BuildContext context, {
     required List<BillPage> pages,
+    required bool replaces,
     BillScanFn? scanner,
-    BillCommitFn? committer,
-    List<BillCatalogItem>? catalog,
-    BillPickerFn? picker,
   }) async {
     final cancelled = ValueNotifier(false);
     final phase = ValueNotifier('Reading bill…');
@@ -245,27 +215,16 @@ class BillScanFlow {
     }
 
     if (result == null || !context.mounted) return;
-    final items = catalog ?? catalogFrom(context);
-    final next = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => BillReviewScreen(
-          scan: result!,
-          pages: pages,
-          catalog: items,
-          onCommit: committer,
-          onScanNext: () => Navigator.of(context).pop('scan_next'),
-        ),
-      ),
-    );
-    if (next == 'scan_next' && context.mounted) {
-      await start(
-        context,
-        picker: picker,
-        scanner: scanner,
-        committer: committer,
-        catalog: items,
-      );
-    }
+    // Its lines are on the list of a delivery then, and the total of the bill
+    // checks whether they were read right.
+    final bill = BillOnPhoto(result, pages: pages);
+    await (replaces
+        ? Navigator.pushReplacementNamed(
+            context,
+            AppRoutes.goodsIn,
+            arguments: bill,
+          )
+        : Navigator.pushNamed(context, AppRoutes.goodsIn, arguments: bill));
   }
 }
 
@@ -389,35 +348,6 @@ class _ScanProgressDialogState extends State<_ScanProgressDialog> {
       actions: [
         TextButton(onPressed: widget.onCancel, child: const Text('Cancel')),
       ],
-    );
-  }
-}
-
-/// Compact entry used on Stock-In.
-class ScanSupplierBillButton extends StatelessWidget {
-  const ScanSupplierBillButton({
-    super.key,
-    this.onPressed,
-    this.inHead = false,
-  });
-
-  final VoidCallback? onPressed;
-
-  /// Among the buttons in the head of a page, only as wide as its words.
-  final bool inHead;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      style: inHead
-          ? OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            )
-          : null,
-      onPressed: onPressed ?? () => BillScanFlow.start(context),
-      icon: const Icon(Icons.document_scanner_rounded),
-      label: const Text('Scan Supplier Bill'),
     );
   }
 }

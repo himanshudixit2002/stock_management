@@ -243,7 +243,8 @@ void main() {
     await _type(tester, 'Andheri shop');
     await shoot(tester, 'talk-list');
     await _tap(tester, find.byKey(const Key('list-done')));
-    expect(shop.settings.locations, ['Andheri shop', 'Godown', 'Shop Floor']);
+    // The place there was already stays the main one, and stands first.
+    expect(shop.settings.locations, ['Shop Floor', 'Andheri shop', 'Godown']);
   });
 
   testWidgets('names the assistant found join the ones that were ticked', (

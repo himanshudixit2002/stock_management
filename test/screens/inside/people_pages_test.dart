@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/screens/about/about_screen.dart';
 import 'package:stock_management/screens/audit/audit_log_screen.dart';
 import 'package:stock_management/screens/company/company_switcher_screen.dart';
@@ -17,15 +20,13 @@ import 'package:stock_management/screens/legal/support_screen.dart';
 import 'package:stock_management/screens/notifications/notification_settings_screen.dart';
 import 'package:stock_management/screens/notifications/notifications_screen.dart';
 import 'package:stock_management/screens/profile/profile_screen.dart';
-import 'package:stock_management/screens/roles/role_editor_screen.dart';
-import 'package:stock_management/screens/roles/role_list_screen.dart';
 import 'package:stock_management/screens/search/global_search_screen.dart';
-import 'package:stock_management/screens/users/staff_permissions_screen.dart';
-import 'package:stock_management/screens/users/user_management_screen.dart';
 import 'package:stock_management/screens/vendors/add_edit_vendor_screen.dart';
 import 'package:stock_management/screens/vendors/vendor_detail_screen.dart';
 import 'package:stock_management/screens/vendors/vendor_list_screen.dart';
 import 'package:stock_management/services/notification_engine.dart';
+import 'package:stock_management/services/offline_queue_service.dart';
+import 'package:stock_management/utils/json_timestamps.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/form_section.dart';
 import 'package:stock_management/widgets/record_card.dart';
@@ -131,19 +132,19 @@ void main() {
       await _fits(
         tester,
         (_) => const CustomerListScreen(),
-        words: ['Customers (3)', 'Cafe Aroma', '2 bills', 'Add Customer'],
+        words: ['Customers (2)', 'Cafe Aroma', 'to pay', 'Add Customer'],
       );
       for (final id in ['c1', 'c2', 'c3']) {
         await _fits(
           tester,
           (_) => CustomerDetailScreen(customerId: id),
-          words: ['Customer'],
+          words: ['You gave', 'You got'],
         );
       }
       await _fits(
         tester,
         (shop) => AddEditCustomerScreen(customer: shop.customers.list[1]),
-        words: ['Edit Customer', 'Who', 'Phone *'],
+        words: ['Edit Customer', 'Phone number', 'More about them'],
       );
     });
 
@@ -151,7 +152,7 @@ void main() {
       await _fits(
         tester,
         (_) => const VendorListScreen(),
-        words: ['Suppliers (3)', 'Konkan Foods', 'Comes in 1 day'],
+        words: ['Suppliers (2)', 'Konkan Foods', 'Comes in 1 day'],
       );
       for (final at in [0, 1, 2]) {
         await _fits(
@@ -164,48 +165,6 @@ void main() {
         tester,
         (shop) => AddEditVendorScreen(vendor: shop.vendors.list[1]),
         words: ['Edit Supplier', 'Who', 'Phone *'],
-      );
-    });
-
-    testWidgets('staff and roles, and what opens over them', (tester) async {
-      await _fits(
-        tester,
-        (_) => const UserManagementScreen(),
-        words: ['Ravi Menon', 'You', 'Add Staff'],
-      );
-      await _fits(
-        tester,
-        (_) => const UserManagementScreen(),
-        then: () => _tap(tester, find.text('Add Staff')),
-      );
-      await _fits(
-        tester,
-        (_) => const StaffPermissionsScreen(),
-        words: ['Ravi Menon', '1 special permission'],
-      );
-      // A long name and a long role over the list of permissions.
-      await _fits(
-        tester,
-        (_) => const StaffPermissionsScreen(),
-        then: () async {
-          await _tap(tester, find.text(longName));
-          expect(find.widgetWithText(ShimmerButton, 'Save'), findsOneWidget);
-          await tester.dragUntilVisible(
-            find.text('Stock work'),
-            find.text('Reset all'),
-            const Offset(0, -80),
-          );
-        },
-      );
-      await _fits(
-        tester,
-        (_) => const RoleListScreen(),
-        words: ['Ready to use', 'Owner', 'Can do everything', 'New Role'],
-      );
-      await _fits(
-        tester,
-        (shop) => RoleEditorScreen(role: shop.roles.list.last),
-        words: ['Edit Role', 'Save Changes'],
       );
     });
 
@@ -285,7 +244,7 @@ void main() {
         ),
       );
       await staff.show(tester, const AuditLogScreen());
-      expect(find.text('No Permission'), findsOneWidget);
+      expect(find.text('This room is closed'), findsOneWidget);
       expect(staff.log.asked, isEmpty);
     });
 
@@ -415,7 +374,7 @@ void main() {
           alert('n$i', AlertType.lowStock, 'Soap $i is running low'),
       ];
       await shop.show(tester, const NotificationsScreen());
-      expect(find.text('Order on WhatsApp').evaluate().length, lessThan(25));
+      expect(find.text('What to buy').evaluate().length, lessThan(25));
       await tester.drag(
         find.text('Soap 1 is running low'),
         const Offset(-500, 0),
@@ -432,20 +391,20 @@ void main() {
   ) async {
     final shop = PeopleShop();
     await shop.show(tester, const CustomerListScreen(), width: 320);
-    // The company's name alone takes the two lines there are.
-    final facts = find.textContaining('9811100002');
-    expect((tester.widget(facts) as Text).data, startsWith('9811100002'));
-
+    expect(find.byType(RecordCard), findsNWidgets(2));
     await tester.tap(find.byTooltip('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Not active'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hidden'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show customers'));
     await tester.pumpAndSettle();
     expect(find.byType(RecordCard), findsOneWidget);
+    // The company's name alone takes the two lines there are.
+    final facts = find.textContaining('9811100002');
+    expect((tester.widget(facts) as Text).data, startsWith('9811100002'));
     await tester.tap(find.byTooltip('Take off'));
     await tester.pumpAndSettle();
-    expect(find.byType(RecordCard), findsNWidgets(3));
+    expect(find.byType(RecordCard), findsNWidgets(2));
 
     await tester.tap(find.text('Cafe Aroma'));
     await tester.pumpAndSettle();
@@ -459,24 +418,27 @@ void main() {
       const CustomerDetailScreen(customerId: 'c1'),
       height: 1600,
     );
-    expect(find.text('₹1,411.28'), findsNWidgets(2));
-    expect(find.text('₹1,411.28 left to pay'), findsOneWidget);
+    // Under the page, and at the foot of its last column.
+    expect(find.text('₹1,411.28'), findsOneWidget);
+    expect(find.text('Bill INV-0003'), findsOneWidget);
+    expect(find.text('1,411.28'), findsNWidgets(2));
     // Both of their bills, worked out and not taken from the customer.
-    expect(find.text('₹4,119.28'), findsOneWidget);
-    expect(find.text('On 2 bills'), findsOneWidget);
+    await tester.tap(find.text('Cafe Aroma'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹4,119.28 on 2 bills'), findsOneWidget);
 
     await shop.show(
       tester,
       VendorDetailScreen(vendor: shop.vendors.list.first),
       height: 2400,
     );
-    expect(find.text('₹8,537.40'), findsNWidgets(2));
-    // Why it has to be ordered, as on "Buy again", and low is a word.
-    expect(find.text('4 left, limit 10.'), findsOneWidget);
-    expect(find.text('16 pcs'), findsOneWidget);
-    expect(find.text('Finished. Your limit is 12.'), findsOneWidget);
-    expect(find.text('24 pcs'), findsOneWidget);
-    expect(find.text('Only 4 pcs left'), findsOneWidget);
+    expect(find.text('₹8,537.40'), findsOneWidget);
+    // On the paper under it, as the last thing that is left.
+    expect(find.text('8,537.40'), findsWidgets);
+    expect(find.text('2 things to ask them for'), findsOneWidget);
+    // Low and finished are words, and no colour alone.
+    expect(find.text('4 pcs left'), findsOneWidget);
+    expect(find.text('Finished'), findsOneWidget);
   });
 
   testWidgets('All features finds a page by the name it had', (tester) async {
@@ -500,7 +462,7 @@ void main() {
   ) async {
     final shop = PeopleShop();
     for (final (page, wrong) in [
-      (const AddEditCustomerScreen() as Widget, 'Name is required'),
+      (const AddEditCustomerScreen() as Widget, 'Write their name'),
       (const AddEditVendorScreen(), 'Name is required'),
     ]) {
       await shop.show(tester, page, width: 320, height: 600);
@@ -526,25 +488,133 @@ void main() {
     expect(shop.vendors.saved.single.phone, '9820022222');
   });
 
-  testWidgets('staff are found by their role, and removed after a yes', (
+  testWidgets('the shop code is only for who may let people in', (
     tester,
   ) async {
-    final shop = PeopleShop();
-    await shop.show(tester, const UserManagementScreen());
-    await _search(tester, 'counter near the main door');
-    expect(find.byType(RecordCard), findsOneWidget);
-    expect(find.text(longName), findsOneWidget);
-    // Each letter used to ask the server for everybody again.
-    expect(shop.auth.staffAsked, 1);
+    Future<PeopleShop> open(Map<String, bool> rights) async {
+      final shop = PeopleShop(
+        user: testOwner().copyWith(
+          role: 'staff',
+          roleId: 'cashier',
+          permissions: rights,
+        ),
+      );
+      await shop.show(tester, const CompanySwitcherScreen());
+      return shop;
+    }
 
-    await tester.tap(find.byTooltip('More'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove User'));
-    await tester.pumpAndSettle();
-    expect(shop.auth.calls, isEmpty);
-    await _tap(tester, find.text('Remove'));
-    expect(shop.auth.calls, ['remove u3']);
-    await _afterTick(tester);
+    await open({AppPermissions.manageUsers: true});
+    expect(find.text('DEMO42'), findsOneWidget);
+    expect(find.byTooltip('Invite somebody'), findsOneWidget);
+
+    await open({AppPermissions.manageUsers: false});
+    expect(find.text('DEMO42'), findsNothing);
+    expect(find.textContaining('shop code'), findsNothing);
+    expect(find.byTooltip('Invite somebody'), findsNothing);
+    // A role the owner named is called so, and not "Staff".
+    expect(find.textContaining('Cashier at the counter'), findsOneWidget);
+    expect(find.text('Staff'), findsNothing);
+  });
+
+  testWidgets('one reads the name of the own role on the own page', (
+    tester,
+  ) async {
+    final shop = PeopleShop(
+      user: testOwner().copyWith(role: 'staff', roleId: 'cashier'),
+    );
+    await shop.show(tester, const ProfileScreen());
+    expect(find.textContaining('Cashier at the counter'), findsOneWidget);
+    expect(find.text('Staff'), findsNothing);
+  });
+
+  testWidgets('deleting an account says what goes with it', (tester) async {
+    final shop = PeopleShop(user: testOwner().copyWith(roleId: 'admin'));
+    Future<void> ask() async {
+      await shop.show(tester, const ProfileScreen(), height: 1200);
+      await _tap(tester, find.text('Delete account'));
+    }
+
+    await ask();
+    expect(find.textContaining('and with it My Shop'), findsOneWidget);
+
+    // An admin of a shop somebody else opened.
+    shop.auth.opened = {};
+    await ask();
+    expect(find.textContaining('stays as it is'), findsOneWidget);
+    expect(find.textContaining('and with it'), findsNothing);
+  });
+
+  testWidgets('bills that never reached the shop are not lost in silence', (
+    tester,
+  ) async {
+    for (final (width, text, dark) in _phones) {
+      final shop = PeopleShop(
+        user: testOwner().copyWith(
+          companyId: '',
+          companyName: '',
+          role: 'staff',
+          roleId: '',
+          companyMemberships: const [],
+        ),
+      );
+      // They sold without internet, and were removed before the phone had some.
+      await shop.show(
+        tester,
+        const CompanySwitcherScreen(),
+        width: width,
+        text: text,
+        dark: dark,
+        stored: {
+          OfflineQueueService.storageKey: jsonEncode([
+            for (final (id, amount) in [('a1', 240.0), ('b2', 98765.5)])
+              QueuedMutation(
+                id: id,
+                companyId: 'c1',
+                operation: 'counterSale',
+                payload: {
+                  'invoice': documentToJson(
+                    InvoiceModel(
+                      id: id,
+                      invoiceNumber: 'OFF-${id.toUpperCase()}',
+                      customerId: '',
+                      customerName: id == 'a1' ? '' : longName,
+                      items: [
+                        InvoiceItem(
+                          productId: 'x',
+                          productName: 'Masala Chai 250g',
+                          quantity: 2,
+                          unitPrice: amount / 2,
+                        ),
+                      ],
+                      grandTotal: amount,
+                      payments: [
+                        if (id == 'a1')
+                          PaymentRecord(
+                            id: 'p',
+                            amount: amount,
+                            date: DateTime(2026, 12, 25),
+                          ),
+                      ],
+                      invoiceDate: DateTime(2026, 12, 25, 9, 5),
+                      dueDate: DateTime(2026, 12, 25),
+                      createdAt: DateTime(2026, 12, 25),
+                      updatedAt: DateTime(2026, 12, 25),
+                    ).toMap(),
+                  ),
+                },
+                createdAt: DateTime(2026, 12, 25),
+              ).toMap(),
+          ]),
+        },
+      );
+      expect(tester.takeException(), isNull, reason: '$width x$text');
+      expect(find.text('2 bills were not sent'), findsOneWidget);
+      expect(find.text('₹98,765.50'), findsOneWidget);
+      expect(find.textContaining('paid by Cash'), findsOneWidget);
+      expect(find.textContaining('not paid yet'), findsOneWidget);
+      await _toEnd(tester);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('the own name and password can be changed', (tester) async {
@@ -580,19 +650,6 @@ void main() {
     expect(find.text('Password changed!'), findsOneWidget);
   });
 
-  testWidgets('staff that did not load are not called nobody', (tester) async {
-    final shop = PeopleShop()..auth.staffFails = true;
-    await shop.show(tester, const StaffPermissionsScreen());
-    expect(find.text('Could not load the staff'), findsOneWidget);
-
-    await shop.show(tester, const UserManagementScreen());
-    expect(find.text('Could not load the staff'), findsOneWidget);
-    shop.auth.staffFails = false;
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ravi Menon'), findsOneWidget);
-  });
-
   testWidgets('the code for new people fits and is copied', (tester) async {
     final copied = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -612,7 +669,7 @@ void main() {
         text: text,
         dark: dark,
       );
-      await tester.tap(find.byTooltip('Invite code (7 days)'));
+      await tester.tap(find.byTooltip('Invite somebody'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('WMQ8W4'));

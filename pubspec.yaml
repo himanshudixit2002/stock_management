@@ -49,6 +49,9 @@ dependencies:
   pdf: ^3.12.0
   # The bars of a real barcode, for the product page. Already comes with pdf.
   barcode: ^2.2.9
+
+  # An .xlsx is a zip. Opens the lists people bring. Already comes with excel.
+  archive: ^3.6.1
   printing: ^5.14.3
   connectivity_plus: ^7.3.2
   flutter_animate: ^4.5.2

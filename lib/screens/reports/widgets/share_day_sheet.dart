@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
+import '../../../config/permissions.dart';
 import '../../../config/theme.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/billing_settings_provider.dart';
@@ -39,6 +41,14 @@ class _ShareDayState extends State<_ShareDay> {
   bool _withProfit = false;
   String _making = '';
 
+  @override
+  void initState() {
+    super.initState();
+    // Home does not need them, and the file made from there said "Kept in the
+    // end" without the rent.
+    loadForReports(context);
+  }
+
   String _shop(BuildContext context) {
     final bills = context
         .read<BillingSettingsProvider>()
@@ -51,11 +61,14 @@ class _ShareDayState extends State<_ShareDay> {
   }
 
   Future<void> _file(String kind) async {
-    final report = readReport(context, range: widget.range);
     final shop = _shop(context);
     final symbol = Money.symbolOf(context, listen: false);
+    final costs = FeatureVisibility.read(context).has(AppPermissions.viewCosts);
     setState(() => _making = kind);
     try {
+      final expenses = await expensesReady(context);
+      if (!mounted) return;
+      final report = readReport(context, range: widget.range);
       await Future.wait([
         report_files.loadLibrary(),
         excel_service.loadLibrary(),
@@ -65,8 +78,15 @@ class _ShareDayState extends State<_ShareDay> {
               report,
               shop: shop.isEmpty ? 'My shop' : shop,
               symbol: symbol,
+              costs: costs,
+              expenses: expenses,
             )
-          : report_files.ReportFiles.excel(report, shop: shop);
+          : report_files.ReportFiles.excel(
+              report,
+              shop: shop,
+              costs: costs,
+              expenses: expenses,
+            );
       await excel_service.ExcelService().saveAndShare(file);
       if (mounted) Navigator.pop(context);
     } catch (_) {
@@ -79,12 +99,15 @@ class _ShareDayState extends State<_ShareDay> {
   @override
   Widget build(BuildContext context) {
     final report = watchReports(context, range: widget.range).report;
+    final costs = FeatureVisibility.watch(
+      context,
+    ).has(AppPermissions.viewCosts);
     final message = reportMessage(
       report,
       shop: _shop(context),
       symbol: Money.symbolOf(context),
-      received: paymentsByName(report.received),
-      withProfit: _withProfit,
+      received: paymentsByName(report.moneyIn),
+      withProfit: _withProfit && costs,
     );
     return PosPanel(
       title: 'Share these numbers',
@@ -107,16 +130,17 @@ class _ShareDayState extends State<_ShareDay> {
               ),
             ),
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Show the profit too',
-              style: TextStyle(fontSize: 14.5),
+          if (costs)
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Show the profit too',
+                style: TextStyle(fontSize: 14.5),
+              ),
+              value: _withProfit,
+              onChanged: (v) => setState(() => _withProfit = v),
             ),
-            value: _withProfit,
-            onChanged: (v) => setState(() => _withProfit = v),
-          ),
-          const SizedBox(height: 4),
+          SizedBox(height: costs ? 4 : 12),
           FilledButton.icon(
             key: const Key('share-whatsapp'),
             style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
@@ -173,7 +197,9 @@ class _ShareDayState extends State<_ShareDay> {
           ),
           const SizedBox(height: 8),
           Text(
-            'The PDF and Excel files have every item and the profit.',
+            costs
+                ? 'The PDF and Excel files have every item and the profit.'
+                : 'The PDF and Excel files have every item.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
           ),

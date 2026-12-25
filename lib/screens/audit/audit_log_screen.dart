@@ -8,9 +8,11 @@ import '../../providers/audit_log_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/audit_log_model.dart';
+import '../../services/change_book.dart' show ChangeKind;
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
+import '../../utils/product_words.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -91,7 +93,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
           l.entityName,
           l.action,
           // As it is written on the card, too.
-          _plain(l.action),
+          _done(l),
           _kindName(l.entityType),
           l.userName,
         ].any((words) => words.toLowerCase().contains(q)),
@@ -148,7 +150,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewAuditLog,
-      featureName: 'Audit Log',
+      featureName: 'Who did what',
       child: OnOpen(
         action: _load,
         child: Builder(builder: _buildContent),
@@ -255,7 +257,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
       return AppScreenScaffold(
         icon: Icons.history_edu_rounded,
         iconColor: AppTheme.indigoColor,
-        title: 'Audit Log',
+        title: 'Who did what',
         maxWidth: 1440,
         body: Column(
           children: [
@@ -269,7 +271,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     return AppScreenScaffold(
       icon: Icons.history_edu_rounded,
       iconColor: AppTheme.indigoColor,
-      title: 'Audit Log',
+      title: 'Who did what',
       constrainWidth: false,
       body: Center(
         child: ConstrainedBox(
@@ -355,7 +357,9 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         flex: 3,
         by: (log) => log.entityName.toLowerCase(),
         cell: (context, log) => NameCell(
-          log.entityName.isEmpty ? _plain(log.action) : log.entityName,
+          log.entityName.isEmpty
+              ? _done(log)
+              : _nameOf(log, costs: _seesCosts(context)),
           picture: _picture(
             context,
             log,
@@ -369,15 +373,15 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
       RecordColumn(
         'Change',
         width: 170,
-        by: (log) => _plain(log.action),
-        cell: (_, log) => TextCell(_plain(log.action), strong: true),
+        by: _done,
+        cell: (_, log) => TextCell(_done(log), strong: true),
       ),
       RecordColumn(
         'Details',
         flex: 4,
         from: 700,
         cell: (context, log) {
-          final details = _details(log);
+          final details = _details(log, costs: _seesCosts(context));
           if (details.isEmpty) return const TextCell('');
           final whole = _whole.contains(log.id);
           return Text.rich(
@@ -422,10 +426,43 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   );
 }
 
-/// What was written down with an entry, leaving out what is empty.
-List<(String, String)> _details(AuditLogModel log) => [
-  for (final MapEntry(:key, :value) in log.changes.entries)
-    if ('${value ?? ''}'.trim().isNotEmpty) (_plain(key), '$value'),
+/// A change to many products, written by the `ChangeBook`.
+bool _isOfMany(AuditLogModel log) =>
+    log.changes.containsKey('kind') && log.changes.containsKey('count');
+
+/// What was done, in words. "Change many" says less than "3 products changed".
+String _done(AuditLogModel log) => switch (log.action) {
+  'delete_product' => 'Deleted',
+  'edit_product' => 'Edited',
+  'rename_place' => 'Given a new name',
+  'close_place' => 'Closed',
+  'open_place' => 'Opened again',
+  'list_brought' => 'List brought in',
+  'list_taken' => 'List taken out',
+  'list_taken_back' => 'List taken back',
+  _ when _isOfMany(log) => switch (log.changes['count']) {
+    1 => '1 product changed',
+    final n => '$n products changed',
+  },
+  final action => _plain(action),
+};
+
+bool _seesCosts(BuildContext context) =>
+    context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
+
+/// What an entry is called. "Buying prices up 4%" is not for everybody.
+String _nameOf(AuditLogModel log, {required bool costs}) =>
+    !costs && _isOfMany(log) && log.changes['kind'] == ChangeKind.costs
+    ? 'Buying prices'
+    : log.entityName;
+
+/// What was written down with an entry, leaving out what is empty. Without
+/// [costs] nothing is told about what the shop pays.
+List<(String, String)> _details(AuditLogModel log, {required bool costs}) => [
+  if (!_isOfMany(log))
+    for (final MapEntry(:key, :value) in log.changes.entries)
+      if ('${value ?? ''}'.trim().isNotEmpty && (costs || key != costWords))
+        (isFieldWords(key) ? key : _plain(key), '$value'),
 ];
 
 Widget _picture(
@@ -467,12 +504,13 @@ class _AuditLogTileState extends State<_AuditLogTile> {
   @override
   Widget build(BuildContext context) {
     final log = widget.log;
-    final done = _plain(log.action);
-    final details = _details(log);
+    final done = _done(log);
+    final costs = _seesCosts(context);
+    final details = _details(log, costs: costs);
 
     return RecordCard(
       leading: _picture(context, log, icon: widget.icon, color: widget.color),
-      title: log.entityName.isEmpty ? done : log.entityName,
+      title: log.entityName.isEmpty ? done : _nameOf(log, costs: costs),
       subtitle: [
         if (log.entityName.isNotEmpty) done,
         'by ${log.userName.isEmpty ? 'the app' : log.userName}',

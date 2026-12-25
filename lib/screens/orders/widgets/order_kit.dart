@@ -930,8 +930,10 @@ class OrderPlaceField extends StatelessWidget {
     required this.places,
     required this.place,
     required this.onPicked,
+    this.label = 'Place',
   });
 
+  final String label;
   final List<String> places;
   final String? place;
   final ValueChanged<String> onPicked;
@@ -946,7 +948,7 @@ class OrderPlaceField extends StatelessWidget {
     spacing: 8,
     children: [
       Text(
-        'Location',
+        label,
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
@@ -969,7 +971,7 @@ class OrderPlaceField extends StatelessWidget {
   );
 
   Widget _field(BuildContext context) => OrderPickField(
-    label: 'Location',
+    label: label,
     icon: Icons.location_on_rounded,
     picture: const Icon(Icons.location_on_rounded),
     name: place ?? '',
@@ -977,7 +979,7 @@ class OrderPlaceField extends StatelessWidget {
     onTap: () async {
       final picked = await showSearchablePicker(
         context: context,
-        title: 'Location',
+        title: label,
         selectedValue: place,
         items: [
           for (final name in places)

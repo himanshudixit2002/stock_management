@@ -70,7 +70,9 @@ InvoiceTotals calculateInvoiceTotals({
     }
   }
 
-  final invoicePct = discountEnabled ? invoiceDiscountPercent.clamp(0, 100) : 0.0;
+  final invoicePct = discountEnabled
+      ? invoiceDiscountPercent.clamp(0, 100)
+      : 0.0;
   final invoiceFlat = discountEnabled ? invoiceDiscountAmount : 0.0;
 
   final preInvoiceBase = subtotal - totalLineDiscount;
@@ -97,10 +99,18 @@ InvoiceTotals calculateInvoiceTotals({
     totalTax = 0;
   }
 
-  final taxableAmount = taxInclusive ? (netAfterDiscount - totalTax) : netAfterDiscount;
-  final rawGrandTotal = taxInclusive ? netAfterDiscount : (taxableAmount + totalTax);
-  final roundedTotal = enableRoundOff ? rawGrandTotal.roundToDouble() : _cents(rawGrandTotal);
-  final roundOff = enableRoundOff ? _cents(roundedTotal - _cents(rawGrandTotal)) : 0.0;
+  final taxableAmount = taxInclusive
+      ? (netAfterDiscount - totalTax)
+      : netAfterDiscount;
+  final rawGrandTotal = taxInclusive
+      ? netAfterDiscount
+      : (taxableAmount + totalTax);
+  final roundedTotal = enableRoundOff
+      ? rawGrandTotal.roundToDouble()
+      : _cents(rawGrandTotal);
+  final roundOff = enableRoundOff
+      ? _cents(roundedTotal - _cents(rawGrandTotal))
+      : 0.0;
 
   // Rounded to the cent as it leaves so persisted totals match payment checks.
   return InvoiceTotals(

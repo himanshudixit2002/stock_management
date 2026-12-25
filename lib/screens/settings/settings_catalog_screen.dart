@@ -96,7 +96,7 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
           'catalog.categories',
           subtitle: settings.isInitialized
               ? count(categories, 'category', 'categories')
-              : 'Group products for reports and filters',
+              : 'What you sell: biscuits, soap, oil',
           onTap: () => openSetting(
             context,
             SettingsCatalog.leafById('catalog.categories')!,
@@ -105,30 +105,30 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
       if (canSee('catalog.companies', ctx))
         row(
           'catalog.companies',
-          writes: true,
           index: 1,
           subtitle: count(settings.companies.length, 'company', 'companies'),
-          onTap: () => showManageCompaniesSheet(context),
+          onTap: () => openSetting(
+            context,
+            SettingsCatalog.leafById('catalog.companies')!,
+          ),
         ),
       if (canSee('catalog.subCategories', ctx))
         row(
           'catalog.subCategories',
           writes: true,
           index: 2,
-          subtitle: count(
-            settings.sizes.length,
-            'sub-category',
-            'sub-categories',
-          ),
+          subtitle: count(settings.sizes.length, 'size', 'sizes'),
           onTap: () => showManageSizesSheet(context),
         ),
       if (canSee('catalog.locations', ctx))
         row(
           'catalog.locations',
-          writes: true,
           index: 3,
-          subtitle: count(settings.locations.length, 'location', 'locations'),
-          onTap: () => showManageLocationsSheet(context),
+          subtitle: count(settings.locations.length, 'place', 'places'),
+          onTap: () => openSetting(
+            context,
+            SettingsCatalog.leafById('catalog.locations')!,
+          ),
         ),
     ];
 
@@ -146,7 +146,7 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
           'catalog.unitConversions',
           index: 1,
           subtitle: conversions == 0
-              ? 'Set 1 box = 10 pcs for a category, brand or size'
+              ? 'Set 1 box = 10 pcs for a category, company or size'
               : count(conversions, 'conversion', 'conversions'),
           onTap: () => openSetting(
             context,
@@ -173,8 +173,8 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
           SettingsColumns(
             children: [
               SettingsGroup(
-                title: 'Product sizes and colours',
-                subtitle: 'Renaming one updates every product that uses it',
+                title: 'Your shelves',
+                subtitle: 'What you sell, who makes it, and where it lies',
                 children: attributes,
               ),
               if (units.isNotEmpty)
@@ -193,21 +193,6 @@ class _SettingsCatalogScreenState extends State<SettingsCatalogScreen>
                       subtitle:
                           '${settings.lowStockDefault} left, for new products',
                       onTap: () => _chooseLowStock(context),
-                    ),
-                  ],
-                ),
-              if (canSee('catalog.zones', ctx))
-                SettingsGroup(
-                  title: 'Warehouse',
-                  children: [
-                    row(
-                      'catalog.zones',
-                      subtitle:
-                          'Make storage areas and set how much each can hold',
-                      onTap: () => openSetting(
-                        context,
-                        SettingsCatalog.leafById('catalog.zones')!,
-                      ),
                     ),
                   ],
                 ),

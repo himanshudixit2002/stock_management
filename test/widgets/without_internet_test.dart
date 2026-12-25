@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/providers/connectivity_provider.dart';
+import 'package:stock_management/services/offline_queue_service.dart';
 import 'package:stock_management/utils/web_device.dart';
 import 'package:stock_management/widgets/confirm_sign_out.dart';
 import 'package:stock_management/widgets/empty_state_widget.dart';
@@ -68,6 +69,37 @@ void main() {
       expect(
         drawn.text.style?.decoration ?? TextDecoration.none,
         TextDecoration.none,
+      );
+    });
+
+    testWidgets('calls what waits by its name', (tester) async {
+      for (final (id, operation) in [
+        ('s1', 'counterSale'),
+        ('s2', 'counterSale'),
+        ('g1', 'goodsIn'),
+        ('m1', 'takeMoney'),
+      ]) {
+        await OfflineQueueService().enqueue(
+          QueuedMutation(
+            id: id,
+            companyId: 'c1',
+            operation: operation,
+            payload: const {},
+            createdAt: DateTime(2026),
+          ),
+        );
+      }
+      await _show(
+        tester,
+        const Column(children: [OfflineBanner()]),
+        online: false,
+      );
+      expect(
+        find.text(
+          'No internet. 2 bills, 1 delivery and 1 payment will be sent when it '
+          'is back',
+        ),
+        findsOneWidget,
       );
     });
 

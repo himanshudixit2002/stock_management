@@ -9,8 +9,7 @@ import '../services/promo_service.dart';
 /// the read fails, and the banner renders nothing. A promotion must never be
 /// able to block a signup.
 class PromoProvider extends ChangeNotifier {
-  PromoProvider({PromoService? service})
-    : _service = service ?? PromoService();
+  PromoProvider({PromoService? service}) : _service = service ?? PromoService();
 
   final PromoService _service;
 

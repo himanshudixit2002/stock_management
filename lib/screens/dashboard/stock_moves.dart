@@ -2,7 +2,22 @@ import 'dart:math' as math;
 
 import '../../models/stock_transaction_model.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
 import '../stock/stock_words.dart';
+
+/// How much each kind of change moved on each day, as `2026-12-25`. [fair] says
+/// how much one change is: a kilo is one, however it is counted.
+Map<String, Map<TransactionType, double>> movesByDay(
+  Iterable<StockTransactionModel> changes,
+  double Function(StockTransactionModel change) fair,
+) {
+  final out = <String, Map<TransactionType, double>>{};
+  for (final change in changes) {
+    final day = out[AppDates.isoDay.format(change.date)] ??= {};
+    day[change.type] = (day[change.type] ?? 0) + fair(change);
+  }
+  return out;
+}
 
 /// What came in, went out and was damaged on one day, or in one week.
 class MovedBar {
@@ -15,11 +30,11 @@ class MovedBar {
   });
 
   factory MovedBar._between(
-    Map<String, Map<TransactionType, int>> byDay,
+    Map<String, Map<TransactionType, num>> byDay,
     DateTime first,
     DateTime last,
   ) {
-    var (came, went, damaged) = (0, 0, 0);
+    var (came, went, damaged) = (0.0, 0.0, 0.0);
     for (
       var day = first;
       !day.isAfter(last);
@@ -33,9 +48,9 @@ class MovedBar {
     return MovedBar(
       first: first,
       last: last,
-      came: came,
-      went: went,
-      damaged: damaged,
+      came: roundCount(came),
+      went: roundCount(went),
+      damaged: roundCount(damaged),
     );
   }
 
@@ -51,9 +66,9 @@ class MovedBar {
   /// The last [days] days, the oldest first: a bar for each day of up to a
   /// month, for each week of more. Weeks end today, so the newest is a full one.
   ///
-  /// [byDay] is what `StockProvider.transactionsByDay` gives.
+  /// [byDay] is what [movesByDay] gives.
   static List<MovedBar> of(
-    Map<String, Map<TransactionType, int>> byDay, {
+    Map<String, Map<TransactionType, num>> byDay, {
     required int days,
     required DateTime now,
   }) {
@@ -95,11 +110,14 @@ class MovedBar {
 
 /// How much of one product came in, or went out.
 class MovedProduct {
-  const MovedProduct(this.productId, this.name, this.count);
+  const MovedProduct(this.productId, this.name, this.count, this.pieces);
 
   final String productId;
   final String name;
+
+  /// In the unit of the product, and as something to compare: see `fairCount`.
   final int count;
+  final double pieces;
 
   /// The products of which the most moved this way, by [type], in the last
   /// [days] days. The most of all first.
@@ -108,6 +126,7 @@ class MovedProduct {
     required TransactionType type,
     required int days,
     required DateTime now,
+    double Function(StockTransactionModel change)? fair,
     int show = 10,
   }) {
     final from = DateTime(now.year, now.month, now.day - days + 1);
@@ -126,12 +145,14 @@ class MovedProduct {
         id,
         before?.name ?? change.productTitle,
         (before?.count ?? 0) + change.quantity,
+        (before?.pieces ?? 0) +
+            (fair?.call(change) ?? change.quantity.toDouble()),
       );
     }
     final rows = [
       for (final sum in sums.values)
         if (sum.count > 0) sum,
-    ]..sort((a, b) => b.count.compareTo(a.count));
+    ]..sort((a, b) => b.pieces.compareTo(a.pieces));
     return rows.take(show).toList();
   }
 }

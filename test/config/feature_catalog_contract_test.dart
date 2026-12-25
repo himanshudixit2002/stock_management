@@ -11,7 +11,9 @@ void main() {
   /// which is exactly the failure these tests exist to catch.
   group('FeatureMap contract', () {
     test('every entry id is unique', () {
-      final ids = FeatureMap.all.map((e) => e.id).toList();
+      final ids = [
+        for (final e in [...FeatureMap.all, ...FeatureMap.parts]) e.id,
+      ];
       expect(ids.toSet().length, ids.length, reason: 'duplicate feature id');
     });
 
@@ -23,7 +25,8 @@ void main() {
         expect(
           known,
           contains(key),
-          reason: '"${entry.label}" is gated on the unknown permission "$key", '
+          reason:
+              '"${entry.label}" is gated on the unknown permission "$key", '
               'so nobody can ever reach it',
         );
       }
@@ -51,13 +54,16 @@ void main() {
 
   group('plan tier contract', () {
     test('every locked feature id exists in the catalog', () {
-      final ids = FeatureMap.all.map((e) => e.id).toSet();
+      final ids = {
+        for (final e in [...FeatureMap.all, ...FeatureMap.parts]) e.id,
+      };
       for (final plan in PlanCatalog.seedDefaults) {
         for (final locked in plan.lockedFeatures) {
           expect(
             ids,
             contains(locked),
-            reason: '${plan.label} locks "$locked", which is not a catalogued '
+            reason:
+                '${plan.label} locks "$locked", which is not a catalogued '
                 'feature — the lock does nothing',
           );
         }
@@ -97,7 +103,8 @@ void main() {
         expect(
           groups,
           contains(def.group),
-          reason: '"${def.label}" sits in the unknown group "${def.group}", '
+          reason:
+              '"${def.label}" sits in the unknown group "${def.group}", '
               'so the role editor will not render it',
         );
       }

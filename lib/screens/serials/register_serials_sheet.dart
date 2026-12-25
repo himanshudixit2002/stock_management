@@ -13,6 +13,7 @@ import '../../widgets/animations.dart';
 import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/default_location.dart';
 
 /// Registers a batch of serial numbers against one product.
 class RegisterSerialsSheet extends StatefulWidget {
@@ -48,8 +49,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
   @override
   void initState() {
     super.initState();
-    final locations = context.read<SettingsProvider>().locations;
-    _location = locations.isEmpty ? 'Main' : locations.first;
+    _location = defaultStockLocation(context.read<SettingsProvider>());
     _numbers.addListener(() => setState(() {}));
   }
 
@@ -182,7 +182,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
     final location = DropdownButtonFormField<String>(
       initialValue: locations.contains(_location) ? _location : null,
       isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Location'),
+      decoration: const InputDecoration(labelText: 'Place'),
       items: [
         for (final location in locations)
           DropdownMenuItem(

@@ -125,6 +125,77 @@ void main() {
     });
   });
 
+  group('the code they knew', () {
+    CollectionReference<Map<String, dynamic>> index() =>
+        db.collection('joinCodeIndex');
+    Future<String> codeOfA() async =>
+        (await db.collection('companies').doc('A').get())
+                .data()!['permanentJoinCode']
+            as String;
+
+    setUp(() async {
+      await db.collection('companies').doc('A').set({
+        'companyName': 'Acme',
+        'adminUid': 'owner',
+        'permanentJoinCode': 'OLDCD2',
+      });
+      await index().doc('OLDCD2').set({
+        'companyId': 'A',
+        'companyName': 'Acme',
+      });
+    });
+
+    test('is a new one after a removal, and the old one is gone', () async {
+      // Bob goes, and with another email he knew the code he had always seen.
+      expect(await service.removeMember(companyId: 'A', uid: 'bob'), isTrue);
+
+      final code = await codeOfA();
+      expect(code, isNot('OLDCD2'));
+      expect(code, matches(RegExp(r'^[A-HJ-NP-Z2-9]{6}$')));
+      expect((await index().doc('OLDCD2').get()).exists, isFalse);
+      expect((await index().doc(code).get()).data(), {
+        'companyId': 'A',
+        'companyName': 'Acme',
+        'createdAt': isA<Timestamp>(),
+      });
+    });
+
+    test('goes with the invite they came in with, others stay', () async {
+      final invites = db.collection('companies').doc('A').collection('invites');
+      for (final code in ['HISONE', 'OTHERS']) {
+        await invites.doc(code).set({'code': code, 'companyId': 'A'});
+        await index().doc(code).set({'companyId': 'A', 'companyName': 'Acme'});
+      }
+      await member('A', 'bob').update({'joinCode': 'HISONE'});
+
+      await service.removeMember(companyId: 'A', uid: 'bob');
+
+      expect((await invites.doc('HISONE').get()).exists, isFalse);
+      expect((await index().doc('HISONE').get()).exists, isFalse);
+      expect((await invites.doc('OTHERS').get()).exists, isTrue);
+      expect((await index().doc('OTHERS').get()).exists, isTrue);
+    });
+
+    test('is not made for a shop that has none', () async {
+      await db.collection('companies').doc('A').update({
+        'permanentJoinCode': FieldValue.delete(),
+      });
+      expect(await service.removeMember(companyId: 'A', uid: 'bob'), isTrue);
+      final shop = await db.collection('companies').doc('A').get();
+      expect(shop.data()!.containsKey('permanentJoinCode'), isFalse);
+      expect((await member('A', 'bob').get()).exists, isFalse);
+    });
+
+    test('takes a role made only for them along', () async {
+      final roles = db.collection('companies').doc('A').collection('roles');
+      await roles.doc('p_bob').set({'name': 'Bob', 'personUid': 'bob'});
+      await roles.doc('staff').set({'name': 'Staff'});
+      await service.removeMember(companyId: 'A', uid: 'bob');
+      expect((await roles.doc('p_bob').get()).exists, isFalse);
+      expect((await roles.doc('staff').get()).exists, isTrue);
+    });
+  });
+
   group('wasRemovedFrom', () {
     test('is true only after a removal', () async {
       expect(await service.wasRemovedFrom(companyId: 'A', uid: 'bob'), isFalse);

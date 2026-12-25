@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
+import '../../../utils/category_tree.dart';
+import '../../../utils/goods_count.dart';
 import '../../../utils/name_order.dart';
 import '../../../utils/product_look.dart';
 import '../../../widgets/brand/toys.dart';
@@ -23,21 +25,23 @@ class ShelfPile {
   });
 
   factory ShelfPile._of(List<ProductModel> kind) {
-    final biggest = kind.reduce((a, b) => b.quantity > a.quantity ? b : a);
+    final biggest = kind.reduce((a, b) => _fair(b) > _fair(a) ? b : a);
     return ShelfPile(
       name: biggest.kindLabel,
-      pieces: kind.fold(0, (sum, p) => sum + p.quantity),
+      pieces: roundCount(kind.fold(0.0, (sum, p) => sum + _fair(p))),
       products: kind.length,
       biggest: biggest,
-      categoryId: biggest.categoryId,
+      categoryId: biggest.bigCategoryId,
     );
   }
+
+  static double _fair(ProductModel p) => fairCount(p.baseUnit, p.quantity);
 
   /// All [goods] in piles, the biggest first.
   static List<ShelfPile> sorted(List<ProductModel> goods) {
     final kinds = <String, List<ProductModel>>{};
     for (final p in goods) {
-      final kind = p.categoryId.isEmpty ? p.categoryName : p.categoryId;
+      final kind = p.categoryId.isEmpty ? p.categoryName : p.bigCategoryId;
       (kinds[kind] ??= []).add(p);
     }
     return [
@@ -46,7 +50,7 @@ class ShelfPile {
       else
         // One pile with everything in it would say nothing.
         for (final p in goods)
-          ShelfPile(name: p.name, pieces: p.quantity, biggest: p),
+          ShelfPile(name: p.name, pieces: roundCount(_fair(p)), biggest: p),
     ]..sort((a, b) {
       final more = b.pieces.compareTo(a.pieces);
       return more != 0 ? more : compareNames(a.name, b.name);
@@ -87,6 +91,7 @@ class ShelfScene extends StatelessWidget {
     super.key,
     required this.piles,
     required this.pieces,
+    this.withLoose = false,
     this.facts = const [],
     this.onOpen,
   });
@@ -97,13 +102,16 @@ class ShelfScene extends StatelessWidget {
   /// Null while the goods are not here yet.
   final int? pieces;
 
+  /// Some of it is weighed, and a kilo counts as one.
+  final bool withLoose;
+
   /// A few lines of plain words under the count.
   final List<String> facts;
   final ValueChanged<ShelfPile>? onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final words = _Words(pieces: pieces, facts: facts);
+    final words = _Words(pieces: pieces, withLoose: withLoose, facts: facts);
     return RepaintBoundary(
       child: Material(
         color: AppTheme.peacock,
@@ -137,9 +145,14 @@ class ShelfScene extends StatelessWidget {
 }
 
 class _Words extends StatelessWidget {
-  const _Words({required this.pieces, required this.facts});
+  const _Words({
+    required this.pieces,
+    required this.withLoose,
+    required this.facts,
+  });
 
   final int? pieces;
+  final bool withLoose;
   final List<String> facts;
 
   @override
@@ -176,7 +189,11 @@ class _Words extends StatelessWidget {
                       style: AppTheme.display(44, color: Colors.white),
                     ),
                     TextSpan(
-                      text: pieces == 1 ? ' piece' : ' pieces',
+                      text: withLoose
+                          ? ' pieces and kilos'
+                          : pieces == 1
+                          ? ' piece'
+                          : ' pieces',
                       style: quiet.copyWith(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,

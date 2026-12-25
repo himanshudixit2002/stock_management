@@ -100,9 +100,11 @@ abstract final class DeskMenu {
         'batchTracking',
         'expiryAlerts',
         'categories',
+        'whereIsIt',
         'serials',
         'boms',
         'jobWork',
+        'changePrices',
         'labelPrint',
         'barcodeScanner',
         'shopScan',
@@ -116,6 +118,7 @@ abstract final class DeskMenu {
       Icons.swap_horiz_rounded,
       [
         'stockIn',
+        'goodsCame',
         'stockOut',
         'transfer',
         'transferOrders',
@@ -123,7 +126,6 @@ abstract final class DeskMenu {
         'adjust',
         'stockHolds',
         'hold',
-        'release',
       ],
     ),
     (
@@ -133,7 +135,6 @@ abstract final class DeskMenu {
       [
         'purchaseOrders',
         'suppliers',
-        'reorder',
         'stockForecast',
         'requisitions',
         'landedCosts',
@@ -147,8 +148,8 @@ abstract final class DeskMenu {
         'paymentsLedger',
         'aging',
         'dayBook',
+        'closeDay',
         'expenses',
-        'creditControl',
         'profitLoss',
         'taxSummary',
         'budgets',
@@ -182,10 +183,9 @@ abstract final class DeskMenu {
   static const elsewhere = {
     'aiAssistant',
     'dataHealth',
+    'release',
     'excelImport',
-    'excelUpdate',
     'excelExport',
-    'warehouseZones',
     'userManagement',
     'roles',
   };
@@ -206,7 +206,7 @@ abstract final class DeskMenu {
       ] else if (id == suppliers.id) ...[
         if (vis.gates.vendors && vis.has(AppPermissions.viewVendors)) suppliers,
       ] else if (FeatureMap.getById(id) case final entry?)
-        if (vis.allows(entry)) DeskMenuItem.of(entry),
+        if (vis.lists(entry)) DeskMenuItem.of(entry),
   ];
 
   /// Which line stands for the page called [route]: the one with that very
@@ -280,7 +280,7 @@ abstract final class DeskMenu {
         (
           const DeskMenuItem(
             id: 'new-purchase-order',
-            label: 'Purchase order',
+            label: 'Something to buy',
             icon: Icons.shopping_cart_rounded,
             route: AppRoutes.createPurchaseOrder,
           ),

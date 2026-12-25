@@ -206,6 +206,11 @@ class AppTheme {
   static const double spacingXL = 24;
   static const double spacingXXL = 32;
 
+  /// For a text button that stands under words, in line with them.
+  static final ButtonStyle flushText = TextButton.styleFrom(
+    padding: const EdgeInsets.only(right: 12),
+  );
+
   /// Corner radius scale. Round, as wood is after sanding.
   static const double radiusXS = 6;
   static const double radiusSM = 10;
@@ -518,8 +523,8 @@ class AppTheme {
   );
 
   static String getStockLabel(int quantity, {int threshold = 10}) {
-    if (quantity <= 0) return 'Out of Stock';
-    if (quantity <= threshold) return 'Low Stock';
+    if (quantity <= 0) return 'Out of stock';
+    if (quantity <= threshold) return 'Low stock';
     return 'In Stock';
   }
 

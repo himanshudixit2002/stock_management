@@ -62,7 +62,9 @@ class CompanySettingsWriter {
   /// one wins: that is the value the app has actually been reading and showing.
   Future<Map<String, dynamic>?> healFlatKeys(Map<String, dynamic> data) async {
     final flatKeys = data.keys
-        .where((k) => k.startsWith('settings.') && k.length > 'settings.'.length)
+        .where(
+          (k) => k.startsWith('settings.') && k.length > 'settings.'.length,
+        )
         .toList();
     if (flatKeys.isEmpty) return null;
 

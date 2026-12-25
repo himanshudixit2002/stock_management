@@ -452,17 +452,16 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.done,
       ),
-      SwitchListTile(
-        title: const Text('Active'),
-        subtitle: Text(
-          _isActive
-              ? 'You can choose this supplier'
-              : 'This supplier is hidden from lists',
+      if (widget.vendor != null)
+        SwitchListTile(
+          title: const Text('In the lists'),
+          subtitle: const Text(
+            'When this is off they are hidden. Their khata stays',
+          ),
+          value: _isActive,
+          onChanged: (v) => setState(() => _isActive = v),
+          contentPadding: EdgeInsets.zero,
         ),
-        value: _isActive,
-        onChanged: (v) => setState(() => _isActive = v),
-        contentPadding: EdgeInsets.zero,
-      ),
     ],
   );
 

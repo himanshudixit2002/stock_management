@@ -1,10 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
-import 'package:stock_management/models/product_model.dart';
-import 'package:stock_management/models/purchase_order_model.dart';
-import 'package:stock_management/services/demand.dart';
-import 'package:stock_management/services/stock_plan.dart';
 import 'package:stock_management/utils/whatsapp_share.dart';
 
 InvoiceModel _invoice({
@@ -35,45 +31,6 @@ InvoiceModel _invoice({
     dueDate: DateTime(2026, 4, 15),
     createdAt: now,
     updatedAt: now,
-  );
-}
-
-PurchaseOrderModel _po() {
-  final now = DateTime(2026, 4, 1);
-  return PurchaseOrderModel(
-    id: 'abcdef123',
-    vendorId: 'v1',
-    vendorName: 'Metro Supplies',
-    items: [
-      POItem(
-        productId: 'p1',
-        productName: 'Blue Widget',
-        quantity: 10,
-        unitPrice: 40,
-      ),
-    ],
-    totalAmount: 400,
-    expectedDate: DateTime(2026, 4, 10),
-    createdAt: now,
-    updatedAt: now,
-  );
-}
-
-/// Three left, and what the plan says of it: so many to buy, or to wait.
-ProductPlan _toBuy(int quantity, {int pack = 1}) {
-  final now = DateTime(2026, 4, 1);
-  return ProductPlan(
-    ProductModel(
-      id: 'p1',
-      name: 'Blue Widget',
-      categoryId: 'c1',
-      quantity: 3,
-      lowStockThreshold: 10,
-      unitsPerPack: pack,
-      createdAt: now,
-      updatedAt: now,
-    ),
-    Demand(buyNow: quantity > 0, quantity: quantity),
   );
 }
 
@@ -231,113 +188,90 @@ void main() {
       );
     });
 
-    test('English and Hinglish supplier PO templates carry the footer', () {
-      final english = WhatsAppShare.buildPurchaseOrderMessage(_po(), bs);
-      expect(english, contains('PO-ABCDEF'));
-      expect(english, contains('Metro Supplies'));
-      expect(english, contains('Blue Widget x10'));
-      _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
-
-      final hinglish = WhatsAppShare.buildPurchaseOrderMessage(
-        _po(),
-        bs,
-        language: WhatsAppShareLanguage.hinglish,
-      );
-      expect(hinglish, contains('PO-ABCDEF'));
-      expect(hinglish, contains('Supplier: Metro Supplies'));
-      _expectFooterAfterBlankLine(hinglish, WhatsAppShareLanguage.hinglish);
-    });
-
-    test('English and Hinglish payment nudges carry due amount and footer', () {
-      final english = WhatsAppShare.buildOverdueReminderMessage(_invoice(), bs);
-      expect(english, contains('INV-0001'));
-      expect(english, contains('Asha'));
-      expect(english, contains('left to pay'));
-      expect(english, contains('upi://pay?'));
-      expect(english, contains('demo@upi'));
-      _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
-
-      final hinglish = WhatsAppShare.buildOverdueReminderMessage(
-        _invoice(),
-        bs,
-        language: WhatsAppShareLanguage.hinglish,
-      );
-      expect(hinglish, contains('Namaste Asha'));
-      expect(hinglish, contains('baaki'));
-      _expectFooterAfterBlankLine(hinglish, WhatsAppShareLanguage.hinglish);
-
-      final customer = WhatsAppShare.buildCustomerReminderMessage(
-        customerName: 'Asha',
-        totalDue: 500,
-        overdueCount: 1,
-        bs: bs,
-      );
-      expect(customer, contains('1 late'));
-      expect(customer, contains('demo@upi'));
-      expect(customer, contains('upi://pay?'));
-      expect(customer, contains('Pay ₹500.00 by UPI:'));
-      _expectFooterAfterBlankLine(customer, WhatsAppShareLanguage.english);
-    });
-
-    test(
-      'English and Hinglish low-stock nudges carry item, qty and footer',
-      () {
-        final english = WhatsAppShare.buildLowStockNudgeMessages(
-          lines: [_toBuy(17)],
+    test('a reminder says who writes, how much, and how to pay', () {
+      expect(
+        WhatsAppShare.buildCustomerReminderMessage(
+          customerName: 'Asha',
+          totalDue: 1650,
           bs: bs,
-        );
-        expect(english, contains('Item: Blue Widget\nOn hand: 3 pcs\n'));
-        expect(english, contains('Please reorder 17 pcs.'));
-        _expectFooterAfterBlankLine(english, WhatsAppShareLanguage.english);
-
-        final hinglish = WhatsAppShare.buildLowStockNudgeMessages(
-          lines: [_toBuy(17)],
+        ),
+        'Namaste Asha, this is Demo Shop.\n'
+        '₹1,650 is left to pay in your khata.\n'
+        'Send it when it suits you. Already paid? Then thank you!\n'
+        'UPI: demo@upi',
+      );
+      expect(
+        WhatsAppShare.buildCustomerReminderMessage(
+          customerName: 'Asha',
+          totalDue: 1650,
           bs: bs,
           language: WhatsAppShareLanguage.hinglish,
-        );
-        expect(hinglish, contains('Item: Blue Widget\nStock: 3 pcs\n'));
-        expect(hinglish, contains('Kripya 17 pcs order karein.'));
-        _expectFooterAfterBlankLine(hinglish, WhatsAppShareLanguage.hinglish);
-      },
-    );
-
-    test('no number is made up where the plan says to wait', () {
-      String one(WhatsAppShareLanguage language) =>
-          WhatsAppShare.buildLowStockNudgeMessages(
-            lines: [_toBuy(0)],
-            bs: bs,
-            language: language,
-          );
-      expect(
-        one(WhatsAppShareLanguage.english),
-        contains('\nPlease reorder.\n'),
+        ),
+        'Namaste Asha, Demo Shop se.\n'
+        'Aapke khate mein ₹1,650 baaki hain.\n'
+        'Jab suvidha ho, bhej dijiyega. Bhej diya ho to dhanyavaad!\n'
+        'UPI: demo@upi',
       );
       expect(
-        one(WhatsAppShareLanguage.hinglish),
-        contains('\nKripya order karein.\n'),
+        WhatsAppShare.buildOverdueReminderMessage(_invoice(), bs),
+        contains('₹500 is left to pay on bill INV-0001 (01 Apr 2026).'),
+      );
+      expect(
+        WhatsAppShare.buildOverdueReminderMessage(
+          _invoice(),
+          bs,
+          language: WhatsAppShareLanguage.hinglish,
+        ),
+        contains('Bill INV-0001 (01 Apr 2026) mein ₹500 baaki hain.'),
       );
     });
 
-    test('a list says of each how many, in boxes where it comes in boxes', () {
-      final message = WhatsAppShare.buildLowStockNudgeMessages(
-        lines: [
-          _toBuy(17),
-          _toBuy(24, pack: 12),
-          _toBuy(0),
-          for (var i = 0; i < 12; i++) _toBuy(1),
-        ],
-        bs: bs,
-      );
+    test('a reminder shames nobody, and advertises nothing', () {
+      for (final language in WhatsAppShareLanguage.values) {
+        for (final message in [
+          WhatsAppShare.buildOverdueReminderMessage(
+            _invoice(),
+            bs,
+            language: language,
+          ),
+          WhatsAppShare.buildCustomerReminderMessage(
+            customerName: 'Asha',
+            totalDue: 500,
+            bs: bs,
+            language: language,
+          ),
+        ]) {
+          expect(message, isNot(contains(WhatsAppShare.footerFor(language))));
+          expect(message.toLowerCase(), isNot(contains('smartshelfkart')));
+          expect(message.toLowerCase(), isNot(contains('late')));
+          // WhatsApp shows such a link as dead text.
+          expect(message, isNot(contains('upi://')));
+        }
+      }
+    });
+
+    test('a shop without a name or a UPI id still sends a whole message', () {
       expect(
-        message,
-        startsWith(
-          'Low stock reorder — Demo Shop\n'
-          '- Blue Widget: 3 pcs left (order 17 pcs)\n'
-          '- Blue Widget: 3 pcs left (order 2 box)\n'
-          '- Blue Widget: 3 pcs left\n',
+        WhatsAppShare.buildCustomerReminderMessage(
+          customerName: '',
+          totalDue: 99.5,
+          bs: const BillingSettings(),
         ),
+        'Namaste,\n'
+        '₹99.50 is left to pay in your khata.\n'
+        'Send it when it suits you. Already paid? Then thank you!',
       );
-      expect(message, contains('+3 more items'));
+    });
+
+    test('a link that is too long is known before a chat is opened', () {
+      String list(int lines, String name) => [
+        for (var i = 1; i <= lines; i++) '$i. $name - 2 box (24 pcs)',
+      ].join('\n');
+      bool fits(String text) => WhatsAppShare.fitsInLink('9811100001', text);
+      expect(fits(list(40, 'Parle-G Biscuit 70g')), isTrue);
+      expect(fits(list(12, 'पार्ले जी बिस्कुट 70g')), isTrue);
+      // A letter in Hindi takes nine signs in a link.
+      expect(fits(list(40, 'पार्ले जी बिस्कुट 70g')), isFalse);
     });
   });
 }

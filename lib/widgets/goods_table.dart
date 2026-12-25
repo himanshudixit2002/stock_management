@@ -300,6 +300,7 @@ class GoodsTable extends StatelessWidget {
     required this.cells,
     this.keyOf,
     this.onRemove,
+    this.note,
     this.foot,
     this.empty = 'Nothing on it yet. Type a name below.',
   });
@@ -313,6 +314,9 @@ class GoodsTable extends StatelessWidget {
   /// So that a line keeps its fields when the one above is taken away.
   final Key Function(int line)? keyOf;
   final void Function(int line)? onRemove;
+
+  /// What there is to say about a line, under it: not so many are there.
+  final Widget? Function(BuildContext context, int line)? note;
 
   /// Under the last line: a [GoodsSearch].
   final Widget? foot;
@@ -380,7 +384,20 @@ class GoodsTable extends StatelessWidget {
                 bottom: BorderSide(color: AppTheme.dividerC(context)),
               ),
             ),
-            child: _line(cells(context, i), i, part),
+            // Always built the same way: the fields of a line lost what was just
+            // being typed when a note came or went under them.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _line(cells(context, i), i, part),
+                if (note?.call(context, i) case final note?)
+                  Padding(
+                    // Under the name, not under its toy.
+                    padding: const EdgeInsets.only(left: 44, top: 6),
+                    child: note,
+                  ),
+              ],
+            ),
           ),
         if (foot case final foot?) ...[
           SizedBox(height: count > 0 ? 14 : 0),
@@ -478,6 +495,7 @@ class GoodsField extends StatefulWidget {
     required this.label,
     this.focusNode,
     this.unit,
+    this.hint = '0',
     this.decimal = false,
     this.validator,
     this.onChanged,
@@ -492,6 +510,9 @@ class GoodsField extends StatefulWidget {
 
   /// Small behind the number: "box".
   final String? unit;
+
+  /// In the empty field. Nothing, where 0 is an answer and empty is none.
+  final String hint;
   final bool decimal;
   final FormFieldValidator<String>? validator;
   final ValueChanged<String>? onChanged;
@@ -571,7 +592,7 @@ class _GoodsFieldState extends State<GoodsField> {
       ),
       decoration: InputDecoration(
         isDense: true,
-        hintText: '0',
+        hintText: widget.hint,
         suffixText: widget.unit == null ? null : ' ${widget.unit}',
         suffixStyle: TextStyle(fontSize: 12, color: AppTheme.textTer(context)),
         // The line has no room for words under a field; it turns red.

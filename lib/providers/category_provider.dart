@@ -2,10 +2,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/category_model.dart';
 import '../services/database_service.dart';
+import '../services/unsent_changes.dart';
+import '../utils/category_tree.dart';
 import '../utils/error_helpers.dart';
+import '../utils/name_order.dart';
+import '../utils/same_name.dart';
 
 class CategoryProvider extends ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  CategoryProvider({DatabaseService? databaseService})
+    : _databaseService = databaseService ?? DatabaseService();
+
+  final DatabaseService _databaseService;
 
   List<CategoryModel> _categories = [];
   bool _isLoading = false;
@@ -15,12 +22,27 @@ class CategoryProvider extends ChangeNotifier {
 
   List<CategoryModel> get categories => _categories;
   bool get isLoading => _isLoading;
+
+  /// The ids there are. Null while nobody can say that one is missing: they are
+  /// loading, or did not load, or there are none at all.
+  Set<String>? get idsIfLoaded => _isLoading || categories.isEmpty
+      ? null
+      : {for (final c in categories) c.id};
   String? get errorMessage => _errorMessage;
+
+  /// The database puts all capitals first, and "biscuits" behind "Zandu".
+  static List<CategoryModel> _inOrder(List<CategoryModel> categories) =>
+      [...categories]..sort((a, b) => compareNames(a.name, b.name));
+
+  void _take(List<CategoryModel> categories) {
+    _categories = _inOrder(categories);
+    CategoryTree.now = CategoryTree(_categories);
+  }
 
   void reset() {
     _categoriesSubscription?.cancel();
     _categoriesSubscription = null;
-    _categories = [];
+    _take(const []);
     _isLoading = false;
     _errorMessage = null;
     notifyListeners();
@@ -34,7 +56,8 @@ class CategoryProvider extends ChangeNotifier {
 
     _categoriesSubscription = _databaseService.getCategories().listen(
       (categories) {
-        _categories = categories;
+        _take(categories);
+        _errorMessage = null;
         _isLoading = false;
         notifyListeners();
       },
@@ -49,42 +72,76 @@ class CategoryProvider extends ChangeNotifier {
     );
   }
 
+  /// A new category, with its id, before anything is saved.
+  CategoryModel fresh(
+    String name, {
+    String description = '',
+    String userId = '',
+    String userName = '',
+  }) {
+    final now = DateTime.now();
+    return CategoryModel(
+      id: _databaseService.newCategoryId(),
+      name: name.trim(),
+      description: description,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: userId,
+      createdByName: userName,
+      updatedBy: userId,
+      updatedByName: userName,
+    );
+  }
+
+  /// The category called [name]: a new one, or the one that is there already in
+  /// other letters. The product form, a file and Nova each made "biscuits"
+  /// beside "Biscuits".
   Future<CategoryModel?> addCategory(
     String name, {
     String description = '',
     String userId = '',
     String userName = '',
   }) async {
+    _errorMessage = null;
+    final there = _categories
+        .where((c) => sameLetters(c.name, name))
+        .firstOrNull;
+    if (there != null) return there;
+    Object? refused;
     try {
-      _errorMessage = null;
-      final now = DateTime.now();
-      final category = CategoryModel(
-        id: '',
-        name: name,
+      final category = fresh(
+        name,
         description: description,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: userId,
-        createdByName: userName,
-        updatedBy: userId,
-        updatedByName: userName,
+        userId: userId,
+        userName: userName,
       );
-      final newId = await _databaseService.addCategory(category);
-      return category.copyWith(id: newId);
+      final saved = await UnsentChanges.instance.keep(
+        _databaseService.putCategory(category).then((_) => true).catchError((
+          Object error,
+        ) {
+          refused = error;
+          return false;
+        }),
+      );
+      if (saved) return category;
     } catch (e) {
-      _errorMessage = friendlyError(
-        e,
-        fallback: 'Could not save the category.',
-      );
-      notifyListeners();
-      return null;
+      refused = e;
     }
+    _errorMessage = friendlyError(
+      refused ?? '',
+      fallback: 'Could not save the category.',
+    );
+    notifyListeners();
+    return null;
   }
 
   Future<bool> updateCategory(CategoryModel category) async {
     try {
       _errorMessage = null;
-      await _databaseService.updateCategory(category);
+      await _databaseService.updateCategory(
+        category,
+        renamed: getCategoryById(category.id)?.name != category.name,
+      );
       return true;
     } catch (e) {
       _errorMessage = friendlyError(
@@ -121,14 +178,10 @@ class CategoryProvider extends ChangeNotifier {
   /// Returns an error string if a category with the same name already exists,
   /// or null if the name is available. [excludeId] skips self when editing.
   String? validateCategoryName(String name, {String? excludeId}) {
-    final normalizedName = name.trim().toLowerCase();
-    final duplicate = _categories.any(
-      (c) => c.id != excludeId && c.name.trim().toLowerCase() == normalizedName,
-    );
-    if (duplicate) {
-      return 'A category with this name already exists';
-    }
-    return null;
+    final there = _categories
+        .where((c) => c.id != excludeId && sameLetters(c.name, name))
+        .firstOrNull;
+    return there == null ? null : 'You have "${there.name}" already.';
   }
 
   Map<String, CategoryModel> getCategoryNameMap() {
@@ -143,7 +196,7 @@ class CategoryProvider extends ChangeNotifier {
   /// where the stream listener may not have fired yet.
   Future<Map<String, CategoryModel>> fetchCategoryNameMap() async {
     final categories = await _databaseService.getCategoriesOnce();
-    _categories = categories;
+    _take(categories);
     notifyListeners();
     final map = <String, CategoryModel>{};
     for (var category in categories) {

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import 'money_move_model.dart';
 
 /// Whether a till shift is still running.
 enum RegisterSessionStatus { open, closed }
@@ -89,6 +90,13 @@ class RegisterSessionModel {
   final DateTime? closedAt;
   final String notes;
 
+  /// What [expectedCash] was made of, kept with the closing. Empty for shifts
+  /// that were closed before the lines were kept.
+  final List<DrawerLine> lines;
+
+  /// How many of each note and coin were counted, when somebody counted that way.
+  final Map<int, int> pad;
+
   RegisterSessionModel({
     required this.id,
     required this.registerName,
@@ -107,6 +115,8 @@ class RegisterSessionModel {
     this.closedByName = '',
     this.closedAt,
     this.notes = '',
+    this.lines = const [],
+    this.pad = const {},
   });
 
   /// Case- and space-insensitive identity of the till.
@@ -117,24 +127,38 @@ class RegisterSessionModel {
 
   String get registerKey => keyFor(registerName);
 
+  /// The id of the document that lets a counter have one open shift.
+  ///
+  /// Letters of every script stay in it. When only a to z did, "दुकान" and
+  /// "गोदाम" were both `_`, and the second counter could not open.
+  static String lockIdFor(String registerKey) {
+    final plain = registerKey.replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    // A name in English keeps the id it always had: a shift can be open.
+    if (RegExp(r'^[\x00-\x7f]*$').hasMatch(registerKey)) {
+      return 'lock_${plain.isEmpty ? 'main' : plain}';
+    }
+    return 'lock_${registerKey.replaceAll(RegExp(r'[\s/.#$\[\]]+'), '_')}';
+  }
+
   bool get isOpen => status == RegisterSessionStatus.open;
 
   /// Net of every non-sale cash movement.
   double get movementTotal => movements.fold(0.0, (acc, m) => acc + m.amount);
 
-  double get cashDrops =>
-      movements.where((m) => m.amount < 0).fold(0.0, (acc, m) => acc - m.amount);
+  double get cashDrops => movements
+      .where((m) => m.amount < 0)
+      .fold(0.0, (acc, m) => acc - m.amount);
 
-  double get cashAdded =>
-      movements.where((m) => m.amount > 0).fold(0.0, (acc, m) => acc + m.amount);
+  double get cashAdded => movements
+      .where((m) => m.amount > 0)
+      .fold(0.0, (acc, m) => acc + m.amount);
 
   /// Counted minus expected. Negative is a shortfall, positive an overage.
   double get variance => countedCash - expectedCash;
 
   bool get isBalanced => variance.abs() < 0.01;
 
-  Duration get duration =>
-      (closedAt ?? DateTime.now()).difference(openedAt);
+  Duration get duration => (closedAt ?? DateTime.now()).difference(openedAt);
 
   String get statusLabel => isOpen ? 'Open' : 'Closed';
 
@@ -143,10 +167,7 @@ class RegisterSessionModel {
 
   static String statusToString(RegisterSessionStatus s) => s.name;
 
-  factory RegisterSessionModel.fromMap(
-    Map<String, dynamic> map,
-    String docId,
-  ) {
+  factory RegisterSessionModel.fromMap(Map<String, dynamic> map, String docId) {
     final rawMovements = map['movements'];
     final rawTakings = map['takingsByMethod'];
     return RegisterSessionModel(
@@ -177,6 +198,8 @@ class RegisterSessionModel {
       closedByName: safeString(map['closedByName']),
       closedAt: map['closedAt'] == null ? null : safeTimestamp(map['closedAt']),
       notes: safeString(map['notes']),
+      lines: DrawerLine.listFrom(map['lines']),
+      pad: padFrom(map['pad']),
     );
   }
 
@@ -201,6 +224,8 @@ class RegisterSessionModel {
     'closedByName': closedByName,
     if (closedAt != null) 'closedAt': Timestamp.fromDate(closedAt!),
     'notes': notes,
+    if (lines.isNotEmpty) 'lines': [for (final l in lines) l.toMap()],
+    if (pad.isNotEmpty) 'pad': padToMap(pad),
   };
 
   RegisterSessionModel copyWith({
@@ -221,6 +246,8 @@ class RegisterSessionModel {
     String? closedByName,
     DateTime? closedAt,
     String? notes,
+    List<DrawerLine>? lines,
+    Map<int, int>? pad,
   }) => RegisterSessionModel(
     id: id ?? this.id,
     registerName: registerName ?? this.registerName,
@@ -239,5 +266,7 @@ class RegisterSessionModel {
     closedByName: closedByName ?? this.closedByName,
     closedAt: closedAt ?? this.closedAt,
     notes: notes ?? this.notes,
+    lines: lines ?? this.lines,
+    pad: pad ?? this.pad,
   );
 }

@@ -6,6 +6,7 @@ import '../../../models/product_model.dart';
 import '../../../providers/product_provider.dart';
 import '../../../utils/product_look.dart';
 import '../../../utils/responsive.dart';
+import '../../../utils/stock_places.dart';
 import '../../../widgets/empty_state_widget.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/show_sheet.dart';
@@ -70,6 +71,7 @@ class LowStockList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   'Low stock',
@@ -132,7 +134,7 @@ class LowStockList extends StatelessWidget {
     name: product.name,
     facts: [
       product.kindLabel,
-      ...product.locations,
+      ...product.locations.map(placeWords),
       // Without it a red "48 pcs" makes no sense.
       if (product.heldQuantity > 0)
         '${product.formatQuantity(product.heldQuantity)} kept aside',

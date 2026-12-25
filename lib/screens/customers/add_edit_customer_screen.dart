@@ -1,428 +1,497 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
+import '../../config/motion.dart';
 import '../../config/permissions.dart';
-import '../../widgets/permission_gate.dart';
 import '../../config/theme.dart';
 import '../../models/customer_model.dart';
-import '../../providers/customer_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/billing_settings_provider.dart';
+import '../../providers/customer_provider.dart';
+import '../../services/phone_book.dart';
+import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/gst_helpers.dart';
-import '../../utils/validators.dart';
 import '../../utils/responsive.dart';
+import '../../utils/same_person.dart';
+import '../../utils/validators.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
+import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_section.dart';
-import '../../widgets/form_sides.dart';
+import '../../widgets/glass_panel.dart';
+import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
-import '../../widgets/success_overlay.dart';
+import '../../widgets/permission_gate.dart';
 import 'form_check.dart';
 
+/// Name and phone, and it is done. Everything else is behind "More".
+///
+/// Closes with the id of the customer: the new one, or the one who was here
+/// already.
 class AddEditCustomerScreen extends StatefulWidget {
-  final CustomerModel? customer;
-
   const AddEditCustomerScreen({super.key, this.customer});
+
+  final CustomerModel? customer;
 
   @override
   State<AddEditCustomerScreen> createState() => _AddEditCustomerScreenState();
 }
 
 class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _emailController;
-  late final TextEditingController _phoneController;
-  late final TextEditingController _addressController;
-  late final TextEditingController _companyController;
-  late final TextEditingController _gstinController;
-  late final TextEditingController _notesController;
-  late final TextEditingController _creditLimitController;
-  late final TextEditingController _paymentTermsController;
-  String _stateCode = '';
-  bool _creditHold = false;
-  bool _isLoading = false;
-  bool _isActive = true;
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: _was?.name);
+  late final _phone = TextEditingController(text: _was?.phone);
+  late final _company = TextEditingController(text: _was?.company);
+  late final _email = TextEditingController(text: _was?.email);
+  late final _address = TextEditingController(text: _was?.address);
+  late final _gstin = TextEditingController(text: _was?.gstin);
+  late final _notes = TextEditingController(text: _was?.notes);
+  late String _state = GstHelpers.stateCodeOf(_was?.state ?? '');
+  late bool _isActive = _was?.isActive ?? true;
 
-  bool get _isEditing => widget.customer != null;
+  /// Who has more than a name and a number opens with all of it.
+  late bool _more = [
+    _was?.company,
+    _was?.email,
+    _was?.address,
+    _was?.gstin,
+    _was?.notes,
+  ].any((s) => (s ?? '').trim().isNotEmpty);
+  bool _saving = false;
+
+  /// "No, somebody else" was pressed for this one.
+  String _notThis = '';
+
+  static const double _width = 640;
+
+  CustomerModel? get _was => widget.customer;
+  bool get _isNew => _was == null;
 
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.customer?.name ?? '');
-    _emailController = TextEditingController(
-      text: widget.customer?.email ?? '',
-    );
-    _phoneController = TextEditingController(
-      text: widget.customer?.phone ?? '',
-    );
-    _addressController = TextEditingController(
-      text: widget.customer?.address ?? '',
-    );
-    _companyController = TextEditingController(
-      text: widget.customer?.company ?? '',
-    );
-    _gstinController = TextEditingController(
-      text: widget.customer?.gstin ?? '',
-    );
-    _stateCode = GstHelpers.stateCodeOf(widget.customer?.state ?? '');
-    _notesController = TextEditingController(
-      text: widget.customer?.notes ?? '',
-    );
-    _isActive = widget.customer?.isActive ?? true;
-    // Blank rather than "0" when unset: a limit of zero means no limit here,
-    // and showing a zero invites somebody to read it as "no credit".
-    _creditLimitController = TextEditingController(
-      text: (widget.customer?.creditLimit ?? 0) == 0
-          ? ''
-          : widget.customer!.creditLimit.toStringAsFixed(0),
-    );
-    _paymentTermsController = TextEditingController(
-      text: (widget.customer?.paymentTermDays ?? 0) == 0
-          ? ''
-          : '${widget.customer!.paymentTermDays}',
-    );
-    _creditHold = widget.customer?.creditHold ?? false;
+    _name.addListener(_typed);
+    _phone.addListener(_typed);
   }
+
+  void _typed() => setState(() {});
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _phoneController.dispose();
-    _addressController.dispose();
-    _companyController.dispose();
-    _gstinController.dispose();
-    _notesController.dispose();
-    _creditLimitController.dispose();
-    _paymentTermsController.dispose();
+    for (final c in [
+      _name,
+      _phone,
+      _company,
+      _email,
+      _address,
+      _gstin,
+      _notes,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
+  Future<void> _fromPhoneBook() async {
+    try {
+      final person = await pickFromPhoneBook();
+      if (person == null || !mounted) return;
+      if (person.name.trim().isNotEmpty) _name.text = person.name.trim();
+      _phone.text = cleanPhone(person.phone);
+      unawaited(HapticFeedback.selectionClick());
+    } catch (_) {
+      if (mounted) showErrorSnackBar(context, 'Could not open the phone book.');
+    }
+  }
+
   Future<void> _save() async {
-    if (!checkForm(_formKey)) return;
-    setState(() => _isLoading = true);
-
+    if (_saving || !checkForm(_form)) return;
     final user = context.read<AuthProvider>().currentUser;
-    if (user == null) {
-      setState(() => _isLoading = false);
-      return;
-    }
-
-    // Credit terms are a separate grant from editing a customer's contact
-    // details, so a user without it saves the terms unchanged rather than
-    // silently clearing them.
-    final canSetCredit = user.hasPermission(AppPermissions.manageCreditLimits);
-
+    if (user == null) return;
+    setState(() => _saving = true);
     final now = DateTime.now();
-    final customer = CustomerModel(
-      id: widget.customer?.id ?? '',
-      name: _nameController.text.trim(),
-      email: _emailController.text.trim(),
-      phone: _phoneController.text.trim(),
-      address: _addressController.text.trim(),
-      company: _companyController.text.trim(),
-      gstin: _gstinController.text.trim().toUpperCase(),
-      state: _stateCode,
-      notes: _notesController.text.trim(),
-      totalOrders: widget.customer?.totalOrders ?? 0,
-      totalSpent: widget.customer?.totalSpent ?? 0,
-      creditLimit: canSetCredit
-          ? (double.tryParse(_creditLimitController.text.trim()) ?? 0)
-          : (widget.customer?.creditLimit ?? 0),
-      paymentTermDays: canSetCredit
-          ? (int.tryParse(_paymentTermsController.text.trim()) ?? 0)
-          : (widget.customer?.paymentTermDays ?? 0),
-      creditHold: canSetCredit
-          ? _creditHold
-          : (widget.customer?.creditHold ?? false),
-      isActive: _isActive,
-      createdAt: widget.customer?.createdAt ?? now,
-      updatedAt: now,
-      createdBy: widget.customer?.createdBy ?? user.uid,
-      createdByName: widget.customer?.createdByName ?? user.name,
-    );
-
-    String? newId;
-    bool success;
-    if (_isEditing) {
-      success = await context.read<CustomerProvider>().updateCustomer(customer);
-    } else {
-      final result = await context.read<CustomerProvider>().addCustomer(
-        customer,
-      );
-      success = result != null;
-      newId = result?.id;
-    }
-
+    final was = _was;
+    final customer =
+        (was ??
+                CustomerModel(
+                  id: '',
+                  name: '',
+                  createdAt: now,
+                  updatedAt: now,
+                  createdBy: user.uid,
+                  createdByName: user.name,
+                ))
+            .copyWith(
+              name: _name.text.trim(),
+              // An untouched number stays as it was written.
+              phone: _phone.text.trim() == was?.phone.trim()
+                  ? was!.phone
+                  : cleanPhone(_phone.text),
+              company: _company.text.trim(),
+              email: _email.text.trim(),
+              address: _address.text.trim(),
+              gstin: _gstin.text.trim().toUpperCase().replaceAll(' ', ''),
+              state: _state,
+              notes: _notes.text.trim(),
+              isActive: _isActive,
+              updatedAt: now,
+            );
+    final customers = context.read<CustomerProvider>();
+    final id = _isNew
+        ? (await customers.addCustomer(customer))?.id
+        : await customers.updateCustomer(customer)
+        ? customer.id
+        : null;
     if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (success) {
-      HapticFeedback.mediumImpact();
-      showSuccessOverlay(
-        context,
-        message: _isEditing ? 'Customer updated' : 'Customer added',
-        popResult: newId,
-      );
-    } else {
+    if (id == null) {
+      setState(() => _saving = false);
       showErrorSnackBar(
         context,
-        context.read<CustomerProvider>().errorMessage ?? 'Operation failed',
+        customers.errorMessage ?? 'This customer could not be saved.',
       );
+      return;
     }
+    unawaited(HapticFeedback.mediumImpact());
+    Navigator.pop(context, id);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return PermissionGate(
-      permission: _isEditing
-          ? AppPermissions.editCustomers
-          : AppPermissions.addCustomers,
-      featureName: _isEditing ? 'Edit Customer' : 'Add Customer',
-      child: Builder(builder: _buildContent),
-    );
-  }
+  Widget build(BuildContext context) => PermissionGate(
+    permission: _isNew
+        ? AppPermissions.addCustomers
+        : AppPermissions.editCustomers,
+    featureName: _isNew ? 'Add Customer' : 'Edit Customer',
+    child: Builder(builder: _page),
+  );
 
-  Widget _buildContent(BuildContext context) {
+  Widget _page(BuildContext context) {
     final side = Responsive.horizontalPadding(context);
-    final canSetCredit =
-        context.watch<AuthProvider>().currentUser?.hasPermission(
-          AppPermissions.manageCreditLimits,
-        ) ==
-        true;
-    final desk = FormSides.fitsIn(context);
+    final user = context.watch<AuthProvider>().currentUser;
+    // Whoever may only add gives a name and a number. The rest is for those who
+    // look after the customers.
+    final seesMore = user?.hasPermission(AppPermissions.editCustomers) ?? false;
+    final same = _isNew
+        ? sameCustomer(
+            context.watch<CustomerProvider>().customers,
+            name: _name.text,
+            phone: _phone.text,
+          )
+        : null;
+    final save = ShimmerButton(
+      key: const Key('save-customer'),
+      label: _saving
+          ? 'Saving'
+          : _isNew
+          ? 'Add Customer'
+          : 'Save',
+      icon: _saving ? null : Icons.check_rounded,
+      onPressed: _saving ? null : _save,
+    );
     return PageScaffold(
-      maxWidth: FormSides.widest,
-      backgroundColor: AppTheme.bg(context),
+      maxWidth: _width + 2 * side,
       appBar: AppBar(
         title: AppBarTitleRow(
-          icon: _isEditing ? Icons.edit_rounded : Icons.person_add_rounded,
+          icon: _isNew ? Icons.person_add_rounded : Icons.edit_rounded,
           color: AppTheme.primaryColor,
-          title: _isEditing ? 'Edit Customer' : 'Add Customer',
+          title: _isNew ? 'Add Customer' : 'Edit Customer',
         ),
       ),
-      body: desk
-          // Each half in one piece: a field that scrolled out of a list would
-          // not be looked at when it is saved.
-          ? Form(
-              key: _formKey,
-              child: FormSides(
-                main: [
-                  Column(children: [_whoSection(), _addressSection()]),
-                ],
-                side: [
-                  _saveButton(),
-                  const SizedBox(height: 18),
-                  Column(
-                    children: [
-                      if (canSetCredit) _creditSection(),
-                      _moreSection(),
-                    ],
-                  ),
-                ],
-              ),
-            )
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.formMaxWidth(context),
-                ),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _whoSection(),
-                        _addressSection(),
-                        if (canSetCredit) _creditSection(),
-                        _moreSection(),
-                        const SizedBox(height: 8),
-                        _saveButton(),
-                      ],
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: _width + 2 * side),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _who(),
+                  if (same != null && same.id != _notThis) ...[
+                    const SizedBox(height: 12),
+                    _Here(
+                      customer: same,
+                      sameNumber:
+                          lastTen(same.phone).isNotEmpty &&
+                          lastTen(same.phone) == lastTen(_phone.text),
+                      onTake: () {
+                        if (!same.isActive && seesMore) {
+                          unawaited(
+                            context.read<CustomerProvider>().setHidden(
+                              same.id,
+                              hidden: false,
+                            ),
+                          );
+                        }
+                        Navigator.pop(context, same.id);
+                      },
+                      onOther: () => setState(() => _notThis = same.id),
                     ),
-                  ),
-                ),
+                  ],
+                  const SizedBox(height: 14),
+                  save,
+                  if (seesMore) ...[
+                    const SizedBox(height: 10),
+                    if (_more)
+                      ..._rest()
+                    else
+                      Center(
+                        child: TextButton.icon(
+                          key: const Key('customer-more'),
+                          onPressed: () => setState(() => _more = true),
+                          icon: const Icon(Icons.expand_more_rounded),
+                          label: const Text('More: shop, address, GST, notes'),
+                        ),
+                      ),
+                    if (!_isNew)
+                      SwitchListTile(
+                        title: const Text('In the lists'),
+                        subtitle: const Text(
+                          'When this is off they are hidden. Their khata stays',
+                        ),
+                        value: _isActive,
+                        onChanged: (v) => setState(() => _isActive = v),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                  ],
+                ],
               ),
             ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _saveButton() => ShimmerButton(
-    label: _isLoading
-        ? 'Saving…'
-        : _isEditing
-        ? 'Save Changes'
-        : 'Add Customer',
-    icon: _isLoading ? null : Icons.check_rounded,
-    onPressed: _isLoading ? null : _save,
-  );
-
-  Widget _whoSection() => FormSection(
-    title: 'Who',
-    icon: Icons.person_rounded,
-    children: [
-      _row([
+  Widget _who() => GlassPanel(
+    useContentVariant: true,
+    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         TextFormField(
-          controller: _nameController,
-          // On a phone the keyboard would jump up over the page.
-          autofocus: !_isEditing && FormSides.fitsIn(context),
-          decoration: const InputDecoration(labelText: 'Name *'),
+          key: const Key('customer-name'),
+          controller: _name,
+          autofocus: _isNew,
+          decoration: InputDecoration(
+            labelText: 'Name',
+            suffixIcon: _isNew && hasPhoneBook
+                ? IconButton(
+                    tooltip: 'From the phone book',
+                    icon: const Icon(Icons.contacts_rounded),
+                    onPressed: _fromPhoneBook,
+                  )
+                : null,
+          ),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
-          validator: (v) {
-            if (v == null || v.trim().isEmpty) {
-              return 'Name is required';
-            }
-            return null;
-          },
+          validator: (v) =>
+              (v ?? '').trim().isEmpty ? 'Write their name' : null,
         ),
+        const SizedBox(height: AppTheme.spacingMD),
         TextFormField(
-          controller: _phoneController,
-          decoration: const InputDecoration(labelText: 'Phone *'),
+          key: const Key('customer-phone'),
+          controller: _phone,
+          decoration: InputDecoration(
+            labelText: 'Phone number',
+            helperText: _phone.text.trim().isEmpty
+                ? 'Without a number you cannot send them a bill.'
+                : null,
+            helperMaxLines: 2,
+          ),
           keyboardType: TextInputType.phone,
-          textInputAction: TextInputAction.next,
-          validator: validateRequiredPhone,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _save(),
+          validator: validatePhone,
         ),
-      ]),
-      _row([
-        TextFormField(
-          controller: _companyController,
-          decoration: const InputDecoration(labelText: 'Shop or company'),
-          textInputAction: TextInputAction.next,
-        ),
-        TextFormField(
-          controller: _emailController,
-          decoration: const InputDecoration(labelText: 'Email'),
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          validator: (v) {
-            if (v != null && v.isNotEmpty && !v.contains('@')) {
-              return 'Enter a valid email';
-            }
-            return null;
-          },
-        ),
-      ]),
-    ],
+      ],
+    ),
   );
 
-  Widget _addressSection() => FormSection(
-    title: 'Address and GST',
-    icon: Icons.location_on_rounded,
-    accent: AppTheme.infoColor,
-    index: 1,
-    children: [
-      TextFormField(
-        controller: _addressController,
-        decoration: const InputDecoration(labelText: 'Address'),
-        maxLines: 2,
-      ),
-      _row([
-        TextFormField(
-          controller: _gstinController,
-          decoration: const InputDecoration(labelText: 'GST number'),
-          textCapitalization: TextCapitalization.characters,
-          onChanged: (v) {
-            final code = GstHelpers.stateCodeOf(v);
-            if (code.isNotEmpty && _stateCode.isEmpty) {
-              setState(() => _stateCode = code);
-            }
-          },
-          validator: (v) {
-            final trimmed = v?.trim().toUpperCase() ?? '';
-            if (trimmed.isEmpty) return null;
-            return GstHelpers.isValidGstin(trimmed)
-                ? null
-                : 'Enter a valid 15-character GSTIN';
-          },
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: GstHelpers.stateCodes.containsKey(_stateCode)
-              ? _stateCode
-              : '',
-          // Some state names are wider than a phone.
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'State (for GST)'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('Not set')),
-            for (final entry in GstHelpers.stateCodes.entries)
-              DropdownMenuItem(
-                value: entry.key,
-                child: Text(
-                  '${entry.key} - ${entry.value}',
-                  overflow: TextOverflow.ellipsis,
-                ),
+  List<Widget> _rest() {
+    final gst =
+        context.watch<BillingSettingsProvider>().settings.enableTax ||
+        (_was?.gstin ?? '').isNotEmpty;
+    final fromNumber = GstHelpers.gstinProblem(_gstin.text) == null
+        ? GstHelpers.stateCodeOf(_gstin.text)
+        : '';
+    return [
+      FormSection(
+        title: 'More about them',
+        icon: Icons.storefront_rounded,
+        accent: AppTheme.infoColor,
+        children: [
+          _row([
+            TextFormField(
+              controller: _company,
+              decoration: const InputDecoration(labelText: 'Shop or company'),
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+            ),
+            TextFormField(
+              controller: _email,
+              decoration: const InputDecoration(labelText: 'Email'),
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              validator: validateOptionalEmail,
+            ),
+          ]),
+          TextFormField(
+            controller: _address,
+            decoration: const InputDecoration(labelText: 'Address'),
+            minLines: 1,
+            maxLines: 3,
+          ),
+          if (gst)
+            _row([
+              TextFormField(
+                key: const Key('customer-gstin'),
+                controller: _gstin,
+                decoration: const InputDecoration(labelText: 'GST number'),
+                textCapitalization: TextCapitalization.characters,
+                // The first two figures are the state.
+                onChanged: (v) => setState(() {
+                  if (GstHelpers.gstinProblem(v) == null) {
+                    final code = GstHelpers.stateCodeOf(v);
+                    if (code.isNotEmpty) _state = code;
+                  }
+                }),
+                validator: (v) => GstHelpers.gstinProblem(v ?? ''),
               ),
-          ],
-          onChanged: (v) => setState(() => _stateCode = v ?? ''),
-        ),
-      ]),
-    ],
-  );
-
-  Widget _creditSection() => FormSection(
-    title: 'Selling on credit',
-    icon: Icons.credit_score_rounded,
-    accent: AppTheme.successColor,
-    index: 2,
-    children: [
-      _row([
-        TextFormField(
-          controller: _creditLimitController,
-          decoration: const InputDecoration(
-            labelText: 'Credit limit',
-            helperText: 'Leave empty for no limit',
+              DropdownButtonFormField<String>(
+                key: ValueKey(_state),
+                initialValue: GstHelpers.stateCodes.containsKey(_state)
+                    ? _state
+                    : '',
+                // Some state names are wider than a phone.
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'State (for GST)',
+                  helperText: fromNumber.isEmpty ? null : 'From the GST number',
+                ),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Not set')),
+                  for (final entry in GstHelpers.stateCodes.entries)
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(
+                        '${entry.key} - ${entry.value}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: fromNumber.isEmpty
+                    ? (v) => setState(() => _state = v ?? '')
+                    : null,
+              ),
+            ]),
+          TextFormField(
+            controller: _notes,
+            decoration: const InputDecoration(
+              labelText: 'Anything to remember about them',
+            ),
+            minLines: 1,
+            maxLines: 3,
           ),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        ),
-        TextFormField(
-          controller: _paymentTermsController,
-          decoration: const InputDecoration(
-            labelText: 'Days to pay',
-            helperText: 'Leave empty to use your usual days',
-          ),
-          keyboardType: TextInputType.number,
-        ),
-      ]),
-      SwitchListTile(
-        title: const Text('Stop credit'),
-        subtitle: const Text('No more sales on credit, whatever the limit is'),
-        value: _creditHold,
-        onChanged: (v) => setState(() => _creditHold = v),
-        activeTrackColor: AppTheme.danger(context),
-        contentPadding: EdgeInsets.zero,
+        ],
       ),
-    ],
-  );
-
-  Widget _moreSection() => FormSection(
-    title: 'Notes',
-    icon: Icons.sticky_note_2_rounded,
-    accent: AppTheme.warningColor,
-    index: 3,
-    children: [
-      TextFormField(
-        controller: _notesController,
-        decoration: const InputDecoration(
-          labelText: 'Anything to remember about them',
-        ),
-        maxLines: 2,
-      ),
-      if (_isEditing)
-        SwitchListTile(
-          title: const Text('Active'),
-          subtitle: const Text('You can choose this customer on a bill'),
-          value: _isActive,
-          onChanged: (v) => setState(() => _isActive = v),
-          contentPadding: EdgeInsets.zero,
-        ),
-    ],
-  );
+    ];
+  }
 
   Widget _row(List<Widget> fields) =>
       ResponsiveFormRow(stackedSpacing: AppTheme.spacingMD, children: fields);
+}
+
+/// They are here already. The same person twice is how a debt is split and missed.
+class _Here extends StatelessWidget {
+  const _Here({
+    required this.customer,
+    required this.sameNumber,
+    required this.onTake,
+    required this.onOther,
+  });
+
+  final CustomerModel customer;
+
+  /// The number says it. By the name alone it is only a question.
+  final bool sameNumber;
+  final VoidCallback onTake;
+  final VoidCallback onOther;
+
+  @override
+  Widget build(BuildContext context) {
+    final owed = KhataRights.of(context).see
+        ? oweBook(context).of(customer.id)
+        : 0.0;
+    final symbol = Money.symbolOf(context);
+    final facts = [
+      if (customer.phone.trim().isNotEmpty) customer.phone.trim(),
+      if (owed >= 0.005) 'Owes ${Money.short(symbol, owed)}',
+      if (!customer.isActive) 'Hidden',
+    ].join(', ');
+    return ScaleFadeIn(
+      key: ValueKey(customer.id),
+      duration: reduceMotion(context) ? Duration.zero : kEntranceDuration,
+      child: GlassPanel(
+        useContentVariant: true,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                LetterBlock(customer.name, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sameNumber
+                            ? '${customer.name} is here already'
+                            : 'Is it this ${customer.name}?',
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                      if (facts.isNotEmpty)
+                        Text(
+                          facts,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textSec(context),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: onOther,
+                  child: const Text('No, somebody else'),
+                ),
+                TextButton(
+                  key: const Key('take-them'),
+                  onPressed: onTake,
+                  child: const Text('Yes, take them'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

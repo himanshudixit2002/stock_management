@@ -25,6 +25,9 @@ import '../../widgets/page_scaffold.dart';
 import '../../widgets/records.dart' show FigureCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/default_location.dart';
+import '../../utils/order_billing.dart';
+import '../../utils/stock_rights.dart';
 import 'sales_order_list_screen.dart' show SalesOrderCard;
 import 'widgets/order_kit.dart';
 
@@ -39,20 +42,29 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final user = context.watch<AuthProvider>().currentUser;
     if (order == null) {
       return PageScaffold(
-        appBar: AppBar(title: const Text('Sales order')),
+        appBar: AppBar(title: const Text('Customer order')),
         body: NotFoundState(
           icon: Icons.receipt_long_rounded,
           title: 'Order not found',
-          message: 'This sales order is not here. Someone may have deleted it.',
+          message:
+              'This customer order is not here. Someone may have deleted it.',
           onGoBack: () => Navigator.of(context).pop(),
         ),
       );
     }
 
     final symbol = Money.symbolOf(context);
-    final linkedInvoice = order.invoiceId.isNotEmpty
-        ? context.watch<BillingProvider>().getInvoiceById(order.invoiceId)
-        : null;
+    final bills = [
+      for (final bill in context.watch<BillingProvider>().invoices)
+        if (bill.isSales &&
+            !bill.isCancelled &&
+            bill.linkedSalesOrderId == order.id)
+          bill,
+    ];
+    // Pieces that stand on no bill yet, whether they were sent or not.
+    final open = order.items.map((line) => openToBill(order, line));
+    final toBill = open.fold(0, (sum, line) => sum + line.sent + line.toGo);
+    final sentUnbilled = open.fold(0, (sum, line) => sum + line.sent);
     final orderHolds = context
         .watch<StockProvider>()
         .activeHolds
@@ -84,10 +96,10 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final total = Money.withSymbol(symbol, order.totalAmount);
 
     // For the table of a computer. Whether it can be sent is asked before it is.
-    final open =
+    final waits =
         order.status == SOStatus.draft || order.status == SOStatus.confirmed;
     final stock = {
-      if (open)
+      if (waits)
         for (final p in context.watch<ProductProvider>().analyticsProducts)
           p.id: p.quantity,
     };
@@ -95,9 +107,67 @@ class SalesOrderDetailScreen extends StatelessWidget {
         order.dispatchedUnits > 0 || order.status == SOStatus.confirmed;
     final cameBack = order.items.any((i) => i.returnedQuantity > 0);
 
+    final rows = <Widget>[
+      if (canShip)
+        AppListRow(
+          icon: Icons.inventory_rounded,
+          accent: AppTheme.violetColor,
+          title: 'Pick and pack',
+          subtitle: '${howMany(order.remainingUnits, 'unit')} left to send',
+          onTap: () =>
+              context.pushAppRoute(AppRoutes.createShipment, extra: order.id),
+        ),
+      for (final bill in bills)
+        AppListRow(
+          icon: Icons.receipt_rounded,
+          title: bill.isDraft
+              ? 'A bill that is not finished'
+              : 'Bill ${bill.invoiceNumber}',
+          subtitle: Money.withSymbol(symbol, bill.grandTotal),
+          onTap: () => Navigator.pushNamed(
+            context,
+            AppRoutes.invoiceDetail,
+            arguments: bill.id,
+          ),
+        ),
+      // For somebody who may not see bills, or while they are loading.
+      if (bills.isEmpty && order.invoiceId.isNotEmpty)
+        AppListRow(
+          icon: Icons.receipt_rounded,
+          title: 'Its bill',
+          subtitle: 'Open the bill of this order',
+          onTap: () => Navigator.pushNamed(
+            context,
+            AppRoutes.invoiceDetail,
+            arguments: order.invoiceId,
+          ),
+        ),
+      if (toBill > 0 &&
+          mayBillOrders(user) &&
+          !bills.any((bill) => bill.isDraft))
+        AppListRow(
+          icon: Icons.receipt_long_rounded,
+          title: 'Make the bill',
+          subtitle: sentUnbilled > 0
+              ? '${howMany(sentUnbilled, 'piece')} went out without one'
+              : bills.isEmpty
+              ? 'The goods leave with it'
+              : 'For the ${howMany(toBill, 'piece')} that '
+                    '${toBill == 1 ? 'is' : 'are'} left',
+          onTap: () => Navigator.pushNamed(
+            context,
+            AppRoutes.createInvoice,
+            arguments: <String, dynamic>{
+              'salesOrderId': order.id,
+              'type': InvoiceType.sales,
+            },
+          ),
+        ),
+    ];
+
     return OrderPage(
       icon: Icons.receipt_long_rounded,
-      title: 'Sales order',
+      title: 'Customer order',
       number: orderNumber('SO', order.id),
       actions: [
         if (order.status == SOStatus.draft &&
@@ -153,7 +223,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
         columns: [
           const OrderColumn.name(),
           const OrderColumn('Ordered', width: 76),
-          if (open) const OrderColumn('In stock', width: 76, from: 600),
+          if (waits) const OrderColumn('In stock', width: 76, from: 600),
           if (sent) const OrderColumn('Sent', width: 76),
           if (cameBack) const OrderColumn('Came back', width: 80, from: 660),
           const OrderColumn('Price of 1', width: 100),
@@ -164,7 +234,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
             [
               OrderName(item.productName),
               FigureCell('${item.quantity}'),
-              if (open)
+              if (waits)
                 FigureCell(
                   stock[item.productId]?.toString(),
                   strong: false,
@@ -199,49 +269,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
       ],
       next: _nextStep(context, order, user),
       more: [
-        RowPanel(
-          children: [
-            if (canShip)
-              AppListRow(
-                icon: Icons.inventory_rounded,
-                accent: AppTheme.violetColor,
-                title: 'Pick and pack',
-                subtitle:
-                    '${howMany(order.remainingUnits, 'unit')} left to send',
-                onTap: () => context.pushAppRoute(
-                  AppRoutes.createShipment,
-                  extra: order.id,
-                ),
-              ),
-            if (order.invoiceId.isNotEmpty)
-              AppListRow(
-                icon: Icons.receipt_rounded,
-                title: linkedInvoice?.invoiceNumber.isNotEmpty ?? false
-                    ? 'Invoice ${linkedInvoice!.invoiceNumber}'
-                    : 'Its invoice',
-                subtitle: 'Open the invoice of this order',
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.invoiceDetail,
-                  arguments: order.invoiceId,
-                ),
-              )
-            else
-              AppListRow(
-                icon: Icons.receipt_rounded,
-                title: 'Create invoice',
-                subtitle: 'Make the bill for this order',
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.createInvoice,
-                  arguments: <String, dynamic>{
-                    'salesOrderId': order.id,
-                    'type': InvoiceType.sales,
-                  },
-                ),
-              ),
-          ],
-        ),
+        if (rows.isNotEmpty) RowPanel(children: rows),
         if (canCancel)
           OutlinedButton.icon(
             onPressed: () => _confirmCancel(context, order),
@@ -274,7 +302,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
           return ShimmerButton(
             onPressed: () => _showDispatchDialog(context, order),
             icon: Icons.local_shipping_rounded,
-            label: 'Dispatch',
+            label: 'Send',
           );
         }
       case SOStatus.dispatched:
@@ -307,8 +335,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
       status: SOStatus.confirmed,
       updatedAt: DateTime.now(),
     );
-    final locations = context.read<SettingsProvider>().locations;
-    final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
+    final defaultLoc = defaultStockLocation(context.read<SettingsProvider>());
     final success = await context.read<SalesOrderProvider>().updateOrder(
       updated,
       defaultLocation: defaultLoc,
@@ -359,13 +386,13 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final result = await showDialog<(String, Map<int, int>)>(
       context: context,
       builder: (_) => OrderMoveDialog(
-        title: 'Dispatch items',
+        title: 'Send the goods',
         message:
             'Choose the place, then how many of each item to send now. The '
             'rest stays kept aside.',
         openWords: 'left to send',
         fieldLabel: 'Send now',
-        confirmLabel: 'Dispatch',
+        confirmLabel: 'Send',
         places: locations,
         lines: open,
       ),
@@ -395,13 +422,14 @@ class SalesOrderDetailScreen extends StatelessWidget {
       showOrderDone(
         context,
         message: (updated?.isFullyDispatched ?? true)
-            ? 'Order dispatched'
-            : 'Items dispatched',
+            ? 'Order sent'
+            : 'Goods sent',
       );
     } else if (context.mounted) {
       showErrorSnackBar(
         context,
-        context.read<SalesOrderProvider>().errorMessage ?? 'Dispatch failed',
+        context.read<SalesOrderProvider>().errorMessage ??
+            'Could not send it. Try again.',
       );
     }
   }
@@ -414,8 +442,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
       status: SOStatus.delivered,
       updatedAt: DateTime.now(),
     );
-    final locations = context.read<SettingsProvider>().locations;
-    final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
+    final defaultLoc = defaultStockLocation(context.read<SettingsProvider>());
     final success = await context.read<SalesOrderProvider>().updateOrder(
       updated,
       defaultLocation: defaultLoc,
@@ -454,8 +481,8 @@ class SalesOrderDetailScreen extends StatelessWidget {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
 
-    final locations = context.read<SettingsProvider>().locations;
-    final defaultLoc = locations.isNotEmpty ? locations.first : 'Main';
+    // Only for an order from before each line kept its place.
+    final defaultLoc = mainStockLocation(context.read<SettingsProvider>());
 
     final success = await context.read<SalesOrderProvider>().cancelOrder(
       order: order,
@@ -503,7 +530,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     if (success) {
       navigator.pop();
       messenger.showSnackBar(
-        const SnackBar(content: Text('Sales order deleted')),
+        const SnackBar(content: Text('Customer order deleted')),
       );
     } else {
       showErrorSnackBar(

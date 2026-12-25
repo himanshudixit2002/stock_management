@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 enum BatchStatus { active, expired, recalled }
 
@@ -65,7 +66,7 @@ class BatchModel {
           ? safeTimestamp(map['manufacturingDate'])
           : null,
       quantity: safeInt(map['quantity']),
-      location: safeString(map['location']),
+      location: PlaceNames.now.of(safeString(map['location'])),
       status: _statusFromString(safeString(map['status'], 'active')),
       notes: safeString(map['notes']),
       createdBy: safeString(map['createdBy']),

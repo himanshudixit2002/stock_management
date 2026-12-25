@@ -1,87 +1,89 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:stock_management/config/theme.dart';
+import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
-import 'package:stock_management/models/user_model.dart';
-import 'package:stock_management/providers/auth_provider.dart';
-import 'package:stock_management/providers/billing_provider.dart';
-import 'package:stock_management/providers/billing_settings_provider.dart';
-import 'package:stock_management/screens/billing/credit_note_screen.dart';
+import 'package:stock_management/screens/billing/invoice_detail_screen.dart';
 import 'package:stock_management/services/profit_loss_summary.dart';
 
 import '../helpers/credit_note_checks.dart';
 import '../helpers/firebase_test_setup.dart';
+import 'billing/bill_shop.dart';
 
-class _FakeAuthProvider extends AuthProvider {
-  @override
-  UserModel? get currentUser => testOwner();
-}
-
-/// Keeps the note the screen would have saved.
-class _FakeBillingProvider extends BillingProvider {
-  InvoiceModel? issued;
-
-  @override
-  Future<String?> getNextInvoiceNumber(
-    String prefix, {
-    InvoiceType type = InvoiceType.sales,
-  }) async => 'CN-0001';
-
-  @override
-  Future<String?> issueCreditNote({
-    required String sourceInvoiceId,
-    required InvoiceModel creditNote,
-  }) async {
-    issued = creditNote.copyWith(linkedSalesOrderId: sourceInvoiceId);
-    return 'note-1';
-  }
-}
-
+/// What is taken off a bill on its page takes its GST along, to the paisa and in
+/// every report.
 void main() {
   setUpAll(setupFirebaseForTests);
 
-  /// Credits [bill] through the screen and returns the note it saved. The
-  /// screen opens with everything still owed filled in.
-  Future<InvoiceModel> creditThroughScreen(
+  /// Takes [amount] off [bill] without goods, or with [amount] null all its goods
+  /// back, and gives the credit note as it is stored.
+  Future<InvoiceModel> takeOff(
     WidgetTester tester,
     InvoiceModel bill, {
-    String? amount,
+    double? amount,
   }) async {
-    final billing = _FakeBillingProvider();
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<AuthProvider>.value(
-            value: _FakeAuthProvider(),
-          ),
-          ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
-          ChangeNotifierProvider<BillingProvider>.value(value: billing),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: CreditNoteScreen(invoice: bill),
-        ),
-      ),
+    final shop = BillShop(settings: const BillingSettings());
+    final sold = bill.copyWith(
+      stockDeducted: true,
+      items: [for (final item in bill.items) item.copyWith(location: 'Shop')],
     );
+    await tester.runAsync(() async {
+      for (final item in sold.items) {
+        await shop.product(item.productId, name: item.productName);
+      }
+      await shop.books.col('invoices').doc(sold.id).set(sold.toMap());
+    });
+    await shop.show(tester, InvoiceDetailScreen(invoiceId: sold.id));
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    for (var i = 0; i < 6; i++) {
+      if (find.byKey(const Key('bill-do-goodsBack')).evaluate().isNotEmpty) {
+        break;
+      }
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -260));
+      await tester.pumpAndSettle();
+    }
+    await tap('bill-do-goodsBack');
     if (amount != null) {
-      await tester.enterText(find.byType(TextFormField).first, amount);
+      await tap('back-only-money');
+      await tester.enterText(find.byKey(const Key('back-amount')), '$amount');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('back-reason')), 'Goodwill');
+      await tester.pumpAndSettle();
+    } else if (sold.items.length > 1) {
+      await tap('back-all');
+    } else {
+      await tap('back-line-0');
+      await tester.enterText(
+        find.byKey(const Key('back-many-0')),
+        '${sold.items.single.quantity}',
+      );
+      await tester.pumpAndSettle();
     }
-    await tester.enterText(find.byType(TextFormField).last, 'Goodwill');
-    await tester.ensureVisible(find.text('Issue Credit Note'));
-    await tester.tap(find.text('Issue Credit Note'));
-    // Lets the success overlay play out and close the screen.
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(seconds: 1));
-    }
-    return billing.issued!;
+    await tap('back-save');
+    await tap('back-done');
+    return (await tester.runAsync(
+      shop.bills,
+    ))!.singleWhere((paper) => paper.isCreditNote);
   }
 
   for (final MapEntry(key: kind, value: bill) in billsToCancel.entries) {
     testWidgets('crediting a whole $kind bill cancels its GST', (tester) async {
-      final note = await creditThroughScreen(tester, bill);
+      final note = await takeOff(tester, bill, amount: bill.grandTotal);
 
       expect(note.grandTotal, bill.grandTotal);
+      expectCancelsInGstReports(bill, note);
+    });
+
+    testWidgets('and so do all goods of a $kind bill', (tester) async {
+      final note = await takeOff(tester, bill);
+
+      expect(note.grandTotal, bill.grandTotal);
+      expect(note.roundOff, bill.roundOff);
       expectCancelsInGstReports(bill, note);
     });
   }
@@ -90,7 +92,7 @@ void main() {
     tester,
   ) async {
     final bill = unpaidBill([billLine('a', price: 1000)]);
-    final note = await creditThroughScreen(tester, bill, amount: '118');
+    final note = await takeOff(tester, bill, amount: 118);
 
     expect(note.grandTotal, 118);
     expect(note.totalTax, 18);
@@ -104,7 +106,7 @@ void main() {
       billLine('a', price: 100),
       billLine('b', price: 100, tax: 5),
     ]);
-    final note = await creditThroughScreen(tester, bill, amount: '111.50');
+    final note = await takeOff(tester, bill, amount: 111.50);
 
     expect(note.items.map((i) => i.taxRate), [18, 5]);
     expect(note.items.map((i) => i.lineTaxable), [50, 50]);
@@ -115,7 +117,7 @@ void main() {
     tester,
   ) async {
     final bill = unpaidBill([billLine('a', price: 100)]);
-    final note = await creditThroughScreen(tester, bill);
+    final note = await takeOff(tester, bill, amount: bill.grandTotal);
     final profit = computeProfitLossSummary(
       invoicesInRange: [bill],
       creditNotesInRange: [note],

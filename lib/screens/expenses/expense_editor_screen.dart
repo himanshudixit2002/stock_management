@@ -7,9 +7,11 @@ import '../../models/expense_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../services/day_book_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/money_input.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -39,15 +41,21 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
   final _tax = TextEditingController();
   final _reference = TextEditingController();
   final _customCategory = TextEditingController();
-  final _paymentMethod = TextEditingController();
   final _notes = TextEditingController();
 
   ExpenseCategory _category = ExpenseCategory.rent;
   ExpenseStatus _status = ExpenseStatus.paid;
+
+  /// How it was paid: one of [DayBookService.standardAccounts].
+  String _way = 'cash';
   DateTime _date = DateTime.now();
   String _vendorId = '';
   String _vendorName = '';
   bool _isRecurring = false;
+
+  /// Cash, and it was taken from the drawer. The evening counts with that.
+  bool _fromDrawer = true;
+  bool get _isCash => _status == ExpenseStatus.paid && _way == 'cash';
 
   bool get _isEditing => widget.expense != null;
 
@@ -62,10 +70,11 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
           : expense.taxAmount.toStringAsFixed(2);
       _reference.text = expense.reference;
       _customCategory.text = expense.customCategory;
-      _paymentMethod.text = expense.paymentMethod;
+      _way = DayBookService.normalizeAccount(expense.paymentMethod);
       _notes.text = expense.notes;
       _category = expense.category;
       _status = expense.status;
+      _fromDrawer = expense.fromDrawer ?? true;
       _date = expense.expenseDate;
       _vendorId = expense.vendorId;
       _vendorName = expense.vendorName;
@@ -79,7 +88,6 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     _tax.dispose();
     _reference.dispose();
     _customCategory.dispose();
-    _paymentMethod.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -123,7 +131,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final amount = readAmount(_amount.text) ?? 0;
     if (amount <= 0) {
       showErrorSnackBar(context, 'Enter the amount this cost.');
       return;
@@ -144,13 +152,19 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
       vendorId: _vendorId,
       vendorName: _vendorName,
       amount: amount,
-      taxAmount: double.tryParse(_tax.text.trim()) ?? 0,
+      taxAmount: readAmount(_tax.text) ?? 0,
       status: _status,
-      paymentMethod: _paymentMethod.text.trim(),
+      // Kept as it was written unless another one is chosen.
+      paymentMethod:
+          existing != null &&
+              DayBookService.normalizeAccount(existing.paymentMethod) == _way
+          ? existing.paymentMethod
+          : _way,
       expenseDate: _date,
-      paidAt: _status == ExpenseStatus.paid ? (existing?.paidAt ?? now) : null,
+      paidAt: _status == ExpenseStatus.paid ? _paidAt(existing, now) : null,
       notes: _notes.text.trim(),
       isRecurring: _isRecurring,
+      fromDrawer: _isCash && _fromDrawer,
       createdBy: existing?.createdBy ?? user?.uid ?? '',
       createdByName: existing?.createdByName ?? user?.name ?? '',
       createdAt: existing?.createdAt ?? now,
@@ -171,6 +185,20 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
     }
+  }
+
+  /// The money left on the day of the expense. Rent written down on Friday for
+  /// Monday stood in Friday's Day book.
+  DateTime _paidAt(ExpenseModel? existing, DateTime now) {
+    final paid = existing?.paidAt;
+    // Paid later than it was made: that day was said, or was today, and stays
+    // unless the date is changed.
+    if (paid != null && DateUtils.isSameDay(existing!.expenseDate, _date)) {
+      return paid;
+    }
+    return DateUtils.isSameDay(_date, now)
+        ? now
+        : DateTime(_date.year, _date.month, _date.day, 12);
   }
 
   Future<void> _delete() async {
@@ -268,8 +296,9 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
               prefixText: '$symbol ',
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: amountInput,
             validator: (value) {
-              final parsed = double.tryParse(value?.trim() ?? '');
+              final parsed = readAmount(value ?? '');
               if (parsed == null || parsed <= 0) return 'Enter an amount';
               return null;
             },
@@ -285,6 +314,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
               prefixText: '$symbol ',
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: amountInput,
           ),
         ),
       ],
@@ -317,12 +347,37 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
           ),
       ],
     );
-    final how = TextFormField(
-      controller: _paymentMethod,
-      decoration: const InputDecoration(
-        labelText: 'Payment method (optional)',
-        hintText: 'Cash, UPI, card, bank…',
-      ),
+    final how = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'How was it paid?',
+          style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final way in DayBookService.standardAccounts)
+              ChoiceChip(
+                label: Text(DayBookService.accountLabel(way)),
+                selected: _way == way,
+                onSelected: (_) => setState(() => _way = way),
+              ),
+          ],
+        ),
+        if (_isCash)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _fromDrawer,
+            onChanged: (value) => setState(() => _fromDrawer = value),
+            title: const Text('Taken out of the drawer'),
+            subtitle: const Text(
+              'Switch it off when the money came from your own pocket.',
+            ),
+          ),
+      ],
     );
     final again = SwitchListTile(
       contentPadding: EdgeInsets.zero,
@@ -356,7 +411,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
       if (!pinned) button,
       const SizedBox(height: 10),
       Text(
-        'It is also counted in the Profit & Loss report.',
+        'It is also counted in Profit and loss.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
       ),
@@ -407,7 +462,10 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                     gap: 14,
                     children: [
                       amounts,
-                      ResponsiveFormRow(children: [date, how]),
+                      if (_status == ExpenseStatus.paid)
+                        ResponsiveFormRow(children: [date, how])
+                      else
+                        date,
                     ],
                   ),
                 ],
@@ -445,7 +503,14 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                       icon: Icons.payments_rounded,
                       index: 1,
                       gap: 14,
-                      children: [amounts, date, paidOrNot, how, again, notes],
+                      children: [
+                        amounts,
+                        date,
+                        paidOrNot,
+                        if (_status == ExpenseStatus.paid) how,
+                        again,
+                        notes,
+                      ],
                     ),
                     const SizedBox(height: 4),
                     ...save,

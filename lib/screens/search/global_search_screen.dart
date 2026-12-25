@@ -8,6 +8,8 @@ import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
 import '../../config/routes.dart';
+import '../../providers/settings_provider.dart';
+import '../../utils/racks.dart';
 import '../../utils/responsive.dart';
 import '../../utils/invoice_search.dart';
 import '../../utils/product_search.dart';
@@ -39,12 +41,16 @@ class _SearchAccess {
     : products = vis.has(AppPermissions.viewProducts),
       customers = vis.has(AppPermissions.viewCustomers),
       vendors = vis.gates.vendors && vis.has(AppPermissions.viewVendors),
-      invoices = vis.gates.billing && vis.has(AppPermissions.viewInvoices);
+      invoices = vis.gates.billing && vis.has(AppPermissions.viewInvoices),
+      costs = vis.has(AppPermissions.viewCosts);
 
   final bool products;
   final bool customers;
   final bool vendors;
   final bool invoices;
+
+  /// The bills of suppliers say what goods cost.
+  final bool costs;
 
   bool allows(_SearchCategory c) => switch (c) {
     _SearchCategory.all || _SearchCategory.features => true,
@@ -297,6 +303,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (access.invoices) {
         final billing = context.read<BillingProvider>();
         _invoiceResults = billing.invoices
+            .where((i) => access.costs || !i.isPurchase)
             .where((i) => invoiceMatchesSearch(i, query))
             .take(15)
             .toList();
@@ -712,7 +719,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     return _tile(
       picture: ProductAvatar.of(product, size: 40),
       title: product.name,
-      about: [product.kindLabel, ?item.matchHint].join(' · '),
+      about: [
+        if (product.rackAt(context.read<SettingsProvider>().startPlace)
+            case final rack when rack.isNotEmpty)
+          rackSaid(rack),
+        product.kindLabel,
+        ?item.matchHint,
+      ].join(' · '),
       // As in the product list: a sign says "low" to those who miss the colour.
       end: FittedBox(
         fit: BoxFit.scaleDown,

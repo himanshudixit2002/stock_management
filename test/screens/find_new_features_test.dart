@@ -126,7 +126,7 @@ void main() {
       final titles = [
         'Add products by video',
         'Photo of a supplier bill',
-        'Excel file',
+        'Bring your list',
         'Type it in',
       ];
       final tops = [for (final t in titles) tester.getTopLeft(find.text(t)).dy];
@@ -156,7 +156,7 @@ void main() {
       await tester.tap(find.text('add'));
       await tester.pumpAndSettle();
       expect(find.text('Add products by video'), findsNothing);
-      expect(find.text('Excel file'), findsOneWidget);
+      expect(find.text('Bring your list'), findsOneWidget);
     });
 
     testWidgets('can be put among the quick actions', (tester) async {

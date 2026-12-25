@@ -9,14 +9,19 @@ import 'package:share_plus/share_plus.dart' show XFile;
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
+import 'package:stock_management/providers/billing_settings_provider.dart';
+import 'package:stock_management/providers/brought_lists_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
 import 'package:stock_management/screens/bills/bill_scan_flow.dart';
-import 'package:stock_management/screens/excel/excel_import_screen.dart';
+import 'package:stock_management/screens/excel/bring_list_screen.dart';
 import 'package:stock_management/services/bill_scan_service.dart';
+import 'package:stock_management/services/lists/list_plan.dart';
+import 'package:stock_management/services/lists/list_saver.dart';
 
+import '../helpers/exact_firestore.dart';
 import '../helpers/firebase_test_setup.dart';
 
 /// A file as Android's document picker hands it over: a content:// URI, so
@@ -95,10 +100,23 @@ void main() {
           ChangeNotifierProvider(create: (_) => CategoryProvider()),
           ChangeNotifierProvider(create: (_) => VendorProvider()),
           ChangeNotifierProvider(create: (_) => SettingsProvider()),
+          ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
+          ChangeNotifierProvider(
+            create: (_) => BroughtListsProvider(
+              saverFor: (_) =>
+                  ListSaver(companyId: 'c1', firestore: ExactFirestore()),
+            ),
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const ExcelImportScreen(),
+          home: BringListScreen(
+            loadShop: () async => ListShop(
+              products: const [],
+              places: const ['Main'],
+              mainPlace: 'Main',
+            ),
+          ),
         ),
       ),
     );
@@ -123,7 +141,7 @@ void main() {
     await pick(tester);
 
     expect(find.textContaining('Could not read the file'), findsNothing);
-    expect(find.text('1 product found'), findsOneWidget);
+    expect(find.text('Assam Tea'), findsOneWidget);
   });
 
   testWidgets('import stays put when the picker is dismissed', (tester) async {
@@ -149,7 +167,6 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () => BillScanFlow.start(
                 context,
-                catalog: const [],
                 scanner: (pages) async {
                   scanned = pages.single;
                   throw Exception('stop after the scan');

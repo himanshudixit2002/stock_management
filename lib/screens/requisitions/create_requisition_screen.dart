@@ -247,7 +247,12 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
   Widget _buildContent(BuildContext context) {
     final busy = context.watch<RequisitionProvider>().isBusy;
     final symbol = Money.symbolOf(context);
-    final estimate = _lines.fold(0.0, (acc, l) => acc + l.estimatedTotal);
+    // What a thing costs goes along with the request, for whoever says yes to it.
+    // Somebody who may not see it is not shown it here either.
+    final sees = context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
+    final estimate = sees
+        ? _lines.fold(0.0, (acc, l) => acc + l.estimatedTotal)
+        : 0.0;
     final side = Responsive.horizontalPadding(context);
 
     String? titleNeeded(String? value) =>
@@ -321,7 +326,10 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                 ),
               ],
             ),
-            OrderPanel(title: 'Items', children: [_buildTable(symbol)]),
+            OrderPanel(
+              title: 'Items',
+              children: [_buildTable(symbol, sees: sees)],
+            ),
             OrderPanel(
               title: 'Why you need it',
               children: [
@@ -348,11 +356,12 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                       'unit',
                     ),
                   ),
-                  OrderSum(
-                    'About',
-                    Money.withSymbol(symbol, estimate),
-                    strong: true,
-                  ),
+                  if (sees)
+                    OrderSum(
+                      'About',
+                      Money.withSymbol(symbol, estimate),
+                      strong: true,
+                    ),
                 ],
               ),
             ),
@@ -439,6 +448,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                     key: ValueKey('${_lines[i].productId}-$i'),
                     line: _lines[i],
                     symbol: symbol,
+                    seesCosts: sees,
                     onChanged: (line) => _setLine(i, line),
                     onRemove: () => _takeLine(i),
                   ),
@@ -477,7 +487,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
 
   /// The goods as a table: a product by its name or its code, how many, Enter,
   /// and the next one.
-  Widget _buildTable(String symbol) {
+  Widget _buildTable(String symbol, {required bool sees}) {
     final products = context.watch<ProductProvider>().analyticsProducts;
     final byId = {for (final p in products) p.id: p};
     final packed = _lines.any((l) => byId[l.productId]?.hasPackUnit ?? false);
@@ -485,8 +495,10 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
       columns: [
         const OrderColumn.name(),
         OrderCountFields.column(packed: packed),
-        const OrderColumn('Cost of 1', width: 104),
-        const OrderColumn('About', width: 108, from: 480),
+        if (sees) ...[
+          const OrderColumn('Cost of 1', width: 104),
+          const OrderColumn('About', width: 108, from: 480),
+        ],
       ],
       count: _lines.length,
       keyOf: (i) => ValueKey('${_lines[i].productId}-$i'),
@@ -517,18 +529,20 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
             onChanged: (many) => _setLine(i, line.copyWith(quantity: many)),
             onDone: _cursor.toGoods,
           ),
-          OrderNumberCell(
-            label: 'Cost of one, about',
-            value: line.estimatedUnitCost,
-            onChanged: (cost) =>
-                _setLine(i, line.copyWith(estimatedUnitCost: cost)),
-            onDone: _cursor.toGoods,
-          ),
-          FigureCell(
-            line.estimatedTotal > 0
-                ? Money.withSymbol(symbol, line.estimatedTotal)
-                : null,
-          ),
+          if (sees) ...[
+            OrderNumberCell(
+              label: 'Cost of one, about',
+              value: line.estimatedUnitCost,
+              onChanged: (cost) =>
+                  _setLine(i, line.copyWith(estimatedUnitCost: cost)),
+              onDone: _cursor.toGoods,
+            ),
+            FigureCell(
+              line.estimatedTotal > 0
+                  ? Money.withSymbol(symbol, line.estimatedTotal)
+                  : null,
+            ),
+          ],
         ];
       },
       foot: GoodsSearch(
@@ -546,12 +560,14 @@ class _RequisitionLineEditor extends StatefulWidget {
     super.key,
     required this.line,
     required this.symbol,
+    required this.seesCosts,
     required this.onChanged,
     required this.onRemove,
   });
 
   final RequisitionLine line;
   final String symbol;
+  final bool seesCosts;
   final ValueChanged<RequisitionLine> onChanged;
   final VoidCallback onRemove;
 
@@ -593,7 +609,7 @@ class _RequisitionLineEditorState extends State<_RequisitionLineEditor> {
       children: [
         OrderLine(
           name: widget.line.productName,
-          words: total > 0
+          words: total > 0 && widget.seesCosts
               ? 'About ${Money.withSymbol(widget.symbol, total)}'
               : '',
           trailing: IconButton(
@@ -626,24 +642,25 @@ class _RequisitionLineEditorState extends State<_RequisitionLineEditor> {
                   widget.line.copyWith(quantity: int.tryParse(value) ?? 0),
                 ),
               ),
-            TextField(
-              controller: _cost,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-              ],
-              decoration: slimField(
-                'Cost of one, about',
-                before: widget.symbol,
-              ),
-              onChanged: (value) => widget.onChanged(
-                widget.line.copyWith(
-                  estimatedUnitCost: double.tryParse(value) ?? 0,
+            if (widget.seesCosts)
+              TextField(
+                controller: _cost,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                ],
+                decoration: slimField(
+                  'Cost of one, about',
+                  before: widget.symbol,
+                ),
+                onChanged: (value) => widget.onChanged(
+                  widget.line.copyWith(
+                    estimatedUnitCost: double.tryParse(value) ?? 0,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ],

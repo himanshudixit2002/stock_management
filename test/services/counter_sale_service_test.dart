@@ -264,7 +264,7 @@ void main() {
       InvoiceModel source,
       Map<int, int> quantities, {
       String id = 'r1',
-      bool restock = true,
+      Map<int, int> broken = const {},
       bool order = false,
     }) => service().refund(
       source: source,
@@ -275,7 +275,7 @@ void main() {
       ),
       refundId: id,
       method: 'cash',
-      restock: restock,
+      broken: broken,
       defaultLocation: 'Main',
       userId: 'm1',
       userName: 'Manager',
@@ -354,7 +354,7 @@ void main() {
           isA<CounterSaleException>().having(
             (e) => e.message,
             'message',
-            contains('changed after you opened it'),
+            contains('Somebody else has changed'),
           ),
         ),
       );
@@ -363,7 +363,7 @@ void main() {
 
     test('damaged goods can be refunded without going back on sale', () async {
       final sale = await post([item('tea', quantity: 3)]);
-      await note(sale.invoice, {0: 3}, restock: false);
+      await note(sale.invoice, {0: 3}, broken: {0: 3});
       expect((await product('tea'))['quantity'], 12);
       expect(await all('invoices'), hasLength(2));
     });
@@ -375,7 +375,7 @@ void main() {
         note(sale.invoice, {0: 1}),
         throwsA(isA<CounterSaleException>()),
       );
-      await note(sale.invoice, {0: 1}, restock: false);
+      await note(sale.invoice, {0: 1}, broken: {0: 1});
       expect(await all('invoices'), hasLength(2));
     });
   });

@@ -12,6 +12,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/price_list_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/quotation_provider.dart';
+import '../../utils/bill_sums.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
@@ -184,7 +185,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
           unit: picked.baseUnit,
           quantity: 1,
           unitPrice: priced.unitPrice,
-          taxRate: bs.enableTax ? bs.defaultTaxRate : 0,
+          taxRate: gstRateOf(picked, bs),
         ),
       ];
     });
@@ -224,24 +225,17 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
   static DateTime _endOf(DateTime day) =>
       DateTime(day.year, day.month, day.day, 23, 59, 59);
 
-  Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_customerId.isEmpty) {
-      showErrorSnackBar(context, 'Choose the customer this quote is for.');
-      return;
-    }
-    final lines = _lines.where((l) => l.quantity > 0).toList();
-    if (lines.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one line to quote.');
-      return;
-    }
-
+  /// The quotation as it stands on the page, with [lines] on it.
+  QuotationModel _written(List<QuotationLine> lines) {
     final user = context.read<AuthProvider>().currentUser;
-    final provider = context.read<QuotationProvider>();
+    final bs = context.read<BillingSettingsProvider>().settings;
     final now = DateTime.now();
     final existing = widget.quotation;
-
-    final quotation = QuotationModel(
+    // Once the customer has seen it, it adds up as it did then.
+    final seen = existing != null && existing.status != QuotationStatus.draft
+        ? existing
+        : null;
+    return QuotationModel(
       id: existing?.id ?? '',
       quoteNumber: _quoteNumber.text.trim(),
       customerId: _customerId,
@@ -256,11 +250,31 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       decidedAt: existing?.decidedAt,
       decisionNote: existing?.decisionNote ?? '',
       convertedSalesOrderId: existing?.convertedSalesOrderId ?? '',
+      convertedInvoiceId: existing?.convertedInvoiceId ?? '',
+      taxEnabled: seen?.taxEnabled ?? bs.enableTax,
+      taxInclusive: seen?.taxInclusive ?? bs.taxInclusive,
+      roundsOff: seen?.roundsOff ?? bs.enableRoundOff,
       createdBy: existing?.createdBy ?? user?.uid ?? '',
       createdByName: existing?.createdByName ?? user?.name ?? '',
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_customerId.isEmpty) {
+      showErrorSnackBar(context, 'Choose the customer this quote is for.');
+      return;
+    }
+    final lines = _lines.where((l) => l.quantity > 0).toList();
+    if (lines.isEmpty) {
+      showErrorSnackBar(context, 'Add at least one line to quote.');
+      return;
+    }
+
+    final provider = context.read<QuotationProvider>();
+    final quotation = _written(lines);
 
     final ok = _isEditing
         ? await provider.updateQuotation(quotation)
@@ -291,10 +305,14 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
     final busy = context.watch<QuotationProvider>().isBusy;
     final symbol = Money.symbolOf(context);
 
-    final subtotal = _lines.fold(0.0, (acc, l) => acc + l.gross);
-    final discount = _lines.fold(0.0, (acc, l) => acc + l.discountAmount);
-    final tax = _lines.fold(0.0, (acc, l) => acc + l.taxAmount);
-    final total = _lines.fold(0.0, (acc, l) => acc + l.total);
+    final quote = _written(_lines);
+    final QuotationModel(
+      :subtotal,
+      totalDiscount: discount,
+      totalTax: tax,
+      grandTotal: total,
+    ) = quote;
+    final inside = quote.taxInclusive;
     final side = Responsive.horizontalPadding(context);
 
     final date = OrderDateField(
@@ -308,14 +326,23 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Column(
         children: [
-          if (discount > 0 || tax > 0)
+          if (discount > 0 || (tax > 0 && !inside))
             OrderSum(
-              'Before tax and discount',
+              tax > 0 && !inside ? 'Before tax' : 'Goods',
               Money.withSymbol(symbol, subtotal),
             ),
           if (discount > 0)
             OrderSum('Discount', '-${Money.withSymbol(symbol, discount)}'),
-          if (tax > 0) OrderSum('Tax', Money.withSymbol(symbol, tax)),
+          if (tax > 0)
+            OrderSum(
+              inside ? 'Tax in the price' : 'Tax',
+              Money.withSymbol(symbol, tax),
+            ),
+          if (quote.sums.roundOff.abs() >= 0.005)
+            OrderSum(
+              'Round off',
+              Money.withSymbol(symbol, quote.sums.roundOff),
+            ),
           if (discount > 0 || tax > 0) const Divider(height: 17),
           OrderSum('Total', Money.withSymbol(symbol, total), strong: true),
         ],
@@ -367,7 +394,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                 ),
               ],
             ),
-            OrderPanel(title: 'Items', children: [_buildTable(symbol)]),
+            OrderPanel(title: 'Items', children: [_buildTable(symbol, quote)]),
           ]),
           side: orderApart([
             sums,
@@ -435,6 +462,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                   _QuotationLineEditor(
                     key: ValueKey(_lines[i].productId),
                     line: _lines[i],
+                    amount: quote.amountOf(_lines[i]),
                     symbol: symbol,
                     onChanged: (line) => _setLine(i, line),
                     onRemove: () => _takeLine(i),
@@ -480,7 +508,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
 
   /// The goods as a table: a product by its name or its code, how many, Enter,
   /// and the next one.
-  Widget _buildTable(String symbol) {
+  Widget _buildTable(String symbol, QuotationModel quote) {
     final products = context.watch<ProductProvider>().analyticsProducts;
     final byId = {for (final p in products) p.id: p};
     final packed = _lines.any((l) => byId[l.productId]?.hasPackUnit ?? false);
@@ -534,7 +562,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
               line.taxRate > 0 ? '${plainNumber(line.taxRate)}%' : null,
               strong: false,
             ),
-          FigureCell(Money.withSymbol(symbol, line.total)),
+          FigureCell(Money.withSymbol(symbol, quote.amountOf(line))),
         ];
       },
       foot: GoodsSearch(
@@ -550,12 +578,14 @@ class _QuotationLineEditor extends StatefulWidget {
   const _QuotationLineEditor({
     super.key,
     required this.line,
+    required this.amount,
     required this.symbol,
     required this.onChanged,
     required this.onRemove,
   });
 
   final QuotationLine line;
+  final double amount;
   final String symbol;
   final ValueChanged<QuotationLine> onChanged;
   final VoidCallback onRemove;
@@ -630,7 +660,7 @@ class _QuotationLineEditorState extends State<_QuotationLineEditor> {
       children: [
         OrderLine(
           name: widget.line.productName,
-          amount: Money.withSymbol(widget.symbol, widget.line.total),
+          amount: Money.withSymbol(widget.symbol, widget.amount),
           trailing: IconButton(
             onPressed: widget.onRemove,
             icon: const Icon(Icons.close_rounded, size: 18),

@@ -21,7 +21,6 @@ const _knownRoutes = <String>{
   AppRoutes.dataHealth,
   AppRoutes.excelExport,
   AppRoutes.excelImport,
-  AppRoutes.excelUpdate,
   AppRoutes.help,
   AppRoutes.homeCustomization,
   AppRoutes.notificationSettings,
@@ -43,7 +42,6 @@ const _knownRoutes = <String>{
   AppRoutes.unitConversions,
   AppRoutes.userManagement,
   AppRoutes.vendors,
-  AppRoutes.warehouseZones,
 };
 
 void main() {
@@ -117,8 +115,8 @@ void main() {
     );
 
     test('every settingsOnly feature is reachable from the catalog', () {
-      // The defect this pins: FeatureMap declared dataHealth and excelUpdate as
-      // Settings destinations, and the Settings screen listed neither, so
+      // The defect this pins: FeatureMap declared dataHealth as a
+      // Settings destination, and the Settings screen did not list it, so
       // Data Health had no entry point in the entire app.
       final catalogued = <String>{
         for (final leaf in SettingsCatalog.leaves)

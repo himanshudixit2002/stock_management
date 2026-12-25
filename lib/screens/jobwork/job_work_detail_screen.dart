@@ -59,7 +59,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       title: 'Send the parts out?',
       message:
           '${_countOf(parts)} will go from ${order.issueLocation} to '
-          '"At vendor". They are still yours, and still count in your stock '
+          '"With a worker". They are still yours, and still count in your stock '
           'value.',
       confirmLabel: 'Send',
       icon: Icons.outbox_rounded,
@@ -119,8 +119,10 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     HapticFeedback.mediumImpact();
     showSuccessSnackBar(
       context,
-      '$units came back, at '
-      '${Money.of(context, unitCost, listen: false)} each.',
+      user?.seesCosts ?? false
+          ? '$units came back, at '
+                '${Money.of(context, unitCost, listen: false)} each.'
+          : '$units came back.',
     );
   }
 
@@ -157,7 +159,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewJobWork,
-      featureName: 'Job Work',
+      featureName: 'Job work',
       child: Builder(builder: _buildContent),
     );
   }
@@ -310,8 +312,8 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       ],
       if (order.canIssue && !canIssue)
         Text(
-          'This job is ready to go. You need the Issue Job Work '
-          'permission to send it.',
+          'This job is ready to go. '
+          '${context.watch<AuthProvider>().askOwner} to send it.',
           style: TextStyle(
             fontSize: 13,
             height: 1.4,

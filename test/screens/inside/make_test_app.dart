@@ -23,22 +23,29 @@ import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/bom_provider.dart';
+import 'package:stock_management/providers/brought_lists_provider.dart';
 import 'package:stock_management/providers/category_provider.dart';
 import 'package:stock_management/providers/customer_provider.dart';
 import 'package:stock_management/providers/home_customization_provider.dart';
 import 'package:stock_management/providers/job_work_provider.dart';
 import 'package:stock_management/providers/plan_catalog_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
+import 'package:stock_management/providers/purchase_order_provider.dart';
 import 'package:stock_management/providers/sales_order_provider.dart';
 import 'package:stock_management/providers/serial_provider.dart';
 import 'package:stock_management/providers/service_job_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/providers/stock_provider.dart';
+import 'package:stock_management/providers/transfer_order_provider.dart';
 import 'package:stock_management/providers/vendor_provider.dart';
+import 'package:stock_management/services/lists/list_saver.dart';
+import 'package:stock_management/services/lists/people_saver.dart';
+import 'package:stock_management/services/lists/rate_saver.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/metric_card.dart';
 import 'package:stock_management/widgets/record_card.dart';
 
+import '../../helpers/exact_firestore.dart';
 import '../../helpers/firebase_test_setup.dart';
 import '../products/product_test_app.dart';
 
@@ -344,7 +351,8 @@ class MakeRepairs extends ServiceJobProvider {
 }
 
 class MakeSettings extends SettingsProvider {
-  final kept = <String>['Acme', 'Tata'];
+  @override
+  final sizes = <String>['250g', '500g'];
   List<UnitConversionRule> rules = [];
 
   @override
@@ -354,9 +362,7 @@ class MakeSettings extends SettingsProvider {
   @override
   List<String> get locations => const ['Main', 'Godown Near The Station'];
   @override
-  List<String> get companies => kept;
-  @override
-  List<String> get sizes => const ['250g', '500g'];
+  List<String> get companies => const ['Acme', 'Tata'];
   @override
   List<String> get units => const ['pcs', 'box', 'carton'];
   @override
@@ -364,14 +370,19 @@ class MakeSettings extends SettingsProvider {
   @override
   Future<void> reloadUnitSettings() async {}
   @override
-  Future<bool> addCompany(String name) async {
-    if (kept.contains(name)) return false;
-    kept.add(name);
+  String? errorMessage;
+  @override
+  Future<bool> addSize(String name) async {
+    if (sizes.contains(name)) {
+      errorMessage = 'You have "$name" already.';
+      return false;
+    }
+    sizes.add(name);
     return true;
   }
 
   @override
-  Future<bool> removeCompany(String name) async => kept.remove(name);
+  Future<bool> removeSize(String name) async => sizes.remove(name);
 }
 
 class _Vendors extends VendorProvider {
@@ -385,6 +396,8 @@ class _Vendors extends VendorProvider {
       updatedAt: _made,
     ),
   ];
+  @override
+  List<VendorModel> get activeVendors => vendors;
 }
 
 class _Customers extends CustomerProvider {
@@ -483,6 +496,14 @@ class MakeTestApp {
   final settings = MakeSettings();
   final UserModel user;
 
+  /// Where lists that are brought are written to.
+  final db = ExactFirestore();
+  late final brought = BroughtListsProvider(
+    saverFor: (_) => ListSaver(companyId: 'c1', firestore: db),
+    ratesFor: (_) => RateSaver(companyId: 'c1', firestore: db),
+    peopleFor: (_) => PeopleSaver(companyId: 'c1', firestore: db),
+  );
+
   /// Routes opened, with what was handed over.
   final opened = <(String, Object?)>[];
 
@@ -508,6 +529,7 @@ class MakeTestApp {
         providers: [
           ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(user)),
           ChangeNotifierProvider<ProductProvider>.value(value: products),
+          ChangeNotifierProvider<BroughtListsProvider>.value(value: brought),
           ChangeNotifierProvider<SettingsProvider>.value(value: settings),
           ChangeNotifierProvider<BomProvider>.value(value: boms),
           ChangeNotifierProvider<JobWorkProvider>.value(value: jobs),
@@ -523,6 +545,8 @@ class MakeTestApp {
           ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
           ChangeNotifierProvider(create: (_) => BillingProvider()),
           ChangeNotifierProvider(create: (_) => SalesOrderProvider()),
+          ChangeNotifierProvider(create: (_) => TransferOrderProvider()),
+          ChangeNotifierProvider(create: (_) => PurchaseOrderProvider()),
           ChangeNotifierProvider(create: (_) => PlanCatalogProvider()),
           ChangeNotifierProvider(create: (_) => AuditLogProvider()),
         ],

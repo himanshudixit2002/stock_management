@@ -185,4 +185,115 @@ void main() {
       expect(all.totalDiscount, bill.totalDiscount);
     }
   });
+
+  /// The figures on a note lead from its lines to its total, as on any bill.
+  void addsUp(RefundQuote q, InvoiceModel bill, String why) => expect(
+    q.subtotal -
+        q.totalDiscount +
+        (bill.taxInclusive ? 0 : q.totalTax) +
+        q.roundOff,
+    closeTo(q.total, .011),
+    reason: why,
+  );
+
+  test('money back without goods takes its own GST along', () {
+    final bill = unpaidBill([billLine('tea', quantity: 5, price: 100)]);
+    final q = quoteMoney(source: bill, amount: 59);
+    expect((q.total, q.totalTax, q.subtotal), (59, 9, 50));
+    expect(q.items.single.productId, isEmpty, reason: 'nothing moves');
+    expect(q.offBalance, 59);
+    addsUp(q, bill, 'money only');
+    // No more than what is on the bill.
+    expect(quoteMoney(source: bill, amount: 700).total, 590);
+    expect(quoteMoney(source: bill, amount: 0).isEmpty, isTrue);
+
+    // Then the goods come back as well. They bring the rest, and no GST twice.
+    final after = bill.copyWith(creditedAmount: 59);
+    final all = quoteRefund(
+      source: after,
+      lines: refundableLines(after, [noteFrom(q)]),
+      quantities: {0: 5},
+    );
+    expect((all.total, all.totalTax), (531, 81));
+    expect(all.items.single.quantity, 5);
+    expect(all.indexes, [0]);
+    addsUp(all, after, 'the rest');
+  });
+
+  test('goods and money, in any order: the notes undo the bill', () {
+    final random = Random(11);
+    for (var n = 0; n < 600; n++) {
+      // One rate for a bill. With several, money without goods takes their
+      // average, and a line that comes back later its own.
+      final rate = const [0.0, 5.0, 18.0, 40.0][random.nextInt(4)];
+      final bill = unpaidBill(
+        [
+          for (var i = 0; i <= random.nextInt(4); i++)
+            billLine(
+              'p$i',
+              quantity: 1 + random.nextInt(5),
+              price: (100 + random.nextInt(99900)) / 100,
+              tax: rate,
+              discount: const [0.0, 7.5, 10.0][random.nextInt(3)],
+            ),
+        ],
+        taxInclusive: random.nextBool(),
+        roundOff: random.nextBool(),
+        billDiscountPercent: const [0.0, 3.3, 12.5][random.nextInt(3)],
+      );
+      var now = bill;
+      final notes = <InvoiceModel>[];
+      var tax = 0.0;
+      void write(RefundQuote q, String what) {
+        addsUp(q, bill, 'bill $n, $what');
+        expect(
+          q.roundOff.abs(),
+          lessThanOrEqualTo(1),
+          reason: 'bill $n, $what',
+        );
+        notes.add(noteFrom(q));
+        tax += q.totalTax;
+        now = now.copyWith(
+          creditedAmount:
+              (now.creditedAmount * 100 + q.total * 100).round() / 100,
+        );
+      }
+
+      for (var step = 0; step < 6; step++) {
+        final lines = refundableLines(now, notes);
+        if (random.nextInt(3) == 0) {
+          final some = quoteMoney(
+            source: now,
+            amount: now.grandTotal * random.nextInt(20) / 100,
+          );
+          if (!some.isEmpty && some.total < worthLeftOn(now) - 1) {
+            write(some, 'money in step $step');
+          }
+          continue;
+        }
+        final q = quoteRefund(
+          source: now,
+          lines: lines,
+          quantities: {
+            for (final line in lines) line.index: random.nextInt(line.left + 1),
+          },
+        );
+        if (!q.isEmpty) write(q, 'goods in step $step');
+      }
+      final lines = refundableLines(now, notes);
+      final rest = quoteRefund(
+        source: now,
+        lines: lines,
+        quantities: {for (final line in lines) line.index: line.left},
+      );
+      if (!rest.isEmpty) write(rest, 'the rest');
+      expect(worthLeftOn(now), closeTo(0, .005), reason: 'bill $n');
+      // Each paper is rounded by itself.
+      expect(
+        tax,
+        closeTo(bill.totalTax, .02 * notes.length + .16),
+        reason: 'GST of bill $n after ${notes.length} notes',
+      );
+    }
+  });
 }

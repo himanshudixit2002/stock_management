@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/bill_foot.dart';
 import '../utils/currency.dart';
 import '../utils/gst_helpers.dart';
 
@@ -146,11 +147,33 @@ class ThermalReceiptText {
     for (final (label, amount) in paymentDetails(invoice)) {
       addPair(label, money(amount));
     }
-    if (bs.enablePaymentTracking) {
+    if (invoice.isCreditNote) {
+      // Money going back to the customer, or off what they owe. "Due" below it
+      // asked them to pay it.
+      if (invoice.amountPaid > 0.005) {
+        addPair('Given back', money(invoice.amountPaid));
+      }
+    } else if (bs.enablePaymentTracking) {
       addPair('Paid', money(invoice.amountPaid));
+      for (final (label, amount) in takenOff(invoice)) {
+        addPair(label, amount < 0 ? '-${money(-amount)}' : money(amount));
+      }
+      if (invoice.letGoAmount >= 0.005) {
+        addPair('Let go', money(invoice.letGoAmount));
+      }
       final due = invoice.outstanding;
       if (due > 0.01) {
         addPair('Due', money(due));
+      }
+    }
+    if (invoice.collectedBy.isNotEmpty) {
+      addPair('Taken by', invoice.collectedBy);
+    }
+    final foot = billFoot(invoice);
+    if (foot.isNotEmpty) {
+      lines.add(rule(w));
+      for (final (label, amount) in foot) {
+        addPair(label, money(amount));
       }
     }
 

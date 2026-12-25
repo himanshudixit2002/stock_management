@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/place_names.dart';
 
 enum SOStatus { draft, confirmed, dispatched, delivered, cancelled }
 
@@ -17,6 +18,14 @@ class SOItem {
   /// recorded before cost-at-sale existed — unknown, not ₹0.
   final double? unitCostAtSale;
 
+  /// How many of the sent ones left from which place, so that they go back
+  /// there. Empty on orders from before this was kept.
+  final Map<String, int> sentFrom;
+
+  /// How many of them stand on a bill. Null on orders from before this was kept:
+  /// one with a bill was billed as a whole then. See `order_billing.dart`.
+  final int? billedQuantity;
+
   SOItem({
     required this.productId,
     this.productName = '',
@@ -25,6 +34,8 @@ class SOItem {
     this.returnedQuantity = 0,
     this.unitPrice = 0,
     this.unitCostAtSale,
+    this.sentFrom = const {},
+    this.billedQuantity,
   });
 
   factory SOItem.fromMap(Map<String, dynamic> map) {
@@ -36,6 +47,10 @@ class SOItem {
       returnedQuantity: safeInt(map['returnedQuantity']),
       unitPrice: safeDouble(map['unitPrice']),
       unitCostAtSale: _unitCostAtSaleFromMap(map),
+      sentFrom: countsOf(map['sentFrom']),
+      billedQuantity: map['billedQuantity'] == null
+          ? null
+          : safeInt(map['billedQuantity']),
     );
   }
 
@@ -47,6 +62,8 @@ class SOItem {
     'returnedQuantity': returnedQuantity,
     'unitPrice': unitPrice,
     if (unitCostAtSale != null) 'unitCostAtSale': unitCostAtSale,
+    if (sentFrom.isNotEmpty) 'sentFrom': sentFrom,
+    'billedQuantity': ?billedQuantity,
   };
 
   /// Units of this line still awaiting dispatch (never negative).
@@ -63,6 +80,8 @@ class SOItem {
     int? returnedQuantity,
     double? unitPrice,
     double? unitCostAtSale,
+    Map<String, int>? sentFrom,
+    int? billedQuantity,
   }) {
     return SOItem(
       productId: productId ?? this.productId,
@@ -72,7 +91,24 @@ class SOItem {
       returnedQuantity: returnedQuantity ?? this.returnedQuantity,
       unitPrice: unitPrice ?? this.unitPrice,
       unitCostAtSale: unitCostAtSale ?? this.unitCostAtSale,
+      sentFrom: sentFrom ?? this.sentFrom,
+      billedQuantity: billedQuantity ?? this.billedQuantity,
     );
+  }
+
+  /// Where [count] sent pieces go back to: where they came from, and what is
+  /// known of none to [otherwise].
+  Map<String, int> placesToReturn(int count, {required String otherwise}) {
+    final back = <String, int>{};
+    var left = count;
+    for (final MapEntry(key: place, value: sent) in sentFrom.entries) {
+      if (left <= 0) break;
+      final here = sent < left ? sent : left;
+      back[place] = here;
+      left -= here;
+    }
+    if (left > 0) back[otherwise] = (back[otherwise] ?? 0) + left;
+    return back;
   }
 }
 
@@ -126,20 +162,20 @@ class SalesOrderModel {
       items.fold<int>(0, (s, i) => s + i.dispatchedQuantity);
 
   /// Units still awaiting dispatch across all lines.
-  int get remainingUnits => items.fold<int>(0, (s, i) => s + i.remainingToDispatch);
+  int get remainingUnits =>
+      items.fold<int>(0, (s, i) => s + i.remainingToDispatch);
 
   /// True when every line has been fully dispatched.
   bool get isFullyDispatched =>
       items.isNotEmpty && items.every((i) => i.remainingToDispatch <= 0);
 
   /// True when some but not all units have been dispatched.
-  bool get isPartiallyDispatched =>
-      dispatchedUnits > 0 && !isFullyDispatched;
+  bool get isPartiallyDispatched => dispatchedUnits > 0 && !isFullyDispatched;
 
   String get statusLabel => switch (status) {
     SOStatus.draft => 'Draft',
     SOStatus.confirmed => 'Confirmed',
-    SOStatus.dispatched => 'Dispatched',
+    SOStatus.dispatched => 'Sent',
     SOStatus.delivered => 'Delivered',
     SOStatus.cancelled => 'Cancelled',
   };
@@ -161,12 +197,7 @@ class SalesOrderModel {
   };
 
   factory SalesOrderModel.fromMap(Map<String, dynamic> map, String docId) {
-    List<SOItem> items = [];
-    if (map['items'] is List) {
-      items = (map['items'] as List)
-          .map((e) => SOItem.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
-    }
+    final items = safeMaps(map['items']).map(SOItem.fromMap).toList();
     return SalesOrderModel(
       id: docId,
       customerId: safeString(map['customerId']),

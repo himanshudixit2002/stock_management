@@ -83,7 +83,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
-      title: 'Service & Repairs',
+      title: 'Repairs',
       subtitle: inShop == 1
           ? '1 item in the shop'
           : '$inShop items in the shop',

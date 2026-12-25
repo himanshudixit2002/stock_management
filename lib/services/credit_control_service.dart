@@ -1,6 +1,8 @@
 import '../models/customer_model.dart';
 import '../models/invoice_model.dart';
+import '../models/khata_model.dart';
 import '../utils/currency.dart';
+import '../utils/khata.dart';
 
 /// What credit control says about a customer, right now.
 enum CreditVerdict {
@@ -135,33 +137,57 @@ class CreditControlService {
   static bool _countsTowardsBalance(InvoiceModel invoice) =>
       invoice.isSales && !invoice.isCancelled && !invoice.isDraft;
 
-  /// One customer's position against their limit.
+  /// For somebody at the counter who may not see bills. To them nobody seems to
+  /// owe anything, and a limit held nobody back.
+  static CreditExposure unknown(CustomerModel customer) => CreditExposure(
+    customerId: customer.id,
+    customerName: customer.name,
+    creditLimit: customer.creditLimit,
+    outstanding: 0,
+    overdueAmount: 0,
+    oldestOverdueDays: 0,
+    openInvoices: 0,
+    onHold: customer.creditHold,
+    verdict: customer.creditHold
+        ? CreditVerdict.blocked
+        : customer.creditLimit > 0
+        ? CreditVerdict.warning
+        : CreditVerdict.ok,
+    reason: customer.creditHold
+        ? 'Credit is stopped for this customer.'
+        : customer.creditLimit > 0
+        ? 'You cannot see what they owe. Ask before you give more.'
+        : '',
+  );
+
+  /// One customer's position against their limit. With their [khata] the old
+  /// balance counts too, and money that is kept for them does not.
   static CreditExposure exposureFor({
     required CustomerModel customer,
     required List<InvoiceModel> invoices,
+    KhataModel? khata,
     String symbol = Money.fallbackSymbol,
     DateTime? asOf,
   }) {
     final now = asOf ?? DateTime.now();
-    var outstanding = 0.0;
     var overdueAmount = 0.0;
     var oldestOverdueDays = 0;
-    var openInvoices = 0;
+    final open = <InvoiceModel>[];
 
     for (final invoice in invoices) {
       if (invoice.customerId != customer.id) continue;
       if (!_countsTowardsBalance(invoice)) continue;
       final due = invoice.outstanding;
       if (due <= 0) continue;
-      outstanding += due;
-      openInvoices++;
-      if (invoice.dueDate.isBefore(now)) {
+      open.add(invoice);
+      final days = invoice.daysLate(now: now);
+      if (days > 0) {
         overdueAmount += due;
-        final days = now.difference(invoice.dueDate).inDays;
         if (days > oldestOverdueDays) oldestOverdueDays = days;
       }
     }
 
+    final outstanding = owes(bills: open, khata: khata);
     final limit = customer.creditLimit;
     var verdict = CreditVerdict.ok;
     var reason = '';
@@ -192,7 +218,7 @@ class CreditControlService {
       outstanding: outstanding,
       overdueAmount: overdueAmount,
       oldestOverdueDays: oldestOverdueDays,
-      openInvoices: openInvoices,
+      openInvoices: open.length,
       onHold: customer.creditHold,
       verdict: verdict,
       reason: reason,
@@ -207,12 +233,14 @@ class CreditControlService {
     required CustomerModel customer,
     required List<InvoiceModel> invoices,
     required double amount,
+    KhataModel? khata,
     String symbol = Money.fallbackSymbol,
     DateTime? asOf,
   }) {
     final current = exposureFor(
       customer: customer,
       invoices: invoices,
+      khata: khata,
       symbol: symbol,
       asOf: asOf,
     );

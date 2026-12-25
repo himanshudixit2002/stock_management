@@ -119,18 +119,18 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     if (order == null) {
       showErrorSnackBar(
         context,
-        'The sales order behind this shipment no longer exists.',
+        'The customer order behind this shipment no longer exists.',
       );
       return;
     }
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Dispatch this shipment?',
+      title: 'Send this parcel?',
       message:
           'Stock for ${howMany(shipment.totalPacked, 'unit')} goes out from '
-          '${shipment.location}, and the sales order changes. You cannot undo '
+          '${shipment.location}, and the customer order changes. You cannot undo '
           'this here.',
-      confirmLabel: 'Dispatch',
+      confirmLabel: 'Send',
       icon: Icons.local_shipping_rounded,
       iconColor: AppTheme.primaryColor,
     );
@@ -157,7 +157,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     if (!moved) {
       showErrorSnackBar(
         context,
-        context.read<SalesOrderProvider>().errorMessage ?? 'Dispatch failed.',
+        context.read<SalesOrderProvider>().errorMessage ??
+            'Could not send it. Try again.',
       );
       return;
     }
@@ -177,7 +178,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     HapticFeedback.mediumImpact();
 
     if (stamped) {
-      showSuccessSnackBar(context, 'Shipment dispatched.');
+      showSuccessSnackBar(context, 'Sent.');
     } else {
       showErrorSnackBar(
         context,
@@ -209,7 +210,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Cancel this shipment?',
       message:
-          'These units go back to the sales order, so another shipment can '
+          'These units go back to the customer order, so another shipment can '
           'take them.',
       confirmLabel: 'Cancel shipment',
     );
@@ -367,7 +368,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
           : canDispatch && shipment.canDispatch
           ? ShimmerButton(
               icon: Icons.local_shipping_rounded,
-              label: 'Dispatch',
+              label: 'Send',
               onPressed: busy ? null : () => _dispatch(shipment),
             )
           : canManage && shipment.canDeliver
@@ -401,8 +402,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
           ),
         if (shipment.status == ShipmentStatus.packed && !canDispatch)
           Text(
-            'This shipment is packed. You need the Dispatch Shipments '
-            'permission to send it.',
+            'This shipment is packed. '
+            '${context.watch<AuthProvider>().askOwner} to send it.',
             style: TextStyle(
               fontSize: 13,
               height: 1.4,

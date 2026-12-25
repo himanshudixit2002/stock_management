@@ -169,6 +169,7 @@ void main() {
         costPrice: 100,
         sellingPrice: 120,
         vendorPrices: const {'v1': 90},
+        vendorPricesBefore: const {'v1': 80},
         customConversion: true,
         createdAt: DateTime(2026),
         updatedAt: DateTime(2026),
@@ -191,6 +192,7 @@ void main() {
       expect(fields['costPrice'], 10);
       expect(fields['sellingPrice'], 12);
       expect(fields['vendorPrices'], {'v1': 9});
+      expect(fields['vendorPricesBefore'], {'v1': 8});
       expect(fields['unit'], 'pcs');
       expect(fields['baseUnit'], 'pcs');
       expect(fields['packUnit'], 'box');

@@ -234,7 +234,7 @@ class QuickStats extends StatelessWidget {
           onTap: () => goToTab(FloatingNavTabKind.products),
         ),
         _StatData(
-          label: 'Low Stock',
+          label: 'Low stock',
           value: lowStock,
           color: lowStock > 0
               ? AppTheme.warning(context)
@@ -243,7 +243,7 @@ class QuickStats extends StatelessWidget {
           onTap: () => Navigator.pushNamed(context, AppRoutes.lowStock),
         ),
         _StatData(
-          label: 'Out of Stock',
+          label: 'Out of stock',
           value: outOfStock,
           color: outOfStock > 0
               ? AppTheme.danger(context)
@@ -255,17 +255,23 @@ class QuickStats extends StatelessWidget {
           },
         ),
       ],
-      if (canViewSO || canViewPO)
+      // One number for each kind, since each has its own list. Together they
+      // opened the sales orders, and the rest was not there.
+      if (canViewSO && (pendingSales > 0 || !canViewPO || pendingPurchase == 0))
         _StatData(
-          label: 'Orders waiting',
-          value: pendingSales + pendingPurchase,
+          label: 'Orders to send',
+          value: pendingSales,
           color: AppTheme.textPri(context),
-          onTap: () => Navigator.pushNamed(
-            context,
-            canViewSO ? AppRoutes.salesOrders : AppRoutes.purchaseOrders,
-          ),
-        )
-      else if (canViewHistory)
+          onTap: () => Navigator.pushNamed(context, AppRoutes.salesOrders),
+        ),
+      if (canViewPO && (pendingPurchase > 0 || !canViewSO))
+        _StatData(
+          label: 'Orders to come',
+          value: pendingPurchase,
+          color: AppTheme.textPri(context),
+          onTap: () => Navigator.pushNamed(context, AppRoutes.purchaseOrders),
+        ),
+      if (!canViewSO && !canViewPO && canViewHistory)
         _StatData(
           label: 'Today',
           value: todayTxns,
@@ -665,11 +671,17 @@ class TipOfTheDay extends StatefulWidget {
       'Set a low stock limit on each product. The app tells you before '
           'it finishes.',
     ),
-    ('excelExport', 'Export your stock to Excel to share it with your team.'),
+    (
+      'excelExport',
+      'Take your list out to Excel, change many prices, and bring it back.',
+    ),
     ('transfer', 'Use Transfer to move stock from one place to another.'),
-    ('dashboard', 'Open the Dashboard often to see how your stock is doing.'),
+    ('dashboard', 'Open My shelves often to see how your stock is doing.'),
     ('damage', 'Use Damage to write down what broke or went bad.'),
-    ('purchaseOrders', 'Make purchase orders so buying again is easy.'),
+    (
+      'purchaseOrders',
+      'To buy makes a list for each supplier. Look at it, and send it.',
+    ),
     ('batchTracking', 'Use batches to follow expiry dates.'),
     (
       'abcAnalysis',
@@ -678,7 +690,7 @@ class TipOfTheDay extends StatefulWidget {
     ('userManagement', 'Choose what each staff member can do with stock.'),
     ('auditLog', 'The audit log shows every change and who made it.'),
     (null, 'Mark the products you use most as favourites, to find them fast.'),
-    ('profitLoss', 'The Profit & Loss report shows how much you really earn.'),
+    ('profitLoss', 'Profit and loss shows how much you really earn.'),
     (null, 'Use search on Home to find any product, customer or feature.'),
   ];
 
@@ -925,7 +937,7 @@ class _TransactionTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${txn.location}, $timeAgo',
+                    '${txn.place}, $timeAgo',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
