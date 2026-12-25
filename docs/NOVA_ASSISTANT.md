@@ -74,7 +74,8 @@ number on it, and an answer says what it is about.
 | `honest.py` | What the model's own sentences may say |
 | `who.py` | Who is asking, and what they may see and do |
 | `facts.py` | The shop, read once and shared by everything above |
-| `persona.py`, `language.py`, `voice_text.py`, `voice_cloud.py` | How she talks, writes Hindi for the voice, and sounds |
+| `persona.py`, `language.py`, `voice_text.py` | How she talks, and writes Hindi for the voice |
+| `voice_words.py`, `voice_sound.py`, `voice_cloud.py` | Her voice: what is said for a sum, how it sounds, and Google. [One voice](superpowers/specs/2026-12-26-one-voice-design.md) has the rules |
 | `memory.py` | The last question and the last offer of a talk |
 
 ## What the app gets
@@ -101,6 +102,10 @@ open the page behind a button. After a change to a reply:
 ```bash
 cd rag_backend && venv/bin/python tools/record_replies.py
 ```
+
+`POST /api/voice` says lines aloud, for every page of the app. It sends one JSON object per
+piece as soon as it is made: `line`, `sound` (MP3), `ms`, `ends` (when each word is over),
+`shape` (how loud), then `end`, or `quiet` with the reason why there is no more.
 
 On screen (`lib/screens/ai/`) the question stays at the top and the answer is read from
 its first line; a card scrolls to its buttons. `NovaStepFeed` spaces out steps so they can
