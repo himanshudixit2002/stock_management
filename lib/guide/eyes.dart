@@ -160,7 +160,7 @@ class Eyes {
       for (final seen in found)
         if (!seen.canPress) (orUnder ? _under(seen) : null) ?? seen,
     ];
-    return <dynamic>{...press, ...read.where((s) => s.canPress), ...read};
+    return <Seen>{...press, ...read.where((s) => s.canPress), ...read};
   }
 
   static bool _isPressable(Widget w) => switch (w) {

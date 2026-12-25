@@ -1,0 +1,147 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import '../widgets/chiku/chiku.dart';
+
+/// Where Chiku sits, how he gets there, and where his words stand. Nothing here
+/// draws, so every screen size can be tried in a moment.
+
+/// [x] between [least] and [most], and [least] when there is no room between them.
+double _keep(double x, double least, double most) =>
+    math.max(least, math.min(x, most));
+
+/// What he covers when he stands at [at], [tall] high from his feet to the tips of
+/// his ears. [facing] 1 has his tail on the right.
+Rect petAt(Offset at, double tall, {required double facing}) {
+  final body = tall * .37, tail = tall * .85;
+  return Rect.fromLTRB(
+    at.dx - (facing > 0 ? body : tail),
+    at.dy - tall,
+    at.dx + (facing > 0 ? tail : body),
+    at.dy,
+  );
+}
+
+/// Where his feet are when he shows [target], and whether he sits on it.
+///
+/// On its upper edge, away from its words, when there is room for him over it.
+/// Else beside it, and when there is no room there either, under it.
+({Offset at, bool sit}) seatFor(Rect target, Rect room, double tall) {
+  final body = tall * .37, tail = tall * .85;
+  // His tail is on the right when he sits. It may not be cut off.
+  double inside(double x) => _keep(x, room.left + body, room.right - tail);
+  if (target.top - tall >= room.top) {
+    final small = target.width < tall * 1.6;
+    final x = small ? target.center.dx : target.right - body - 6;
+    return (at: Offset(inside(x), target.top), sit: true);
+  }
+  final level = _keep(target.bottom - 4, room.top + tall, room.bottom);
+  // Beside it his tail is on the far side of it.
+  if (target.left - tail - 6 >= room.left) {
+    return (at: Offset(target.left - body - 6, level), sit: false);
+  }
+  if (target.right + tail + 6 <= room.right) {
+    return (at: Offset(target.right + body + 6, level), sit: false);
+  }
+  final under = target.bottom + tall + 4;
+  return (
+    at: Offset(inside(target.right - body), math.min(room.bottom, under)),
+    sit: false,
+  );
+}
+
+/// Along the edges of the page, and never over the middle of it.
+List<Leg> wayTo(Offset from, Offset to, Rect room, {bool sit = false}) {
+  if ((to - from).distance < 260) return [Leg(to, Gait.hop, sit: sit)];
+  final wide = room.width > 700;
+  final right =
+      wide ||
+      room.right - math.min(from.dx, to.dx) <=
+          math.max(from.dx, to.dx) - room.left;
+  final wall = right ? room.right : room.left, inward = right ? -46.0 : 46.0;
+  final top = room.top + math.min(90, room.height / 3);
+  final level = _keep(to.dy + 24, top, room.bottom - 30);
+  return [
+    if ((wall - from.dx).abs() > 200) ...[
+      Leg(
+        Offset(
+          (from.dx + (right ? 90 : -90)).clamp(room.left, room.right),
+          room.bottom,
+        ),
+        Gait.hop,
+        top: 40,
+      ),
+      Leg(Offset(wall + inward, room.bottom), Gait.run),
+      Leg(Offset(wall, room.bottom - 60), Gait.hop, top: 30),
+    ] else
+      Leg(
+        Offset(wall, (from.dy + 50).clamp(room.top + 60, room.bottom)),
+        Gait.hop,
+        top: 30,
+      ),
+    Leg(Offset(wall, level), Gait.climb, leftWall: !right),
+    Leg(to, Gait.hop, sit: sit),
+  ];
+}
+
+/// So fast that nobody waits for him: about two seconds for the longest way.
+double speedFor(Offset from, List<Leg> way, Rect room) {
+  var at = from, ground = 0.0, hops = 0.0;
+  for (final leg in way) {
+    final far = (leg.to - at).distance;
+    leg.how == Gait.hop ? hops += (far / 430).clamp(.36, .72) : ground += far;
+    at = leg.to;
+  }
+  final left = math.max(.35, 2.1 - hops);
+  return math.max(room.width > 700 ? 1250.0 : 420.0, ground / left);
+}
+
+/// Where his words stand: under what he shows, or over it, and never on it or on
+/// him. [tail] is where the little point under or over them comes out.
+({Rect box, double tail, bool above}) placeSay({
+  required Rect target,
+  required Size say,
+  required Rect pet,
+  required Rect room,
+}) {
+  const gap = 14.0, edge = 8.0;
+  final farLeft = room.left + edge;
+  final farRight = math.max(farLeft, room.right - edge - say.width);
+  final left = _keep(target.center.dx - say.width / 2, farLeft, farRight);
+  Rect at(double x, double top) => Rect.fromLTWH(x, top, say.width, say.height);
+  double point(Rect box) =>
+      _keep(target.center.dx, box.left + 16, box.right - 16);
+  bool fits(Rect box) =>
+      box.top >= room.top &&
+      box.bottom <= room.bottom &&
+      box.left >= room.left + edge - .01 &&
+      box.right <= room.right - edge + .01 &&
+      !box.overlaps(target) &&
+      !box.overlaps(pet);
+
+  final places = [
+    at(left, target.bottom + gap),
+    // Under him, when he stands there.
+    at(left, pet.bottom + gap),
+    at(left, target.top - gap - say.height),
+    // Beside him on the upper edge: to the left of him, and to the right.
+    at(pet.left - 4 - say.width, target.top - gap - say.height),
+    at(pet.right + 4, target.top - gap - say.height),
+    // Over his head.
+    at(left, pet.top - 4 - say.height),
+    at(farLeft, target.bottom + gap),
+    at(farRight, target.bottom + gap),
+    at(farLeft, pet.top - 4 - say.height),
+  ];
+  final box =
+      places.where(fits).firstOrNull ??
+      // Nowhere is room for all three. The thing itself stays free: whichever side
+      // of it is larger, and over him if it has to be.
+      at(
+        left,
+        room.bottom - target.bottom >= target.top - room.top
+            ? math.min(target.bottom + gap, room.bottom - say.height)
+            : math.max(room.top, target.top - gap - say.height),
+      );
+  return (box: box, tail: point(box), above: box.center.dy < target.center.dy);
+}
