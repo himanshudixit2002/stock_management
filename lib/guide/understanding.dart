@@ -169,7 +169,7 @@ abstract final class Understanding {
               'daalna dalna daalu dalu daalo dukaan dukan maal saaman samaan saman '
               'paisa paise udhaar udhar bikri galat khatam toot toota naya nayi '
               'naye khareed becha bechna ginti grahak thoda zyada jyada sab kuch '
-              'koi hoon thi tha'
+              'koi hoon thi tha ne diya diye liya liye kaam chhod wapas bahut jaldi'
           .split(' ')
           .toSet();
   static final Set<String> _english =

@@ -60,6 +60,8 @@ const _whichJob = [
   ('Remove the worker', 'takeKeyBack'),
   ('raju is not working with me now, close his app', 'takeKeyBack'),
   ('नौकर को निकाल दिया, उसका ऐप बंद करो', 'takeKeyBack'),
+  ('ravi ne kaam chhod diya', 'takeKeyBack'),
+  ('sunita quit yesterday', 'takeKeyBack'),
   ('naye ladke ko app dena hai', 'userManagement'),
   ('supplier ko maal wapas karna hai', 'giveBack'),
   ('gupta traders ko kharab biscuit wapas bhejne hain', 'giveBack'),
@@ -361,6 +363,7 @@ void main() {
     for (final (said, tongue) in const [
       ('naya maal aaya hai kaise daalu', GuideTongue.hindi),
       ('stock kaise add kare', GuideTongue.hindi),
+      ('ravi ne kaam chhod diya', GuideTongue.hindi),
       ('GST on karna hai', GuideTongue.hindi),
       ('कुछ अंडे टूट गए हैं', GuideTongue.hindi),
       ('how do I add stock', GuideTongue.english),

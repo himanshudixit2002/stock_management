@@ -251,7 +251,10 @@ const Map<String, String> morePhrases = {
       'stop his login|I fired somebody|हेल्पर को हटाना है|लड़का काम छोड़ गया|'
       'स्टाफ को निकालना है|उसका लॉगिन बंद करना है|usko hata do|isko hatao|'
       'woh ladka ab nahi aata|ab woh kaam par nahi aata|'
-      'remove him from the shop|he left, close his app',
+      'remove him from the shop|he left, close his app|'
+      'ladke ne kaam chhod diya|usne kaam chhod diya|helper ne kaam chhod diya|'
+      'kaam chhod kar chala gaya|usne naukri chhod di|he quit the job|'
+      'she left the job|उसने काम छोड़ दिया|लड़के ने काम छोड़ दिया',
   'transfer':
       'godown bhejna hai|godown se dukaan lana hai|godown se maal lana hai|'
       'doosri dukaan bhejna hai|ek jagah se doosri jagah|'
