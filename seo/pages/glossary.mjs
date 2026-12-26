@@ -1,6 +1,7 @@
 import { site } from '../site.mjs';
 import { esc, ENTITIES } from '../layout.mjs';
 import { section, wrap, cta, related } from '../blocks.mjs';
+import { freeLine } from '../program.mjs';
 
 /**
  * Terms as they are actually used on a shop floor or in a warehouse, not
@@ -118,7 +119,7 @@ ${related('Where to go next', [
 
 ${cta({
       title: 'The terms above, as working screens',
-      body: 'Reorder points on every product, batch and expiry tracking, stock takes with variance, and a ledger where every quantity traces back to a movement. Free on every tier during launch.',
+      body: `Reorder points on every product, batch and expiry tracking, stock takes with variance, and a ledger where every quantity traces back to a movement. ${freeLine}`,
     })}`,
   },
 ];

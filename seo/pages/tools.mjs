@@ -1,6 +1,7 @@
 import { site } from '../site.mjs';
 import { faqLd, esc } from '../layout.mjs';
 import { section, wrap, cards, faqBlock, cta, related, table, sawtoothFigure } from '../blocks.mjs';
+import { freeLine } from '../program.mjs';
 
 /**
  * Renders a calculator page. The maths runs entirely in the visitor's browser:
@@ -542,7 +543,7 @@ Turnover       &rarr; whether the whole policy is leaving too much on the shelf<
 
 ${cta({
     title: 'Or let the software watch the numbers for you',
-    body: 'SmartShelfKart holds a reorder point on every product, checks it against live stock, and turns a breach into a suggested purchase order. Free on every tier during launch.',
+    body: `SmartShelfKart holds a reorder point on every product, checks it against live stock, and turns a breach into a suggested purchase order. ${freeLine}`,
   })}`,
 };
 

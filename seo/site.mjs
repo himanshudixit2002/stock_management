@@ -73,12 +73,13 @@ const SEED_PLANS = [
  * `plans` at module scope gets the console's figures, not the seeds.
  */
 export let plans = SEED_PLANS.map(seedToPlan);
-export let promo = null;
+/** Free for everyone, and by invitation: see program.mjs for what the pages make of it. */
+export let program = { free: true, byInvitation: true };
 export let planSource = 'seed';
 
 export function setPlanCatalog(catalog) {
   if (catalog?.plans?.length) plans = catalog.plans;
-  promo = catalog?.promo ?? null;
+  if (catalog?.program) program = catalog.program;
   planSource = catalog?.source ?? 'seed';
 }
 

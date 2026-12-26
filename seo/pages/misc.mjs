@@ -1,6 +1,7 @@
 import { site, plans } from '../site.mjs';
 import { rupees, allFree, listPriceRange, aiTiers } from '../plans.mjs';
 import { faqLd } from '../layout.mjs';
+import { FREE_FOR_ALL, IF_IT_CHANGES, inEveryPlan, inviteLine } from '../program.mjs';
 import { section, wrap, cards, faqBlock, cta, related, table, toc, humanDate, articleLd } from '../blocks.mjs';
 import blog1 from './blog.mjs';
 import blog2 from './blog2.mjs';
@@ -12,10 +13,14 @@ const RANGE = listPriceRange(plans);
 const AI = aiTiers(plans);
 
 /* What it costs, in the same words on every page here: today, and later too. */
-const TODAY = FREE
+const TODAY = FREE_FOR_ALL
+  ? 'SmartShelfKart is <a href="/pricing">free for everyone</a>, with every feature.'
+  : FREE
   ? `Every plan is <a href="/pricing">${rupees(0)} while we are launching</a>.`
   : `The plans cost ${RANGE}. The <a href="/pricing">price page</a> shows what each one costs today.`;
-const PRICE = FREE ? `${TODAY} Later the plans will cost ${RANGE}.` : TODAY;
+const PRICE = FREE_FOR_ALL
+  ? `${TODAY} ${IF_IT_CHANGES}`
+  : `${FREE ? `${TODAY} Later the plans will cost ${RANGE}.` : TODAY} We tell you before anything changes.`;
 
 /* The stylesheet gives every table a least width, so on a phone the last column
    slides out of sight. The tables here have a few words in a cell and fit. Their
@@ -229,8 +234,8 @@ ${cta()}`,
 
 const freeFaqs = [
   { q: 'What is the catch in a free plan?', a: 'Mostly a limit that you reach when you need the app most. Check first if export costs money.' },
-  { q: 'Is SmartShelfKart free?', a: `${FREE ? 'Yes.' : 'Not every plan.'} ${PRICE} We tell you before anything changes.` },
-  { q: 'Can I take my data out of a free plan?', a: 'In SmartShelfKart you can take out your products, your stock history and your GST files, in every plan. With any other app, check it before you start.' },
+  { q: 'Is SmartShelfKart free?', a: `${FREE_FOR_ALL || FREE ? 'Yes.' : 'Not every plan.'} ${PRICE}` },
+  { q: 'Can I take my data out of a free plan?', a: 'In SmartShelfKart you can take out your products, your stock history and your GST files. With any other app, check it before you start.' },
   { q: 'Is open source cheaper?', a: 'Only the software is free. The server, the updates and the backups are not. It is a good choice if you have somebody who can run it.' },
 ];
 
@@ -313,15 +318,22 @@ const freeIndia = {
 
   <h2 id="ours">How SmartShelfKart does it</h2>
   <ul>
-  <li>${FREE ? 'It is the third kind, a launch price. ' : ''}${PRICE} We tell you before anything changes.</li>
-  <li>There are ${plans.length} plans. They differ in how many people, products, bills and orders you can have. The <a href="/pricing">limits</a> are on the price page.</li>
-  <li>In every plan you can take your products and your stock history out to Excel. You also get the files for ${whole('GSTR-1')}, ${whole('GSTR-3B')}, Tally and ${whole('e-invoice')}. The app does not file your GST return.</li>
-  <li><a href="/features/ai-inventory-assistant">Nova, the assistant</a>, and reading a supplier’s bill from a photo come only with ${AI}. Everything else is in every plan.</li>
+  ${
+    FREE_FOR_ALL
+      ? `<li>${PRICE}</li>
+  <li>There is no limit on people, products, bills or orders. Only the assistant has a limit for each month, because every answer costs us money.</li>${
+    inviteLine ? `\n  <li>${inviteLine}</li>` : ''
+  }`
+      : `<li>${FREE ? 'It is the third kind, a launch price. ' : ''}${PRICE}</li>
+  <li>There are ${plans.length} plans. They differ in how many people, products, bills and orders you can have. The <a href="/pricing">limits</a> are on the price page.</li>`
+  }
+  <li>You can always take your products and your stock history out to Excel. You also get the files for ${whole('GSTR-1')}, ${whole('GSTR-3B')}, Tally and ${whole('e-invoice')}. The app does not file your GST return.</li>
+  <li><a href="/features/ai-inventory-assistant">Nova, the assistant</a>, and reading a supplier’s bill from a photo ${FREE_FOR_ALL ? 'are for everyone too' : `come only with ${AI}. Everything else is in every plan`}.</li>
   </ul>
   <p>Ask these seven questions about every app, also about ours.</p>
   </div>
   ${related('Keep reading', [
-    { href: '/pricing', label: 'What SmartShelfKart costs, and the limits' },
+    { href: '/pricing', label: 'What SmartShelfKart costs' },
     { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs Excel' },
     { href: '/compare/switch-from-billing-apps', label: 'Moving from another billing app' },
     { href: '/blog/inventory-management-for-small-business', label: 'Inventory for a small business' },
@@ -365,7 +377,7 @@ const about = {
   <ul>
   <li>Every stock in and stock out is written down, with the day and the name. If a number looks wrong, you can go back and see what happened.</li>
   <li>If a count is wrong, you correct it and can write why. The old entries stay in the history.</li>
-  <li>Your data is yours. In every plan you can take your products and your stock history out to Excel.</li>
+  <li>Your data is yours. On any day you can take your products and your stock history out to Excel.</li>
   <li>Nova, the assistant, must not make things up. It answers from your own bills and stock, and its numbers must be the same as in Reports. If it cannot find a product, it says so.</li>
   </ul>
 
@@ -422,9 +434,9 @@ const contact = {
     { title: 'Your data', body: 'Read the <a href="/privacy-policy">privacy policy</a>, or ask us to <a href="/data-deletion">delete your account and data</a>.' },
   ])}
   ${related('Asked most often', [
-    { href: '/pricing', label: 'What it costs, and the limits' },
+    { href: '/pricing', label: 'What it costs' },
     { href: '/compare/inventory-management-software-vs-excel#move', label: 'How to bring a list from Excel' },
-    { href: '/features/ai-inventory-assistant', label: 'Which plans have Nova, the assistant' },
+    { href: '/features/ai-inventory-assistant', label: FREE_FOR_ALL ? 'What Nova, the assistant, costs' : 'Which plans have Nova, the assistant' },
     { href: '/features/gst-billing-and-invoicing#tax', label: 'GST on the bill' },
     { href: '/faq', label: 'All questions' },
   ])}
@@ -518,11 +530,11 @@ const switchApps = {
 
   <h2 id="devices">No fee for each phone</h2>
   <p>You open SmartShelfKart in the browser at <a href="${site.appUrl}" data-app-link>smartshelfkart.com/app</a>, or in the Android app from Google Play. Both show the same shop, so a sale at the counter is in the office right away.</p>
-  <p>The plans limit <a href="/pricing">people, products, bills and orders</a>. They do not count phones or computers.</p>
+  <p>${FREE_FOR_ALL ? 'It costs nothing, on as many phones and computers as you like.' : 'The plans limit <a href="/pricing">people, products, bills and orders</a>. They do not count phones or computers.'}</p>
 
   <h2 id="excel">Excel in and out</h2>
   <p><b>Bring your list</b> reads .xlsx and .csv files. It knows the product and party lists that you save from Vyapar, myBillBook, TallyPrime or Khatabook. What a party still owed there (the opening balance) is the first line in their khata, and it is paid first.</p>
-  <p><b>Take your list out</b> gives you your products, your customers and suppliers with what is still open, the bills of a month, and your stock history. Change prices in the file and bring it back: only what you changed is changed. Both are in every plan. Try it on the first day.</p>
+  <p><b>Take your list out</b> gives you your products, your customers and suppliers with what is still open, the bills of a month, and your stock history. Change prices in the file and bring it back: only what you changed is changed. Both are there ${inEveryPlan}. Try it on the first day.</p>
 
   <h2 id="ca">Files for your CA</h2>
   <p>You find these in <b>Tax summary</b>:</p>

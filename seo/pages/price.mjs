@@ -1,4 +1,4 @@
-import { site, plans, promo } from '../site.mjs';
+import { site, plans } from '../site.mjs';
 import {
   rupees, priceNow, isFree, isDiscounted, priceLabel, listLabel, allFree,
   listPriceRange, shortLabel, aiTiers, nonAiTiers, LIMIT_LABELS,
@@ -6,10 +6,16 @@ import {
 import { faqLd, esc } from '../layout.mjs';
 import { wrap, faqBlock, cta, table } from '../blocks.mjs';
 import { toy } from '../toys.mjs';
+import {
+  BY_INVITATION, FREE_FOR_ALL, IF_IT_CHANGES, howToGetIn, inviteLine, invitePlain,
+} from '../program.mjs';
 
 /* One price tag. The four sizes come after it, because they cost nothing yet,
    and every number in the full table is one tap further. All figures are the
-   live ones from the platform console, by way of plans.mjs. */
+   live ones from the platform console, by way of plans.mjs.
+
+   While everything is free for everyone (program.mjs) there are no sizes at all:
+   only that it is free, what is in it, and how somebody gets in. */
 
 const FREE = allFree(plans);
 const RANGE = listPriceRange(plans);
@@ -17,7 +23,7 @@ const AI = aiTiers(plans);
 const NO_AI = nonAiTiers(plans);
 const lowest = Math.min(...plans.map(priceNow));
 
-const faqs = [
+const faqsOfPlans = [
   {
     q: 'Is it really free?',
     a: FREE
@@ -42,6 +48,26 @@ const faqs = [
   { q: 'Do I pay for each phone or computer?', a: 'No. Open your shop on as many as you like. Only people, products and bills are counted.' },
   { q: 'Can I take my data with me?', a: 'Yes, in every size. Products and reports come out as Excel or CSV, GST as GSTR-1 and GSTR-3B Excel files, and vouchers for Tally.' },
 ];
+
+const faqsOfFree = [
+  {
+    q: 'Is it really free?',
+    a: 'Yes. Every feature is free for everyone. Nothing is locked, and no card is asked for.',
+  },
+  ...(BY_INVITATION ? [howToGetIn] : []),
+  {
+    q: 'Will it stay free?',
+    a: `We do not promise that it is free for ever. ${IF_IT_CHANGES} You can take your lists out to Excel on any day, also then.`,
+  },
+  {
+    q: 'Is there a limit?',
+    a: 'Not on people, products, bills or orders. Only Nova, the assistant, has a limit for each month, because every answer costs us money.',
+  },
+  { q: 'Do I pay for each phone or computer?', a: 'No. Open your shop on as many as you like.' },
+  { q: 'Can I take my data with me?', a: 'Yes. Products and reports come out as Excel or CSV, GST as GSTR-1 and GSTR-3B Excel files, and vouchers for Tally.' },
+];
+
+const faqs = FREE_FOR_ALL ? faqsOfFree : faqsOfPlans;
 
 /** "3 people", "Unlimited people": the figure as somebody would say it. */
 const many = (p, key, word) =>
@@ -70,7 +96,7 @@ const always = [
   ['Excel in and out', '/compare/switch-from-billing-apps'],
 ];
 
-const body = `
+const bodyOfPlans = `
 <section class="scene scene--price">${wrap(`
   <div class="price">
     <div class="price__words">
@@ -81,7 +107,7 @@ const body = `
           : `${RANGE}, and no card to start.`
       }</p>
       <a class="btn btn--lg" href="${site.appUrl}?go=start" data-app-link>Open my shop</a>
-      ${promo ? `<p class="price__promo"><b>${esc(promo.headline)}.</b> ${esc(promo.subtext)}</p>` : ''}
+      ${inviteLine ? `<p class="price__invite">${inviteLine}</p>` : ''}
     </div>
     <div class="price__tag" role="img" aria-label="${FREE ? 'Zero rupees' : `From ${rupees(lowest)} a month`}"><span>${rupees(lowest)}</span></div>
   </div>
@@ -116,12 +142,43 @@ const body = `
 
 ${cta()}`;
 
+/* All that is in it, when it is free for everyone. */
+const everything = [...always, ['Nova, the assistant', '/features/ai-inventory-assistant']];
+
+const bodyOfFree = `
+<section class="scene scene--price">${wrap(`
+  <div class="price">
+    <div class="price__words">
+      <h1>Free for everyone.</h1>
+      <p>Every feature is in it. No card, and nothing is locked. ${IF_IT_CHANGES}</p>
+      <a class="btn btn--lg" href="${site.appUrl}?go=start" data-app-link>Open my shop</a>
+      ${inviteLine ? `<p class="price__invite">${inviteLine}</p>` : ''}
+    </div>
+    <div class="price__tag" role="img" aria-label="Zero rupees"><span>${rupees(0)}</span></div>
+  </div>
+`)}</section>
+
+<section class="scene scene--more">${wrap(`
+  <h2>All of this is in it.</h2>
+  <ul class="rail">${everything.map(([label, href]) => `<li><a href="${href}">${esc(label)}</a></li>`).join('')}</ul>
+  <div class="asked">
+    <h2>What people ask about the price</h2>
+    ${faqBlock(faqs)}
+  </div>
+`)}</section>
+
+${cta()}`;
+
+const body = FREE_FOR_ALL ? bodyOfFree : bodyOfPlans;
+
 export default [
   {
     path: '/pricing',
     file: 'pricing.html',
-    title: `Price: ${FREE ? 'Free While We Are Launching' : RANGE} | SmartShelfKart`,
-    description: FREE
+    title: `Price: ${FREE_FOR_ALL ? 'Free for Everyone' : FREE ? 'Free While We Are Launching' : RANGE} | SmartShelfKart`,
+    description: FREE_FOR_ALL
+      ? `SmartShelfKart is free for everyone, with every feature: GST bills, stock, reports and the assistant. No card, and nothing is locked.${invitePlain ? ` ${invitePlain}` : ''}`
+      : FREE
       ? `SmartShelfKart costs nothing while we are launching, with GST bills, stock, reports and the assistant in it. No card. Later the four sizes cost ${RANGE}.`
       : `SmartShelfKart costs ${RANGE}, by how many people, products and bills a shop has. GST bills, stock and reports are in every size. No card to start.`,
     trail: [
@@ -138,7 +195,16 @@ export default [
         name: 'SmartShelfKart',
         description: 'GST billing, stock and profit for small shops in India.',
         brand: { '@id': site.origin + '/#organization' },
-        offers: plans.map((p) => ({
+        offers: FREE_FOR_ALL
+          ? {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'INR',
+              description: `Free for everyone, with every feature.${invitePlain ? ` ${invitePlain}` : ''}`,
+              availability: `https://schema.org/${BY_INVITATION ? 'LimitedAvailability' : 'InStock'}`,
+              url: site.origin + '/pricing',
+            }
+          : plans.map((p) => ({
           '@type': 'Offer',
           name: p.label,
           price: String(priceNow(p)),

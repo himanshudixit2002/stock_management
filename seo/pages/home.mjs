@@ -1,10 +1,11 @@
 import { site, plans } from '../site.mjs';
-import { rupees, allFree, listPriceRange } from '../plans.mjs';
+import { rupees, listPriceRange } from '../plans.mjs';
 import { faqLd, esc } from '../layout.mjs';
+import { FREE_FOR_ALL, IF_IT_CHANGES, NOTHING_TO_PAY, inviteLine, invitePlain, noCard } from '../program.mjs';
 import { wrap, faqBlock, softwareLd } from '../blocks.mjs';
 import { board, boardScript, counter, elephant, shopScript, walk } from '../shop.mjs';
 
-const FREE = allFree(plans);
+const FREE = NOTHING_TO_PAY;
 
 /* The first page does one thing: it lets a visitor run a shop for ten seconds.
    Everything that used to be explained here has a page of its own, and the tags
@@ -14,7 +15,9 @@ const FREE = allFree(plans);
 const faqs = [
   {
     q: 'Is it really free?',
-    a: FREE
+    a: FREE_FOR_ALL
+      ? `Yes. Every feature is free for everyone, and no card is asked for. ${IF_IT_CHANGES}`
+      : FREE
       ? `Yes. Every plan is ${rupees(0)} while we are launching, with everything in it. No card is asked for, and you are told before anything changes.`
       : `Plans run from ${listPriceRange(plans)}. You can start without a card.`,
   },
@@ -49,8 +52,9 @@ const body = `
   <div class="opening">
     <h1>Sell one thing. <span>See what happens.</span></h1>
     <div class="opening__side">
-      <p>GST bills, stock and profit for Indian shops. ${FREE ? 'Free.' : ''}</p>
+      <p>GST bills, stock and profit for Indian shops. ${FREE_FOR_ALL ? 'Free for everyone, with every feature.' : FREE ? 'Free.' : ''}</p>
       <a class="btn btn--lg" href="${site.appUrl}?go=start" data-app-link>Open my shop</a>
+      ${inviteLine ? `<p class="opening__invite">${inviteLine}</p>` : ''}
     </div>
   </div>
   ${counter()}
@@ -95,7 +99,7 @@ const body = `
 <section class="scene scene--open">${wrap(`
   ${board({
     action: site.appUrl,
-    note: `${FREE ? `${rupees(0)}, no card.` : 'No card to start.'} In your browser, or <a href="${site.playStoreUrl}" rel="noopener">on Android</a>.`,
+    note: `${noCard} In your browser, or <a href="${site.playStoreUrl}" rel="noopener">on Android</a>.${inviteLine ? ` ${inviteLine}` : ''}`,
   })}
 `)}</section>
 `;

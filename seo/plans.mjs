@@ -83,38 +83,19 @@ function normalisePlan(id, d) {
   };
 }
 
-/* What the app filled in by itself in earlier versions. An offer that was switched
-   on then still has these words and nobody wrote them, so they are said as the app
-   says them now (lib/models/promo_config_model.dart). */
-const FULL = 'You still get the full MAX plan if you sign up now, while it lasts.';
-const NOW = new Map([
-  ['Founding member offer', 'The first 1,000 shops get everything, free'],
-  ['Offer for the first members', 'The first 1,000 shops get everything, free'],
-  ['The first 1000 workspaces get the full MAX plan — every feature, no limits — free.', 'That is the full MAX plan: every feature, no limits.'],
-  ['The first 1000 businesses get the full MAX plan free. Every feature, no limits.', 'That is the full MAX plan: every feature, no limits.'],
-  ['The founding cohort is full', 'All the first 1,000 places are taken'],
-  ['All the first 1000 places are taken', 'All the first 1,000 places are taken'],
-  ['Signing up still gets you the full MAX plan while it lasts.', FULL],
-]);
-const said = (words) => NOW.get(words) ?? words;
-
-/** The founding-member offer from publicConfig/promo, or null when it is off. */
-function normalisePromo(d) {
-  if (!d || d.enabled !== true) return null;
-  const cap = typeof d.capCount === 'number' ? d.capCount : 0;
-  const claimed = typeof d.claimedCount === 'number' ? d.claimedCount : 0;
-  const full = cap > 0 && claimed >= cap;
+/**
+ * The two switches of `publicConfig/platform`, and how to reach us. A missing field is
+ * read as in the app (PlatformConfig) and the rules (platformSays): by invitation, and
+ * free for everyone. test/config/program_test.dart holds them together.
+ */
+function normaliseProgram(d) {
+  const { open, byInvitation } = d?.signups ?? {};
+  const said = (value) => (typeof value === 'string' ? value.trim() : '');
   return {
-    // The console owns this copy; the site must not rewrite it.
-    headline: said(full ? d.fullHeadline : d.headline),
-    subtext: said(full ? d.fullSubtext : d.subtext),
-    capCount: cap,
-    // Advisory only. PromoConfig is explicit that nothing counts signups
-    // atomically, so the site must never present this as a live countdown or
-    // promise the offer ends when it is reached.
-    claimedCount: claimed,
-    isFull: full,
-    grantPlanId: d.grantPlanId || 'max',
+    free: d?.freeForAll !== false,
+    byInvitation: byInvitation === true || (byInvitation !== false && open !== false),
+    email: said(d?.support?.email),
+    phone: said(d?.support?.phone),
   };
 }
 
@@ -132,11 +113,8 @@ async function getJson(url, ms = 12000) {
 
 function loadCachedPlans() {
   const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-  if (cached.promo) {
-    cached.promo.headline = said(cached.promo.headline);
-    cached.promo.subtext = said(cached.promo.subtext);
-  }
   // The getter is lost through JSON, so put it back.
+  cached.program = { ...normaliseProgram(null), ...cached.program };
   cached.plans = cached.plans.map((p) => normalisePlan(p.id, {
     label: p.label, description: p.description, nominalPrice: p.listPrice,
     promotionalPrice: p.promoPrice, sortOrder: p.sortOrder, archived: p.archived,
@@ -147,7 +125,7 @@ function loadCachedPlans() {
 
 /**
  * @param {object[]} seedPlans compiled fallback, shaped like normalisePlan output
- * @returns {Promise<{plans:object[], promo:object|null, source:string, note:string}>}
+ * @returns {Promise<{plans:object[], program:{free:boolean, byInvitation:boolean}, source:string, note:string}>}
  */
 export async function fetchPlanCatalog(seedPlans) {
   const offline = process.env.PLANS_OFFLINE === '1';
@@ -159,15 +137,20 @@ export async function fetchPlanCatalog(seedPlans) {
     }
     return {
       plans: seedPlans,
-      promo: null,
+      program: normaliseProgram(null),
       source: 'seed',
       note: 'PLANS_OFFLINE=1 and no cache — falling back to the compiled seeds, which may be stale',
     };
   }
   try {
-    const [plansDoc, promoDoc] = await Promise.all([
+    const [plansDoc, platformDoc] = await Promise.all([
       getJson(`${BASE}/plans?key=${API_KEY}`),
-      getJson(`${BASE}/publicConfig/promo?key=${API_KEY}`).catch(() => null),
+      // Nothing written there yet is an answer too. Anything else that goes wrong is not: a
+      // site that says "free" because nobody could be asked would be a false promise.
+      getJson(`${BASE}/publicConfig/platform?key=${API_KEY}`).catch((err) => {
+        if (err.message === 'HTTP 404') return null;
+        throw err;
+      }),
     ]);
 
     const plans = (plansDoc.documents || [])
@@ -175,19 +158,19 @@ export async function fetchPlanCatalog(seedPlans) {
       .filter((p) => !p.archived)
       .sort((a, b) => a.sortOrder - b.sortOrder);
 
-    const promo = promoDoc && promoDoc.fields ? normalisePromo(decodeFields(promoDoc.fields)) : null;
+    const program = normaliseProgram(platformDoc?.fields ? decodeFields(platformDoc.fields) : null);
     if (!plans.length) {
       // Nobody has published plans, as in a database that was emptied. The app goes by the ones it
       // comes with then, and a test keeps those the same as the snapshot.
       const cached = loadCachedPlans();
       return {
         ...cached,
-        promo: promoDoc && promoDoc.fields ? promo : cached.promo,
+        program,
         source: 'cache-offline',
         note: `none published in super admin (Plans, Publish), so the ones the app comes with, as of ${cached.fetchedAt}`,
       };
     }
-    const payload = { plans, promo, fetchedAt: new Date().toISOString() };
+    const payload = { plans, program, fetchedAt: new Date().toISOString() };
 
     if (writeCache) {
       fs.mkdirSync(path.dirname(CACHE), { recursive: true });
@@ -202,7 +185,7 @@ export async function fetchPlanCatalog(seedPlans) {
     }
     return {
       plans: seedPlans,
-      promo: null,
+      program: normaliseProgram(null),
       source: 'seed',
       note: `Firestore unreachable (${err.message}) and no cache — falling back to the compiled seeds, which may be stale`,
     };
@@ -249,8 +232,3 @@ export const andList = (items) =>
 
 export const aiTiers = (plans) => andList(plans.filter((p) => p.hasAi).map(shortLabel));
 export const nonAiTiers = (plans) => andList(plans.filter((p) => !p.hasAi).map(shortLabel));
-
-/** The tier to highlight: whatever the live promo grants, else the top one. */
-export const featuredId = (plans, promo) =>
-  (promo && plans.some((p) => p.id === promo.grantPlanId) && promo.grantPlanId) ||
-  (plans.length ? plans[plans.length - 1].id : null);
