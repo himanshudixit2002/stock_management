@@ -6,10 +6,9 @@ import 'package:provider/provider.dart';
 import '../../../config/feature_map.dart';
 import '../../../config/theme.dart';
 import '../../../models/company_plan_model.dart';
-import '../../../models/promo_config_model.dart';
+import '../../../models/platform_config_model.dart';
 import '../../../providers/plan_catalog_provider.dart';
 import '../../../providers/platform_news_provider.dart';
-import '../../../providers/promo_provider.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/dialogs.dart';
 import '../../../widgets/brand/toy_block.dart';
@@ -34,7 +33,6 @@ class _PlansPageState extends State<PlansPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Somebody else can have changed it since the app was opened.
-      context.read<PromoProvider>().load(force: true);
       context.read<PlanCatalogProvider>().start();
     });
   }
@@ -63,15 +61,13 @@ class _PlansPageState extends State<PlansPage> {
   String _whoLosesIt(PlanDefinition plan) {
     final companies = context.read<SuperAdminProvider>().companies;
     final start = context.read<PlatformNewsProvider>().config;
-    final offer = context.read<PromoProvider>().config;
     final on = companies.where((c) => c.plan.definition.id == plan.id).length;
     final later = companies
         .where((c) => !c.plan.isOver && c.plan.afterPlanId == plan.id)
         .length;
     final startsWithIt = start.newPlanId == plan.id;
     final afterTrial = start.trialDays > 0 && start.afterPlanId == plan.id;
-    final offered = offer?.grantPlanId == plan.id;
-    final used = on > 0 || later > 0 || startsWithIt || afterTrial || offered;
+    final used = on > 0 || later > 0 || startsWithIt || afterTrial;
     return [
       if (on == 0)
         'No company is on this plan now.'
@@ -82,7 +78,6 @@ class _PlansPageState extends State<PlansPage> {
             '${later == 1 ? 'its' : 'their'} trial.',
       if (startsWithIt) 'New shops start with it.',
       if (afterTrial) 'New shops get it after their trial.',
-      if (offered) 'The offer for new shops is for it.',
       if (used)
         PlanCatalog.isBuiltIn(plan.id)
             ? 'It came with the app, so they keep it as it was in the '
@@ -117,6 +112,7 @@ class _PlansPageState extends State<PlansPage> {
     final admin = context.watch<SuperAdminProvider>();
     final catalog = context.watch<PlanCatalogProvider>();
     final mayChange = admin.mayChange;
+    final free = context.watch<PlatformNewsProvider>().config.freeForAll;
     final plans = catalog.plans;
     // By the plan that counts for them now. Null is not known yet.
     int? on(PlanDefinition plan) => !admin.companiesKnown
@@ -128,14 +124,25 @@ class _PlansPageState extends State<PlansPage> {
       title: 'Plans',
       subtitle: 'What each costs, allows and locks',
       button: mayEdit
-          ? FloatingActionButton(
-              tooltip: 'New plan',
+          ? FloatingActionButton.extended(
               onPressed: _edit,
-              child: const Icon(Icons.add_rounded),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New plan'),
             )
           : null,
       body: ConsolePageList(
         children: [
+          if (free)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ConsoleNote(
+                'Everything is free for everyone now. Nobody but you sees these '
+                'plans, and none of them locks or limits anything. They count '
+                'from the day you switch that off in the settings.',
+                icon: Icons.redeem_rounded,
+                color: AppTheme.successColor,
+              ),
+            ),
           if (catalog.error case final error?)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -202,10 +209,7 @@ class _PlansPageState extends State<PlansPage> {
             },
           ),
           const SizedBox(height: 12),
-          ConsolePair(
-            first: _OfferCard(mayChange: mayChange),
-            second: const _StartCard(),
-          ),
+          const _StartCard(),
         ],
       ),
     );
@@ -296,14 +300,17 @@ class _PlanCard extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              ActionChip(
-                label: Text(switch (companies) {
-                  null => notKnown,
-                  final count => companiesInWords(count),
-                }),
-                onPressed: () =>
-                    context.consoleNav.go(ConsolePage.companies, ask: plan.id),
-              ),
+              if (context.plansCount)
+                ActionChip(
+                  label: Text(switch (companies) {
+                    null => notKnown,
+                    final count => companiesInWords(count),
+                  }),
+                  onPressed: () => context.consoleNav.go(
+                    ConsolePage.companies,
+                    ask: plan.id,
+                  ),
+                ),
               if (isDefault)
                 const Tooltip(
                   message: 'A company without a plan of its own has this one',
@@ -388,85 +395,7 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-/// The offer on the pages to sign up and to sign in.
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.mayChange});
-
-  final bool mayChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final offers = context.watch<PromoProvider>();
-    if (!offers.loaded || offers.failed) {
-      return ConsoleCard(
-        title: 'Offer for new shops',
-        trailing: offers.failed
-            ? TextButton(
-                onPressed: () => offers.load(force: true),
-                child: const Text('Try again'),
-              )
-            : null,
-        child: Text(
-          offers.failed ? 'It did not load.' : 'Loading',
-          style: consoleQuiet(context),
-        ),
-      );
-    }
-    return _card(context, offers.config ?? const PromoConfig());
-  }
-
-  Widget _card(BuildContext context, PromoConfig offer) => ConsoleCard(
-    title: 'Offer for new shops',
-    trailing: mayChange
-        ? TextButton.icon(
-            onPressed: () async {
-              final saved = await showOfferForm(context, offer);
-              if (saved && context.mounted) {
-                showSuccessSnackBar(context, 'Offer saved');
-              }
-            },
-            icon: const Icon(Icons.edit_rounded, size: 20),
-            label: const Text('Change'),
-          )
-        : null,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: offer.enabled
-              ? const StatusBadge(
-                  'New people see it',
-                  color: AppTheme.successColor,
-                )
-              : StatusBadge('Not shown', color: AppTheme.textSec(context)),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          offer.activeHeadline,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 2),
-        Text(offer.activeSubtext, style: consoleQuiet(context)),
-        if (offer.progress case final progress?) ...[
-          const SizedBox(height: 10),
-          ConsoleMeter(
-            label: 'Places taken',
-            words:
-                '${consoleNumber(offer.claimedCount)} of '
-                '${consoleNumber(offer.capCount)}',
-            fraction: progress,
-            color: offer.isFull
-                ? AppTheme.warning(context)
-                : AppTheme.primary(context),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-/// What a shop gets that signs up now. It is changed under Settings.
+/// What a shop gets that signs up now.
 class _StartCard extends StatelessWidget {
   const _StartCard();
 
@@ -475,10 +404,13 @@ class _StartCard extends StatelessWidget {
     final config = context.watch<PlatformNewsProvider>().config;
     return ConsoleCard(
       title: 'What a new shop gets',
-      trailing: TextButton(
-        onPressed: () => context.consoleNav.go(ConsolePage.settings),
-        child: const Text('To the settings'),
-      ),
+      trailing: context.mayChange
+          ? TextButton.icon(
+              onPressed: () => showStartForm(context, config),
+              icon: const Icon(Icons.edit_rounded, size: 20),
+              label: const Text('Change'),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -496,7 +428,11 @@ class _StartCard extends StatelessWidget {
                   ? 'Keeps ${PlanCatalog.byId(config.newPlanId).label}'
                   : PlanCatalog.byId(config.afterPlanId).label,
             ),
-          ConsoleFact('Sign-ups', config.signupsOpen ? 'Open' : 'Closed'),
+          ConsoleFact('Who can come', switch (config.newShops) {
+            NewShops.byInvitation => 'Shops with an invitation',
+            NewShops.anybody => 'Anybody',
+            NewShops.nobody => 'Nobody',
+          }),
         ],
       ),
     );

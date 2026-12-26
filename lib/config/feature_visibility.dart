@@ -3,12 +3,19 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../models/company_plan_model.dart';
+import '../models/goods_in.dart';
+import '../models/stock_take_model.dart';
+import '../models/transfer_order_model.dart';
 import '../models/user_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/billing_settings_provider.dart';
+import '../providers/goods_in_provider.dart';
+import '../providers/platform_news_provider.dart';
+import '../providers/pos_sync_provider.dart';
 import '../providers/settings_provider.dart';
 import 'feature_access.dart';
 import 'feature_map.dart';
+import 'routes.dart';
 import 'word_match.dart';
 
 /// Everything that decides whether a catalogued feature is shown to the
@@ -54,6 +61,14 @@ class FeatureVisibility {
     );
     final billing = context.select<BillingSettingsProvider, bool>(
       (b) => b.billingEnabled,
+    );
+    // The plan asks the platform by itself. It is only watched here, so that a feature
+    // comes and goes in an open app the moment somebody switches it in super admin.
+    context.select<PlatformNewsProvider?, Object?>(
+      (n) => switch (n?.config) {
+        final says? => (says.freeForAll, says.aiOn, says.offFeatures.join(' ')),
+        null => null,
+      },
     );
     return FeatureVisibility(
       permissions: permKey.permissions,
@@ -117,6 +132,23 @@ class FeatureVisibility {
     final entry = FeatureMap.getById(featureId);
     return entry != null && allows(entry);
   }
+
+  /// Whether this person has the right for [featureId], and the shop has not put it away.
+  /// For something that was begun before it was switched off in super admin.
+  bool mayUse(String featureId) {
+    final entry = FeatureMap.getById(featureId);
+    return entry != null &&
+        entry.isAllowedBy(permissions) &&
+        !FeatureMap.isHidden(featureId, gates.hiddenFeatures) &&
+        gates.blockedGatesFor(entry).isEmpty;
+  }
+
+  /// Whether the shop has [featureId] at all, although it may have put it away itself.
+  /// For a thing to do that has no page of the feature: see [pageIsOpen].
+  bool isOpen(String featureId) => switch (plan) {
+    final plan? => FeatureMap.isInPlan(featureId, plan),
+    null => true,
+  };
 
   /// Whether [entry] has a line of its own in a menu: see [FeatureEntry.partOf].
   bool lists(FeatureEntry entry) => FeatureMap.hasOwnLine(entry, allows);
@@ -306,6 +338,66 @@ class FeatureVisibility {
     hiddenFeatures: gates.hiddenFeatures,
   );
 }
+
+/// Whether the page at [route] is there for this shop, or switched off in super admin.
+///
+/// For a button on another page, so that it does not lead to a closed door. What a shop
+/// has only taken out of its own menus is still there, and such a button stays. With
+/// [listen], for while it is drawn, the button comes and goes in an open app.
+/// [arguments] are the ones it opens the page with: see [goesOn].
+bool pageIsOpen(
+  BuildContext context,
+  String route, {
+  bool listen = true,
+  Object? arguments,
+}) {
+  final id = FeatureMap.ofRoute(route);
+  if (id == null || goesOn(route, arguments)) return true;
+  // The plan asks the platform by itself. It is only listened to here.
+  if (listen) Provider.of<PlatformNewsProvider?>(context);
+  final plan = Provider.of<SettingsProvider?>(context, listen: listen)?.plan;
+  return plan == null ||
+      FeatureMap.isInPlan(id, plan) ||
+      somethingIsStuck(context, id, listen: listen);
+}
+
+/// Whether something is gone on with at [route] that was begun before: an unfinished bill,
+/// a delivery without its prices, goods that wait for the van of a supplier. What was begun
+/// can be finished, also while the feature is switched off.
+bool goesOn(String? route, Object? arguments) => switch ((route, arguments)) {
+  // The camera that another page opens, to read a code for itself, is a part of that page.
+  (_, BarcodeScannerArgs(captureOnly: true)) => true,
+  (_, GoodsInStart(:final deliveryId, :final draftId)) =>
+    deliveryId.isNotEmpty || draftId.isNotEmpty,
+  (AppRoutes.createInvoice, {'draftId': final String id}) => id.isNotEmpty,
+  (AppRoutes.createTransferOrder, TransferOrderModel _) => true,
+  (AppRoutes.stockTakeCount, StockTakeModel _) => true,
+  // Always about one supplier, and one list that was sent.
+  (AppRoutes.giveBack || AppRoutes.supplierAnswer, final String id) =>
+    id.isNotEmpty,
+  _ => false,
+};
+
+/// Whether something lies on this phone that the server did not take, and that can only be
+/// settled on the page of [featureId]: bills from the counter, or a delivery. Then that
+/// page opens in any case. Nobody else knows of these.
+bool somethingIsStuck(
+  BuildContext context,
+  String featureId, {
+  bool listen = true,
+}) => switch (featureId) {
+  'fastPos' =>
+    (Provider.of<PosSyncProvider?>(context, listen: listen)?.attentionCount ??
+            0) >
+        0,
+  'goodsCame' =>
+    Provider.of<GoodsInProvider?>(
+          context,
+          listen: listen,
+        )?.waiting.any((one) => one.needsAttention) ??
+        false,
+  _ => false,
+};
 
 class _PermissionsKey {
   const _PermissionsKey(this.permissions);

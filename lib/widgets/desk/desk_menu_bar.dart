@@ -266,16 +266,18 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                             small: small,
                             onTap: guide.call,
                           ),
-                        MenuLine(
-                          icon: Icons.notifications_rounded,
-                          label: 'Alerts',
-                          small: small,
-                          chosen: here == AppRoutes.notifications,
-                          badge: context.select<NotificationProvider, int>(
-                            (n) => n.unreadCount,
+                        if (vis.isOpen('alerts'))
+                          MenuLine(
+                            icon: Icons.notifications_rounded,
+                            label: 'Alerts',
+                            small: small,
+                            chosen: here == AppRoutes.notifications,
+                            badge: context.select<NotificationProvider, int>(
+                              (n) => n.unreadCount,
+                            ),
+                            onTap: () =>
+                                _nav.go(route: AppRoutes.notifications),
                           ),
-                          onTap: () => _nav.go(route: AppRoutes.notifications),
-                        ),
                         MenuLine(
                           icon: Icons.settings_rounded,
                           label: 'Settings',

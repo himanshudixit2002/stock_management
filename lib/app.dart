@@ -38,7 +38,6 @@ import 'providers/favorites_provider.dart';
 import 'providers/home_customization_provider.dart';
 import 'providers/plan_catalog_provider.dart';
 import 'providers/platform_news_provider.dart';
-import 'providers/promo_provider.dart';
 import 'providers/super_admin_provider.dart';
 import 'screens/closed/closed_screen.dart';
 import 'screens/super_admin/inspection_banner.dart';
@@ -94,6 +93,7 @@ import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
 import 'widgets/desk/desk_nav.dart';
 import 'widgets/desk/desk_shell.dart';
+import 'widgets/evening_call_row.dart' show hasEveningMessage;
 import 'widgets/guide/guide_layer.dart';
 
 /// App-wide scroll behavior tuned for a soft, "cloudy" feel that is identical
@@ -161,7 +161,12 @@ class StockManagementApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => BroughtListsProvider()),
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => StockProvider()),
-        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(create: (_) => PlatformNewsProvider()),
+        // What is switched off in super admin reaches whoever asks the settings of the shop.
+        ChangeNotifierProxyProvider<PlatformNewsProvider, SettingsProvider>(
+          create: (_) => SettingsProvider(),
+          update: (_, news, settings) => settings!..platformSaid(news.config),
+        ),
         ChangeNotifierProvider(
           create: (context) => PlaceWork(
             settings: context.read<SettingsProvider>(),
@@ -186,9 +191,7 @@ class StockManagementApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => BillingSettingsProvider()),
         ChangeNotifierProvider(create: (_) => RoleProvider()),
         ChangeNotifierProvider(create: (_) => SuperAdminProvider()),
-        ChangeNotifierProvider(create: (_) => PromoProvider()),
         ChangeNotifierProvider(create: (_) => PlanCatalogProvider()),
-        ChangeNotifierProvider(create: (_) => PlatformNewsProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         // Created with the app, not with the counter: bills made offline have
         // to be sent from whatever screen is open when the connection returns.
@@ -283,17 +286,27 @@ class StockManagementApp extends StatelessWidget {
               // workspace read-only, the banner must not be navigable away.
               child: InspectionBanner(
                 navigatorKey: navigatorKey,
-                child: GuideLayer(
-                  navigatorKey: navigatorKey,
-                  products: () => {
-                    for (final p in context.read<ProductProvider>().allProducts)
-                      p.id: (name: p.name, quantity: p.quantity),
-                  },
-                  // Not for a platform admin who looks into the shop.
-                  person: () {
-                    final auth = context.read<AuthProvider>();
-                    return auth.isInspecting ? null : auth.currentUser?.uid;
-                  },
+                child: ListenableBuilder(
+                  listenable: DeskNav.instance,
+                  builder: (context, shell) => GuideLayer(
+                    navigatorKey: navigatorKey,
+                    products: () => {
+                      for (final p
+                          in context.read<ProductProvider>().allProducts)
+                        p.id: (name: p.name, quantity: p.quantity),
+                    },
+                    // Not for a platform admin who looks into the shop.
+                    person: () {
+                      final auth = context.read<AuthProvider>();
+                      return auth.isInspecting ? null : auth.currentUser?.uid;
+                    },
+                    // Asked once a shop is open. Before that he is nowhere, and on the
+                    // web there is no database yet that could say it.
+                    lives:
+                        !DeskNav.instance.inShop ||
+                        FeatureVisibility.watch(context).allowsId('guide'),
+                    child: shell!,
+                  ),
                   child: DeskShell(
                     navigatorKey: navigatorKey,
                     child: child ?? const SizedBox(),
@@ -385,6 +398,8 @@ class _AuthWrapperState extends State<AuthWrapper>
         context.read<PosSyncProvider>(),
         context.read<ShopDayProvider>(),
         context.read<AuthProvider>(),
+        // It can be switched off in super admin.
+        context.read<SettingsProvider>(),
         HiddenAmounts.instance,
       ]),
       _eveningFacts,
@@ -394,6 +409,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         context.read<BillingProvider>(),
         context.read<PosSyncProvider>(),
         context.read<AuthProvider>(),
+        context.read<SettingsProvider>(),
       ]),
       _widgetFacts,
       onNewBill: () => _openFromOutside('new_bill|'),
@@ -405,11 +421,9 @@ class _AuthWrapperState extends State<AuthWrapper>
 
   TodayFacts? _widgetFacts() {
     final user = context.read<AuthProvider>().currentUser;
-    if (user == null ||
-        !context.read<BillingProvider>().hasLoaded ||
-        !FeatureVisibility.read(context).allowsId('invoices')) {
-      return null;
-    }
+    if (user == null || !context.read<BillingProvider>().hasLoaded) return null;
+    final vis = FeatureVisibility.read(context);
+    if (!vis.allowsId('invoices') || !vis.isOpen('todayTile')) return null;
     return TodayFacts(
       bills: readShopBills(context),
       symbol: Money.symbolOf(context, listen: false),
@@ -451,7 +465,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     symbol: Money.symbolOf(context, listen: false),
     mayClose:
         context.read<AuthProvider>().currentUser != null &&
-        FeatureVisibility.read(context).allowsId('closeDay'),
+        hasEveningMessage(FeatureVisibility.read(context)),
     hidesAmounts: HiddenAmounts.instance.value,
   );
 
@@ -485,13 +499,22 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// Keeps the workspace's shared alert inbox to what this member can act on.
   /// Applied after the frame: the provider notifies, and this runs in build.
   void _syncAlertRelevance(FeatureVisibility vis) {
-    final types = AlertType.relevantFor(
-      products: vis.has(AppPermissions.viewProducts),
-      batches: vis.allowsId('batchTracking') || vis.allowsId('expiryAlerts'),
-      invoices: vis.gates.billing && vis.has(AppPermissions.viewInvoices),
-      purchaseOrders: vis.allowsId('purchaseOrders'),
-      people: vis.has(AppPermissions.manageUsers),
-    );
+    final types = !vis.isOpen('alerts')
+        ? const <String>{}
+        : AlertType.relevantFor(
+            products:
+                vis.has(AppPermissions.viewProducts) && vis.isOpen('lowStock'),
+            batches:
+                vis.allowsId('batchTracking') || vis.allowsId('expiryAlerts'),
+            invoices:
+                vis.gates.billing &&
+                vis.has(AppPermissions.viewInvoices) &&
+                vis.isOpen('invoices'),
+            purchaseOrders: vis.allowsId('purchaseOrders'),
+            people:
+                vis.has(AppPermissions.manageUsers) &&
+                vis.isOpen('userManagement'),
+          );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NotificationProvider>().setRelevantTypes(types);
     });

@@ -19,6 +19,7 @@ enum CompanyFilter {
   pastDue('Past due'),
   cancelled('Plan cancelled'),
   atLimit('At a limit'),
+  own('Own settings'),
   noOwner('No owner'),
   quiet('Not used'),
   unused('Empty');
@@ -26,6 +27,15 @@ enum CompanyFilter {
   const CompanyFilter(this.label);
 
   final String label;
+
+  static const _ofPlans = {trial, trialOver, pastDue, cancelled};
+
+  /// The ones there are now. While everything is free for everyone no plan ends and
+  /// none is unpaid.
+  static List<CompanyFilter> get now => [
+    for (final one in values)
+      if (!PlanCatalog.freeForAll || !_ofPlans.contains(one)) one,
+  ];
 
   bool matches(CompanyModel company, ConsoleData data) {
     final plan = company.plan;
@@ -49,6 +59,10 @@ enum CompanyFilter {
       pastDue => plan.status == PlanStatus.pastDue,
       cancelled => plan.status == PlanStatus.cancelled,
       atLimit => limitsReached(company, data).isNotEmpty,
+      own =>
+        plan.featureOverrides.isNotEmpty ||
+            plan.limitOverrides.isNotEmpty ||
+            plan.aiRupees != null,
       noOwner => data.hasNoOwner(company),
       quiet => isQuiet(company, data),
       unused => isUnused(company, data),
@@ -76,7 +90,7 @@ enum CompanyFilter {
         stats.invoices == 0;
   }
 
-  /// The limits of its plan that are full.
+  /// Its limits that are full.
   static List<PlanLimitResult> limitsReached(
     CompanyModel company,
     ConsoleData data,
@@ -117,12 +131,21 @@ class Attention {
   final IconData icon;
   final Color color;
 
+  /// What to look at now.
+  static List<Attention> get now {
+    final filters = CompanyFilter.now;
+    return [
+      for (final one in all)
+        if (filters.contains(one.filter)) one,
+    ];
+  }
+
   /// The worst first.
   static const all = [
     Attention(
       CompanyFilter.atLimit,
-      title: 'At a limit of the plan',
-      detail: 'They cannot add more until the plan gives them more.',
+      title: 'At a limit',
+      detail: 'They cannot add more until you give them more.',
       icon: Icons.speed_rounded,
       color: AppTheme.dangerColor,
     ),

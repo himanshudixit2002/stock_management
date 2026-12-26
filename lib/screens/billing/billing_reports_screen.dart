@@ -107,8 +107,10 @@ class BillingReportsScreen extends StatelessWidget {
   }
 
   Widget _sales(BuildContext context, ShopReport report, String symbol) {
-    void by(String side) =>
-        Navigator.pushNamed(context, AppRoutes.salesBy, arguments: side);
+    final opens = pageIsOpen(context, AppRoutes.salesBy);
+    VoidCallback? by(String side) => opens
+        ? () => Navigator.pushNamed(context, AppRoutes.salesBy, arguments: side)
+        : null;
     return TileGrid(
       minWidth: 150,
       tiles: [
@@ -120,7 +122,7 @@ class BillingReportsScreen extends StatelessWidget {
               ? '1 bill'
               : '${report.bills} bills, about '
                     '${reportMoney(symbol, report.averageBill)} each',
-          onTap: () => by('bills'),
+          onTap: by('bills'),
         ),
         FigureTile(
           icon: Icons.payments_rounded,
@@ -140,7 +142,7 @@ class BillingReportsScreen extends StatelessWidget {
           value: reportMoney(symbol, report.onCredit),
           color: report.onCredit > 0.5 ? AppTheme.warning(context) : null,
           hint: 'Of these bills, still to come',
-          onTap: () => by('customers'),
+          onTap: by('customers'),
         ),
         FigureTile(
           icon: Icons.undo_rounded,

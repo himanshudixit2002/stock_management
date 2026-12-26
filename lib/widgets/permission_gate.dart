@@ -68,12 +68,57 @@ class _NoPermissionScaffold extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     final signedOut = auth.currentUser == null;
     final page = featureName ?? 'this page';
-    return Scaffold(
-      appBar: AppBar(title: Text(featureName ?? 'Not allowed')),
-      backgroundColor: AppTheme.bg(context),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
+    return ClosedRoom(
+      name: featureName ?? 'Not allowed',
+      title: signedOut ? 'Sign in first' : 'This room is closed',
+      text: signedOut
+          ? 'Sign in to open $page.'
+          : '${page[0].toUpperCase()}${page.substring(1)} is not open '
+                'for you.\n${auth.askOwner} if you need it.',
+      next: signedOut
+          ? ShimmerButton(
+              label: 'Sign in',
+              fullWidth: false,
+              onPressed: () => Navigator.of(context)
+                ..popUntil((route) => route.isFirst)
+                ..pushNamed(AppRoutes.login),
+            )
+          : null,
+    );
+  }
+}
+
+/// A page in the place of one that is not open: why, and the way on.
+class ClosedRoom extends StatelessWidget {
+  const ClosedRoom({
+    super.key,
+    required this.name,
+    required this.title,
+    required this.text,
+    this.next,
+    this.below,
+  });
+
+  /// What the page is called that is not open.
+  final String name;
+  final String title;
+  final String text;
+
+  /// What to do about it. Without it the button goes back.
+  final Widget? next;
+
+  /// Under the button: how to reach somebody.
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(name)),
+    backgroundColor: AppTheme.bg(context),
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -82,16 +127,13 @@ class _NoPermissionScaffold extends StatelessWidget {
               const ToyElephant(width: 168, eyesShut: true),
               const SizedBox(height: 20),
               Text(
-                signedOut ? 'Sign in first' : 'This room is closed',
+                title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 6),
               Text(
-                signedOut
-                    ? 'Sign in to open $page.'
-                    : '${page[0].toUpperCase()}${page.substring(1)} is not open '
-                          'for you.\n${auth.askOwner} if you need it.',
+                text,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15,
@@ -100,32 +142,28 @@ class _NoPermissionScaffold extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 22),
-              if (signedOut)
-                ShimmerButton(
-                  label: 'Sign in',
-                  fullWidth: false,
-                  onPressed: () => Navigator.of(context)
-                    ..popUntil((route) => route.isFirst)
-                    ..pushNamed(AppRoutes.login),
-                )
-              else
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 50),
+              next ??
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 50),
+                    ),
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      if (nav.canPop()) nav.maybePop();
+                    },
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('Go back'),
                   ),
-                  onPressed: () {
-                    final nav = Navigator.of(context);
-                    if (nav.canPop()) nav.maybePop();
-                  },
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Go back'),
-                ),
+              if (below case final below?) ...[
+                const SizedBox(height: 22),
+                below,
+              ],
             ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Inline visibility helper: hides its child if the user lacks the permission.

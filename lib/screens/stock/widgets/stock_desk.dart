@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -1053,7 +1054,7 @@ class StockChanges extends StatelessWidget {
         .toList();
     return DeskPanel(
       title: product == null ? 'Today' : 'Last changes',
-      trailing: all
+      trailing: all && pageIsOpen(context, AppRoutes.transactionHistory)
           ? TextButton(
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.transactionHistory),

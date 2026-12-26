@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/announcement_model.dart';
 import '../../models/company_model.dart';
 import '../../models/feedback_model.dart';
+import '../../models/invitation_model.dart';
 import '../../models/platform_config_model.dart';
 import '../../models/platform_person_model.dart';
 import '../../providers/super_admin_provider.dart';
@@ -64,9 +65,12 @@ class Live<T> extends ChangeNotifier {
   }
 }
 
-/// Something the server is asked for. It stays as it is until it is asked again.
+/// Something the server is asked for. It does not come by itself, so it gets old.
 class Asked<T> extends ChangeNotifier {
   Asked(this._ask, {required this.fallback});
+
+  /// So long an answer counts as new.
+  static const Duration fresh = Duration(minutes: 5);
 
   final Future<T> Function() _ask;
   final String fallback;
@@ -83,8 +87,13 @@ class Asked<T> extends ChangeNotifier {
   DateTime? get at => _at;
   bool get asking => _asking != null;
 
-  /// Asks when there is no answer yet.
-  Future<void> start() => _value != null ? Future.value() : _asking ?? again();
+  /// Asks when there is no answer yet, or only an old one. That stays until the new
+  /// one is there.
+  Future<void> start() {
+    final at = _at;
+    final isNew = at != null && DateTime.now().difference(at) < fresh;
+    return isNew ? Future.value() : _asking ?? again();
+  }
 
   /// Asks, whatever is there already. What was there stays until then.
   ///
@@ -247,6 +256,14 @@ class People extends ChangeNotifier {
     return _all!;
   }
 
+  /// How many people have which company open.
+  Map<String, int> get inCompanies {
+    if (_all == null) _sortOut();
+    return {
+      for (final MapEntry(:key, :value) in _byOpen.entries) key: value.length,
+    };
+  }
+
   PlatformPerson? operator [](String uid) {
     if (_all == null) _sortOut();
     return _byUid[uid];
@@ -313,12 +330,17 @@ class ConsoleData {
     admin.service.watchAdmins,
     fallback: 'Could not load who runs the platform.',
   );
-  late final people = People(records, admins, () => admin.api.accounts());
+  late final people = People(records, admins, () => admin.api.accounts())
+    ..addListener(_somebodyMoved);
   Asked<AllAccounts> get accounts => people.accounts;
 
   late final Live<List<ShopFeedback>> feedback = Live(
     admin.service.watchFeedback,
     fallback: 'Could not load what the shops wrote.',
+  );
+  late final Live<List<Invitation>> invitations = Live(
+    admin.service.watchInvitations,
+    fallback: 'Could not load the invitations.',
   );
   late final Live<List<Announcement>> announcements = Live(
     admin.service.watchAnnouncements,
@@ -344,6 +366,28 @@ class ConsoleData {
     () => admin.api.aiMonth(month),
     fallback: 'Could not load what the AI cost.',
   );
+
+  Map<String, int>? _inCompanies;
+
+  /// Counts a company again when somebody comes into it or goes.
+  void _somebodyMoved() {
+    if (records.value == null) return;
+    final now = people.inCompanies, was = _inCompanies;
+    _inCompanies = now;
+    if (was == null) return;
+    admin.countSoon([
+      for (final id in {...was.keys, ...now.keys})
+        if (was[id] != now[id]) id,
+    ]);
+  }
+
+  /// Asks the server again for what got old meanwhile. The rest comes by itself.
+  void lookAgain() {
+    people.start();
+    for (final month in _months.values) {
+      if (month.value != null) unawaited(month.start());
+    }
+  }
 
   /// How many letters of shops wait for an answer. Null is not known.
   int? get waiting => feedback.value?.where((f) => !f.done).length;
@@ -378,12 +422,19 @@ class ConsoleData {
     return _owned[uid] ?? const [];
   }
 
+  /// The companies that came with the invitation [code], the newest first.
+  List<CompanyModel> cameWith(String code) => [
+    for (final company in admin.companies)
+      if (company.invitation == code) company,
+  ];
+
   void dispose() {
     people.dispose();
     for (final one in <ChangeNotifier>[
       records,
       admins,
       feedback,
+      invitations,
       announcements,
       newestLog,
       aiLimits,

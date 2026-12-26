@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -73,24 +74,29 @@ class StockActionsMenu extends StatelessWidget {
             action.permission,
       },
     );
-    if (may.isEmpty) return const SizedBox.shrink();
+    final shown = [
+      for (final action in _all)
+        if (may.contains(action.permission) &&
+            pageIsOpen(context, action.route))
+          action,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<String>(
       tooltip: 'Quick actions',
       icon: const Icon(Icons.more_vert_rounded),
       onSelected: (route) => Navigator.pushNamed(context, route),
       itemBuilder: (context) => [
-        for (final action in _all)
-          if (may.contains(action.permission))
-            PopupMenuItem(
-              value: action.route,
-              child: Row(
-                children: [
-                  ToyBlock(icon: action.icon, color: action.color, size: 32),
-                  const SizedBox(width: 12),
-                  Flexible(child: Text(action.label)),
-                ],
-              ),
+        for (final action in shown)
+          PopupMenuItem(
+            value: action.route,
+            child: Row(
+              children: [
+                ToyBlock(icon: action.icon, color: action.color, size: 32),
+                const SizedBox(width: 12),
+                Flexible(child: Text(action.label)),
+              ],
             ),
+          ),
       ],
     );
   }

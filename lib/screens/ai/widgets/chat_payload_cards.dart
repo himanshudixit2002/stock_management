@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -11,7 +12,8 @@ import 'chat_visuals.dart';
 bool _canStockIn(BuildContext context) {
   try {
     final user = context.read<AuthProvider>().currentUser;
-    return user?.hasPermission(AppPermissions.stockIn) ?? false;
+    return (user?.hasPermission(AppPermissions.stockIn) ?? false) &&
+        pageIsOpen(context, AppRoutes.stockIn, listen: false);
   } catch (_) {
     // Allow isolated widget tests without AuthProvider to render the card.
     return true;

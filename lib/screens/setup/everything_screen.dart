@@ -94,9 +94,7 @@ class _EverythingScreenState extends State<EverythingScreen> {
           [
             for (final need in BusinessNeeds.all)
               if (need.group == group &&
-                  need.features.any(
-                    (id) => shop.visibility.plan?.allowsFeature(id) ?? true,
-                  ) &&
+                  need.isOpenIn(shop.visibility.plan) &&
                   _matches(need))
                 need,
           ],

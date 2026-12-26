@@ -162,7 +162,7 @@ class _LogPageState extends State<LogPage> {
         selected: _kind == null,
         onSelected: (_) => setState(() => _kind = null),
       ),
-      for (final kind in LogKind.values)
+      for (final kind in LogKind.now)
         ChoiceChip(
           label: Text(kind.label),
           selected: kind == _kind,

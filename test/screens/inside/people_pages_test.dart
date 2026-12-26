@@ -9,6 +9,7 @@ import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/screens/home/home_sections.dart';
 import 'package:stock_management/services/last_opened.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/screens/about/about_screen.dart';
 import 'package:stock_management/screens/audit/audit_log_screen.dart';
@@ -178,7 +179,21 @@ void main() {
         (_) => const NotificationsScreen(),
         words: ['3 not read yet', 'Unread only', 'Today'],
       );
-      await _fits(tester, (_) => const NotificationSettingsScreen());
+      await _fits(
+        tester,
+        (_) => const NotificationSettingsScreen(),
+        words: ['Alert me about', 'How early to warn about expiry'],
+      );
+      // Switched off in super admin.
+      addTearDown(() => PlanCatalog.offFeatures = const {});
+      PlanCatalog.offFeatures = {'alerts'};
+      await _fits(
+        tester,
+        (_) => const NotificationSettingsScreen(),
+        words: ['The alerts are switched off for now.'],
+        then: () async => expect(find.text('Alert me about'), findsNothing),
+      );
+      PlanCatalog.offFeatures = const {};
       await _fits(
         tester,
         (_) => const AuditLogScreen(),
@@ -306,6 +321,29 @@ void main() {
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Product'));
       expect(find.text('Route'), findsNothing);
     });
+  });
+
+  group('one more shop', () {
+    // While new shops come in by invitation, as they do when nobody has said anything.
+    for (final (who, unknown, opened, asks) in [
+      ('the owner of this one', false, {'c1'}, false),
+      ('the owner, while nobody answers', true, {'c1'}, false),
+      ('a helper', false, <String>{}, true),
+    ]) {
+      testWidgets('$who is asked for an invitation: $asks', (tester) async {
+        final shop = PeopleShop();
+        shop.auth
+          ..opened = opened
+          ..whoseIsUnknown = unknown;
+        await shop.show(tester, const CompanySwitcherScreen(), width: 390);
+        await _tap(tester, find.text('Open one more shop'));
+        expect(find.text('Name of the shop'), findsOneWidget);
+        expect(
+          find.text('Your invitation'),
+          asks ? findsOneWidget : findsNothing,
+        );
+      });
+    }
   });
 
   group('search', () {

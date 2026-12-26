@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/theme.dart';
 import '../../config/routes.dart';
 import '../../models/product_model.dart';
@@ -45,7 +46,8 @@ class LowStockScreen extends StatelessWidget {
       iconColor: AppTheme.warning(context),
       title: 'Low stock',
       isLoading: productProvider.isLoadingAnalytics,
-      actions: lowStock.isEmpty
+      actions:
+          lowStock.isEmpty || !pageIsOpen(context, AppRoutes.purchaseOrders)
           ? null
           : [
               HeadActions([
@@ -102,14 +104,19 @@ void _open(BuildContext context, ProductModel product) => openRecord(
 );
 
 bool _canAdd(BuildContext context) =>
-    mayTakeGoodsIn(context.watch<AuthProvider>().currentUser);
+    mayTakeGoodsIn(context.watch<AuthProvider>().currentUser) &&
+    pageIsOpen(context, AppRoutes.stockIn);
+
+bool _canList(BuildContext context) =>
+    BuyRights.of(context).write &&
+    pageIsOpen(context, AppRoutes.purchaseOrders);
 
 List<RecordColumn<ProductModel>> _columns(
   BuildContext context,
   List<ProductModel> lowStock,
 ) {
   final canAdd = _canAdd(context);
-  final canList = BuyRights.of(context).write;
+  final canList = _canList(context);
   // How fast each goes says which of them cannot wait.
   final plan = shopPlan(context);
   return [
@@ -277,7 +284,7 @@ class _LowStockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = product.stockLevel.color(context);
     final canAdd = _canAdd(context);
-    final canList = BuyRights.of(context).write;
+    final canList = _canList(context);
     return RecordCard(
       leading: ProductAvatar.of(product),
       title: product.name,

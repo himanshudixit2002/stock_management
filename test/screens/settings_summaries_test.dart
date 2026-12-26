@@ -294,8 +294,21 @@ void main() {
           statusNote: '',
           loaded: false,
         ),
-        'What is in your plan',
+        'Every feature, and what it costs',
       );
+    });
+
+    test('names no plan while everything is free for everyone', () {
+      String says({required bool usable}) => planSummary(
+        planLabel: 'Starter',
+        usable: usable,
+        statusNote: 'stopped',
+        loaded: true,
+        free: true,
+      );
+      expect(says(usable: true), 'Everything is free, for everyone');
+      // Why a shop cannot be used is said all the same.
+      expect(says(usable: false), 'stopped');
     });
   });
 

@@ -15,6 +15,7 @@ import '../../providers/batch_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/goods_in_provider.dart';
 import '../../providers/khata_provider.dart';
+import '../../providers/pos_sync_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/return_provider.dart';
@@ -202,7 +203,13 @@ class _DayListCardState extends State<DayListCard> {
     _lookAtGoods(context);
     return dayList(
       [
-        if (vis.allowsId('stockIn') && goodsIn != null)
+        // They made them, so they may look at them.
+        if (vis.has(AppPermissions.createInvoices))
+          billsNotTaken(context.watch<PosSyncProvider?>()?.attentionCount ?? 0),
+        // Those that were begun, also while no new ones go in.
+        if (goodsIn != null &&
+            (vis.allowsId('stockIn') ||
+                !vis.isOpen('stockIn') && vis.mayUse('stockIn')))
           deliveriesToDo(
             goodsToDo(
               waiting: [
@@ -284,7 +291,10 @@ class _DayListCardState extends State<DayListCard> {
       ].map(
         (list) => [
           for (final task in list)
-            if (!_aside!.hides(task.id, now)) task,
+            if (!_aside!.hides(task.id, now) &&
+                // What is done on a page that is switched off cannot be done today.
+                pageIsOpen(context, task.route, arguments: task.arguments))
+              task,
         ],
       ),
     );

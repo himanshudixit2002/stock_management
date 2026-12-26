@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/screens/products/add_edit_product_screen.dart';
@@ -228,6 +229,59 @@ void main() {
           .single;
       expect(paint.code, '4006381333931');
       expect(paint.barcode.name, 'EAN 13');
+    });
+
+    // Nobody taps a button to read that the page behind it is closed.
+    testWidgets('has no button for what is switched off in super admin', (
+      tester,
+    ) async {
+      addTearDown(() => PlanCatalog.offFeatures = const {});
+      Future<Set<String>> shown(Set<String> off) async {
+        PlanCatalog.offFeatures = off;
+        await tester.pumpWidget(const SizedBox.shrink());
+        final app = ProductTestApp();
+        await app.pump(tester, ProductDetailScreen(product: _of(app, 'chai')));
+        final words = {
+          if (find.byKey(const Key('page-stock-in')).evaluate().isNotEmpty)
+            'came',
+          if (find.byKey(const Key('page-stock-out')).evaluate().isNotEmpty)
+            'went',
+        };
+        final more = find.byTooltip('More stock work');
+        if (more.evaluate().isEmpty) return words;
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        const all = [
+          'Count and correct',
+          'Send to another place',
+          'Damaged or lost',
+          'Keep for someone',
+        ];
+        words.addAll(all.where((w) => find.text(w).evaluate().isNotEmpty));
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        return words;
+      }
+
+      const everything = {
+        'came',
+        'went',
+        'Count and correct',
+        'Send to another place',
+        'Damaged or lost',
+        'Keep for someone',
+      };
+      expect(await shown(const {}), everything);
+      expect(
+        await shown({'damage', 'transfer'}),
+        {...everything}
+          ..removeAll(['Damaged or lost', 'Send to another place']),
+      );
+      expect(
+        await shown({'stockIn', 'adjust', 'hold'}),
+        {...everything}
+          ..removeAll(['came', 'Count and correct', 'Keep for someone']),
+      );
     });
 
     testWidgets('a delete that failed says so and stays', (tester) async {

@@ -71,7 +71,7 @@ void main() {
       'Look and home screen',
       'Alerts',
       'Lists and tools',
-      'Your plan',
+      'What you can use',
       'Help and about',
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);

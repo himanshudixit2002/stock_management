@@ -7,6 +7,7 @@ import '../../config/settings_catalog.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../providers/settings_provider.dart';
 
 /// Builds the visibility context the catalog reasons about, from the providers.
@@ -20,6 +21,8 @@ SettingsVisibilityContext settingsVisibilityContext(BuildContext context) {
   final user = context.watch<AuthProvider>().currentUser;
   final settings = context.watch<SettingsProvider>();
   final billing = context.watch<BillingSettingsProvider>();
+  // A feature that is switched off for all shops takes its settings along at once.
+  context.watch<PlatformNewsProvider?>();
 
   return SettingsVisibilityContext(
     permissions: user?.effectivePermissions ?? UserModel.defaultPermissions,

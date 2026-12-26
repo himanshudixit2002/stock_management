@@ -137,8 +137,15 @@ String planSummary({
   required bool usable,
   required String statusNote,
   required bool loaded,
+  bool free = false,
 }) {
-  if (!loaded) return 'What is in your plan';
+  if (!loaded) return 'Every feature, and what it costs';
+  // While everything is free for everyone the plan of a shop says nothing.
+  if (free) {
+    return usable || statusNote.trim().isEmpty
+        ? 'Everything is free, for everyone'
+        : statusNote.trim();
+  }
   // Some plans are called "MAX plan" and some just "Pro".
   final label = (planLabel.isEmpty ? 'Current' : planLabel).replaceFirst(
     RegExp(r'\s+plan$', caseSensitive: false),

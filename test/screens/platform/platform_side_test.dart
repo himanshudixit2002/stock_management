@@ -21,6 +21,8 @@ import 'package:stock_management/services/platform_api.dart';
 import 'package:stock_management/services/platform_news_service.dart';
 import 'package:stock_management/services/super_admin_service.dart';
 
+import '../../helpers/plans_count.dart';
+
 // What a shop sees of the people behind the app: closed pages, messages on Home,
 // answers on Help, and the way in for the one the platform belongs to.
 
@@ -283,6 +285,12 @@ void main() {
       tester,
     ) async {
       const plan = CompanyPlan(status: PlanStatus.pastDue);
+      // Not while everything is free: there is nothing to pay.
+      await pump(tester, const PlatformNotices(), plan: plan);
+      expect(find.text('Your plan is not paid'), findsNothing);
+
+      await db.doc('publicConfig/platform').set({'freeForAll': false});
+      addTearDown(() => PlanCatalog.freeForAll = true);
       await pump(tester, const PlatformNotices(), plan: plan);
       expect(find.text('Your plan is not paid'), findsOneWidget);
       await pump(
@@ -296,6 +304,7 @@ void main() {
   });
 
   group('what is said about a plan', () {
+    plansCount();
     final today = DateTime(2026, 12, 26, 10);
     String? title(CompanyPlan plan) =>
         PlatformNotices.aboutPlan(plan, now: today)?.title;

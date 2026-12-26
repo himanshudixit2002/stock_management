@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/goods_in.dart';
 import 'package:stock_management/models/landed_cost_model.dart';
 import 'package:stock_management/models/quotation_model.dart';
@@ -585,6 +586,32 @@ void main() {
           tester.getSize(find.byType(GoodsName).first).width,
           greaterThan(110),
           reason: look,
+        );
+      }
+    }
+  });
+
+  testWidgets('nobody is sent to make a customer while those are off', (
+    tester,
+  ) async {
+    addTearDown(() => PlanCatalog.offFeatures = const {});
+    for (final off in [
+      const <String>{},
+      {'customers'},
+    ]) {
+      PlanCatalog.offFeatures = off;
+      for (final page in const [
+        CreateSalesOrderScreen(),
+        CreateReturnScreen(),
+      ]) {
+        await show(tester, OrdersShop(), page);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(find.text('Asha Tea Stall'), findsWidgets, reason: '$page');
+        expect(
+          find.text('Add a customer'),
+          off.isEmpty ? findsOne : findsNothing,
+          reason: '$page, $off',
         );
       }
     }

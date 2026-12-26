@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/app_navigation.dart';
+import '../../../config/feature_visibility.dart';
 import '../../../config/routes.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/auth_provider.dart';
@@ -46,7 +47,9 @@ class KeptShortNotice extends StatelessWidget {
       unit: now.baseUnit,
     );
     if (short == null) return const SizedBox.shrink();
-    final sees = context.read<AuthProvider>().currentUser?.maySeeSlips ?? false;
+    final sees =
+        (context.read<AuthProvider>().currentUser?.maySeeSlips ?? false) &&
+        pageIsOpen(context, AppRoutes.stockHolds);
     return Padding(
       padding: padding,
       child: PosNotice(

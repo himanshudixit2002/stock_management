@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -82,6 +83,14 @@ class SuperAdminProvider extends ChangeNotifier {
   /// Companies whose counts could not be read. Their entry in [_stats] is a
   /// placeholder, not a measurement, and the UI renders it as "—".
   final Set<String> _statsFailed = {};
+
+  /// Companies that made something since they were counted.
+  final Set<String> _busy = {};
+  Timer? _countBusy;
+
+  /// A shop that makes one bill makes the next one soon. So its numbers wait for a
+  /// moment, and are then counted once.
+  static const Duration countPause = Duration(seconds: 10);
 
   /// Who is acting, for the audit trail. Null until [resolveSuperAdmin] runs.
   PlatformActor? _actor;
@@ -292,6 +301,9 @@ class SuperAdminProvider extends ChangeNotifier {
     _stats.clear();
     _statsFailed.clear();
     _statsInFlight.clear();
+    _busy.clear();
+    _countBusy?.cancel();
+    _countBusy = null;
   }
 
   void _forgetInside() {
@@ -314,6 +326,7 @@ class SuperAdminProvider extends ChangeNotifier {
 
     _companiesSubscription = _service.watchCompanies().listen(
       (companies) {
+        _noteBusy(companies);
         _companies = companies;
         _companiesKnown = true;
         _companiesError = null;
@@ -353,6 +366,62 @@ class SuperAdminProvider extends ChangeNotifier {
       // It brings nothing more, so the next console begins anew.
       onError: (Object _) => _levelSubscription = null,
     );
+  }
+
+  /// Looks which companies made something since the last time. So the numbers here go
+  /// along with the shops by themselves.
+  void _noteBusy(List<CompanyModel> now) {
+    final before = {for (final company in _companies) company.id: company};
+    countSoon([
+      for (final company in now)
+        if (before[company.id] case final was?
+            when !mapEquals(was.counts, company.counts))
+          company.id,
+    ]);
+  }
+
+  /// Counts these companies again in a moment, when they were counted before.
+  void countSoon(Iterable<String> companyIds) {
+    _busy.addAll(companyIds.where(_stats.containsKey));
+    if (_isShown && _busy.isNotEmpty) {
+      _countBusy ??= Timer(countPause, _countTheBusy);
+    }
+  }
+
+  bool _isShown = false;
+
+  /// The console is on the screen, or not any more. Nobody needs new numbers while
+  /// it is not. What was made meanwhile is counted when it is there again.
+  void showsConsole(bool shows) {
+    _isShown = shows;
+    if (shows) {
+      countSoon(const []);
+    } else {
+      _countBusy?.cancel();
+      _countBusy = null;
+    }
+  }
+
+  Future<void> _countTheBusy() async {
+    // What is made from here on is counted the next time.
+    _countBusy = null;
+    final ids = _busy.toList();
+    _busy.clear();
+    for (var i = 0; i < ids.length; i += _statsChunkSize) {
+      await Future.wait(ids.skip(i).take(_statsChunkSize).map(_countOnceMore));
+    }
+  }
+
+  /// Counts one company again. What was there stays until then, and also when it does
+  /// not work.
+  Future<void> _countOnceMore(String companyId) async {
+    try {
+      final stats = await _service.companyStats(companyId);
+      if (companyById(companyId) == null) return;
+      _stats[companyId] = stats;
+      _statsFailed.remove(companyId);
+      notifyListeners();
+    } catch (_) {}
   }
 
   /// Loads counts for one company, once. Safe to call from a build method.
@@ -407,8 +476,8 @@ class SuperAdminProvider extends ChangeNotifier {
     'Could not change the plan.',
   );
 
-  /// Opens (true), locks (false) or leaves to the plan (null) features of one
-  /// company.
+  /// Switches features of one company on (true) or off (false), or lets them go along
+  /// with all shops (null).
   Future<bool> setFeatures(CompanyModel company, Map<String, bool?> changes) =>
       change(
         (actor) => _service.setFeatures(
@@ -418,6 +487,16 @@ class SuperAdminProvider extends ChangeNotifier {
         ),
         'Could not change the features.',
       );
+
+  /// Switches features on or off for all shops. In the log they are called [name].
+  Future<bool> setFeaturesForAll(
+    Map<String, bool> changes, {
+    required String name,
+  }) => change(
+    (actor) =>
+        _service.setFeaturesForAll(actor: actor, changes: changes, name: name),
+    'Could not change the features.',
+  );
 
   Future<bool> setStatus(
     CompanyModel company,
@@ -606,6 +685,7 @@ class SuperAdminProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _countBusy?.cancel();
     _companiesSubscription?.cancel();
     _levelSubscription?.cancel();
     _doorSubscription?.cancel();

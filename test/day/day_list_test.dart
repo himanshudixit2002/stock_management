@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/day_closing_model.dart';
 import 'package:stock_management/models/goods_draft.dart';
 import 'package:stock_management/models/goods_in.dart';
@@ -14,6 +15,7 @@ import 'package:stock_management/models/register_session_model.dart';
 import 'package:stock_management/models/stock_hold_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
 import 'package:stock_management/models/transfer_order_model.dart';
+import 'package:stock_management/providers/pos_sync_provider.dart';
 import 'package:stock_management/screens/day/widgets/shop_front.dart';
 import 'package:stock_management/screens/home/day_list_card.dart';
 import 'package:stock_management/screens/home/today_card.dart';
@@ -432,6 +434,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('last day for Sharma ji'), findsOneWidget);
       expect(find.textContaining('lies here'), findsNothing);
+    });
+
+    // Only this phone knows of it, so nobody else will ever ask.
+    testWidgets('a bill that the server did not take stands here, also when '
+        'the counter is switched off', (tester) async {
+      addTearDown(() => PlanCatalog.offFeatures = const {});
+      final sold = DayShop.bill('b1', 90, on: DayShop.at(9));
+      WaitingSale sale(String error) =>
+          WaitingSale(id: 'b1', invoice: sold, reference: 'OFF', error: error);
+      final day = shop()..waiting = [sale('')];
+      await day.show(tester, card, now: _morning);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('could not be saved'), findsNothing);
+      for (final off in [
+        const <String>{},
+        {'fastPos'},
+      ]) {
+        PlanCatalog.offFeatures = off;
+        day.waiting = [sale('Not enough in stock.')];
+        await day.show(tester, card, now: _morning);
+        await tester.pumpAndSettle();
+        final line = find.text('A bill from the counter could not be saved');
+        expect(line, findsOneWidget, reason: '$off');
+        await tester.tap(find.text('Look'));
+        await tester.pumpAndSettle();
+        expect(day.opened.last.$1, AppRoutes.fastPos);
+      }
+    });
+
+    testWidgets('what leads to a page that is switched off is not here', (
+      tester,
+    ) async {
+      addTearDown(() => PlanCatalog.offFeatures = const {});
+      final day = shop();
+      await day.show(tester, card, now: _morning);
+      await tester.pumpAndSettle();
+      final lines = find.byType(TextButton).evaluate().length;
+      PlanCatalog.offFeatures = {'purchaseOrders', 'registerSessions'};
+      await day.show(tester, card, now: _morning);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextButton).evaluate().length, lessThan(lines));
+      expect(find.textContaining('Gupta Traders'), findsNothing);
+      expect(find.textContaining('Ramesh'), findsOneWidget);
     });
 
     testWidgets('a helper sees no line about money', (tester) async {

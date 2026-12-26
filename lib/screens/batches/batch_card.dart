@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/batch_model.dart';
 import '../../models/product_model.dart';
@@ -283,6 +285,7 @@ bool mayGoBack(BuildContext context, BatchModel batch) {
       product.sellableQuantity > 0 &&
       (batch.isOver || batch.endsSoon) &&
       BackRights.of(context).lay &&
+      pageIsOpen(context, AppRoutes.returns) &&
       context.read<SettingsProvider>().vendorsEnabled;
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -82,7 +83,8 @@ class _PlacesViewState extends State<PlacesView> {
         false;
     final mayManage = PlaceActions.allowed(context);
     final mayBring =
-        context.watch<AuthProvider>().currentUser?.mayPackParcels ?? false;
+        (context.watch<AuthProvider>().currentUser?.mayPackParcels ?? false) &&
+        pageIsOpen(context, AppRoutes.bringGoods);
     final places = settings.locations;
     final closed = ClosedPlaceView.toShow(settings);
     final shut = closed.where((c) => c.name == _chosen).firstOrNull;

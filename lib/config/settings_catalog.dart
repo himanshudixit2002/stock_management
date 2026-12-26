@@ -177,6 +177,7 @@ enum SettingsPlatform { any, webOnly, nativeOnly }
 class SettingsVisibility {
   const SettingsVisibility({
     this.featureId,
+    this.alsoOpen = const [],
     this.permissionAny = const [],
     this.permissionAll = const [],
     this.gates = const <HomeActionFeatureGate>[],
@@ -186,6 +187,10 @@ class SettingsVisibility {
   /// Delegate the whole decision to [FeatureMap.isVisible]. Set implicitly for
   /// a [FeatureTarget], so those leaves declare no permissions at all.
   final String? featureId;
+
+  /// Features that must not be switched off in super admin either. Whether the shop
+  /// itself has put them away does not matter.
+  final List<String> alsoOpen;
 
   /// Any one of these permissions is enough.
   final List<String> permissionAny;
@@ -258,6 +263,15 @@ bool isSettingVisible(SettingsLeaf leaf, SettingsVisibilityContext ctx) {
     if (!visible) return false;
   }
 
+  if (ctx.plan case final plan?) {
+    // A row that leads to a page of a feature goes with it.
+    final page = destination is RouteTarget
+        ? FeatureMap.ofRoute(destination.route)
+        : null;
+    if (![...v.alsoOpen, ?page].every((id) => FeatureMap.isInPlan(id, plan))) {
+      return false;
+    }
+  }
   for (final key in v.permissionAll) {
     if (!ctx.has(key)) return false;
   }
@@ -415,9 +429,9 @@ class SettingsCatalog {
     SettingsCategory(
       id: SettingsCategoryId.plan,
       group: SettingsHubGroup.more,
-      title: 'Your plan',
-      subtitle: 'What your plan includes',
-      icon: Icons.workspace_premium_rounded,
+      title: 'What you can use',
+      subtitle: 'Every feature, and what it costs',
+      icon: Icons.redeem_rounded,
       accent: AppTheme.infoColor,
       route: AppRoutes.planFeatures,
       sortOrder: 9,
@@ -426,7 +440,7 @@ class SettingsCatalog {
       id: SettingsCategoryId.help,
       group: SettingsHubGroup.more,
       title: 'Help and about',
-      subtitle: 'Ask Chiku, policies and app version',
+      subtitle: 'Ask how it works, policies and app version',
       icon: Icons.help_outline_rounded,
       accent: AppTheme.cyanColor,
       route: AppRoutes.settingsHelp,
@@ -570,7 +584,10 @@ class SettingsCatalog {
         AppRoutes.notificationSettings,
         'notifications.delivery',
       ),
-      visibility: SettingsVisibility(platform: SettingsPlatform.nativeOnly),
+      visibility: SettingsVisibility(
+        featureId: 'alerts',
+        platform: SettingsPlatform.nativeOnly,
+      ),
     ),
     SettingsLeaf(
       id: 'notifications.evening',
@@ -593,7 +610,11 @@ class SettingsCatalog {
         AppRoutes.notificationSettings,
         'notifications.delivery',
       ),
-      visibility: SettingsVisibility(platform: SettingsPlatform.nativeOnly),
+      visibility: SettingsVisibility(
+        featureId: 'closeDay',
+        alsoOpen: ['eveningMessage'],
+        platform: SettingsPlatform.nativeOnly,
+      ),
     ),
     SettingsLeaf(
       id: 'notifications.types',
@@ -615,6 +636,7 @@ class SettingsCatalog {
         AppRoutes.notificationSettings,
         'notifications.types',
       ),
+      visibility: SettingsVisibility(featureId: 'alerts'),
       sortOrder: 1,
     ),
     SettingsLeaf(
@@ -629,6 +651,10 @@ class SettingsCatalog {
       destination: InlineTarget(
         AppRoutes.notificationSettings,
         'notifications.expiry',
+      ),
+      visibility: SettingsVisibility(
+        featureId: 'alerts',
+        alsoOpen: ['expiryAlerts'],
       ),
       sortOrder: 2,
     ),
@@ -1223,6 +1249,7 @@ class SettingsCatalog {
       destination: RouteTarget(AppRoutes.setupGuide),
       // Setup saves workspace settings.
       visibility: SettingsVisibility(
+        featureId: 'setupGuide',
         permissionAll: [AppPermissions.manageCompanySettings],
       ),
       sortOrder: 7,
@@ -1232,11 +1259,22 @@ class SettingsCatalog {
     SettingsLeaf(
       id: 'plan.features',
       category: SettingsCategoryId.plan,
-      group: 'Plan',
-      title: 'Plan & features',
-      subtitle: 'What is in your plan and what is locked',
-      keywords: ['plan', 'tier', 'upgrade', 'subscription', 'limits', 'quota'],
-      icon: Icons.workspace_premium_rounded,
+      group: 'Features',
+      title: 'What you can use',
+      subtitle: 'Every feature, and what it costs',
+      keywords: [
+        'plan',
+        'tier',
+        'upgrade',
+        'subscription',
+        'limits',
+        'quota',
+        'free',
+        'price',
+        'cost',
+        'features',
+      ],
+      icon: Icons.redeem_rounded,
       accent: AppTheme.infoColor,
       destination: RouteTarget(AppRoutes.planFeatures),
       // The plan is the owner's business; a member cannot change it, and the
@@ -1252,7 +1290,7 @@ class SettingsCatalog {
       category: SettingsCategoryId.help,
       group: 'Help',
       title: 'Help & support',
-      subtitle: 'Ask Chiku, or write to us',
+      subtitle: 'Ask how it works, or write to us',
       keywords: [
         'help', 'support', 'faq', 'guide', 'how to', 'contact', 'chiku', //
       ],

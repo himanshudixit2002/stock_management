@@ -59,13 +59,13 @@ class _MessagesPageState extends State<MessagesPage>
       title: 'Messages',
       subtitle: 'What shops write to you, and you to them',
       button: mayChange
-          ? FloatingActionButton(
-              tooltip: 'Write to shops',
+          ? FloatingActionButton.extended(
               onPressed: () async {
                 final sent = await showAnnouncementForm(context);
                 if (sent && mounted) _tabs.animateTo(1);
               },
-              child: const Icon(Icons.campaign_rounded),
+              icon: const Icon(Icons.campaign_rounded),
+              label: const Text('Write to shops'),
             )
           : null,
       bottom: TabBar(
@@ -427,6 +427,8 @@ class _ToShops extends StatelessWidget {
               : data.companyName(message.companyId)
         : message.planIds.isEmpty
         ? 'All shops'
+        : PlanCatalog.freeForAll
+        ? 'Some shops'
         : 'Shops on ${[for (final id in message.planIds) PlanCatalog.byId(id).label].join(', ')}';
     return message.ownersOnly ? '$who, only owners and admins' : who;
   }
@@ -479,7 +481,7 @@ class _ToShops extends StatelessWidget {
         emptyIcon: Icons.campaign_rounded,
         emptyTitle: 'No message yet',
         emptySubtitle:
-            'Tell all shops something new, or one shop that its plan ends.',
+            'Tell all shops something new, or one shop what it should know.',
         child: ConsolePageList(
           children: [
             const SizedBox(height: 4),

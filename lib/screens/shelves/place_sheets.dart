@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -331,6 +332,10 @@ class _ClosePlaceSheetState extends State<ClosePlaceSheet> {
     navigator.pushNamed(route, arguments: arguments);
   }
 
+  /// To a page with all of them, when it is not switched off.
+  VoidCallback? _lookAtAll(String route) =>
+      pageIsOpen(context, route) ? () => _look(route) : null;
+
   PlaceInUse _use(BuildContext context) => PlaceInUse.of(
     widget.place,
     to: _to,
@@ -449,9 +454,12 @@ class _ClosePlaceSheetState extends State<ClosePlaceSheet> {
                             'there. Tell whoever carries them: they go to $_to '
                             'now.',
                   button: 'Look',
-                  onTap: () => use.coming.length == 1
-                      ? _look(AppRoutes.transferOrderDetail, use.coming.single)
-                      : _look(AppRoutes.transferOrders),
+                  onTap: use.coming.length == 1
+                      ? () => _look(
+                          AppRoutes.transferOrderDetail,
+                          use.coming.single,
+                        )
+                      : _lookAtAll(AppRoutes.transferOrders),
                 ),
               if (use.packed.isNotEmpty)
                 _Going(
@@ -459,9 +467,12 @@ class _ClosePlaceSheetState extends State<ClosePlaceSheet> {
                   picture: const ToyView('box', height: 34),
                   words: _packed ?? _packedSaid(use.packed),
                   button: 'Look',
-                  onTap: () => use.packed.length == 1
-                      ? _look(AppRoutes.transferOrderDetail, use.packed.single)
-                      : _look(AppRoutes.transferOrders),
+                  onTap: use.packed.length == 1
+                      ? () => _look(
+                          AppRoutes.transferOrderDetail,
+                          use.packed.single,
+                        )
+                      : _lookAtAll(AppRoutes.transferOrders),
                 ),
               if (kept.isNotEmpty)
                 _Going(
@@ -476,7 +487,7 @@ class _ClosePlaceSheetState extends State<ClosePlaceSheet> {
                             '${kept.length} slips. The bundles go to $_to too, '
                             'with their slips.',
                   button: 'Look',
-                  onTap: () => _look(AppRoutes.stockHolds),
+                  onTap: _lookAtAll(AppRoutes.stockHolds),
                 ),
               _why(context, _problem),
               const SizedBox(height: 18),
@@ -517,7 +528,9 @@ class _Going extends StatelessWidget {
   final Widget picture;
   final String words;
   final String button;
-  final VoidCallback onTap;
+
+  /// Null while the page behind it is switched off.
+  final VoidCallback? onTap;
 
   /// It has to be done before the place can close.
   final bool stops;
@@ -552,7 +565,8 @@ class _Going extends StatelessWidget {
                 ),
               ),
             ),
-            TextButton(onPressed: onTap, child: Text(button)),
+            if (onTap != null)
+              TextButton(onPressed: onTap, child: Text(button)),
           ],
         ),
       ),

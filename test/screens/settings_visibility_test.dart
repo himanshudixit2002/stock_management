@@ -4,6 +4,8 @@ import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/settings_catalog.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 
+import '../helpers/plans_count.dart';
+
 SettingsVisibilityContext _ctx({
   Map<String, bool> permissions = const {},
   FeatureGateState gates = const FeatureGateState(
@@ -156,6 +158,8 @@ void main() {
   });
 
   group('plan tier', () {
+    plansCount();
+
     test('a locked feature stays hidden even with the permission', () {
       PlanCatalog.hydrate(const [
         PlanDefinition(

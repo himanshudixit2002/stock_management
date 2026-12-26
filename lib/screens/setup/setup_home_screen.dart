@@ -468,10 +468,13 @@ class _Everything extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = shop.needs.active;
-    final off = BusinessNeeds.all.where((n) => !active.contains(n.id)).length;
-    final shown =
-        BusinessNeeds.all.where((n) => !active.contains(n.id)).firstOrNull ??
-        BusinessNeeds.all.first;
+    final more = [
+      for (final need in BusinessNeeds.all)
+        if (!active.contains(need.id) && need.isOpenIn(shop.visibility.plan))
+          need,
+    ];
+    final off = more.length;
+    final shown = more.firstOrNull ?? BusinessNeeds.all.first;
     return GlassPanel(
       useContentVariant: true,
       padding: EdgeInsets.zero,

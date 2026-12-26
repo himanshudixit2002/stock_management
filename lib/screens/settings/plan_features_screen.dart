@@ -5,12 +5,14 @@ import '../../utils/responsive.dart';
 import '../../utils/currency.dart';
 import '../../config/feature_access.dart';
 import '../../config/feature_map.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/company_plan_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/plan_catalog_provider.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -52,6 +54,9 @@ class PlanFeaturesScreen extends StatelessWidget {
     // Watched so a tier the platform admin re-prices or re-caps is reflected
     // here without the tenant restarting the app.
     context.watch<PlanCatalogProvider>();
+    final free =
+        context.watch<PlatformNewsProvider?>()?.config.freeForAll ??
+        PlanCatalog.freeForAll;
     final plan = settings.plan;
     final productCount = context.select<ProductProvider, int>(
       (p) => p.totalProducts,
@@ -65,16 +70,21 @@ class PlanFeaturesScreen extends StatelessWidget {
       hiddenFeatures: settings.hiddenFeatures,
     );
 
-    // Every catalogued feature, grouped by category in the app's own order.
+    // Every catalogued feature, grouped by category in the app's own order. What we have
+    // switched off is not among them: nobody in the shop can do anything about it.
+    final there = [
+      for (final entry in FeatureMap.all)
+        if (!FeatureMap.isSwitchedOff(entry.id, plan)) entry,
+    ];
     final grouped = <FeatureCategory, List<FeatureEntry>>{};
-    for (final entry in FeatureMap.all) {
+    for (final entry in there) {
       grouped.putIfAbsent(entry.category, () => []).add(entry);
     }
     for (final list in grouped.values) {
       list.sort((a, b) => a.label.compareTo(b.label));
     }
 
-    final available = FeatureMap.all
+    final available = there
         .where(
           (e) =>
               resolveFeatureAccess(e, permissions, gates, plan: plan) ==
@@ -82,14 +92,16 @@ class PlanFeaturesScreen extends StatelessWidget {
         )
         .length;
 
-    final card = _PlanCard(
-      plan: plan,
-      productCount: productCount,
-      available: available,
-      total: FeatureMap.all.length,
-    );
+    final card = free
+        ? _FreeCard(plan: plan, available: available, total: there.length)
+        : _PlanCard(
+            plan: plan,
+            productCount: productCount,
+            available: available,
+            total: there.length,
+          );
     final features = [
-      Text('What you can use', style: Theme.of(context).textTheme.titleLarge),
+      Text('One by one', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 2),
       Text(
         'Tap a line to see what is in it.',
@@ -125,10 +137,10 @@ class PlanFeaturesScreen extends StatelessWidget {
     return PageScaffold(
       maxWidth: settingsWidth,
       appBar: AppBar(
-        title: const AppBarTitleRow(
-          icon: Icons.workspace_premium_rounded,
+        title: AppBarTitleRow(
+          icon: free ? Icons.redeem_rounded : Icons.workspace_premium_rounded,
           color: AppTheme.infoColor,
-          title: 'Your plan',
+          title: free ? 'What you can use' : 'Your plan',
         ),
       ),
       body: SafeArea(
@@ -138,6 +150,100 @@ class PlanFeaturesScreen extends StatelessWidget {
           main: features,
           side: [card],
           narrow: [card, const SizedBox(height: 22), ...features],
+        ),
+      ),
+    );
+  }
+}
+
+/// While everything is free for everyone: that it is, and what is in it. No plan
+/// and no price, because none counts.
+class _FreeCard extends StatelessWidget {
+  const _FreeCard({
+    required this.plan,
+    required this.available,
+    required this.total,
+  });
+
+  final CompanyPlan plan;
+  final int available;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    const soft = TextStyle(
+      fontSize: 14,
+      height: 1.45,
+      color: AppTheme.onGradientMuted,
+    );
+    // What was agreed with this one shop still holds, so it is said.
+    final limits = plan.effectiveLimits;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.peacock,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Everything here is free.',
+                        style: AppTheme.display(24, color: AppTheme.onGradient),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'For everyone, and no card is asked for. If that '
+                        'changes one day, we tell you before.',
+                        style: soft,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const ToyElephant(width: 104),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Divider(color: Colors.white.withValues(alpha: 0.2)),
+            const SizedBox(height: 16),
+            _MiniStat(
+              label: available == total
+                  ? 'features, and you can use them all'
+                  : 'features you can use now. The others are free too, but '
+                        'switched off in your shop',
+              value: available == total ? '$total' : '$available of $total',
+            ),
+            // They are free as well. So here is the way to them.
+            if (available < total) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.onGradient,
+                  backgroundColor: AppTheme.peacockDeep,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                ),
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.settingsFeatures),
+                icon: const Icon(Icons.toggle_on_rounded, size: 22),
+                label: const Text('Switch more on'),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(
+              limits.isEmpty
+                  ? 'No limit on products, orders, bills or people.'
+                  : 'Your shop can have at most ${PlanLimitKeys.together(limits)}.',
+              style: soft,
+            ),
+          ],
         ),
       ),
     );
@@ -267,7 +373,7 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 14),
             if (plan.effectiveLimits.isEmpty)
               const Text(
-                'No limits on products, orders, invoices, users or AI.',
+                'No limits on products, orders, bills or people.',
                 style: soft,
               )
             else
@@ -410,6 +516,8 @@ class _FeatureRow extends StatelessWidget {
         offGate.isEmpty
             ? 'Switched off in What the app shows'
             : '$offGate is switched off for this business',
+      // Those are not in the list. It is here for one that goes this very moment.
+      FeatureAccess.switchedOff => 'Switched off for now',
       FeatureAccess.needsPlan =>
         'Not in your plan. Ask support to upgrade this business',
     };

@@ -9,10 +9,9 @@ import 'member_removal_service.dart';
 import 'membership_access.dart';
 import 'people_service.dart';
 import 'platform_api.dart';
-import 'platform_news_service.dart';
-import 'promo_service.dart';
 import 'rag_api_service.dart';
 import 'shop_code_service.dart';
+import 'shop_opening.dart';
 import 'side_accounts.dart';
 import '../models/role_model.dart';
 import '../utils/parse_helpers.dart';
@@ -25,6 +24,7 @@ class AuthService {
   late final MemberRemovalService _members = MemberRemovalService(
     firestore: _firestore,
   );
+  late final ShopOpening _opening = ShopOpening(firestore: _firestore);
 
   User? get currentUser => _auth.currentUser;
 
@@ -216,41 +216,6 @@ class AuthService {
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// The plan map a brand-new workspace is created with: what the platform
-  /// gives new companies today, which is MAX until it says something else. The
-  /// security rules let nobody write another one.
-  ///
-  /// Throws, in words for whoever is there, when nobody can sign up right now.
-  /// That has to be known before an account is made: without a company it was of
-  /// no use, and its email was taken.
-  ///
-  /// The note names the founding-member offer while that is running. Its cap is
-  /// advisory — nothing counts signups atomically — so passing it only changes
-  /// the note, never the tier. Best-effort: a promo read must never be able to
-  /// fail a registration.
-  Future<Map<String, dynamic>> _signupPlan() async {
-    final platform = await PlatformNewsService(
-      firestore: _firestore,
-    ).fetchConfig();
-    if (!platform.signupsOpen) {
-      throw Exception(
-        platform.signupsNote.isEmpty
-            ? 'New shops cannot be opened right now. Please try again later.'
-            : platform.signupsNote,
-      );
-    }
-    var note = '';
-    try {
-      final promo = await PromoService().fetch();
-      if (promo != null && promo.enabled && !promo.isFull) {
-        note = 'One of the first ${promo.capCount} businesses';
-      }
-    } catch (_) {
-      // No promo, or unreadable: fall through to a plain MAX grant.
-    }
-    return platform.startingPlan(note: note).toMap();
-  }
-
   /// The settings a workspace starts with. Everything else falls back to its
   /// default when absent.
   ///
@@ -272,116 +237,106 @@ class AuthService {
 
   /// Register a new admin user: creates Firebase Auth account, a company doc,
   /// seeds default roles, and creates a user doc with the Owner role.
+  ///
+  /// [invitation] is what they typed or brought along in a link. It is needed while
+  /// new shops come in by invitation only.
   Future<UserModel?> register({
     required String name,
     required String email,
     required String password,
     required String companyName,
     required String phone,
+    String invitation = '',
   }) async {
+    // Signup may omit name / business name / phone. Fill stable defaults so
+    // the company and user docs stay valid for older readers.
+    final resolvedName = signupDisplayName(email: email, name: name);
+    final resolvedCompany = signupCompanyName(companyName);
+    final resolvedPhone = phone.trim();
+    final start = await _opening.start(invitation: invitation);
+
+    final UserCredential result = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    final account = result.user;
+    if (account == null) return null;
+
+    final company = _firestore.collection('companies').doc();
+    final userModel = UserModel(
+      uid: account.uid,
+      name: resolvedName,
+      email: email,
+      role: 'admin',
+      roleId: RoleModel.ownerRoleId,
+      companyId: company.id,
+      companyName: resolvedCompany,
+      phone: resolvedPhone,
+      createdAt: DateTime.now(),
+      // The per-user permissions map is for OVERRIDES. Omitting it makes
+      // UserModel fall back to defaultPermissions, which writes a populated
+      // map — and a self-created user doc may not carry permission grants,
+      // so the write is rejected. An owner needs no overrides anyway:
+      // effectivePermissions returns allTrue() for an admin, and the owner
+      // role doc carries the rest.
+      permissions: const {},
+      companyMemberships: [
+        CompanyMembership(
+          companyId: company.id,
+          companyName: resolvedCompany,
+          role: 'admin',
+          roleId: RoleModel.ownerRoleId,
+        ),
+      ],
+    );
     try {
-      // Signup may omit name / business name / phone. Fill stable defaults so
-      // the company and user docs stay valid for older readers.
-      final resolvedName = signupDisplayName(email: email, name: name);
-      final resolvedCompany = signupCompanyName(companyName);
-      final resolvedPhone = phone.trim();
-      final plan = await _signupPlan();
-
-      final UserCredential result = await _auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      if (result.user != null) {
-        final companyDoc = await _firestore.collection('companies').add({
+      await _opening.open(
+        company: company,
+        shop: {
           'companyName': resolvedCompany,
           'phone': resolvedPhone,
-          'adminUid': result.user!.uid,
+          'adminUid': account.uid,
           'createdAt': Timestamp.now(),
-          'plan': plan,
           'settings': newWorkspaceSettings(),
-        });
-
-        // Best effort. The code only matters for inviting people, and the
-        // company switcher allocates one on demand via
-        // ensurePermanentJoinCodeForCompany. Failing signup over it stranded
-        // the account: the company existed, the user doc did not, and the
-        // email could not be reused.
-        try {
-          await _allocatePermanentJoinCode(companyDoc.id, resolvedCompany);
-        } catch (_) {}
-
-        final membership = CompanyMembership(
-          companyId: companyDoc.id,
-          companyName: resolvedCompany,
-          role: 'admin',
-          roleId: RoleModel.ownerRoleId,
-        );
-
-        final userModel = UserModel(
-          uid: result.user!.uid,
-          name: resolvedName,
-          email: email,
-          role: 'admin',
-          roleId: RoleModel.ownerRoleId,
-          companyId: companyDoc.id,
-          companyName: resolvedCompany,
-          phone: resolvedPhone,
-          createdAt: DateTime.now(),
-          // The per-user permissions map is for OVERRIDES. Omitting it makes
-          // UserModel fall back to defaultPermissions, which writes a populated
-          // map — and a self-created user doc may not carry permission grants,
-          // so the write is rejected and signup dies after the company exists.
-          // An owner needs no overrides anyway: effectivePermissions returns
-          // allTrue() for an admin, and the owner role doc carries the rest.
-          permissions: const {},
-          companyMemberships: [membership],
-        );
-
-        // The user doc is what makes the account usable: without it
-        // getUserData returns null, the app treats the session as signed out,
-        // and the email cannot be re-registered. If it fails, take the empty
-        // company back down so a retry starts clean instead of accumulating
-        // orphans.
-        try {
-          await _firestore
-              .collection('users')
-              .doc(result.user!.uid)
-              .set(userModel.toMap());
-        } catch (e) {
-          try {
-            // The rules let a company go only once its owner's role is there:
-            // that stays behind, and the id is not given out again.
-            await _seedDefaultRoles(companyDoc.id);
-            await _firestore
-                .collection('companies')
-                .doc(companyDoc.id)
-                .delete();
-          } catch (_) {}
-          rethrow;
-        }
-
-        await _ensureMemberDoc(
-          companyId: companyDoc.id,
-          uid: result.user!.uid,
-          role: 'admin',
-          roleId: RoleModel.ownerRoleId,
-          email: email,
-          name: resolvedName,
-        );
-
-        // Roles are seeded last and are recoverable, so a failure here must
-        // not strand the account either.
-        try {
-          await _seedDefaultRoles(companyDoc.id);
-        } catch (_) {}
-
-        return userModel;
-      }
-      return null;
+        },
+        start: start,
+        uid: account.uid,
+        person: userModel.toMap(),
+      );
     } catch (e) {
+      // An account without a shop is of no use, and its email would be taken when
+      // they try again.
+      if (ShopOpening.wasRefused(e)) {
+        try {
+          await account.delete();
+        } catch (_) {}
+      }
       rethrow;
     }
+
+    // Best effort. The code only matters for inviting people, and the
+    // company switcher allocates one on demand via
+    // ensurePermanentJoinCodeForCompany.
+    try {
+      await _allocatePermanentJoinCode(company.id, resolvedCompany);
+    } catch (_) {}
+
+    await _ensureMemberDoc(
+      companyId: company.id,
+      uid: account.uid,
+      role: 'admin',
+      roleId: RoleModel.ownerRoleId,
+      email: email,
+      name: resolvedName,
+    );
+
+    // Roles are seeded last and are recoverable, so a failure here must
+    // not strand the account either.
+    try {
+      await _seedDefaultRoles(company.id);
+    } catch (_) {}
+
+    return userModel;
   }
 
   /// Makes sure it is the owner who holds the phone, not a helper who found it
@@ -875,21 +830,30 @@ class AuthService {
     return _members.wasRemovedFrom(companyId: companyId, uid: uid);
   }
 
+  /// One more shop for somebody who has an account. Who has no shop of their own
+  /// here yet needs an [invitation] while new ones come in by invitation only.
   Future<CompanyMembership> createNewCompany({
     required String uid,
     required String companyName,
+    String invitation = '',
   }) async {
-    final plan = await _signupPlan();
-    final companyDoc = await _firestore.collection('companies').add({
-      'companyName': companyName,
-      'adminUid': uid,
-      'createdAt': Timestamp.now(),
-      'plan': plan,
-      'settings': newWorkspaceSettings(),
-    });
-
-    await _seedDefaultRoles(companyDoc.id);
-    await _allocatePermanentJoinCode(companyDoc.id, companyName);
+    final start = await _opening.start(invitation: invitation, uid: uid);
+    final begun = start.begun;
+    final companyDoc = _firestore.collection('companies').doc(begun?.id);
+    if (begun == null) {
+      await _opening.open(
+        company: companyDoc,
+        shop: {
+          'companyName': companyName,
+          'adminUid': uid,
+          'createdAt': Timestamp.now(),
+          'settings': newWorkspaceSettings(),
+        },
+        start: start,
+      );
+    } else {
+      companyName = begun.name;
+    }
 
     final membership = CompanyMembership(
       companyId: companyDoc.id,
@@ -954,6 +918,19 @@ class AuthService {
         ..._pinLegacyOverrides(data),
       });
     }
+
+    // Last, as at a sign-up, and it may fail: the shop is theirs by now, and both are
+    // made later when they are missing. Before their own record was written, a line that
+    // dropped here left somebody without a shop and with an invitation that was used.
+    try {
+      await ensureRolesSeeded(companyDoc.id);
+    } catch (_) {}
+    try {
+      await ensurePermanentJoinCodeForCompany(
+        companyId: companyDoc.id,
+        uid: uid,
+      );
+    } catch (_) {}
 
     RagApiService.clearSession();
     return membership;

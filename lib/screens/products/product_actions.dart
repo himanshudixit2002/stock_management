@@ -54,11 +54,13 @@ class ProductRights {
       add: can(AppPermissions.addProducts),
       edit: can(AppPermissions.editProducts),
       delete: can(AppPermissions.deleteProducts),
-      stock: QuickStockMode.allowed(user).isNotEmpty,
+      stock: QuickStockMode.allowed(context).isNotEmpty,
       prices: settings.pricingEnabled,
       costs: settings.pricingEnabled && (user?.seesCosts ?? false),
       labels: FeatureVisibility.watch(context).allowsId('labelPrint'),
-      bulk: can(AppPermissions.bulkEdit),
+      bulk:
+          can(AppPermissions.bulkEdit) &&
+          pageIsOpen(context, AppRoutes.bulkEdit),
     );
   }
 

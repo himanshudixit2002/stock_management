@@ -9,8 +9,10 @@ import '../../../models/company_plan_model.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/desk.dart';
+import '../../../utils/person_key.dart';
 import '../../../widgets/app_list_row.dart';
 import '../../../widgets/brand/toy_block.dart';
+import '../../../widgets/record_card.dart';
 import '../announcement_form.dart';
 import '../company_filters.dart';
 import '../console_data.dart';
@@ -19,8 +21,8 @@ import '../console_scope.dart';
 import '../console_widgets.dart';
 import 'company_actions.dart';
 import 'company_data.dart';
+import 'company_features.dart';
 import 'company_people.dart';
-import 'company_plan.dart';
 import 'company_records.dart';
 import 'company_settings.dart';
 
@@ -52,12 +54,26 @@ class _CompanyPageState extends State<CompanyPage>
     vsync: this,
   );
 
+  CompanyStats? _counted;
+
+  /// It made something, and was counted again. So what it has is counted here as well.
+  void _onAdmin() {
+    final now = _console.admin.statsFor(widget.companyId);
+    final before = _counted;
+    _counted = now;
+    if (before != null && now != null && !identical(before, now)) {
+      unawaited(_data.counts.again());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _console.admin.addListener(_onAdmin);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _console.people.start();
+      _console.invitations.start();
       unawaited(_console.admin.loadStats(widget.companyId));
       unawaited(_data.counts.start());
     });
@@ -65,6 +81,7 @@ class _CompanyPageState extends State<CompanyPage>
 
   @override
   void dispose() {
+    _console.admin.removeListener(_onAdmin);
     _tabs.dispose();
     _data.dispose();
     super.dispose();
@@ -142,7 +159,10 @@ class _CompanyPageState extends State<CompanyPage>
                 onShow: _show,
               ),
               CompanyTab.people => CompanyPeople(company: company, data: _data),
-              CompanyTab.plan => CompanyPlanTab(company: company, data: _data),
+              CompanyTab.features => CompanyFeaturesTab(
+                company: company,
+                data: _data,
+              ),
               CompanyTab.settings => CompanySettingsTab(
                 company: company,
                 data: _data,
@@ -262,12 +282,12 @@ class _Overview extends StatelessWidget {
                   'and nobody said which plan comes after it.',
             _ => null,
           }
-          case final words? when !company.isDeleted)
+          case final words? when !company.isDeleted && !PlanCatalog.freeForAll)
         ConsoleNote(
           '$words It has ${plan.label} now.',
           icon: Icons.hourglass_bottom_rounded,
           color: AppTheme.warningColor,
-          action: to(CompanyTab.plan, 'Its plan'),
+          action: to(CompanyTab.features, 'Its plan'),
         ),
       for (final full in CompanyFilter.limitsReached(company, console))
         ConsoleNote(
@@ -275,9 +295,21 @@ class _Overview extends StatelessWidget {
           '${consoleNumber(full.limit!)}. They cannot add more.',
           icon: Icons.speed_rounded,
           color: AppTheme.dangerColor,
-          action: to(CompanyTab.plan, 'Give more'),
+          action: to(CompanyTab.features, 'Give more'),
         ),
     ];
+  }
+
+  /// Whom the invitation was for, once that is known, and its code.
+  static String _invitationOf(ConsoleData console, CompanyModel company) {
+    final code = InvitationCode.shown(company.invitation);
+    final name = console.invitations.value
+        ?.where((one) => one.code == company.invitation)
+        .firstOrNull
+        ?.name;
+    return name == null || name.isEmpty
+        ? 'Invitation $code'
+        : 'Invitation $code, for $name';
   }
 
   Widget _about(BuildContext context, ConsoleData console, bool mayChange) {
@@ -295,7 +327,15 @@ class _Overview extends StatelessWidget {
                 child: Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: companyBadges(company),
+                  children: switch (companyBadges(company)) {
+                    [] => [
+                      StatusBadge(
+                        stateNameOf(company),
+                        color: statusColorOf(company.status),
+                      ),
+                    ],
+                    final badges => badges,
+                  },
                 ),
               ),
             ],
@@ -349,6 +389,8 @@ class _Overview extends StatelessWidget {
           ConsoleFact('Last used', lastUsedInWords(console, company)),
           if (company.createdAt case final day?)
             ConsoleFact('Since', AppDates.day.format(day)),
+          if (company.invitation.isNotEmpty)
+            ConsoleFact('Came with', _invitationOf(console, company)),
           ConsoleFact(
             'Shop code',
             code.isEmpty ? 'Off' : code,

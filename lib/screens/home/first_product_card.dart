@@ -27,6 +27,7 @@ class FirstProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // A shop that has sold before knows how it goes. Its shelf is only empty.
     final sold = watchShopBills(context).any((b) => b.isSales && !b.isDraft);
+    final closesDays = FeatureVisibility.watch(context).isOpen('closeDay');
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -63,7 +64,9 @@ class FirstProductCard extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: LayoutBuilder(
             builder: (context, box) {
-              const scene = FirstDayScene(FirstDay({}));
+              final scene = FirstDayScene(
+                FirstDay(const {}, closesDays: closesDays),
+              );
               if (box.maxWidth < 620) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,7 +75,7 @@ class FirstProductCard extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
                       child: words,
                     ),
-                    const SizedBox(height: 124, child: scene),
+                    SizedBox(height: 124, child: scene),
                   ],
                 );
               }
@@ -99,7 +102,7 @@ class FirstProductCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 380, child: scene),
+                        SizedBox(width: 380, child: scene),
                       ],
                     ),
                   ],
@@ -141,8 +144,9 @@ class FirstDayScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: [
-      for (final MapEntry(key: thing, value: (name, _, _)) in _names.entries)
-        'First ${name.toLowerCase()}: ${day.has(thing) ? 'done' : 'to do'}',
+      for (final thing in day.things)
+        'First ${_names[thing]!.$1.toLowerCase()}: '
+            '${day.has(thing) ? 'done' : 'to do'}',
     ].join(', '),
     excludeSemantics: true,
     child: LayoutBuilder(
@@ -166,49 +170,50 @@ class FirstDayScene extends StatelessWidget {
                 children: [
                   for (final MapEntry(key: thing, value: (name, icon, paint))
                       in _names.entries)
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (day.has(thing))
-                            ToyBlock(icon: icon, color: paint)
-                          else
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(
+                    if (day.things.contains(thing))
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (day.has(thing))
+                              ToyBlock(icon: icon, color: paint)
+                            else
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: AppTheme.sceneQuiet,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Icon(
+                                  icon,
+                                  size: 20,
                                   color: AppTheme.sceneQuiet,
-                                  width: 1.5,
                                 ),
                               ),
-                              child: Icon(
-                                icon,
-                                size: 20,
-                                color: AppTheme.sceneQuiet,
-                              ),
-                            ),
-                          SizedBox(
-                            height: floor,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                name,
-                                textScaler: TextScaler.noScaling,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: day.has(thing)
-                                      ? Colors.white
-                                      : AppTheme.sceneQuiet,
+                            SizedBox(
+                              height: floor,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  name,
+                                  textScaler: TextScaler.noScaling,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: day.has(thing)
+                                        ? Colors.white
+                                        : AppTheme.sceneQuiet,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                 ],
               ),
             ),

@@ -17,6 +17,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../models/company_plan_model.dart';
 import 'feature_access.dart';
 import 'feature_map.dart';
 import 'home_actions.dart' show HomeActionFeatureGate;
@@ -64,6 +65,20 @@ class BusinessNeed {
 
   /// The workspace switch that has to be on for this need, if any.
   final HomeActionFeatureGate? gate;
+
+  /// The features of it that a shop with [plan] can have. "Order from suppliers" stands
+  /// for the suppliers themselves as well.
+  List<String> opensIn(CompanyPlan? plan) => [
+    for (final id in [
+      ...features,
+      if (gate == HomeActionFeatureGate.vendors) 'suppliers',
+    ])
+      if (plan == null || FeatureMap.isInPlan(id, plan)) id,
+  ];
+
+  /// Whether a shop with [plan] can have any of it. What is switched off in super admin
+  /// nobody can turn on in the settings of a shop.
+  bool isOpenIn(CompanyPlan? plan) => opensIn(plan).isNotEmpty;
 }
 
 class BusinessNeeds {

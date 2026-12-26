@@ -958,7 +958,7 @@ class _CounterState extends State<_Counter> {
       context,
       builder: (_) => PosHoldSheet(
         suggestion: PosHeldBillsSheet.nameOf(_pos.cart),
-        mayKeep: _user.mayTieSlips,
+        mayKeep: _user.mayTieSlips && pageIsOpen(context, AppRoutes.stockHold),
       ),
     );
     if (!mounted || answer == null) return;
@@ -1259,7 +1259,9 @@ class _CounterState extends State<_Counter> {
       billing: context.read<BillingProvider>(),
       sync: context.read<PosSyncProvider>(),
       symbol: _symbol,
-      canRefund: mayTakeBack(_user),
+      canRefund:
+          mayTakeBack(_user) &&
+          pageIsOpen(context, AppRoutes.returns, listen: false),
       onAction: (action, invoice) {
         final settings = context.read<BillingSettingsProvider>().settings;
         switch (action) {
@@ -1556,7 +1558,9 @@ class _CounterState extends State<_Counter> {
           // On a phone it is on the bar under the shelf.
           crateKey: inSheet ? null : _crate,
           onPay: onPay ?? _pay,
-          onKeep: _user.mayTieSlips ? _keepAside : null,
+          onKeep: _user.mayTieSlips && pageIsOpen(context, AppRoutes.stockHold)
+              ? _keepAside
+              : null,
           onLeaveSlip: _leaveSlip,
           slipGiven: _pos.cart.slip == null ? 0 : _heldOf(_pos.cart.customerId),
           onHold: _hold,

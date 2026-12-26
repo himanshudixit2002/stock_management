@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/models/company_model.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 
+import '../helpers/plans_count.dart';
+
 void main() {
   group('CompanyModel.fromMap backwards compatibility', () {
     test(
@@ -82,6 +84,8 @@ void main() {
   });
 
   group('CompanyPlan', () {
+    plansCount();
+
     test('a company doc with no plan field still reads as the MAX tier', () {
       // Nothing writes a plan map on company creation, so every workspace that
       // exists today has no `plan` field at all. If the fallback were a lower

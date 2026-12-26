@@ -229,15 +229,16 @@ class QuickStats extends StatelessWidget {
           isLoading: isInitialLoading,
           onTap: () => goToTab(FloatingNavTabKind.products),
         ),
-        _StatData(
-          label: 'Low stock',
-          value: lowStock,
-          color: lowStock > 0
-              ? AppTheme.warning(context)
-              : AppTheme.textPri(context),
-          isLoading: isInitialLoading,
-          onTap: () => Navigator.pushNamed(context, AppRoutes.lowStock),
-        ),
+        if (vis.isOpen('lowStock'))
+          _StatData(
+            label: 'Low stock',
+            value: lowStock,
+            color: lowStock > 0
+                ? AppTheme.warning(context)
+                : AppTheme.textPri(context),
+            isLoading: isInitialLoading,
+            onTap: () => Navigator.pushNamed(context, AppRoutes.lowStock),
+          ),
         _StatData(
           label: 'Out of stock',
           value: outOfStock,

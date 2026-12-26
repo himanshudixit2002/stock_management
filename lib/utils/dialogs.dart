@@ -380,10 +380,18 @@ void showErrorSnackBar(
   );
 }
 
+/// The last good news, for as long as somebody can read it.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _goodNews;
+bool _goodNewsShown = false;
+
+/// Says that something worked. With [replaces] it takes the place of the last good news,
+/// for a page on which one thing is done after the other: the next one would wait for
+/// the first, and speak of what is not so any more.
 void showSuccessSnackBar(
   BuildContext context,
   String message, {
   double foot = 0,
+  bool replaces = false,
 }) {
   AppNews.done(message);
   // The green is dark by day and light by night, and so are the words on it.
@@ -396,7 +404,12 @@ void showSuccessSnackBar(
     return;
   }
   foot = _footOf(foot);
-  ScaffoldMessenger.of(context).showSnackBar(
+  final messenger = ScaffoldMessenger.of(context);
+  if (replaces && _goodNews != null && _goodNewsShown) {
+    messenger.removeCurrentSnackBar();
+  }
+  _goodNewsShown = false;
+  final news = _goodNews = messenger.showSnackBar(
     SnackBar(
       content: _snackContent(Icons.check_circle_rounded, message, ink),
       backgroundColor: AppTheme.success(context),
@@ -404,8 +417,12 @@ void showSuccessSnackBar(
       margin: _snackMargin(context, foot),
       width: foot > 0 ? null : _snackWidth(context),
       shape: _snackShape,
+      onVisible: () => _goodNewsShown = true,
     ),
   );
+  news.closed.whenComplete(() {
+    if (_goodNews == news) _goodNews = null;
+  });
 }
 
 void showInfoSnackBar(

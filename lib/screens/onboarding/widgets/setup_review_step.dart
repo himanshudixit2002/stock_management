@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../config/business_needs.dart';
 import '../../../config/theme.dart';
 import '../../../models/workspace_setup_plan.dart';
+import '../../../providers/settings_provider.dart';
 import '../../../services/setup_talk.dart';
 import '../../../services/shop_settings.dart';
 import '../../../utils/currency.dart';
@@ -147,7 +149,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
           ),
         ),
         const SizedBox(height: AppTheme.spacingLG),
-        if (_plan.ask.isNotEmpty) _questions(context),
+        if (_asked(context) case final asked?) _question(asked),
         // Before the long list, so it is seen without scrolling. Below it, most
         // new shops never got to their own name and were called "My Shop".
         _business(context),
@@ -160,35 +162,44 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
     );
   }
 
-  Widget _questions(BuildContext context) => _Card(
+  /// Whether the shop can have [need], or it is switched off in super admin. Nobody is asked
+  /// about that, and nothing is promised. It stays in the plan, for when it is switched on.
+  bool _can(BuildContext context, BusinessNeed need) =>
+      need.isOpenIn(context.watch<SettingsProvider?>()?.plan);
+
+  /// What to ask next. One at a time: three at once reads as a form.
+  BusinessNeed? _asked(BuildContext context) => [
+    for (final id in _plan.ask)
+      if (BusinessNeeds.byId(id) case final need? when _can(context, need))
+        need,
+  ].firstOrNull;
+
+  Widget _question(BusinessNeed need) => _Card(
     title: 'Quick question',
     children: [
-      // One at a time: three at once reads as a form.
-      for (final id in _plan.ask.take(1)) ...[
-        Text(
-          BusinessNeeds.byId(id)!.question,
-          style: TextStyle(fontSize: 15, color: AppTheme.textPri(context)),
-        ),
-        const SizedBox(height: AppTheme.spacingMD),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => _dropQuestion(id),
-                child: const Text('No'),
-              ),
+      Text(
+        need.question,
+        style: TextStyle(fontSize: 15, color: AppTheme.textPri(context)),
+      ),
+      const SizedBox(height: AppTheme.spacingMD),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => _dropQuestion(need.id),
+              child: const Text('No'),
             ),
-            const SizedBox(width: AppTheme.spacingSM),
-            Expanded(
-              child: ShimmerButton(
-                label: 'Yes',
-                fullWidth: false,
-                onPressed: () => _setNeed(id, true),
-              ),
+          ),
+          const SizedBox(width: AppTheme.spacingSM),
+          Expanded(
+            child: ShimmerButton(
+              label: 'Yes',
+              fullWidth: false,
+              onPressed: () => _setNeed(need.id, true),
             ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     ],
   );
 
@@ -196,14 +207,12 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
       widget.onLook == null ? null : () => widget.onLook!(need);
 
   Widget _whatYouSee(BuildContext context) {
-    final on = [
+    final can = [
       for (final need in BusinessNeeds.all)
-        if (_plan.needs.contains(need.id)) need,
+        if (_can(context, need)) need,
     ];
-    final off = [
-      for (final need in BusinessNeeds.all)
-        if (!_plan.needs.contains(need.id)) need,
-    ];
+    final on = can.where((need) => _plan.needs.contains(need.id));
+    final off = can.where((need) => !_plan.needs.contains(need.id));
     return _Card(
       title: 'What the app will do for you',
       children: [

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/app_navigation.dart';
+import '../../../config/feature_visibility.dart';
 import '../../../config/motion.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -30,7 +31,10 @@ enum PickAction {
     ProductRights rights,
     List<QuickStockMode> stockModes,
   ) => [
-    if (rights.edit && rights.prices) prices,
+    if (rights.edit &&
+        rights.prices &&
+        pageIsOpen(context, AppRoutes.changePrices))
+      prices,
     if (stockModes.contains(QuickStockMode.came)) cameIn,
     if (rights.labels) labels,
     if (rights.bulk) together,

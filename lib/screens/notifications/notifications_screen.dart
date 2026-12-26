@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -501,7 +502,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// nothing: "7 bills are late" is not one message to one person.
   String? _actionOf(AppNotificationModel n) {
     if (n.type == AlertType.lowStock || n.type == AlertType.outOfStock) {
-      if (!BuyRights.of(context, listen: false).write) return null;
+      if (!BuyRights.of(context, listen: false).write ||
+          !pageIsOpen(context, AppRoutes.purchaseOrders, listen: false)) {
+        return null;
+      }
       return n.entityId.isEmpty ? 'What to buy' : 'Put on the list';
     }
     final bill = _billOf(n);

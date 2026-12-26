@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -264,7 +265,11 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     final menu = [
       if (!done && manages && quotation.canDecide) ...[_Do.yes, _Do.no],
       if (!done && may(AppPermissions.convertQuotations)) _Do.order,
-      if (!done && manages && quotation.canEdit) _Do.change,
+      if (!done &&
+          manages &&
+          quotation.canEdit &&
+          pageIsOpen(context, AppRoutes.quotationEditor))
+        _Do.change,
       if (manages && quotation.canDelete) _Do.throwAway,
     ];
     return PageScaffold(
@@ -451,6 +456,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     final may = user?.hasPermission ?? (_) => false;
     final mayBill =
         may(AppPermissions.createInvoices) &&
+        pageIsOpen(context, AppRoutes.createInvoice) &&
         (may(AppPermissions.convertQuotations) ||
             may(AppPermissions.manageQuotations));
     if (bill != null) {

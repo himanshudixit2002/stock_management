@@ -115,11 +115,12 @@ Map<String, int> planUsageOf(CompanyStats stats) => {
   PlanLimitKeys.purchaseOrders: stats.purchaseOrders,
 };
 
-/// The plan of a company, and before it whatever is not as it should be.
+/// Whatever is not as it should be with a company, and its plan while the plans count.
+/// None is a company that is active.
 List<Widget> companyBadges(CompanyModel company) => [
   if (!company.isActive)
     StatusBadge(stateNameOf(company), color: statusColorOf(company.status)),
-  ...planBadges(company.plan),
+  if (!PlanCatalog.freeForAll) ...planBadges(company.plan),
 ];
 
 /// "Plan cancelled". The word alone reads as if the company was.
@@ -1175,8 +1176,8 @@ class ConsoleLimits extends StatelessWidget {
     if (stats == null) {
       return Text(
         failed
-            ? 'Could not count how much of the plan is used.'
-            : 'Still counting how much of the plan is used.',
+            ? 'Could not count what is there.'
+            : 'Still counting what is there.',
         style: consoleQuiet(context),
       );
     }
@@ -1185,7 +1186,7 @@ class ConsoleLimits extends StatelessWidget {
       planUsageOf(stats),
     ).where((result) => result.isCapped).toList();
     if (capped.isEmpty) {
-      return Text('This plan has no limits.', style: consoleQuiet(context));
+      return Text(countsInWords(stats), style: consoleQuiet(context));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

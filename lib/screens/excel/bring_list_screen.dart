@@ -782,7 +782,11 @@ class _BringListState extends State<_BringList> {
     if (!run.isPeople || run.isBack) return null;
     final rights = KhataRights.of(context);
     final people = _c.people;
-    if (people == null || !rights.seeWhoOwes) return null;
+    if (people == null ||
+        !rights.seeWhoOwes ||
+        !pageIsOpen(context, AppRoutes.aging)) {
+      return null;
+    }
     if (people.goingIn.every((l) => l.old == 0)) return null;
     return () {
       _seeProducts();
@@ -818,8 +822,8 @@ class _BringListState extends State<_BringList> {
               ),
             if (over > 0)
               ListProblem(
-                'Your plan has no room for $over of the new products. Take '
-                'fewer, or ask support for a bigger plan.',
+                'There is no room for $over of the new products. Take fewer, '
+                'or ask support for more room.',
               ),
           ],
         ),
@@ -913,8 +917,8 @@ class _BringListState extends State<_BringList> {
               ),
             if (over > 0)
               ListProblem(
-                'Your plan has no room for $over of the new products. Leave '
-                'some out, or ask support for a bigger plan.',
+                'There is no room for $over of the new products. Leave some '
+                'out, or ask support for more room.',
               ),
           ],
         ),

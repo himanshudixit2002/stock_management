@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/feature_visibility.dart';
 import '../config/permissions.dart';
+import '../config/routes.dart';
 import '../models/return_model.dart';
 import '../models/user_model.dart';
 import '../providers/auth_provider.dart';
@@ -76,7 +78,9 @@ Map<String, ({String id, String name})> takersOf(
 ) {
   // The counter also stands in shops that keep no suppliers.
   final vendors = context.read<VendorProvider?>();
-  if (vendors == null || !BackRights.of(context, listen: false).lay) {
+  if (vendors == null ||
+      !BackRights.of(context, listen: false).lay ||
+      !pageIsOpen(context, AppRoutes.returns, listen: false)) {
     return const {};
   }
   final suppliers = vendors.getVendorIdMap();

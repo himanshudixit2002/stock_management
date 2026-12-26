@@ -29,6 +29,9 @@ final _pages = GlobalKey<NavigatorState>();
 int _pressed = 0;
 int _left = 28;
 
+/// Whether he is switched on in super admin.
+final _lives = ValueNotifier(true);
+
 class _App extends StatelessWidget {
   const _App({
     this.letters = 1,
@@ -59,9 +62,16 @@ class _App extends StatelessWidget {
         children: [
           SizedBox(height: strip),
           Expanded(
-            child: GuideLayer(
-              navigatorKey: _pages,
-              products: () => {'chai': (name: 'Masala Chai', quantity: _left)},
+            child: ValueListenableBuilder(
+              valueListenable: _lives,
+              builder: (context, lives, shell) => GuideLayer(
+                navigatorKey: _pages,
+                products: () => {
+                  'chai': (name: 'Masala Chai', quantity: _left),
+                },
+                lives: lives,
+                child: shell!,
+              ),
               child: DeskShell(navigatorKey: _pages, child: child!),
             ),
           ),
@@ -440,6 +450,36 @@ void main() {
     expect(layer.runner.at, GuideAt.home);
     await pass(tester, 3);
     expect(DeskNav.instance.page, '/job', reason: 'the page stays');
+    await close(tester);
+  });
+
+  testWidgets('switched off in super admin he goes at once, and comes back', (
+    tester,
+  ) async {
+    addTearDown(() => _lives.value = true);
+    final layer = await open(tester);
+    _pages.currentState!.pushNamed('/job');
+    await pass(tester, .5);
+    unawaited(layer.runner.start(_topic()));
+    await pass(tester, 3);
+    expect(layer.runner.at, GuideAt.step);
+
+    _lives.value = false;
+    await pass(tester, 3);
+    expect(layer.runner.at, GuideAt.home);
+    expect(layer.isOut, isFalse);
+    expect(layer.isOffered, isFalse);
+    // No page knows of him, and a call of his finds nobody.
+    final page = tester.element(find.text('Metro'));
+    expect(GuideLayer.of(page), isNull);
+    await layer.call();
+    await pass(tester, 2);
+    expect(find.byType(GuideSay), findsNothing);
+
+    _lives.value = true;
+    await pass(tester, .5);
+    expect(GuideLayer.of(page), layer);
+    expect(layer.isOffered, isTrue);
     await close(tester);
   });
 

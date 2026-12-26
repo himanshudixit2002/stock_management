@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../config/feature_map.dart';
 import '../../config/theme.dart';
 import '../../models/company_model.dart';
+import '../../models/company_plan_model.dart';
 import '../../utils/desk.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/desk_menu_bar.dart' show KeyHint;
@@ -13,7 +15,7 @@ import 'console_data.dart';
 import 'console_scope.dart';
 import 'console_widgets.dart' show stateNameOf;
 
-/// Finds a company, a person or a page: a few letters, Enter, there.
+/// Finds a company, a person, a feature or a page: a few letters, Enter, there.
 Future<void> showConsoleSearch(
   BuildContext context, {
   required ConsoleData data,
@@ -67,13 +69,17 @@ class _SearchState extends State<_Search> {
   static const _also = {
     ConsolePage.companies: 'shops businesses tenants new company',
     ConsolePage.people: 'users accounts staff owners keys password block',
-    ConsolePage.plans: 'price limits offer features locked trial',
+    ConsolePage.invitations: 'invite code link new shop come in',
+    ConsolePage.features:
+        'switch off on disable enable hide lock limits billing fast pos nova',
+    ConsolePage.plans: 'price limits features locked trial',
     ConsolePage.messages: 'feedback announcement news inbox answer',
     ConsolePage.ai: 'nova money cost limit rupees',
     ConsolePage.health: 'check repair server faults',
     ConsolePage.log: 'audit history who did what',
     ConsolePage.settings:
-        'sign up signup pause break maintenance support version admin',
+        'sign up signup invitation free price cost pause break '
+        'maintenance support version admin',
   };
 
   @override
@@ -100,15 +106,16 @@ class _SearchState extends State<_Search> {
       picture: LetterBlock(company.displayName, size: 36),
       title: company.displayName,
       line: [
-        company.plan.label,
+        if (!PlanCatalog.freeForAll) company.plan.label,
         if (!company.isActive) stateNameOf(company),
-        ?data.ownerOf(company)?.name,
+        if (data.ownerOf(company) case final owner?) 'Owner: ${owner.name}',
       ].join(', '),
       open: () => widget.nav.openCompany(company.id),
     );
     return [
       for (final page in ConsolePage.values)
-        if (q.isEmpty || has([page.label, _also[page] ?? '']))
+        if (page.isListed &&
+            (q.isEmpty || has([page.label, _also[page] ?? ''])))
           _Hit(
             group: 'Pages',
             picture: ToyBlock(
@@ -137,6 +144,20 @@ class _SearchState extends State<_Search> {
               if (person.companyName.isNotEmpty) person.companyName,
             ].join(', '),
             open: () => widget.nav.openPerson(person.uid),
+          ),
+        for (final feature in FeatureMap.lockable.where((f) => has([f.label])))
+          _Hit(
+            group: 'Features',
+            picture: ToyBlock(
+              icon: feature.icon,
+              color: AppTheme.primaryColor,
+              size: 36,
+            ),
+            title: feature.label,
+            line: PlanCatalog.offFeatures.contains(feature.id)
+                ? 'Off for all shops'
+                : 'On for all shops',
+            open: () => widget.nav.openFeature(feature.id),
           ),
         // Whoever types a name means the person first, and then their company.
         for (final company

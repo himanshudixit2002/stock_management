@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -118,7 +119,7 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
             final share => '${(share * 100).round()}% of the time is gone',
           }}',
       actions: [
-        if (canManage)
+        if (canManage && pageIsOpen(context, AppRoutes.budgetEditor))
           IconButton(
             tooltip: 'Edit',
             onPressed: () =>

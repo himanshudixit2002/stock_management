@@ -227,11 +227,12 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
         runSpacing: 8,
         children: [
           for (final who in _For.values)
-            ChoiceChip(
-              label: Text(who.label),
-              selected: who == _for,
-              onSelected: _saving ? null : (_) => setState(() => _for = who),
-            ),
+            if (who != _For.plans || who == _for || context.plansCount)
+              ChoiceChip(
+                label: Text(who.label),
+                selected: who == _for,
+                onSelected: _saving ? null : (_) => setState(() => _for = who),
+              ),
         ],
       ),
       const SizedBox(height: 12),
@@ -275,9 +276,7 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
         value: _owners,
         onChanged: _saving ? null : (on) => setState(() => _owners = on),
         title: const Text('Only for owners and admins'),
-        subtitle: const Text(
-          'For money, plans, and what helpers need not know.',
-        ),
+        subtitle: const Text('For money, and what helpers need not know.'),
       ),
       Wrap(
         alignment: WrapAlignment.spaceBetween,

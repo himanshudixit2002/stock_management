@@ -131,6 +131,9 @@ class PeopleAuth extends AuthProvider {
   /// The shops this account opened itself.
   Set<String> opened = {'c1'};
 
+  /// Nobody answers whose the shops are.
+  bool whoseIsUnknown = false;
+
   /// How many times somebody started listening to the staff.
   int staffAsked = 0;
   bool staffFails = false;
@@ -158,8 +161,9 @@ class PeopleAuth extends AuthProvider {
 
   @override
   Future<({Map<String, String> joinCodes, Set<String> creatorCompanyIds})>
-  getCompanySwitcherMeta(Iterable<String> companyIds) async =>
-      (joinCodes: codes, creatorCompanyIds: opened);
+  getCompanySwitcherMeta(Iterable<String> companyIds) async => whoseIsUnknown
+      ? throw Exception('no internet')
+      : (joinCodes: codes, creatorCompanyIds: opened);
 
   @override
   Future<String?> generateInviteCode({

@@ -313,6 +313,9 @@ class _Waiting extends PosSyncProvider {
   final DayShop shop;
   @override
   List<WaitingSale> get waiting => shop.waiting;
+  @override
+  int get attentionCount =>
+      shop.waiting.where((sale) => sale.needsAttention).length;
 }
 
 class DayAlerts extends NotificationProvider {

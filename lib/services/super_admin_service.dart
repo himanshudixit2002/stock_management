@@ -5,8 +5,10 @@ import '../models/announcement_model.dart';
 import '../models/company_model.dart';
 import '../models/company_plan_model.dart';
 import '../models/feedback_model.dart';
+import '../models/invitation_model.dart';
 import '../models/platform_config_model.dart';
 import '../utils/parse_helpers.dart';
+import '../utils/person_key.dart';
 import 'company_settings_writer.dart';
 import 'platform_log.dart';
 
@@ -487,8 +489,8 @@ class SuperAdminService {
   // One company
   // ---------------------------------------------------------------------------
 
-  /// Moves a company onto another plan, or changes what its plan means for it.
-  /// [company] is as it was when somebody began to change it.
+  /// Moves a company onto another plan, or gives it limits of its own. [company] is
+  /// as it was when somebody began to change it.
   ///
   /// Only what is another now is written, each by its path. A company doc also
   /// carries settings owned by the shop, and the features of the same plan can be
@@ -506,7 +508,17 @@ class SuperAdminService {
           ? company.plan.startedAt
           : DateTime.now(),
     ),
-    action: 'plan.set',
+    // While everything is free for everyone nobody changes a plan, only a limit.
+    action:
+        (plan.planId, plan.status, plan.trialEndsAt, plan.afterPlanId) ==
+            (
+              company.plan.planId,
+              company.plan.status,
+              company.plan.trialEndsAt,
+              company.plan.afterPlanId,
+            )
+        ? 'company.limits'
+        : 'plan.set',
   );
 
   Future<void> _changePlan(
@@ -531,8 +543,8 @@ class SuperAdminService {
     );
   }
 
-  /// Opens or locks features for one company, whatever its plan says. Null in
-  /// [changes] goes back to what the plan says.
+  /// Switches features on or off for one company, whatever holds for all shops and
+  /// whatever its plan says. Null in [changes] lets it go along with them again.
   Future<void> setFeatures({
     required PlatformActor actor,
     required CompanyModel company,
@@ -550,10 +562,41 @@ class SuperAdminService {
     after: {
       for (final MapEntry(:key, :value) in changes.entries)
         key: switch (value) {
-          null => 'as the plan',
-          true => 'open',
-          false => 'locked',
+          null => 'as for all shops',
+          true => 'on',
+          false => 'off',
         },
+    },
+  );
+
+  /// Switches features on (true) or off (false) for all shops. What was said for one
+  /// shop alone goes on.
+  ///
+  /// Each has a field of its own. So two people can switch two of them at once, and
+  /// the apps, which listen to this record, show it a moment later.
+  /// [name] is what they are in the log: one feature, or a part of the app.
+  Future<void> setFeaturesForAll({
+    required PlatformActor actor,
+    required Map<String, bool> changes,
+    required String name,
+  }) => _change(
+    actor,
+    (batch) => batch.set(_publicConfig, {
+      'features': {
+        for (final MapEntry(key: id, value: on) in changes.entries)
+          for (final part in FeatureMap.partsOf(id))
+            part: on ? FieldValue.delete() : false,
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+      'updatedBy': actor.uid,
+    }, SetOptions(merge: true)),
+    action: changes.values.contains(false) ? 'features.off' : 'features.on',
+    targetType: 'platform',
+    targetId: PlatformConfig.docId,
+    targetName: name,
+    after: {
+      for (final MapEntry(key: id, value: on) in changes.entries)
+        id: on ? 'on' : 'off',
     },
   );
 
@@ -750,8 +793,70 @@ class SuperAdminService {
   );
 
   // ---------------------------------------------------------------------------
+  // Invitations
+  // ---------------------------------------------------------------------------
+
+  CollectionReference<Map<String, dynamic>> get _invitations =>
+      _firestore.collection(Invitation.collection);
+
+  /// All of them, the newest first.
+  Stream<List<Invitation>> watchInvitations() => _invitations
+      .orderBy('createdAt', descending: true)
+      .limit(1000)
+      .snapshots()
+      .map(
+        (snap) => [
+          for (final d in snap.docs) Invitation.fromMap(d.data(), d.id),
+        ],
+      );
+
+  /// Makes an invitation, or changes what is another than [before]. How often it
+  /// was used is not among that: it counts by itself.
+  Future<void> saveInvitation({
+    required PlatformActor actor,
+    required Invitation invitation,
+    Invitation? before,
+  }) async {
+    final doc = _invitations.doc(invitation.code);
+    final changed = changesBetween(before?.terms ?? const {}, invitation.terms);
+    if (before != null && changed.isEmpty) return;
+    await _change(
+      actor,
+      (batch) => before == null
+          ? batch.set(doc, {
+              ...invitation.terms,
+              'used': 0,
+              'createdAt': FieldValue.serverTimestamp(),
+            })
+          : batch.update(doc, changed),
+      action: before == null
+          ? 'invitation.new'
+          : changed['stopped'] == true
+          ? 'invitation.stop'
+          : changed['stopped'] == false
+          ? 'invitation.start'
+          : 'invitation.change',
+      targetType: 'invitation',
+      targetId: invitation.code,
+      targetName: invitation.name.isEmpty
+          ? InvitationCode.shown(invitation.code)
+          : invitation.name,
+      before: before == null
+          ? null
+          : changesBetween(invitation.terms, before.terms),
+      after: before == null
+          ? {'places': invitation.places, 'until': invitation.terms['until']}
+          : changed,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // The platform itself
   // ---------------------------------------------------------------------------
+
+  /// What every app and the website may read, signed in or not.
+  DocumentReference<Map<String, dynamic>> get _publicConfig =>
+      _firestore.collection('publicConfig').doc(PlatformConfig.docId);
 
   Future<void> saveConfig({
     required PlatformActor actor,
@@ -759,7 +864,7 @@ class SuperAdminService {
     required PlatformConfig after,
   }) => _saveChanges(
     actor,
-    _firestore.collection('publicConfig').doc(PlatformConfig.docId),
+    _publicConfig,
     before.toMap(),
     after.toMap(),
     action: 'platform.settings',
@@ -771,6 +876,8 @@ class SuperAdminService {
   Stream<AiLimits> watchAiLimits() =>
       _aiLimits.snapshots().map((snap) => AiLimits.fromMap(snap.data()));
 
+  /// The limits are only for the server to read. That the AI is off is told to the
+  /// apps as well, in the same step: they hide what would not answer.
   Future<void> saveAiLimits({
     required PlatformActor actor,
     required AiLimits before,
@@ -781,6 +888,9 @@ class SuperAdminService {
     before.toMap(),
     after.toMap(),
     action: 'platform.ai',
+    also: (batch) => batch.set(_publicConfig, {
+      'ai': {'on': after.on},
+    }, SetOptions(merge: true)),
   );
 
   /// Writes what is another in [now] than in [was], and nothing else.
@@ -790,16 +900,20 @@ class SuperAdminService {
     Map<String, dynamic> was,
     Map<String, dynamic> now, {
     required String action,
+    void Function(WriteBatch batch)? also,
   }) async {
     final changed = changesBetween(was, now);
     if (changed.isEmpty) return;
     await _change(
       actor,
-      (batch) => batch.set(doc, {
-        ..._nested(changed),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'updatedBy': actor.uid,
-      }, SetOptions(merge: true)),
+      (batch) {
+        batch.set(doc, {
+          ..._nested(changed),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'updatedBy': actor.uid,
+        }, SetOptions(merge: true));
+        also?.call(batch);
+      },
       action: action,
       targetType: 'platform',
       targetId: doc.id,

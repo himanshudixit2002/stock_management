@@ -32,6 +32,17 @@ class CompanyModel {
   /// gone, so it cannot be brought back. Only the server writes this.
   final bool erasing;
 
+  /// The code of the invitation it came with. Empty for one that needed none.
+  final String invitation;
+
+  /// What the shop itself does not show (Settings, What the app shows).
+  final Set<String> hiddenFeatures;
+
+  /// How many of everything it has made, as its apps count along with every bill and
+  /// every product. In older shops some are missing, so these are no numbers to show.
+  /// But when they change, something was made.
+  final Map<String, dynamic> counts;
+
   const CompanyModel({
     required this.id,
     this.companyName = '',
@@ -43,6 +54,9 @@ class CompanyModel {
     this.statusNote = '',
     this.statusChangedAt,
     this.erasing = false,
+    this.invitation = '',
+    this.hiddenFeatures = const {},
+    this.counts = const {},
   });
 
   bool get isActive => status == CompanyStatus.active;
@@ -99,6 +113,13 @@ class CompanyModel {
           ? null
           : safeTimestamp(map['statusChangedAt']),
       erasing: erasing,
+      invitation: safeString(map['invitation']),
+      hiddenFeatures: {
+        if (safeMap(map['settings'])['hiddenFeatures']
+            case final List<dynamic> ids)
+          for (final id in ids) '$id',
+      },
+      counts: safeMap(map['counts']),
     );
   }
 
@@ -140,6 +161,9 @@ class CompanyModel {
       statusNote: statusNote ?? this.statusNote,
       statusChangedAt: statusChangedAt ?? this.statusChangedAt,
       erasing: erasing,
+      invitation: invitation,
+      hiddenFeatures: hiddenFeatures,
+      counts: counts,
     );
   }
 }

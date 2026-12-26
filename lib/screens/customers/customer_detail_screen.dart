@@ -76,7 +76,7 @@ class CustomerDetailScreen extends StatelessWidget {
         .toList();
     final mayEdit = user?.hasPermission(AppPermissions.editCustomers) ?? false;
     final menu = <KhataMenuItem>[
-      if (mayEdit)
+      if (mayEdit && pageIsOpen(context, AppRoutes.editCustomer))
         (
           icon: Icons.edit_rounded,
           label: 'Change name or phone',
@@ -120,7 +120,9 @@ class CustomerDetailScreen extends StatelessWidget {
               ],
             ),
         ],
-        onNewBill: user?.hasPermission(AppPermissions.createInvoices) ?? false
+        onNewBill:
+            pageIsOpen(context, AppRoutes.createInvoice) &&
+                (user?.hasPermission(AppPermissions.createInvoices) ?? false)
             ? () => context.pushAppRoute(
                 AppRoutes.createInvoice,
                 extra: <String, dynamic>{

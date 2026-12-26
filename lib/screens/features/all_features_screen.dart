@@ -115,6 +115,16 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
             if (page.score(_query) case final score when score > 0)
               (score, group.color, page),
     ]..sort((a, b) => b.$1 - a.$1);
+    // Somebody who used it last week looks for it by its name. The list itself does not
+    // show what nobody can have.
+    final closed = [
+      if (_query.isNotEmpty)
+        if (vis.plan case final plan?)
+          for (final e in FeatureMap.all)
+            if (FeatureMap.isSwitchedOff(e.id, plan) &&
+                _Page.ofMenu(DeskMenuItem.of(e)).isCalled(_query))
+              e,
+    ];
     final chosen = _query.isEmpty ? _group : null;
 
     final desk = Desk.of(context);
@@ -126,13 +136,14 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
         subtitle: 'What it is, how it works and where to find it',
         onTap: () => Navigator.pushNamed(context, AppRoutes.setupEverything),
       ),
-      AppListRow(
-        icon: Icons.checklist_rounded,
-        accent: AppTheme.accentColor,
-        title: 'Set up with me',
-        subtitle: 'One question at a time, stop any time',
-        onTap: () => Navigator.pushNamed(context, AppRoutes.setupGuide),
-      ),
+      if (vis.allowsId('setupGuide'))
+        AppListRow(
+          icon: Icons.checklist_rounded,
+          accent: AppTheme.accentColor,
+          title: 'Set up with me',
+          subtitle: 'One question at a time, stop any time',
+          onTap: () => Navigator.pushNamed(context, AppRoutes.setupGuide),
+        ),
     ];
 
     final showGuides = canManage && _query.isEmpty && chosen == null;
@@ -219,9 +230,27 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
                           for (final item in putAway) _putAwayRow(item),
                         ],
                       ),
+                    if (closed.isNotEmpty)
+                      SettingsGroup(
+                        title: 'Switched off for now',
+                        subtitle: 'What you saved is safe',
+                        children: [
+                          for (final e in closed)
+                            AppListRow(
+                              key: ValueKey('closed-${e.id}'),
+                              icon: e.icon,
+                              accent: AppTheme.textTertiary,
+                              title: e.label,
+                              subtitle: 'It does not work at the moment',
+                            ),
+                        ],
+                      ),
                   ],
                 ),
-                if (_query.isNotEmpty && found.isEmpty && putAway.isEmpty)
+                if (_query.isNotEmpty &&
+                    found.isEmpty &&
+                    putAway.isEmpty &&
+                    closed.isEmpty)
                   EmptyStateWidget(
                     icon: Icons.search_off_rounded,
                     title: 'Nothing found',
@@ -246,28 +275,26 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
   /// Needs that are off, and single features hidden inside a need that is on.
   List<_PutAway> _putAway(FeatureVisibility vis, WorkspaceNeeds needs) {
     final active = needs.active;
-    bool inPlan(String id) => vis.plan?.allowsFeature(id) ?? true;
     return [
       for (final need in BusinessNeeds.all)
-        if (!active.contains(need.id) && need.features.any(inPlan))
+        if (!active.contains(need.id) && need.isOpenIn(vis.plan))
           _PutAway(
             id: need.id,
             icon: need.icon,
             title: need.title,
             subtitle: [
-              for (final id in need.features)
-                if (inPlan(id)) FeatureMap.getById(id)!.label,
+              for (final id in need.opensIn(vis.plan))
+                FeatureMap.getById(id)!.label,
             ].join(', '),
             pages: [
-              for (final id in need.features)
-                if (inPlan(id)) FeatureMap.getById(id)!,
+              for (final id in need.opensIn(vis.plan)) FeatureMap.getById(id)!,
             ],
             turnOn: () => UnsentChanges.instance.keep(needs.set(need.id, true)),
             look: need,
           ),
       for (final entry in FeatureMap.switchable)
         if (vis.gates.hiddenFeatures.contains(entry.id) &&
-            inPlan(entry.id) &&
+            vis.isOpen(entry.id) &&
             (BusinessNeeds.ofFeature(entry.id) == null ||
                 active.contains(BusinessNeeds.ofFeature(entry.id)!.id)))
           _PutAway(
@@ -371,4 +398,13 @@ class _Page {
     alsoCalled: [FeatureVisibility.otherNamesOf(id)],
     about: about,
   );
+
+  /// Whether [typed] is its name, or one that people have for it.
+  bool isCalled(String typed) =>
+      wordScore(
+        typed,
+        name: name,
+        alsoCalled: [FeatureVisibility.otherNamesOf(id)],
+      ) >
+      0;
 }

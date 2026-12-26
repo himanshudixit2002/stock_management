@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
@@ -389,7 +390,9 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
   void _isFor(Delivery delivery) {
     final typed =
         widget.draft != null || _items.any((i) => i.productId != null);
-    if (!typed && (delivery.waitsForBill || delivery.isOpen)) {
+    if (!typed &&
+        (delivery.waitsForBill || delivery.isOpen) &&
+        pageIsOpen(context, AppRoutes.goodsIn, listen: false)) {
       Navigator.pushReplacementNamed(
         context,
         AppRoutes.goodsIn,
@@ -849,11 +852,12 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
             _toGoods();
           },
         ),
-        _addPartyLink(
-          label: 'Add a supplier',
-          permission: AppPermissions.addVendors,
-          onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
-        ),
+        if (pageIsOpen(context, AppRoutes.addVendor))
+          _addPartyLink(
+            label: 'Add a supplier',
+            permission: AppPermissions.addVendors,
+            onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
+          ),
         ..._theirPaper(),
       ]);
     }
@@ -877,11 +881,12 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
           if (value != null && mounted) pick(value);
         },
       ),
-      _addPartyLink(
-        label: 'Add a supplier',
-        permission: AppPermissions.addVendors,
-        onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
-      ),
+      if (pageIsOpen(context, AppRoutes.addVendor))
+        _addPartyLink(
+          label: 'Add a supplier',
+          permission: AppPermissions.addVendors,
+          onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
+        ),
       ..._theirPaper(),
     ]);
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -171,7 +172,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                   if (_seesBuying) (InvoiceType.purchase, "A supplier's bill"),
                   (InvoiceType.deliveryChallan, 'A delivery slip'),
                   (InvoiceType.proforma, 'A bill before the sale'),
-                  if (BackRights.of(context, listen: false).took)
+                  if (BackRights.of(context, listen: false).took &&
+                      pageIsOpen(context, AppRoutes.returns))
                     (InvoiceType.debitNote, 'Goods go back to a supplier'),
                 ])
                   (
@@ -188,12 +190,14 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                   ),
               ],
             ),
-          HeadAction(
-            icon: Icons.bar_chart_rounded,
-            word: 'Report',
-            tooltip: 'Bills and payments',
-            onTap: () => Navigator.pushNamed(context, AppRoutes.billingReports),
-          ),
+          if (pageIsOpen(context, AppRoutes.billingReports))
+            HeadAction(
+              icon: Icons.bar_chart_rounded,
+              word: 'Report',
+              tooltip: 'Bills and payments',
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.billingReports),
+            ),
         ]),
       ],
       body: Column(

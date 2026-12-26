@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../guide/guide_parts.dart';
 import '../../models/goods_draft.dart';
@@ -326,21 +328,29 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
                 icon: const Icon(Icons.receipt_long_rounded),
               ),
             if (!c.finishes &&
-                page.user.hasPermission(AppPermissions.useFastPos))
+                page.user.hasPermission(AppPermissions.useFastPos) &&
+                pageIsOpen(context, AppRoutes.fastPos))
               IconButton(
                 tooltip: 'Bill a customer. This list waits here',
                 onPressed: page.billACustomer,
                 icon: const Icon(Icons.point_of_sale_rounded),
               ),
-            if (!c.finishes)
+            if (!c.finishes &&
+                (c.draft.lines.isNotEmpty ||
+                    pageIsOpen(context, AppRoutes.goodsCame)))
               PopupMenuButton<VoidCallback>(
                 tooltip: 'More',
                 onSelected: (go) => go(),
                 itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: page.earlier,
-                    child: const Text('Old deliveries'),
-                  ),
+                  if (pageIsOpen(
+                    this.context,
+                    AppRoutes.goodsCame,
+                    listen: false,
+                  ))
+                    PopupMenuItem(
+                      value: page.earlier,
+                      child: const Text('Old deliveries'),
+                    ),
                   if (c.draft.lines.isNotEmpty)
                     PopupMenuItem(
                       value: () => unawaited(_paste()),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_map.dart';
 import '../../../config/theme.dart';
 import '../../../models/company_model.dart';
 import '../../../models/company_plan_model.dart';
@@ -13,6 +14,7 @@ import '../../../services/platform_api.dart';
 import '../../../utils/dialogs.dart';
 import '../console_scope.dart';
 import '../console_widgets.dart';
+import '../feature_switches.dart';
 
 // What can be done to a company. The same wherever it is done from: its page,
 // the list, or many at once.
@@ -49,7 +51,7 @@ Future<bool> _each(
   final here = context.mounted ? context : nav.inside;
   if (here == null || !here.mounted) return failed.isEmpty;
   if (failed.isEmpty) {
-    showSuccessSnackBar(here, done(companies));
+    showSuccessSnackBar(here, done(companies), replaces: true);
   } else {
     showProblem(
       here,
@@ -95,7 +97,7 @@ Future<bool> stopCompanies(
           'Its people cannot open it, and nothing new can be saved. The data '
           'stays. You can start it again at any time.',
       label: 'Why. They read this.',
-      hint: 'For example: The plan is not paid. Call us.',
+      hint: 'For example: We could not reach you. Please call us.',
       yes: 'Stop',
     ),
   );
@@ -171,6 +173,33 @@ Future<bool> deleteCompany(BuildContext context, CompanyModel company) async {
     (admin, company) =>
         admin.setStatus(company, CompanyStatus.deleted, note: why),
     done: (companies) => '${_them(companies)} deleted. The data is kept.',
+  );
+}
+
+/// Switches one feature for several companies: which one, and how they get it.
+Future<bool> changeFeatures(
+  BuildContext context,
+  List<CompanyModel> chosen,
+) async {
+  final feature = FeatureMap.getById(await chooseFeature(context) ?? '');
+  if (feature == null || !context.mounted) return false;
+  final to = await showConsoleForm<OwnSetting>(
+    context,
+    _HowTheyHaveIt(feature: feature, them: _them(chosen)),
+  );
+  if (to == null || !context.mounted) return false;
+  final companies = _onlyThose(
+    context,
+    chosen,
+    (c) => !c.erasing && OwnSetting.of(c.plan, feature.id) != to,
+    none: 'They have it like that already.',
+  );
+  if (companies.isEmpty) return false;
+  return _each(
+    context,
+    companies,
+    (admin, company) => admin.setFeatures(company, {feature.id: to.value}),
+    done: (companies) => to.done(feature.label, _them(companies)),
   );
 }
 
@@ -431,6 +460,50 @@ class _AskWhyState extends State<AskWhy> {
         lines: 2,
         most: PlatformLengths.reason,
         autofocus: true,
+      ),
+    ],
+  );
+}
+
+/// How a few companies shall have one feature.
+class _HowTheyHaveIt extends StatefulWidget {
+  const _HowTheyHaveIt({required this.feature, required this.them});
+
+  final FeatureEntry feature;
+  final String them;
+
+  @override
+  State<_HowTheyHaveIt> createState() => _HowTheyHaveItState();
+}
+
+class _HowTheyHaveItState extends State<_HowTheyHaveIt> {
+  OwnSetting? _to;
+
+  @override
+  Widget build(BuildContext context) => ConsoleEditor(
+    title: '${widget.feature.label} for ${widget.them}',
+    saveLabel: 'Save',
+    changed: _to != null,
+    onSave: _to == null ? null : () => Navigator.pop(context, _to),
+    children: [
+      Text(
+        'It counts at once in every open shop. What they have saved stays.',
+        style: consoleQuiet(context),
+      ),
+      const SizedBox(height: 8),
+      RadioGroup<OwnSetting>(
+        groupValue: _to,
+        onChanged: (to) => setState(() => _to = to),
+        child: Column(
+          children: [
+            for (final one in OwnSetting.values)
+              RadioListTile<OwnSetting>(
+                value: one,
+                contentPadding: EdgeInsets.zero,
+                title: Text(one.label),
+              ),
+          ],
+        ),
       ),
     ],
   );

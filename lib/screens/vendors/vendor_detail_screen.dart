@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -69,7 +70,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         ? SupplierKhataCard(
             vendor: vendor,
             onNewBill:
-                user?.hasPermission(AppPermissions.createInvoices) ?? false
+                pageIsOpen(context, AppRoutes.createInvoice) &&
+                    (user?.hasPermission(AppPermissions.createInvoices) ??
+                        false)
                 ? () => _newBill(vendor)
                 : null,
           )
@@ -87,7 +90,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       appBar: AppBar(
         title: const Text('Supplier'),
         actions: [
-          if (mayEdit)
+          if (mayEdit && pageIsOpen(context, AppRoutes.editVendor))
             IconButton(
               tooltip: 'Edit',
               icon: const Icon(Icons.edit_rounded),

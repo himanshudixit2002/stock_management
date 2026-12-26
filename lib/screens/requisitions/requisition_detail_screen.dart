@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -83,7 +84,7 @@ class RequisitionDetailScreen extends StatelessWidget {
       title: 'Stock request',
       number: requisition.referenceNumber,
       actions: [
-        if (canEdit)
+        if (canEdit && pageIsOpen(context, AppRoutes.createRequisition))
           IconButton(
             onPressed: () => context.pushAppRoute(
               AppRoutes.createRequisition,
@@ -237,7 +238,9 @@ class RequisitionDetailScreen extends StatelessWidget {
                 ),
               ],
             )
-          : canApprove && requisition.canConvert
+          : canApprove &&
+                requisition.canConvert &&
+                pageIsOpen(context, AppRoutes.purchaseOrders)
           ? ShimmerButton(
               onPressed: busy ? null : () => _convert(context, requisition),
               icon: Icons.shopping_cart_rounded,

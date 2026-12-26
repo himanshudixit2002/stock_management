@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -331,7 +332,9 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
       subtitle: order.vendorName,
       iconColor: JobWorkCard.statusColor(context, order.status),
       actions: [
-        if (canManage && order.canEdit)
+        if (canManage &&
+            order.canEdit &&
+            pageIsOpen(context, AppRoutes.createJobWork))
           IconButton(
             tooltip: 'Edit',
             onPressed: () =>

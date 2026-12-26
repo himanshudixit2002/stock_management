@@ -85,6 +85,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     final provider = context.watch<NotificationProvider>();
     final prefs = provider.prefs;
     final trayAvailable = LocalNotificationService.instance.isSupported;
+    final vis = FeatureVisibility.watch(context);
+    // The alerts can be switched off in super admin, and the evening message with them or
+    // not.
+    final alerts = vis.isOpen('alerts');
+    final evening = hasEveningMessage(vis);
 
     return AppScreenScaffold(
       icon: Icons.tune_rounded,
@@ -94,31 +99,35 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       maxWidth: settingsWidth,
       body: SettingsPageBody(
         children: [
+          // Nothing leads here then, but an old address can.
+          if (!alerts && !(trayAvailable && evening))
+            const SettingsNote(text: 'The alerts are switched off for now.'),
           SettingsColumns(
             children: [
-              if (trayAvailable)
+              if (trayAvailable && (alerts || evening))
                 KeyedSubtree(
                   key: keyFor('notifications.delivery'),
                   child: SettingsGroup(
                     title: 'On this phone',
-                    subtitle:
-                        'I look a few times a day, when you open the app. You '
-                        'always find the alerts under the bell, too.',
+                    subtitle: alerts
+                        ? 'I look a few times a day, when you open the app. You '
+                              'always find the alerts under the bell, too.'
+                        : null,
                     children: [
-                      AppSwitchRow(
-                        icon: Icons.phonelink_ring_rounded,
-                        title: 'Phone alerts',
-                        subtitle: 'They show at the top of the screen',
-                        value: prefs.systemEnabled,
-                        onChanged: (v) async {
-                          await provider.updatePrefs(
-                            prefs.copyWith(systemEnabled: v),
-                          );
-                          return true;
-                        },
-                      ),
-                      if (FeatureVisibility.watch(context).allowsId('closeDay'))
-                        const EveningCallRow(),
+                      if (alerts)
+                        AppSwitchRow(
+                          icon: Icons.phonelink_ring_rounded,
+                          title: 'Phone alerts',
+                          subtitle: 'They show at the top of the screen',
+                          value: prefs.systemEnabled,
+                          onChanged: (v) async {
+                            await provider.updatePrefs(
+                              prefs.copyWith(systemEnabled: v),
+                            );
+                            return true;
+                          },
+                        ),
+                      if (evening) const EveningCallRow(),
                       if (_checkedPermission &&
                           (prefs.systemEnabled ||
                               EveningCall.instance.minute != null) &&
@@ -127,62 +136,64 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                     ],
                   ),
                 ),
-              KeyedSubtree(
-                key: keyFor('notifications.types'),
-                child: SettingsGroup(
-                  title: 'Alert me about',
-                  subtitle: prefs.enabledTypes.isEmpty
-                      ? 'All alerts are off, so nothing new will show.'
-                      : null,
-                  children: [
-                    // Only kinds this member can act on: "Overdue invoices" was
-                    // listed with billing switched off.
-                    for (final type in AlertType.all)
-                      if (provider.isTypeRelevant(type))
-                        AppSwitchRow(
-                          icon: _lookOf(type).$1,
-                          accent: _lookOf(type).$2,
-                          title: AlertType.label(type),
-                          subtitle: AlertType.description(type),
-                          value: prefs.isEnabled(type),
-                          onChanged: (v) async {
-                            final next = Set<String>.from(prefs.enabledTypes);
-                            if (v) {
-                              next.add(type);
-                            } else {
-                              next.remove(type);
-                            }
-                            await provider.updatePrefs(
-                              prefs.copyWith(enabledTypes: next),
-                            );
-                            return true;
-                          },
-                        ),
-                  ],
-                ),
-              ),
-              KeyedSubtree(
-                key: keyFor('notifications.expiry'),
-                child: SettingsGroup(
-                  title: 'How early to warn about expiry',
-                  subtitle: 'So there is time to sell it.',
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final days in NotificationPrefs.expiryDayOptions)
-                          ChoiceChip(
-                            label: Text('$days days'),
-                            selected: prefs.expiryWarningDays == days,
-                            onSelected: (_) => provider.updatePrefs(
-                              prefs.copyWith(expiryWarningDays: days),
-                            ),
+              if (alerts)
+                KeyedSubtree(
+                  key: keyFor('notifications.types'),
+                  child: SettingsGroup(
+                    title: 'Alert me about',
+                    subtitle: prefs.enabledTypes.isEmpty
+                        ? 'All alerts are off, so nothing new will show.'
+                        : null,
+                    children: [
+                      // Only kinds this member can act on: "Overdue invoices" was
+                      // listed with billing switched off.
+                      for (final type in AlertType.all)
+                        if (provider.isTypeRelevant(type))
+                          AppSwitchRow(
+                            icon: _lookOf(type).$1,
+                            accent: _lookOf(type).$2,
+                            title: AlertType.label(type),
+                            subtitle: AlertType.description(type),
+                            value: prefs.isEnabled(type),
+                            onChanged: (v) async {
+                              final next = Set<String>.from(prefs.enabledTypes);
+                              if (v) {
+                                next.add(type);
+                              } else {
+                                next.remove(type);
+                              }
+                              await provider.updatePrefs(
+                                prefs.copyWith(enabledTypes: next),
+                              );
+                              return true;
+                            },
                           ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              if (alerts && vis.isOpen('expiryAlerts'))
+                KeyedSubtree(
+                  key: keyFor('notifications.expiry'),
+                  child: SettingsGroup(
+                    title: 'How early to warn about expiry',
+                    subtitle: 'So there is time to sell it.',
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final days in NotificationPrefs.expiryDayOptions)
+                            ChoiceChip(
+                              label: Text('$days days'),
+                              selected: prefs.expiryWarningDays == days,
+                              onSelected: (_) => provider.updatePrefs(
+                                prefs.copyWith(expiryWarningDays: days),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ],

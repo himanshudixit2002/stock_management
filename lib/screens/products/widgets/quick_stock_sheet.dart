@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
 import '../../../config/motion.dart';
 import '../../../config/permissions.dart';
+import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../models/stock_transaction_model.dart';
@@ -36,12 +38,21 @@ enum QuickStockMode {
   final String label;
   final IconData icon;
 
-  /// What [user] may do, in the order shown.
-  static List<QuickStockMode> allowed(UserModel? user) => [
-    if (user?.hasPermission(AppPermissions.stockIn) ?? false) came,
-    if (user?.hasPermission(AppPermissions.stockOut) ?? false) went,
-    if (user?.hasPermission(AppPermissions.adjustStock) ?? false) counted,
-  ];
+  /// What somebody may do here, in the order shown. [listen] when it is drawn.
+  static List<QuickStockMode> allowed(
+    BuildContext context, {
+    bool listen = true,
+  }) {
+    final user = Provider.of<AuthProvider>(context, listen: listen).currentUser;
+    bool may(String right, String route) =>
+        pageIsOpen(context, route, listen: listen) &&
+        (user?.hasPermission(right) ?? false);
+    return [
+      if (may(AppPermissions.stockIn, AppRoutes.goodsIn)) came,
+      if (may(AppPermissions.stockOut, AppRoutes.stockOut)) went,
+      if (may(AppPermissions.adjustStock, AppRoutes.stockAdjustment)) counted,
+    ];
+  }
 }
 
 /// Changes the stock of [product] without leaving the list.
@@ -53,9 +64,7 @@ Future<void> showQuickStock(
   ProductModel product, {
   QuickStockMode? mode,
 }) async {
-  final modes = QuickStockMode.allowed(
-    context.read<AuthProvider>().currentUser,
-  );
+  final modes = QuickStockMode.allowed(context, listen: false);
   if (modes.isEmpty) return;
   final done = await showPosPanel<QuickStockDone>(
     context,

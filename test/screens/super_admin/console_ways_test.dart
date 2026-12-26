@@ -160,8 +160,12 @@ void main() {
     });
 
     testWidgets('nor what was chosen', (tester) async {
-      await openConsole(tester, size: const Size(1440, 1400));
-      shell(tester).openCompany('c1', tab: CompanyTab.plan);
+      await openConsole(
+        tester,
+        size: const Size(1440, 1400),
+        before: (platform) => platform.plansCount(),
+      );
+      shell(tester).openCompany('c1', tab: CompanyTab.features);
       await settle(tester);
       await tap(tester, find.widgetWithText(TextButton, 'Change'));
       await tap(tester, find.widgetWithText(RadioListTile<String>, 'Starter'));
@@ -190,7 +194,11 @@ void main() {
     });
 
     testWidgets('takes no more than the server does', (tester) async {
-      await openConsole(tester, size: const Size(1440, 1400));
+      await openConsole(
+        tester,
+        size: const Size(1440, 1400),
+        before: (platform) => platform.plansCount(),
+      );
       shell(tester).go(ConsolePage.companies);
       await settle(tester);
       await tap(tester, find.text('New company'));
@@ -302,7 +310,7 @@ void main() {
       expect(find.text('This did not load'), findsOneWidget);
       shell(tester).go(ConsolePage.settings);
       await settle(tester);
-      await tap(tester, find.widgetWithText(TextButton, 'Change').at(1));
+      await tap(tester, find.widgetWithText(TextButton, 'Change').at(0));
       await tester.enterText(field('Phone, for calls and WhatsApp'), '1');
       await tap(tester, yes('Save'));
       shell(tester).go(ConsolePage.home);

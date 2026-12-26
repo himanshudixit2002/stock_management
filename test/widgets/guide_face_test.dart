@@ -62,11 +62,19 @@ final _full = AppBar(
 );
 
 class _App extends StatelessWidget {
-  const _App({required this.bar, this.hasLayer = true, this.letters = 1});
+  const _App({
+    required this.bar,
+    this.hasLayer = true,
+    this.letters = 1,
+    this.lives,
+  });
 
   final AppBar bar;
   final bool hasLayer;
   final double letters;
+
+  /// Whether he is switched on in super admin.
+  final ValueNotifier<bool>? lives;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -81,7 +89,15 @@ class _App extends StatelessWidget {
           textScaler: TextScaler.linear(letters),
         ),
         child: hasLayer
-            ? GuideLayer(navigatorKey: _pages, child: shell)
+            ? ValueListenableBuilder(
+                valueListenable: lives ?? ValueNotifier(true),
+                builder: (_, lives, shell) => GuideLayer(
+                  navigatorKey: _pages,
+                  lives: lives,
+                  child: shell!,
+                ),
+                child: shell,
+              )
             : shell,
       );
     },
@@ -135,10 +151,11 @@ void main() {
     bool hasLayer = true,
     double width = 360,
     double letters = 1,
+    ValueNotifier<bool>? lives,
   }) => PeopleShop().show(
     tester,
     const SizedBox(),
-    app: _App(bar: bar, hasLayer: hasLayer, letters: letters),
+    app: _App(bar: bar, hasLayer: hasLayer, letters: letters, lives: lives),
     width: width,
     height: 700,
   );
@@ -175,6 +192,21 @@ void main() {
     // Nothing new in Flutter's own bar is forgotten here.
     final source = _full.toDiagnosticsNode().getProperties();
     expect(source, isNotNull);
+  });
+
+  testWidgets('switched off he goes out of the open page, and comes back', (
+    tester,
+  ) async {
+    final lives = ValueNotifier(true);
+    await show(tester, _full, lives: lives);
+    expect(find.byType(ChikuDoor), findsOneWidget);
+    lives.value = false;
+    await tester.pump();
+    expect(find.byType(ChikuDoor), findsNothing);
+    expect(barOf(tester), same(_full));
+    lives.value = true;
+    await tester.pump();
+    expect(find.byType(ChikuDoor), findsOneWidget);
   });
 
   testWidgets('a tap calls him, and a screen reader knows him', (tester) async {

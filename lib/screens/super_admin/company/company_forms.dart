@@ -208,29 +208,33 @@ class _NewCompanyState extends State<_NewCompany> {
         most: PlatformLengths.phone,
         keyboard: TextInputType.phone,
       ),
-      const ConsoleEditorPart('Plan'),
-      PlanChoices(
-        chosen: _planId,
-        enabled: !_saving,
-        onChosen: (id) => setState(() => _planId = id),
-      ),
-      const SizedBox(height: 12),
-      TrialField(_days, enabled: !_saving, onChanged: (_) => setState(() {})),
-      if (_trialDays > 0)
-        AfterPlanField(
-          planId: _planId,
-          afterPlanId: _afterPlanId,
+      // While everything is free for everyone it gets what the settings say, and
+      // nobody has to think about it.
+      if (context.plansCount) ...[
+        const ConsoleEditorPart('Plan'),
+        PlanChoices(
+          chosen: _planId,
           enabled: !_saving,
-          onChanged: (id) => setState(() => _afterPlanId = id),
+          onChosen: (id) => setState(() => _planId = id),
         ),
-      ConsoleField(
-        _note,
-        label: 'Note about the plan',
-        helper: 'The company reads it on its own plan page.',
-        enabled: !_saving,
-        most: PlatformLengths.note,
-        lines: 2,
-      ),
+        const SizedBox(height: 12),
+        TrialField(_days, enabled: !_saving, onChanged: (_) => setState(() {})),
+        if (_trialDays > 0)
+          AfterPlanField(
+            planId: _planId,
+            afterPlanId: _afterPlanId,
+            enabled: !_saving,
+            onChanged: (id) => setState(() => _afterPlanId = id),
+          ),
+        ConsoleField(
+          _note,
+          label: 'Note about the plan',
+          helper: 'The company reads it on its own plan page.',
+          enabled: !_saving,
+          most: PlatformLengths.note,
+          lines: 2,
+        ),
+      ],
     ],
   );
 }
@@ -403,21 +407,29 @@ class HandOver extends StatelessWidget {
 // The plan of one company
 // -----------------------------------------------------------------------------
 
-/// Changes the plan of [company]: which one, its state, a trial, its own limits.
+/// Changes the limits of [company], and once the plans count also its plan: which one,
+/// its state, a trial.
 Future<void> showPlanEditor(BuildContext context, CompanyModel company) async {
+  final onlyLimits = PlanCatalog.freeForAll;
   final saved = await showConsoleForm<bool>(
     context,
-    _PlanEditor(company: company),
+    _PlanEditor(company: company, onlyLimits: onlyLimits),
   );
   if ((saved ?? false) && context.mounted) {
-    showSuccessSnackBar(context, 'Plan changed');
+    showSuccessSnackBar(
+      context,
+      onlyLimits ? 'Limits changed' : 'Plan changed',
+    );
   }
 }
 
 class _PlanEditor extends StatefulWidget {
-  const _PlanEditor({required this.company});
+  const _PlanEditor({required this.company, required this.onlyLimits});
 
   final CompanyModel company;
+
+  /// No word of a plan, and nothing of it is touched.
+  final bool onlyLimits;
 
   @override
   State<_PlanEditor> createState() => _PlanEditorState();
@@ -428,7 +440,7 @@ class _PlanEditorState extends State<_PlanEditor> {
 
   /// Where the form begins: with the plan that counts now. One that is over would
   /// still be over after another plan was chosen in its place.
-  late final CompanyPlan _start = _was.settled;
+  late final CompanyPlan _start = widget.onlyLimits ? _was : _was.settled;
   late String _planId = _start.planId;
   late PlanStatus _status = _start.status;
   late DateTime? _trialEndsAt = _start.trialEndsAt;
@@ -472,7 +484,7 @@ class _PlanEditorState extends State<_PlanEditor> {
         planId: _planId,
         status: _status,
         trialEndsAt: () => _trialEndsAt,
-        afterPlanId: _ends ? _afterPlanId : '',
+        afterPlanId: _ends || widget.onlyLimits ? _afterPlanId : '',
         aiRupees: () => num.tryParse(_ai.text.trim()),
         limitOverrides: {
           for (final MapEntry(:key, value: field) in _limits.entries)
@@ -541,9 +553,10 @@ class _PlanEditorState extends State<_PlanEditor> {
   Widget build(BuildContext context) {
     context.watch<PlanCatalogProvider>();
     final chosen = PlanCatalog.byId(_planId);
+    final only = widget.onlyLimits;
     return ConsoleEditor(
-      title: 'Plan of ${widget.company.displayName}',
-      saveLabel: 'Save plan',
+      title: '${only ? 'Limits' : 'Plan'} of ${widget.company.displayName}',
+      saveLabel: only ? 'Save' : 'Save plan',
       onSave: _save,
       saving: _saving,
       error: _error,
@@ -553,90 +566,31 @@ class _PlanEditorState extends State<_PlanEditor> {
           _trialEndsAt != _start.trialEndsAt ||
           _afterPlanId != _start.afterPlanId,
       children: [
-        if (_over case final over?) ...[
+        if (!only) ..._plan(context),
+        if (only)
           Text(
-            over,
-            style: consoleQuiet(context).copyWith(
-              fontWeight: FontWeight.w600,
-              color: AppTheme.warning(context),
-            ),
+            'Empty is no limit, and 0 is none at all. They count at once.',
+            style: consoleQuiet(context),
+          )
+        else
+          const ConsoleEditorPart(
+            'Limits for this company only',
+            hint:
+                'Empty keeps the limit of the plan. 0 is none at all, and -1 is '
+                'no limit.',
           ),
-          const SizedBox(height: 8),
-        ],
-        PlanChoices(
-          chosen: _planId,
-          enabled: !_saving,
-          onChosen: (id) => setState(() => _planId = id),
-        ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<PlanStatus>(
-          initialValue: _status,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'State of the plan'),
-          items: [
-            for (final s in PlanStatus.values)
-              DropdownMenuItem(
-                value: s,
-                child: Text(_about(s), overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: _saving
-              ? null
-              : (s) => setState(() => _status = s ?? _status),
-        ),
-        const SizedBox(height: 8),
-        // The buttons go below the words where the two do not fit.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              _trialEndsAt == null
-                  ? 'No trial'
-                  : 'Trial until ${AppDates.day.format(_trialEndsAt!)}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            Wrap(
-              children: [
-                TextButton(
-                  onPressed: _saving ? null : _pickTrialEnd,
-                  child: Text(_trialEndsAt == null ? 'Set a day' : 'Change'),
-                ),
-                if (_trialEndsAt != null)
-                  TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _trialEndsAt = null),
-                    child: const Text('No trial'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        if (_ends) ...[
-          const SizedBox(height: 8),
-          AfterPlanField(
-            planId: _planId,
-            afterPlanId: _afterPlanId,
-            enabled: !_saving,
-            onChanged: (id) => setState(() => _afterPlanId = id),
-          ),
-        ],
-        const ConsoleEditorPart(
-          'Limits for this company only',
-          hint:
-              'Empty keeps the limit of the plan. 0 is none at all, and -1 is '
-              'no limit.',
-        ),
+        if (only) const SizedBox(height: 14),
         ConsoleLimitFields(
           field: (key) => ConsoleField(
             _limits[key]!,
             label: PlanLimitKeys.labelOf(key),
-            hint: switch (chosen.limitFor(key)) {
-              null => 'Plan: no limit',
-              final limit when limit < 0 => 'Plan: no limit',
-              final limit => 'Plan: ${consoleNumber(limit)}',
-            },
+            hint: only
+                ? 'No limit'
+                : switch (chosen.limitFor(key)) {
+                    null => 'Plan: no limit',
+                    final limit when limit < 0 => 'Plan: no limit',
+                    final limit => 'Plan: ${consoleNumber(limit)}',
+                  },
             enabled: !_saving,
             keyboard: const TextInputType.numberWithOptions(signed: true),
             only: ConsoleField.wholeNumber,
@@ -651,15 +605,87 @@ class _PlanEditorState extends State<_PlanEditor> {
           keyboard: const TextInputType.numberWithOptions(signed: true),
           only: ConsoleField.wholeNumber,
         ),
-        ConsoleField(
-          _note,
-          label: 'Note: why this changed',
-          helper: 'The company reads it on its own plan page.',
-          enabled: !_saving,
-          most: PlatformLengths.note,
-          lines: 2,
-        ),
+        if (!only)
+          ConsoleField(
+            _note,
+            label: 'Note: why this changed',
+            helper: 'The company reads it on its own plan page.',
+            enabled: !_saving,
+            most: PlatformLengths.note,
+            lines: 2,
+          ),
       ],
     );
   }
+
+  /// Which plan, its state, and until when.
+  List<Widget> _plan(BuildContext context) => [
+    if (_over case final over?) ...[
+      Text(
+        over,
+        style: consoleQuiet(context).copyWith(
+          fontWeight: FontWeight.w600,
+          color: AppTheme.warning(context),
+        ),
+      ),
+      const SizedBox(height: 8),
+    ],
+    PlanChoices(
+      chosen: _planId,
+      enabled: !_saving,
+      onChosen: (id) => setState(() => _planId = id),
+    ),
+    const SizedBox(height: 16),
+    DropdownButtonFormField<PlanStatus>(
+      initialValue: _status,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'State of the plan'),
+      items: [
+        for (final s in PlanStatus.values)
+          DropdownMenuItem(
+            value: s,
+            child: Text(_about(s), overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: _saving ? null : (s) => setState(() => _status = s ?? _status),
+    ),
+    const SizedBox(height: 8),
+    // The buttons go below the words where the two do not fit.
+    Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          _trialEndsAt == null
+              ? 'No trial'
+              : 'Trial until ${AppDates.day.format(_trialEndsAt!)}',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: _saving ? null : _pickTrialEnd,
+              child: Text(_trialEndsAt == null ? 'Set a day' : 'Change'),
+            ),
+            if (_trialEndsAt != null)
+              TextButton(
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _trialEndsAt = null),
+                child: const Text('No trial'),
+              ),
+          ],
+        ),
+      ],
+    ),
+    if (_ends) ...[
+      const SizedBox(height: 8),
+      AfterPlanField(
+        planId: _planId,
+        afterPlanId: _afterPlanId,
+        enabled: !_saving,
+        onChanged: (id) => setState(() => _afterPlanId = id),
+      ),
+    ],
+  ];
 }

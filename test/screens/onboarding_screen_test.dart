@@ -11,6 +11,7 @@ import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/billing_settings_model.dart';
 import 'package:stock_management/models/category_model.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/models/workspace_setup_plan.dart';
@@ -294,6 +295,30 @@ void main() {
 
     await _tap(tester, find.text('Go to Home'));
     expect(find.text('Home'), findsOneWidget);
+  });
+
+  testWidgets('it promises nothing that is switched off in super admin', (
+    tester,
+  ) async {
+    PlanCatalog.offFeatures = {'batchTracking', 'expiryAlerts', 'excelImport'};
+    addTearDown(() => PlanCatalog.offFeatures = const {});
+    final h = _Harness();
+    await h.pump(tester);
+    await tester.enterText(
+      find.byType(TextField),
+      'I run a shop called Sharma Medical. We give udhaar.',
+    );
+    await tester.pump();
+    await _tap(tester, find.text('Set it up for me'));
+    expect(find.text('Sell on credit (udhaar)'), findsOneWidget);
+    expect(find.text('Track expiry dates'), findsNothing);
+    await _tap(tester, find.text('Add something else'));
+    expect(find.text('Track expiry dates'), findsNothing);
+    await _tap(tester, find.text('Looks good, set it up'));
+    // The shop does need it. It is there on the day it is switched on again.
+    expect(h.settings.savedNeeds, contains('expiry'));
+    expect(find.text('Sharma Medical is open!'), findsOneWidget);
+    expect(find.text('Bring your list'), findsNothing);
   });
 
   testWidgets('each line can be looked at before saying yes', (tester) async {

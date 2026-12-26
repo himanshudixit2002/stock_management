@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../config/feature_visibility.dart';
 import '../../utils/default_location.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -85,10 +86,20 @@ class _DamageReportScreenState extends State<DamageReportScreen>
   bool _goesBack = false;
   bool _isLoading = false;
 
+  /// Whether there is a pile for their van. As it was when somebody came in here: what
+  /// they have begun they can finish.
+  late final bool _hasReturns = pageIsOpen(
+    context,
+    AppRoutes.returns,
+    listen: false,
+  );
+
   /// Who brings the chosen product, or null.
   VendorModel? get _supplier {
     final product = _selectedProduct;
-    if (product == null || !context.read<SettingsProvider>().vendorsEnabled) {
+    if (product == null ||
+        !context.read<SettingsProvider>().vendorsEnabled ||
+        !_hasReturns) {
       return null;
     }
     final suppliers = context.read<VendorProvider>().getVendorIdMap();
@@ -481,7 +492,9 @@ class _DamageReportScreenState extends State<DamageReportScreen>
           title: 'None in stock',
           subtitle:
               'You have no stock, so there is nothing to mark as damaged.',
-          buttonText: 'Goods came in',
+          buttonText: pageIsOpen(context, AppRoutes.goodsIn)
+              ? 'Goods came in'
+              : null,
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.goodsIn),
         ),

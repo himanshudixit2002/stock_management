@@ -263,7 +263,9 @@ class RunningLow extends StatelessWidget {
             .toList()
           ..sort((a, b) => full(a).compareTo(full(b)));
     if (low.isEmpty) return const SizedBox.shrink();
-    final canList = BuyRights.of(context).write;
+    final canList =
+        BuyRights.of(context).write &&
+        pageIsOpen(context, AppRoutes.purchaseOrders);
     final canAdd =
         !canList && FeatureVisibility.watch(context).allowsId('stockIn');
     return DeskPanel(

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -496,7 +497,7 @@ class OnTheWayCard extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final late = AppDates.isOver(order.expectedDate);
-      final came = rights.takeIn
+      final came = rights.takeIn && pageIsOpen(context, AppRoutes.goodsIn)
           ? OutlinedButton(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),

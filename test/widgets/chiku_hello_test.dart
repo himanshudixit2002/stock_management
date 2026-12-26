@@ -23,6 +23,9 @@ final _pages = GlobalKey<NavigatorState>();
 String? _who = 'u1';
 int _pressed = 0;
 
+/// Whether he is switched on in super admin.
+final _lives = ValueNotifier(true);
+
 class _App extends StatelessWidget {
   const _App({this.still = false, this.letters = 1, this.dark = false});
 
@@ -41,9 +44,14 @@ class _App extends StatelessWidget {
         disableAnimations: still,
         textScaler: TextScaler.linear(letters),
       ),
-      child: GuideLayer(
-        navigatorKey: _pages,
-        person: () => _who,
+      child: ValueListenableBuilder(
+        valueListenable: _lives,
+        builder: (context, lives, shell) => GuideLayer(
+          navigatorKey: _pages,
+          person: () => _who,
+          lives: lives,
+          child: shell!,
+        ),
         child: DeskShell(navigatorKey: _pages, child: child!),
       ),
     ),
@@ -100,6 +108,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     _who = 'u1';
     _pressed = 0;
+    _lives.value = true;
   });
 
   Future<void> pass(WidgetTester tester, double seconds) async {
@@ -162,6 +171,27 @@ void main() {
 
     return dots.where((dot) => near(dot) < 24).length;
   }
+
+  testWidgets('switched off he says nothing, and hello once he is back', (
+    tester,
+  ) async {
+    _lives.value = false;
+    await open(tester);
+    await pass(tester, 4);
+    expect(hello, findsNothing);
+    expect(ChikuDoor.out.value, isFalse);
+    _lives.value = true;
+    await pass(tester, 2);
+    expect(hello, findsOneWidget);
+    // In the middle of it he goes too, and says it another time.
+    _lives.value = false;
+    await pass(tester, 2);
+    expect(hello, findsNothing);
+    _lives.value = true;
+    await pass(tester, 2);
+    expect(hello, findsOneWidget);
+    await close(tester);
+  });
 
   testWidgets('he says hello on Home, and never again', (tester) async {
     await open(tester);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -293,7 +294,9 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
 extension _SerialServiceSection on _SerialDetailSheetState {
   Widget _serviceSection(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    if (user == null || !user.hasPermission(AppPermissions.viewServiceJobs)) {
+    if (user == null ||
+        !user.hasPermission(AppPermissions.viewServiceJobs) ||
+        !pageIsOpen(context, AppRoutes.serviceJobs)) {
       return const SizedBox.shrink();
     }
     final jobs = context.watch<ServiceJobProvider>().forSerial(_serial.id);

@@ -10,15 +10,25 @@ enum FirstThing { product, bill, evening }
 /// asked for, and after the second day it goes away by itself, whether or not the
 /// third was done.
 class FirstDay {
-  const FirstDay(this.done);
+  const FirstDay(this.done, {this.closesDays = true});
 
   final Set<FirstThing> done;
+
+  /// False while "Close the day" is switched off in super admin. Then there is no evening
+  /// to come to.
+  final bool closesDays;
+
+  List<FirstThing> get things => [
+    for (final thing in FirstThing.values)
+      if (thing != FirstThing.evening || closesDays) thing,
+  ];
 
   static FirstDay? of({
     required bool hasProducts,
     required Iterable<InvoiceModel> bills,
     required bool everClosed,
     required DateTime now,
+    bool closesDays = true,
   }) {
     DateTime? first;
     for (final bill in bills) {
@@ -33,18 +43,17 @@ class FirstDay {
         now.month,
         now.day,
       ).difference(DateTime.utc(first.year, first.month, first.day)).inDays;
-      if (days > 1 || (days == 1 && everClosed)) return null;
+      if (days > 1 || (days == 1 && (everClosed || !closesDays))) return null;
     }
     return FirstDay({
       if (hasProducts) FirstThing.product,
       if (first != null) FirstThing.bill,
       if (first != null && everClosed) FirstThing.evening,
-    });
+    }, closesDays: closesDays);
   }
 
   bool has(FirstThing thing) => done.contains(thing);
 
   /// What comes next. Null when all three are done.
-  FirstThing? get next =>
-      FirstThing.values.where((thing) => !has(thing)).firstOrNull;
+  FirstThing? get next => things.where((thing) => !has(thing)).firstOrNull;
 }
