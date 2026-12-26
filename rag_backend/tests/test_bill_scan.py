@@ -639,6 +639,7 @@ def test_every_route_asks_for_its_permission(monkeypatch, path, permission):
     asked = []
     monkeypatch.setattr(auth, "_OFFLINE", False)
     monkeypatch.setattr(auth, "_verify", lambda _: "helper")
+    monkeypatch.setattr(auth, "_is_blocked", lambda _: False)
     monkeypatch.setattr(auth, "_is_member", lambda *_: True)
     monkeypatch.setattr(auth, "_company_status", lambda _: "active")
     monkeypatch.setattr(auth, "_permissions_for", lambda *_: asked.append(1) or {"canViewProducts": True})

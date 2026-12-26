@@ -51,14 +51,21 @@ def doors(routes):
 
 
 def test_only_the_health_page_is_open_to_everybody(shops, api):
+    api.accounts.put("stranger", "stranger@example.test"), api.accounts.put("bala", "bala@example.test")
     found = list(doors(api.app.routes))
     assert {path for _, path in found} == set(api.app.openapi()["paths"]) and len(found) > 12
     for method, path in found:
-        nobody = api.client.request(method, path, headers={"x-company-id": "asha_shop"})
-        stranger = api.client.request(method, path, headers=api.headers("stranger", "asha_shop"))
-        forged = api.client.request(method, path, headers=api.headers("forged", "asha_shop"))
-        neighbour = api.client.request(method, path, headers=api.headers("bala", "asha_shop"))
-        assert (nobody.status_code, forged.status_code, stranger.status_code, neighbour.status_code) == ((200,) * 4 if path == "/health" else (401, 401, 403, 403)), path
+        # Whoever is signed in may take their own shop along when they leave. This one is not theirs.
+        body = {"json": {"company_id": "asha_shop"}} if path == "/api/platform/leave" else {}
+        nobody = api.client.request(method, path, headers={"x-company-id": "asha_shop"}, **body)
+        stranger = api.client.request(method, path, headers=api.headers("stranger", "asha_shop"), **body)
+        forged = api.client.request(method, path, headers=api.headers("forged", "asha_shop"), **body)
+        neighbour = api.client.request(method, path, headers=api.headers("bala", "asha_shop"), **body)
+        # Whether one runs the platform may be asked by everybody who is signed in. For everybody else it is a no.
+        signed_in = (200, 200) if path in ("/health", "/api/platform/me") else (403, 403)
+        assert (nobody.status_code, forged.status_code) == ((200, 200) if path == "/health" else (401, 401)), path
+        assert (stranger.status_code, neighbour.status_code) == signed_in, path
+        assert path != "/api/platform/me" or stranger.json() == neighbour.json() == {"admin": False, "level": "", "claim": "no"}
 
 
 def test_the_health_page_tells_nothing_about_a_shop(shops, api):

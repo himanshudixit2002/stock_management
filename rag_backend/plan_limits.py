@@ -14,6 +14,7 @@ the successful create, so legacy workspaces keep working.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional, Tuple
 
 # Keys match PlanLimitKeys in lib/models/company_plan_model.dart.
@@ -39,7 +40,8 @@ LABELS = {
 }
 
 # Seed catalog, used when plans/{id} has not been published. Matches
-# PlanCatalog.seedDefaults. An absent key means the tier does not cap it.
+# PlanCatalog.seedDefaults (test_platform.py compares them). An absent key means the tier
+# does not cap it. ``locked`` names only the features this server spends money on.
 SEED_PLANS: Dict[str, Dict[str, Any]] = {
     "starter": {
         "label": "Starter",
@@ -50,6 +52,7 @@ SEED_PLANS: Dict[str, Dict[str, Any]] = {
             SALES_ORDERS: 100,
             PURCHASE_ORDERS: 100,
         },
+        "locked": ["aiAssistant", "billPhotos"],
     },
     "growth": {
         "label": "Growth",
@@ -60,6 +63,7 @@ SEED_PLANS: Dict[str, Dict[str, Any]] = {
             SALES_ORDERS: 1000,
             PURCHASE_ORDERS: 1000,
         },
+        "locked": ["aiAssistant", "billPhotos"],
     },
     "pro": {
         "label": "Pro",
@@ -117,9 +121,20 @@ def _company_ref(client, company_id: str):
     return client.collection("companies").document(company_id)
 
 
+def _is_over(plan: Dict[str, Any]) -> bool:
+    """Its trial has ended, or it was cancelled."""
+    ends = plan.get("trialEndsAt")
+    return plan.get("status") == "cancelled" or (hasattr(ends, "timestamp") and ends.timestamp() < time.time())
+
+
 def _plan_id(company: Dict[str, Any]) -> str:
+    """The plan that counts now. As ``planIdOf`` in the rules: one that is over leads to the
+    plan that was chosen for afterwards, if one was."""
     plan = company.get("plan")
     if isinstance(plan, dict):
+        after = plan.get("afterPlanId")
+        if isinstance(after, str) and after and _is_over(plan):
+            return after
         plan_id = plan.get("planId")
         if isinstance(plan_id, str) and plan_id:
             return plan_id
@@ -135,6 +150,7 @@ def _catalog_entry(client, plan_id: str) -> Dict[str, Any]:
             return {
                 "label": data.get("label") or seed.get("label") or plan_id,
                 "limits": _limits_from(data.get("limits")),
+                "locked": [one for one in data.get("lockedFeatures") or [] if isinstance(one, str)],
             }
     except Exception:
         pass
@@ -144,10 +160,19 @@ def _catalog_entry(client, plan_id: str) -> Dict[str, Any]:
     return dict(SEED_PLANS[DEFAULT_PLAN_ID])
 
 
+def allows(client, company: Dict[str, Any], feature: str) -> bool:
+    """Whether this company has [feature]: what was said for it alone, else what its plan says."""
+    plan = company.get("plan") if isinstance(company.get("plan"), dict) else {}
+    own = plan.get("featureOverrides")
+    if isinstance(own, dict) and isinstance(own.get(feature), bool):
+        return own[feature]
+    return feature not in (_catalog_entry(client, _plan_id(company)).get("locked") or [])
+
+
 def effective_limit(
     client, company: Dict[str, Any], key: str
 ) -> Tuple[Optional[int], str]:
-    """Return (cap or None if unlimited, plan label)."""
+    """Return (cap or None if unlimited, plan label). 0 is a cap like any other: none at all."""
     plan_id = _plan_id(company)
     entry = _catalog_entry(client, plan_id)
     label = str(entry.get("label") or plan_id)
@@ -160,7 +185,7 @@ def effective_limit(
             return None, label
         limits[key] = override
     cap = limits.get(key)
-    if cap is None or cap <= 0:
+    if cap is None or cap < 0:
         return None, label
     return cap, label
 

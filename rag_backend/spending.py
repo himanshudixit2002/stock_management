@@ -10,12 +10,18 @@ up, whatever needs no model still works, and on the 1st it starts again.
   too, over all their devices: ``PERSON_RUPEES``. Apps that send no name count by person.
 * **Nothing is counted on a developer's machine**, only where the server is hosted. Set
   ``AI_RUPEES_PER_DEVICE`` to try it there, with practice answers (``practice.py``) that are
-  counted as if they had cost something; 0 turns it off anywhere.
+  counted as if they had cost something. Where it is hosted, 0 is no limit for a device.
 * **Platform admins** (``superAdmins/{uid}``, which no app can write) have no limit, so that
   the live server can be tried with the real model too.
 
+Whoever runs the platform sets this from the app, without a new server
+(``platformConfig/ai``): other limits, one for a whole company, and a switch that stops
+every model. For one company its plan says more: a limit of its own (``plan.aiRupees``), and
+whether it has Nova, bills from photos and products by video at all. One that was stopped or
+deleted has none of them.
+
 It stops before the next call, not in the middle of one, so the last one can go a few
-rupees over.
+rupees over. What was changed is known here within ``FRESH_SECONDS``.
 """
 
 from __future__ import annotations
@@ -28,9 +34,10 @@ import threading
 import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import db
+import plan_limits
 import practice
 
 DEVICE_RUPEES = float(os.environ.get("AI_RUPEES_PER_DEVICE") or (100 if practice.HOSTED else 0))
@@ -56,27 +63,53 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 _DEVICE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 
 
+# What each thing the model is asked for belongs to, by the ids of the app's features. The
+# setup talk belongs to none: a shop without Nova is set up with her help all the same.
+_FEATURE = {"setup": "", "bill": "billPhotos", "bill_again": "billPhotos", "bill_names": "billPhotos",
+            "shop_scan": "shopScan", "shop_scan_again": "shopScan"}
+_NOVA = "aiAssistant"
+_KINDS = ("device", "person", "company")
+
+
 class Payer(NamedTuple):
-    """Whom a request is counted for: the ids of two documents in ``ai_spending``, and who asks."""
+    """Whom a request is counted for: the ids of the documents in ``ai_spending``, and who asks."""
 
     device: str
     person: str
     uid: str
+    company: str = ""
+
+    @property
+    def names(self) -> Tuple[str, ...]:
+        return tuple(name for name in (self.device, self.person, self.company) if name)
+
+
+class Rules(NamedTuple):
+    """What the control room says for one company. None is nothing said: then it is as usual."""
+
+    on: bool = True
+    device: Optional[float] = None
+    person: Optional[float] = None
+    company: Optional[float] = None
+    closed: frozenset = frozenset()          # features this company does not have
 
 
 _payer: ContextVar[Optional[Payer]] = ContextVar("payer", default=None)
+_company: ContextVar[str] = ContextVar("paying_company", default="")
 _lock = threading.Lock()
 _known: Dict[str, float] = {}            # what the database said, and what was saved since
 _unsaved: Dict[str, float] = {}
 _looked: Dict[Payer, float] = {}         # when
 _free: set = set()                       # the platform admins among them
+_rules: Dict[str, Tuple[float, Rules]] = {}      # by company
 
 
 def forget() -> None:
     """For tests."""
     _payer.set(None)
+    _company.set("")
     with _lock:
-        for kept in (_known, _unsaved, _looked, _free):
+        for kept in (_known, _unsaved, _looked, _free, _rules):
             kept.clear()
 
 
@@ -89,17 +122,27 @@ def _now() -> datetime:
     return datetime.now(_IST)
 
 
+def _month() -> str:
+    return f"{_now():%Y%m}"
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
+
+
 def _name(kind: str, value: str) -> str:
-    return f"{_now():%Y%m}_{kind}_{hashlib.sha256(value.encode('utf-8')).hexdigest()[:32]}"
+    return f"{_month()}_{kind}_{_hash(value)}"
 
 
-def pay_by(uid: str, device: Any) -> None:
-    """The rest of this request is counted for [device] of [uid]. One that only practises costs nothing."""
-    if DEVICE_RUPEES <= 0 or device == practice.DEVICE:
+def pay_by(uid: str, device: Any, company_id: str = "") -> None:
+    """The rest of this request is counted for [device] of [uid], in [company_id]. One that only
+    practises costs nothing."""
+    _company.set(company_id)
+    if (DEVICE_RUPEES <= 0 and not practice.HOSTED) or device == practice.DEVICE:
         _payer.set(None)
         return
     named = device if isinstance(device, str) and _DEVICE.match(device) else ""
-    _payer.set(Payer(_name("device", named or f"unnamed:{uid}"), _name("person", uid), uid))
+    _payer.set(Payer(_name("device", named or f"unnamed:{uid}"), _name("person", uid), uid, _name("company", company_id) if company_id else ""))
 
 
 def starts_again() -> str:
@@ -149,9 +192,9 @@ def unseen(contents: Sequence[Dict[str, Any]], seconds: float, max_tokens: int) 
 # ---------------------------------------------------------------------------
 
 
-def _docs(client: Any, payer: Payer) -> Tuple[Any, Any]:
+def _docs(client: Any, payer: Payer) -> List[Any]:
     kept = client.collection("ai_spending")
-    return kept.document(payer.device), kept.document(payer.person)
+    return [kept.document(name) for name in payer.names]
 
 
 def _soon() -> Any:
@@ -191,13 +234,70 @@ def _spent(name: str) -> float:
     return _known.get(name, 0.0) + _unsaved.get(name, 0.0)
 
 
-def used_up() -> bool:
-    """Whether whoever asks has had their month's worth. May look into the database: not on the event loop."""
+def _limit(said: Any) -> Optional[float]:
+    """A limit from the control room. Below nought is none, and nought is nothing at all."""
+    if isinstance(said, bool) or not isinstance(said, (int, float)):
+        return None
+    return math.inf if said < 0 else float(said)
+
+
+def _usual(rupees_a_month: float) -> float:
+    """One from the settings of this server, where nought turns it off."""
+    return rupees_a_month if rupees_a_month > 0 else math.inf
+
+
+def _rules_for(company_id: str) -> Rules:
+    """What holds for this company, read anew every ``FRESH_SECONDS``. Where it cannot be read, what
+    was known before goes on, and without that the usual."""
+    now = time.monotonic()
+    known = _rules.get(company_id)
+    if known is not None and now - known[0] < FRESH_SECONDS:
+        return known[1]
+    client = db.client()
+    if client is None:
+        return Rules()
+    try:
+        said = client.collection("platformConfig").document("ai").get(timeout=2).to_dict() or {}
+        company = (client.collection("companies").document(company_id).get(timeout=2).to_dict() or {}) if company_id else {}
+        plan = company.get("plan") if isinstance(company.get("plan"), dict) else {}
+        features = [_NOVA, "billPhotos", "shopScan"] if company_id else []
+        of_its_own = _limit(plan.get("aiRupees"))
+        rules = Rules(
+            on=said.get("on") is not False and str(company.get("status") or "active") == "active", device=_limit(said.get("deviceRupees")), person=_limit(said.get("personRupees")),
+            company=of_its_own if of_its_own is not None else _limit(said.get("companyRupees")),
+            closed=frozenset(one for one in features if not plan_limits.allows(client, company, one)),
+        )
+    except Exception as exc:
+        print(f"[spending] the rules could not be read: {type(exc).__name__}")
+        rules = known[1] if known is not None else Rules()
+    with _lock:
+        if len(_rules) >= _MOST_KEPT:
+            _rules.clear()
+        _rules[company_id] = (now, rules)
+    return rules
+
+
+def stopped(purpose: str = "") -> str:
+    """Why Google may not be asked now: "off" when it was switched off, for everybody or for this
+    company, "used_up" when the month's worth is gone, or "". May look into the database: not on
+    the event loop."""
+    rules = _rules_for(_company.get())
+    if not rules.on or _FEATURE.get(purpose, _NOVA) in rules.closed:
+        return "off"
     payer = _payer.get()
     if payer is None:
-        return False
+        return ""
     _look(payer)
-    return payer.uid not in _free and (_spent(payer.device) >= DEVICE_RUPEES or 0 < PERSON_RUPEES <= _spent(payer.person))
+    if payer.uid in _free:
+        return ""
+    limits = {
+        payer.device: _usual(DEVICE_RUPEES) if rules.device is None else rules.device,
+        payer.person: _usual(PERSON_RUPEES) if rules.person is None else rules.person,
+        payer.company: math.inf if rules.company is None else rules.company,
+    }
+    if 0 in limits.values():
+        return "off"
+    return "used_up" if any(_spent(name) >= limit for name, limit in limits.items()) else ""
 
 
 def count(model: str, usage: Dict[str, Any]) -> None:
@@ -208,7 +308,7 @@ def count(model: str, usage: Dict[str, Any]) -> None:
         return
     cost = rupees(model, usage)
     with _lock:
-        for name in (payer.device, payer.person):
+        for name in payer.names:
             _unsaved[name] = _unsaved.get(name, 0.0) + cost
     _save(payer)
 
@@ -218,7 +318,7 @@ def _save(payer: Payer) -> None:
     if client is None:
         return
     with _lock:
-        owed = {name: _unsaved.pop(name, 0.0) for name in (payer.device, payer.person)}
+        owed = {name: _unsaved.pop(name, 0.0) for name in payer.names}
         for name, cost in owed.items():
             _known[name] = _known.get(name, 0.0) + cost
     try:
@@ -226,7 +326,8 @@ def _save(payer: Payer) -> None:
 
         batch = client.batch()
         for doc in _docs(client, payer):
-            batch.set(doc, {"rupees": firestore.Increment(owed[doc.id]), "calls": firestore.Increment(1), "last": datetime.now(timezone.utc)}, merge=True)
+            batch.set(doc, {"rupees": firestore.Increment(owed[doc.id]), "calls": firestore.Increment(1), "last": datetime.now(timezone.utc),
+                            "month": doc.id.split("_")[0]}, merge=True)
         batch.commit(retry=_soon(), timeout=2)
     except Exception as exc:
         print(f"[spending] could not be saved: {type(exc).__name__}")
@@ -234,3 +335,43 @@ def _save(payer: Payer) -> None:
             for name, cost in owed.items():
                 _known[name] = _known.get(name, 0.0) - cost
                 _unsaved[name] = _unsaved.get(name, 0.0) + cost
+
+
+# ---------------------------------------------------------------------------
+# For the control room
+# ---------------------------------------------------------------------------
+
+
+def of_month(month: str = "") -> Dict[str, Any]:
+    """What a month cost, and whom: every company and person by their id. The sums themselves name
+    nobody, so the names are found again by going through everybody there is."""
+    import voice_cloud
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    import accounts
+
+    month = month if re.match(r"^20\d{4}$", month or "") else _month()
+    client = db.client()
+    if client is None:
+        raise RuntimeError("no database")
+    sums: Dict[str, Dict[str, Dict[str, Any]]] = {kind: {} for kind in _KINDS}
+    for snap in client.collection("ai_spending").where(filter=FieldFilter("month", "==", month)).stream():
+        _, kind, key = snap.id.split("_", 2)
+        if kind in sums:
+            sums[kind][key] = snap.to_dict() or {}
+
+    def named(kind: str, ids: Any) -> List[Dict[str, Any]]:
+        rows = [{"id": one, "rupees": round(float(sums[kind][_hash(one)].get("rupees") or 0), 2), "calls": int(sums[kind][_hash(one)].get("calls") or 0)}
+                for one in ids if _hash(one) in sums[kind]]
+        return sorted(rows, key=lambda row: row["rupees"], reverse=True)
+
+    companies = named("company", [snap.id for snap in client.collection("companies").select(["__name__"]).stream()]) if sums["company"] else []
+    people = named("person", [one.uid for one in accounts.every()]) if sums["person"] else []
+    voice = client.collection("system").document(f"nova_voice_{month}").get().to_dict() or {}
+    return {
+        "month": month, "total": round(sum(float(one.get("rupees") or 0) for one in sums["person"].values()), 2),
+        "calls": sum(int(one.get("calls") or 0) for one in sums["person"].values()), "devices": len(sums["device"]),
+        "companies": companies, "people": people,
+        "usual": {"deviceRupees": DEVICE_RUPEES, "personRupees": PERSON_RUPEES},
+        "voice": {"chars": int(voice.get("chars") or 0), "limit": voice_cloud.MONTHLY_CHARS},
+    }

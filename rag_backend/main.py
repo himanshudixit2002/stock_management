@@ -3,6 +3,7 @@
     chat_api.py     a question, its answer as it is made, and the voice
     photos_api.py   a supplier's bill, a film of the shelves
     setup_api.py    the talk that sets a shop up
+    platform_api.py the control room of whoever runs the platform
     old_apps.py     what apps from before 1.0.42 still ask for
 
 Who is asking, and for which shop, is proved in ``auth.py`` before anything is read.
@@ -30,6 +31,7 @@ import db
 import model
 import old_apps
 import photos_api
+import platform_api
 import setup_api
 
 
@@ -65,8 +67,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "x-company-id", "x-device-id"],
 )
-for _part in (chat_api, photos_api, setup_api, old_apps):
+for _part in (chat_api, photos_api, setup_api, platform_api, old_apps):
     app.include_router(_part.router)
+platform_api.listen(app)
 
 
 @app.get("/health")

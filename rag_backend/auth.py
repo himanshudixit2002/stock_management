@@ -52,6 +52,12 @@ _permission_cache: Dict[str, Tuple[float, Dict[str, bool]]] = {}
 _COMPANY_STATUS_TTL_SECONDS = 30
 _company_status_cache: Dict[str, Tuple[float, str]] = {}
 
+# Whether somebody was blocked by the platform, and whether they run it and work inside a shop.
+_BLOCKED_CACHE_TTL_SECONDS = 60
+_blocked_cache: Dict[str, Tuple[float, bool]] = {}
+_DOOR_CACHE_TTL_SECONDS = 30
+_door_cache: Dict[str, Tuple[float, bool]] = {}
+
 _COMPANY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 _MAX_CACHE_ENTRIES = 2000
@@ -96,8 +102,9 @@ def _unavailable() -> HTTPException:
     )
 
 
-def _verify(token: str) -> str:
-    """Returns the uid, or raises 401. Never leaks the verifier's message."""
+def _claims(token: str) -> Dict[str, Any]:
+    """What stands in a pass: ``uid``, and from when it is (``iat``). Raises 401 for one that is not
+    good. Never leaks the verifier's message."""
     from firebase_admin import auth as fb_auth
 
     try:
@@ -117,7 +124,11 @@ def _verify(token: str) -> str:
             status_code=401,
             detail={"error": "invalid_token", "message": "Sign in again and retry."},
         )
-    return uid
+    return {**decoded, "uid": uid}
+
+
+def _verify(token: str) -> str:
+    return _claims(token)["uid"]
 
 
 def _is_member(uid: str, company_id: str) -> bool:
@@ -137,6 +148,47 @@ def _is_member(uid: str, company_id: str) -> bool:
         _member_cache[key] = now
         return True
     return False
+
+
+def _is_blocked(uid: str) -> bool:
+    """Whether the platform keeps this person out. Firebase knows as well, but a pass that was
+    given out before stays good for up to an hour."""
+    now = time.time()
+    hit = _blocked_cache.get(uid)
+    if hit is not None and now - hit[0] < _BLOCKED_CACHE_TTL_SECONDS:
+        return hit[1]
+    blocked = (_doc("users", uid) or {}).get("blocked") is True
+    _prune_cache(_blocked_cache, _BLOCKED_CACHE_TTL_SECONDS, now, lambda v: v[0])
+    _blocked_cache[uid] = (now, blocked)
+    return blocked
+
+
+def _works_inside(uid: str, company_id: str) -> bool:
+    """Whether somebody who runs the platform works inside this shop right now. As ``hasDoorTo``
+    in the rules: full rights, and a door that names this shop and has not closed yet."""
+    key = f"{company_id}/{uid}"
+    now = time.time()
+    hit = _door_cache.get(key)
+    if hit is not None and now - hit[0] < _DOOR_CACHE_TTL_SECONDS:
+        return hit[1]
+    admin = _doc("superAdmins", uid)
+    door = _doc("platformDoors", uid) if admin is not None and str(admin.get("level") or "full") == "full" else None
+    until = (door or {}).get("until")
+    inside = bool(door) and door.get("companyId") == company_id and hasattr(until, "timestamp") and until.timestamp() > now
+    # A no is good for one second only for somebody who runs the platform: they open the door, and ask at once.
+    since = now if inside or admin is None else now - _DOOR_CACHE_TTL_SECONDS + 1
+    _prune_cache(_door_cache, _DOOR_CACHE_TTL_SECONDS, now, lambda v: v[0])
+    _door_cache[key] = (since, inside)
+    return inside
+
+
+def forget(uid: str = "", company_id: str = "") -> None:
+    """What is remembered about this person, or about everybody in this shop, is not true any more."""
+    for cache in (_member_cache, _permission_cache, _door_cache):
+        for key in [k for k in list(cache) if (uid and k.endswith(f"/{uid}")) or (company_id and k.startswith(f"{company_id}/"))]:
+            cache.pop(key, None)
+    _blocked_cache.pop(uid, None)
+    _company_status_cache.pop(company_id, None)
 
 
 def _doc(*path: str) -> Optional[Dict[str, Any]]:
@@ -161,6 +213,13 @@ def _doc(*path: str) -> Optional[Dict[str, Any]]:
 
 
 def _permissions_for(uid: str, company_id: str) -> Dict[str, bool]:
+    """What somebody may do in this shop: as its member, or everything for support that works inside
+    it, whatever job they may have there themselves."""
+    resolved = _as_member(uid, company_id)
+    return {"*": True} if "*" not in resolved and _works_inside(uid, company_id) else resolved
+
+
+def _as_member(uid: str, company_id: str) -> Dict[str, bool]:
     """The caller's effective permission map, mirroring rules' hasPermission().
 
     Resolution order matches `firestore.rules` and `TenantAccess.java`:
@@ -310,18 +369,23 @@ async def verified_principal(
 
     practice.use(x_device_id)
     if _OFFLINE:
-        spending.pay_by("offline", x_device_id)
+        spending.pay_by("offline", x_device_id, company_id)
         return Principal(uid="offline", company_id=company_id)
 
     # In a thread: one slow look at the database must not hold up everybody else.
     principal = await asyncio.to_thread(_proven, _bearer(authorization), company_id)
-    spending.pay_by(principal.uid, x_device_id)
+    spending.pay_by(principal.uid, x_device_id, company_id)
     return principal
 
 
 def _proven(token: str, company_id: str) -> "Principal":
     uid = _verify(token)
-    if not _is_member(uid, company_id):
+    if _is_blocked(uid):
+        raise HTTPException(
+            status_code=403,
+            detail={"error": "blocked", "message": "This account was stopped. Ask support."},
+        )
+    if not _is_member(uid, company_id) and not _works_inside(uid, company_id):
         # 403, not 404: the caller is authenticated, just not a member. The
         # message deliberately does not confirm whether the workspace exists.
         raise HTTPException(
