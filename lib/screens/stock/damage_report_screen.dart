@@ -17,6 +17,7 @@ import '../../models/vendor_model.dart';
 import '../../services/buy_lists.dart';
 import '../../services/give_back_service.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/give_back.dart';
 import '../../utils/give_back_ui.dart';
@@ -550,6 +551,7 @@ class _DamageReportScreenState extends State<DamageReportScreen>
       index: 2,
       children: [
         QuantityStepper(
+          key: GuidePart.howMany,
           controller: _quantityController,
           unitsPerPack: _selectedProduct?.unitsPerPack ?? 1,
           packUnit: _selectedProduct?.packUnit ?? 'box',
@@ -559,28 +561,32 @@ class _DamageReportScreenState extends State<DamageReportScreen>
       ],
     );
     final reasons = [
-      Wrap(
-        spacing: 8,
-        children: _damageReasons.map((r) {
-          final selected = _selectedReason == r;
-          return ChoiceChip(
-            label: Text(r),
-            selected: selected,
-            onSelected: (_) {
-              setState(() {
-                _selectedReason = selected ? null : r;
-                if (r == 'Other') {
-                  _reasonController.clear();
-                  _reasonFocusNode.requestFocus();
-                } else if (!selected) {
-                  _reasonController.text = r;
-                } else {
-                  _reasonController.clear();
-                }
-              });
-            },
-          );
-        }).toList(),
+      GuideMark(
+        part: GuidePart.reasons,
+        when: _reasonController.text.trim().isEmpty,
+        child: Wrap(
+          spacing: 8,
+          children: _damageReasons.map((r) {
+            final selected = _selectedReason == r;
+            return ChoiceChip(
+              label: Text(r),
+              selected: selected,
+              onSelected: (_) {
+                setState(() {
+                  _selectedReason = selected ? null : r;
+                  if (r == 'Other') {
+                    _reasonController.clear();
+                    _reasonFocusNode.requestFocus();
+                  } else if (!selected) {
+                    _reasonController.text = r;
+                  } else {
+                    _reasonController.clear();
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
       ),
       TextFormField(
         controller: _reasonController,
@@ -794,6 +800,7 @@ class _DamageReportScreenState extends State<DamageReportScreen>
                   many: _buildLocationField(context, product, places),
                 ),
               StockHowMany(
+                key: GuidePart.howMany,
                 controller: _quantityController,
                 focusNode: quantityFocus,
                 product: product,

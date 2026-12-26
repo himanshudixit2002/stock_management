@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/feature_map.dart';
 import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/screens/home/home_sections.dart';
 import 'package:stock_management/widgets/empty_state_widget.dart';
-import 'package:stock_management/widgets/feature_tour.dart';
 import 'package:stock_management/widgets/tab_context_header.dart';
 
 import '../helpers/screen_shots.dart';
@@ -158,77 +156,6 @@ void main() {
       textScale: 1.4,
     );
     expect(tester.takeException(), isNull);
-  });
-
-  group('the first hints', () {
-    Future<void> show(
-      WidgetTester tester,
-      FeatureTourNavigation navigation, {
-      VoidCallback onComplete = _noop,
-    }) => _pumpAt(
-      tester,
-      FeatureTour(onComplete: onComplete, navigation: navigation),
-      width: 360,
-      height: 700,
-      textScale: 1.4,
-    );
-
-    testWidgets('speak only of what this user has', (tester) async {
-      await show(
-        tester,
-        const FeatureTourNavigation(isWide: false, hasQuickActions: false),
-      );
-      expect(tester.takeException(), isNull);
-      // No quick actions: nothing about the blocks.
-      expect(find.textContaining('shortcuts'), findsNothing);
-      expect(find.textContaining('All features'), findsOneWidget);
-      expect(find.bySemanticsLabel('Next, hint 1 of 2'), findsOneWidget);
-    });
-
-    testWidgets('leave the app under them usable', (tester) async {
-      var tapped = 0;
-      await _pumpAt(
-        tester,
-        SizedBox(
-          height: 600,
-          child: Stack(
-            children: [
-              Align(
-                alignment: Alignment.topLeft,
-                child: TextButton(
-                  onPressed: () => tapped++,
-                  child: const Text('Sell'),
-                ),
-              ),
-              const FeatureTour(
-                onComplete: _noop,
-                navigation: FeatureTourNavigation(isWide: false),
-              ),
-            ],
-          ),
-        ),
-        width: 360,
-        height: 700,
-      );
-      await tester.tap(find.text('Sell'));
-      expect(tapped, 1);
-    });
-
-    testWidgets('are over after the last one', (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      var done = false;
-      await show(
-        tester,
-        const FeatureTourNavigation(isWide: false),
-        onComplete: () => done = true,
-      );
-      for (final button in ['Next', 'Next', 'Got it']) {
-        await tester.tap(find.text(button));
-        await tester.pumpAndSettle();
-      }
-      expect(done, isTrue);
-      expect(await FeatureTour.isCompleted(), isTrue);
-    });
   });
 }
 

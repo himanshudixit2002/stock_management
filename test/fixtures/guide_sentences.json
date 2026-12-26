@@ -1,0 +1,694 @@
+[
+ {
+  "say": "Good morning, shutter is open now, what I do first for stock check?",
+  "means": [
+   "dashboard",
+   "lowStock",
+   "products",
+   "stockTake"
+  ]
+ },
+ {
+  "say": "Milk packets 15 pieces came from dairy but bill not came, can you note it.",
+  "means": [
+   "purchaseOrders",
+   "stockIn"
+  ]
+ },
+ {
+  "say": "Customer Ramesh uncle wants credit of 800 rupees, write in his khata please.",
+  "means": [
+   "creditControl",
+   "customers",
+   "fastPos",
+   "invoices",
+   "sellOnCredit"
+  ]
+ },
+ {
+  "say": "How to see how much money I have in cash box today only?",
+  "means": [
+   "closeDay",
+   "dayBook",
+   "registerSessions"
+  ]
+ },
+ {
+  "say": "The printer is not printing bill, paper is there, what to do?",
+  "means": [
+   "answer.printer"
+  ]
+ },
+ {
+  "say": "Parle-G biscuit packets finishing fast, add to reorder list.",
+  "means": [
+   "lowStock",
+   "purchaseOrders"
+  ]
+ },
+ {
+  "say": "Supplier Sharma ji sent wrong oil cartons, four cartons short, how I return?",
+  "means": [
+   "giveBack",
+   "returns"
+  ]
+ },
+ {
+  "say": "My helper Raju did not mark attendance, can you fix his salary days.",
+  "means": []
+ },
+ {
+  "say": "GST return due this month, which report I should download for CA?",
+  "means": [
+   "taxSummary"
+  ]
+ },
+ {
+  "say": "Two bottles of medicine expired last week, how to remove them from stock?",
+  "means": [
+   "batchTracking",
+   "damage",
+   "expiryAlerts",
+   "stockOut"
+  ]
+ },
+ {
+  "say": "Price of Tata salt changed, I want update in billing machine.",
+  "means": [
+   "changePrices",
+   "products"
+  ]
+ },
+ {
+  "say": "Customer paid half amount, remaining money he will pay Friday, put it as due.",
+  "means": [
+   "aging",
+   "creditControl",
+   "customers",
+   "invoices",
+   "paymentsLedger",
+   "sellOnCredit",
+   "takeMoney"
+  ]
+ },
+ {
+  "say": "Why profit showing less than yesterday even sales is more?",
+  "means": [
+   "profitLoss"
+  ]
+ },
+ {
+  "say": "Make a bill for 3 kg rice, 2 litre oil and one soap, discount 5 percent.",
+  "means": [
+   "fastPos",
+   "invoices",
+   "createInvoice"
+  ]
+ },
+ {
+  "say": "How do I stop app from logging me out every morning?",
+  "means": []
+ },
+ {
+  "say": "Phone battery low and charger at home, shop closing early today.",
+  "means": []
+ },
+ {
+  "say": "Old stock of winter jackets not moving, I want to mark them as sale.",
+  "means": [
+   "changePrices",
+   "deadStock",
+   "priceLists",
+   "products"
+  ]
+ },
+ {
+  "say": "Give me list of all customers who owe money above 1000.",
+  "means": [
+   "aging",
+   "creditControl",
+   "customers"
+  ]
+ },
+ {
+  "say": "Cement bag price went up from 380 to 410, change in items please.",
+  "means": [
+   "changePrices",
+   "priceHistory",
+   "products"
+  ]
+ },
+ {
+  "say": "Bill number 1452 is wrong amount, how to edit without making new bill?",
+  "means": [
+   "invoices"
+  ]
+ },
+ {
+  "say": "Wholesaler Gupta ji invoice total 24,500, enter purchase bill for him.",
+  "means": [
+   "invoices",
+   "purchaseOrders",
+   "stockIn"
+  ]
+ },
+ {
+  "say": "Store room stock count I have to do, start from shelf A.",
+  "means": [
+   "stockTake"
+  ]
+ },
+ {
+  "say": "Power cut came during billing, did last bill save or not?",
+  "means": [
+   "answer.saved",
+   "invoices"
+  ]
+ },
+ {
+  "say": "Electricity bill paid today, add expense of 2300 rupees under shop rent.",
+  "means": [
+   "expenses"
+  ]
+ },
+ {
+  "say": "Show me which item sold most this week, I want to keep more of that.",
+  "means": [
+   "abcAnalysis",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "Who is my best customer this year? Just name and total.",
+  "means": [
+   "billingReports",
+   "customers",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "Hardware: 5 mm screws finished, add 2 boxes to purchase list.",
+  "means": [
+   "purchaseOrders"
+  ]
+ },
+ {
+  "say": "Mobile repair: customer Sunita's phone ready, send her message to come collect.",
+  "means": [
+   "serviceJobs"
+  ]
+ },
+ {
+  "say": "Clothes shop: kurta size XL sold out, when new stock come?",
+  "means": [
+   "lowStock",
+   "purchaseOrders",
+   "stockForecast",
+   "variantGenerator"
+  ]
+ },
+ {
+  "say": "Medical store: doctor prescription number entry missing for Paracetamol sale.",
+  "means": []
+ },
+ {
+  "say": "Helper Salman wants advance of 2000 rupees, deduct from next salary.",
+  "means": [
+   "expenses"
+  ]
+ },
+ {
+  "say": "Please remind me tomorrow to call wholesaler about the pending delivery.",
+  "means": []
+ },
+ {
+  "say": "I want to backup all data before Diwali holiday, how?",
+  "means": [
+   "answer.backup",
+   "excelExport"
+  ]
+ },
+ {
+  "say": "Is there any way to print bills in Hindi font also?",
+  "means": []
+ },
+ {
+  "say": "Last month sales compared with this month, show simple comparison please.",
+  "means": [
+   "billingReports",
+   "profitLoss",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "bhai aaj ka cash count kar do, drawer mein kitna hai",
+  "means": [
+   "closeDay",
+   "dayBook",
+   "registerSessions"
+  ]
+ },
+ {
+  "say": "Sharma ji ka udhaar 3400 ho gaya hai, reminder bhej do",
+  "means": [
+   "aging",
+   "askMoney",
+   "creditControl",
+   "customers"
+  ]
+ },
+ {
+  "say": "Maggi ke 12 packet expire ho gaye, unhe kaise hatau?",
+  "means": [
+   "batchTracking",
+   "damage",
+   "expiryAlerts",
+   "stockOut"
+  ]
+ },
+ {
+  "say": "wholesale wale ka bill aaya hai, 18 box namkeen ka entry karni hai",
+  "means": [
+   "purchaseOrders",
+   "stockIn"
+  ]
+ },
+ {
+  "say": "aaj ka sabse zyada bikne wala item konsa tha?",
+  "means": [
+   "abcAnalysis",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "printer mein roll nahi hai, bill kaise print karun",
+  "means": [
+   "answer.printer"
+  ]
+ },
+ {
+  "say": "Raju ne aaj chhutti li, uska attendance mark kar do",
+  "means": []
+ },
+ {
+  "say": "GST ka report kaise nikalte hai CA ko bhejne ke liye",
+  "means": [
+   "taxSummary"
+  ]
+ },
+ {
+  "say": "shop band karne se pehle total sale ka summary chahiye",
+  "means": [
+   "billingReports",
+   "closeDay",
+   "dayBook",
+   "registerSessions"
+  ]
+ },
+ {
+  "say": "diwali ke liye pooja samagri ka stock badhana hai, list bana do",
+  "means": [
+   "purchaseOrders"
+  ]
+ },
+ {
+  "say": "ye cold drink ka price 20 se 22 kar do, sab bill mein",
+  "means": [
+   "changePrices",
+   "priceHistory",
+   "products"
+  ]
+ },
+ {
+  "say": "customer bol raha hai ki bill mein 50 rupaye extra lag gaye, check karo",
+  "means": [
+   "invoices"
+  ]
+ },
+ {
+  "say": "mobile ka screen guard stock mein hai ya khatam ho gaya",
+  "means": [
+   "barcodeScanner",
+   "lowStock",
+   "products"
+  ]
+ },
+ {
+  "say": "kal subah 9 baje ka reminder laga do, supplier ko call karna hai",
+  "means": []
+ },
+ {
+  "say": "app mein password bhul gaya, reset kaise karu",
+  "means": [
+   "account.password"
+  ]
+ },
+ {
+  "say": "cement ki 40 bori order karni hai, Gupta ji se baat karke purchase daal do",
+  "means": [
+   "purchaseOrders"
+  ]
+ },
+ {
+  "say": "is mahine ka total kharcha kitna hua, rent aur bijli alag dikhao",
+  "means": [
+   "expenses"
+  ]
+ },
+ {
+  "say": "mere paas kitne customer hai jinka paisa abhi baaki hai",
+  "means": [
+   "aging",
+   "creditControl",
+   "customers"
+  ]
+ },
+ {
+  "say": "naye helper ka account bana do, Vijay naam hai, billing ka access de dena",
+  "means": [
+   "roles",
+   "userManagement"
+  ]
+ },
+ {
+  "say": "kapde ke shop mein size M ka stock 3 pieces bacha hai, add kar lo",
+  "means": [
+   "adjust",
+   "lowStock",
+   "stockIn",
+   "variantGenerator"
+  ]
+ },
+ {
+  "say": "dawai ke bill par doctor ka naam dalna bhool gaya, abhi jod sakta hu?",
+  "means": [
+   "invoices"
+  ]
+ },
+ {
+  "say": "ek customer ko return karna hai, shirt pe daag hai, bill kaise return karu",
+  "means": [
+   "returns"
+  ]
+ },
+ {
+  "say": "bhai internet nahi chal raha, billing kaam nahi kar rahi",
+  "means": [
+   "answer.offline"
+  ]
+ },
+ {
+  "say": "sabzi wale ko advance 500 diya, uska hisaab likh do",
+  "means": [
+   "dayBook",
+   "expenses",
+   "paySupplier",
+   "paymentsLedger",
+   "team.vendors"
+  ]
+ },
+ {
+  "say": "Aaj ka bill number kya chal raha hai, last bill kaunsa tha",
+  "means": [
+   "billing.invoiceNumbering",
+   "invoices"
+  ]
+ },
+ {
+  "say": "pichle hafte ka profit report dikhao, kaun sa din sabse achha tha",
+  "means": [
+   "profitLoss"
+  ]
+ },
+ {
+  "say": "hardware shop: 2 inch pipe ka stock check karo, 12 pieces dikh raha hai par shelf pe 8 hain",
+  "means": [
+   "adjust",
+   "stockTake"
+  ]
+ },
+ {
+  "say": "mobile repair ka job card kaise banaye, customer Anil ka phone aaya hai",
+  "means": [
+   "serviceJobs"
+  ]
+ },
+ {
+  "say": "naya product add karna hai, Surf Excel 1 kg, mrp 210",
+  "means": [
+   "addProduct",
+   "products"
+  ]
+ },
+ {
+  "say": "kal Holi ki chhutti hai kya? shop ka schedule daal do",
+  "means": []
+ },
+ {
+  "say": "meri shop ka naam bill par Sharma General Store chahiye",
+  "means": [
+   "billing.businessProfile",
+   "billingSettings"
+  ]
+ },
+ {
+  "say": "Ankit bhai ka payment UPI se aaya, usko paid mark kar do",
+  "means": [
+   "aging",
+   "customers",
+   "invoices",
+   "paymentsLedger",
+   "takeMoney"
+  ]
+ },
+ {
+  "say": "aaj bijli gayi thi, kya raat ko jo bill bana tha wo save hua?",
+  "means": [
+   "answer.saved",
+   "invoices"
+  ]
+ },
+ {
+  "say": "pyaaz ka rate bahut badh gaya, purchase entry mein naya rate daalna hai",
+  "means": [
+   "changePrices",
+   "priceHistory",
+   "products",
+   "purchaseOrders",
+   "stockIn"
+  ]
+ },
+ {
+  "say": "ek customer 10 kilo chini maang raha hai, kitna stock bacha hai",
+  "means": [
+   "lowStock",
+   "products"
+  ]
+ },
+ {
+  "say": "Dukan ka backup Google Drive pe kaise lu?",
+  "means": [
+   "answer.backup",
+   "excelExport"
+  ]
+ },
+ {
+  "say": "medicine ki batch number entry karni hai, box pe likha hai, kaise daalu",
+  "means": [
+   "batchTracking"
+  ]
+ },
+ {
+  "say": "har Sunday ka sales report apne aap mail ho jaaye, kya ye ho sakta hai?",
+  "means": []
+ },
+ {
+  "say": "wo purana stock 6 mahine se pada hai, uska loss kaise dikhayein",
+  "means": [
+   "damage",
+   "deadStock"
+  ]
+ },
+ {
+  "say": "bill par mere shop ka phone number galat hai, badal do",
+  "means": [
+   "billPhone",
+   "billing.businessProfile",
+   "billingSettings"
+  ]
+ },
+ {
+  "say": "Kiran didi ne aaj 3 ghante kaam kiya, uski salary kitni banegi",
+  "means": []
+ },
+ {
+  "say": "wholesale price aur retail price dono alag kaise rakhu",
+  "means": [
+   "priceLists"
+  ]
+ },
+ {
+  "say": "customer ka number save karna hai, Meena madam 98xxxxxx21",
+  "means": [
+   "customers"
+  ]
+ },
+ {
+  "say": "ghar ki sabzi ka hisaab shop ke kharche mein mat jodna, kaise alag karu",
+  "means": [
+   "expenses"
+  ]
+ },
+ {
+  "say": "is baar Diwali offer lagana hai, 10 percent off sab par, kaise karu",
+  "means": [
+   "changePrices",
+   "priceLists"
+  ]
+ },
+ {
+  "say": "आज दुकान खोलते ही सबसे पहले स्टॉक चेक कैसे करूं",
+  "means": [
+   "lowStock",
+   "products",
+   "stockTake"
+  ]
+ },
+ {
+  "say": "रीना बहन का पिछले महीने का हिसाब निकाल दो, बकाया कितना है",
+  "means": [
+   "aging",
+   "creditControl",
+   "customers"
+  ]
+ },
+ {
+  "say": "दूध वाले का बिल नहीं आया, उसकी एंट्री बाद में कर देना",
+  "means": [
+   "expenses",
+   "purchaseOrders",
+   "stockIn",
+   "team.vendors"
+  ]
+ },
+ {
+  "say": "कल से बिजली का बिल जमा करना है, खर्च में डाल दो 2800",
+  "means": [
+   "expenses"
+  ]
+ },
+ {
+  "say": "सामान की वापसी का नियम क्या है, ग्राहक पूछ रहा है",
+  "means": [
+   "returns"
+  ]
+ },
+ {
+  "say": "बोरी का दाम 45 से 48 कर दो, सब बिल में बदल जाए",
+  "means": [
+   "changePrices",
+   "priceHistory",
+   "products"
+  ]
+ },
+ {
+  "say": "आज शाम को दुकान बंद करने से पहले कैश मिलान करना है",
+  "means": [
+   "closeDay",
+   "dayBook",
+   "registerSessions"
+  ]
+ },
+ {
+  "say": "प्रिंटर से बिल की पर्ची नहीं निकल रही, क्या करूं",
+  "means": [
+   "answer.printer"
+  ]
+ },
+ {
+  "say": "मेरे हेल्पर का पासवर्ड भूल गए, नया कैसे बनाऊं",
+  "means": [
+   "userManagement"
+  ]
+ },
+ {
+  "say": "एक्सपायरी डेट वाले डिब्बे अलग कैसे दिखाऊं",
+  "means": [
+   "batchTracking",
+   "expiryAlerts"
+  ]
+ },
+ {
+  "say": "सप्लायर को 15 तारीख का पेमेंट याद दिलाना है",
+  "means": [
+   "aging",
+   "paySupplier",
+   "team.vendors"
+  ]
+ },
+ {
+  "say": "जीएसटी नंबर बिल पर कैसे छपेगा",
+  "means": [
+   "billing.taxId",
+   "billingSettings"
+  ]
+ },
+ {
+  "say": "ग्राहक को उधार नहीं चाहिए, उसका नाम हटा दो",
+  "means": [
+   "creditControl",
+   "customers"
+  ]
+ },
+ {
+  "say": "पिछले साल दीवाली में सबसे ज्यादा कौन सा सामान बिका",
+  "means": [
+   "abcAnalysis",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "कपड़े की दुकान में साइज़ एल का स्टॉक खत्म हो गया",
+  "means": [
+   "lowStock",
+   "purchaseOrders",
+   "stockIn",
+   "variantGenerator"
+  ]
+ },
+ {
+  "say": "मोबाइल की मरम्मत के बाद ग्राहक को मैसेज भेज दो",
+  "means": [
+   "serviceJobs"
+  ]
+ },
+ {
+  "say": "शर्मा जी का चेक बाउंस हो गया, उसे नोट कर दो",
+  "means": [
+   "creditControl",
+   "customers",
+   "invoices",
+   "paymentsLedger"
+  ]
+ },
+ {
+  "say": "आज की सेल का सारांश फ़ोन पर भेज दो",
+  "means": [
+   "billingReports",
+   "closeDay",
+   "dayBook",
+   "salesBy"
+  ]
+ },
+ {
+  "say": "बिजनेस का डेटा दूसरे फ़ोन पर कैसे ले जाऊं",
+  "means": [
+   "answer.backup",
+   "excelExport"
+  ]
+ },
+ {
+  "say": "हेल्पर की तनख्वाह कब कटती है, उसका हिसाब बताओ",
+  "means": []
+ }
+]

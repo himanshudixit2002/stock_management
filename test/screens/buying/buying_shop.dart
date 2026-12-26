@@ -310,6 +310,8 @@ class BuyingShop {
     double letters = 1,
     bool dark = false,
     bool desk = false,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -340,32 +342,35 @@ class BuyingShop {
           ChangeNotifierProvider<ReturnProvider>.value(value: books.returns),
           ChangeNotifierProvider<KhataProvider>.value(value: khatas),
         ],
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(letters)),
-            child: DeskScope(menu: desk, child: child!),
-          ),
-          onGenerateRoute: (settings) {
-            if (settings.name == '/') {
-              return MaterialPageRoute<void>(
-                settings: settings,
-                builder: (_) => page,
-              );
-            }
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => Scaffold(appBar: AppBar(), body: const Text('…')),
-            );
-          },
-        ),
+        child:
+            app ??
+            MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(letters)),
+                child: DeskScope(menu: desk, child: child!),
+              ),
+              onGenerateRoute: (settings) {
+                if (settings.name == '/') {
+                  return MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (_) => page,
+                  );
+                }
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) =>
+                      Scaffold(appBar: AppBar(), body: const Text('…')),
+                );
+              },
+            ),
       ),
     );
-    await tester.pumpAndSettle();
+    app == null ? await tester.pumpAndSettle() : await tester.pump();
   }
 }
 

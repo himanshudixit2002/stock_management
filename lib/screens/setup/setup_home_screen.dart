@@ -15,6 +15,7 @@ import '../../widgets/brand/toy_block.dart';
 import '../../widgets/brand/toy_road.dart';
 import '../../widgets/brand/toys.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../ai/widgets/nova_orb.dart';
 import 'scenes/need_scenes.dart';
@@ -52,7 +53,10 @@ class _SetupHomeScreenState extends State<SetupHomeScreen> {
     final side = Responsive.horizontalPadding(context);
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(title: const Text('Set up your shop')),
+      appBar: GuideFace.inBar(
+        context,
+        AppBar(title: const Text('Set up your shop')),
+      ),
       bottomNavigationBar: const UnsentBar(),
       body: DecoratedBox(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),

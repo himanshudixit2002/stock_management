@@ -824,6 +824,8 @@ class PeopleShop {
     Widget? app,
     // What lies on the device.
     Map<String, Object> stored = const {},
+    // Without it the first picture is there, and no time has gone by.
+    bool settles = true,
   }) async {
     SharedPreferences.setMockInitialValues(stored);
     tester.view.physicalSize = Size(width, height);
@@ -883,7 +885,7 @@ class PeopleShop {
             ),
       ),
     );
-    await tester.pumpAndSettle();
+    settles ? await tester.pumpAndSettle() : await tester.pump();
   }
 }
 

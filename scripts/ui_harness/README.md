@@ -39,10 +39,15 @@ node shoot.mjs --label=before
 Screenshots land in `scripts/ui_harness/screenshots/<label>/`, with a
 `report.json` listing any errors per screen. Pass `--only=home,pos` to capture
 a subset, `--scrolls=2` for two more shots further down each screen, and
-`--tour` to leave the first-run tour on Home (it is skipped by default).
+`--hello` to leave Chiku's first hello on Home (it is sent away by default).
 
 Playwright is loaded from a local or a global install. If you have neither:
 `npm i -g playwright && npx playwright install chromium`.
+
+Somebody else uses the emulators on this computer already? Start your own on other
+ports (a copy of `firebase.json` with other numbers), build with
+`--dart-define=FIREBASE_AUTH_EMULATOR_PORT=…` and `--dart-define=FIRESTORE_EMULATOR_PORT=…`,
+and give `seed.mjs` the same by `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`.
 
 ## Signing in as the demo users
 

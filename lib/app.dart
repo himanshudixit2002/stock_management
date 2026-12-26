@@ -6,11 +6,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'config/feature_visibility.dart';
 import 'config/motion.dart';
 import 'config/permissions.dart';
-import 'config/routes.dart';
 import 'config/router.dart' as app_router;
 import 'config/theme.dart';
 import 'services/notification_engine.dart';
@@ -87,6 +85,7 @@ import 'widgets/branded_splash.dart';
 import 'widgets/deferred_screen_loader.dart';
 import 'widgets/desk/desk_nav.dart';
 import 'widgets/desk/desk_shell.dart';
+import 'widgets/guide/guide_layer.dart';
 
 /// App-wide scroll behavior tuned for a soft, "cloudy" feel that is identical
 /// on every platform: iOS-style bouncy overscroll everywhere (mobile, web and
@@ -273,9 +272,21 @@ class StockManagementApp extends StatelessWidget {
               // workspace read-only, the banner must not be navigable away.
               child: InspectionBanner(
                 navigatorKey: navigatorKey,
-                child: DeskShell(
+                child: GuideLayer(
                   navigatorKey: navigatorKey,
-                  child: child ?? const SizedBox(),
+                  products: () => {
+                    for (final p in context.read<ProductProvider>().allProducts)
+                      p.id: (name: p.name, quantity: p.quantity),
+                  },
+                  // Not for a platform admin who looks into the shop.
+                  person: () {
+                    final auth = context.read<AuthProvider>();
+                    return auth.isInspecting ? null : auth.currentUser?.uid;
+                  },
+                  child: DeskShell(
+                    navigatorKey: navigatorKey,
+                    child: child ?? const SizedBox(),
+                  ),
                 ),
               ),
             );
@@ -305,11 +316,6 @@ class _AuthWrapperState extends State<AuthWrapper>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _initialized = false;
   bool _providersInitializing = false;
-  bool _onboardingChecked = false;
-
-  /// Setup is about to open over Home. Home stays blank until then: a new
-  /// owner used to see it flash by for most of a second.
-  bool _openingSetup = false;
   String? _initError;
   String? _providerInitError;
   String? _activeCompanyId;
@@ -626,7 +632,6 @@ class _AuthWrapperState extends State<AuthWrapper>
     _providersBoundCompanyId = null;
     _activeCompanyId = null;
     _providerInitError = null;
-    _onboardingChecked = false;
     _providersInitializing = false;
     _companyRebindPending = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -703,7 +708,6 @@ class _AuthWrapperState extends State<AuthWrapper>
   void _resetAllProviders({bool keepPlatformSession = false}) {
     _firstScanTimer?.cancel();
     _backgroundProvidersTimer?.cancel();
-    _onboardingChecked = false;
     context.read<SettingsProvider>().reset();
     context.read<CategoryProvider>().reset();
     context.read<StockProvider>().reset();
@@ -1025,7 +1029,6 @@ class _AuthWrapperState extends State<AuthWrapper>
       // [_initializeProviders].
       WebDevice.signedIn(authProvider.currentUser!.uid);
       final currentCompanyId = authProvider.currentUser!.companyId;
-      final settings = context.read<SettingsProvider>();
 
       // Platform administrators get the super admin dashboard and nothing
       // else. Decided here, before any company provider is initialised, so a
@@ -1206,7 +1209,6 @@ class _AuthWrapperState extends State<AuthWrapper>
             },
           );
         }
-        _openingSetup = context.read<AuthProvider>().justRegistered;
         // Safety net: ensure init is running (e.g. if the initial kick-off was
         // missed). On web it is already started by [_initializeApp].
         if (!_providersInitializing) {
@@ -1230,46 +1232,6 @@ class _AuthWrapperState extends State<AuthWrapper>
         }
       } else {
         _activeCompanyId = currentCompanyId;
-
-        if (!_onboardingChecked) {
-          _onboardingChecked = true;
-          _openingSetup = false;
-          context.read<AuthProvider>().justRegistered = false;
-          final categories = context.read<CategoryProvider>().categories;
-          // Setup saves workspace settings, so it only opens by itself for
-          // someone allowed to save them. A new Staff member used to land in
-          // it and have every step refused.
-          final canSetUp =
-              context
-                  .read<AuthProvider>()
-                  .currentUser
-                  ?.effectivePermissions[AppPermissions
-                  .manageCompanySettings] ==
-              true;
-          if (canSetUp &&
-              !settings.isSetUp &&
-              settings.locations.isEmpty &&
-              categories.isEmpty) {
-            _openingSetup = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) async {
-              if (!mounted) return;
-              try {
-                final prefs = await SharedPreferences.getInstance();
-                final key = 'onboarding_completed_$currentCompanyId';
-                if (prefs.getBool(key) != true) {
-                  if (mounted) {
-                    Navigator.pushNamed(context, AppRoutes.onboarding);
-                  }
-                  // Until it has slid over this one.
-                  await Future<void>.delayed(kSlideTransitionDuration * 2);
-                }
-              } finally {
-                // Whatever went wrong, never leave the owner on a blank page.
-                if (mounted) setState(() => _openingSetup = false);
-              }
-            });
-          }
-        }
       }
 
       // A workspace suspended or deleted by a platform admin. The rules
@@ -1281,15 +1243,6 @@ class _AuthWrapperState extends State<AuthWrapper>
           status: workspaceSettings.workspaceStatus,
           note: workspaceSettings.workspaceStatusNote,
           onSignOut: () => context.read<AuthProvider>().logout(),
-        );
-      }
-
-      if (_openingSetup) {
-        return Scaffold(
-          body: DecoratedBox(
-            decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-            child: const SizedBox.expand(),
-          ),
         );
       }
 
@@ -1305,6 +1258,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop || DeskNav.instance.paneTakesBack) return;
+          if (GuideLayer.of(context)?.takesBack() ?? false) return;
           HomeScreen.shellKey.currentState?.handleShellBack();
         },
         child: HomeScreen(key: HomeScreen.shellKey),

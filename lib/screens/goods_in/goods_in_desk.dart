@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/goods_draft.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
@@ -467,6 +468,7 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
       ),
       if (draft.vendorName.isEmpty) ...[
         WhoCame(
+          key: GuidePart.whoCame,
           suppliers: c.suppliers,
           most: 5,
           onPick: (vendor) {

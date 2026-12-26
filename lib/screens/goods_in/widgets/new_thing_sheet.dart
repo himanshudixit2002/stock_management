@@ -261,6 +261,7 @@ class _NewThingState extends State<_NewThing> {
     return PosPanel(
       title: 'New in your list',
       footer: ShimmerButton(
+        key: const Key('new-thing-go'),
         label: widget.next,
         height: 52,
         onPressed: name.isEmpty ? null : _done,
@@ -306,6 +307,7 @@ class _NewThingState extends State<_NewThing> {
                 if (i > 0) const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
+                    key: i == 0 ? const Key('new-thing-sells') : null,
                     controller: field,
                     autofocus: i == 0 && widget.name.isNotEmpty,
                     textInputAction: i == 0

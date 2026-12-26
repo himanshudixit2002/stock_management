@@ -12,6 +12,7 @@ import '../../services/unsent_changes.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../settings/settings_search_field.dart';
 import 'scenes/need_scenes.dart';
 import 'scenes/scene_kit.dart';
@@ -103,7 +104,10 @@ class _EverythingScreenState extends State<EverythingScreen> {
     ];
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(title: const Text('Everything the app can do')),
+      appBar: GuideFace.inBar(
+        context,
+        AppBar(title: const Text('Everything the app can do')),
+      ),
       bottomNavigationBar: const UnsentBar(),
       body: DecoratedBox(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),

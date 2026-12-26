@@ -20,6 +20,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/animations.dart';
@@ -345,45 +346,48 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        titleSpacing: 0,
-        leading: _floating ? const Icon(Icons.search_rounded) : null,
-        title: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.contentMaxWidth(context),
-          ),
-          child: Focus(
-            onKeyEvent: _onKey,
-            skipTraversal: true,
-            canRequestFocus: false,
-            child: TextField(
-              controller: _searchController,
-              autofocus: true,
-              onSubmitted: _floating ? _onEnter : null,
-              decoration: InputDecoration(
-                hintText: 'Search everything',
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      appBar: GuideFace.inBar(
+        context,
+        AppBar(
+          titleSpacing: 0,
+          leading: _floating ? const Icon(Icons.search_rounded) : null,
+          title: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.contentMaxWidth(context),
+            ),
+            child: Focus(
+              onKeyEvent: _onKey,
+              skipTraversal: true,
+              canRequestFocus: false,
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                onSubmitted: _floating ? _onEnter : null,
+                decoration: InputDecoration(
+                  hintText: 'Search everything',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                style: const TextStyle(fontSize: 16),
+                onChanged: _onSearchChanged,
               ),
-              style: const TextStyle(fontSize: 16),
-              onChanged: _onSearchChanged,
             ),
           ),
+          actions: [
+            if (_searchController.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, size: 20),
+                onPressed: () {
+                  _searchController.clear();
+                  _performSearch('');
+                },
+              ),
+          ],
         ),
-        actions: [
-          if (_searchController.text.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear search',
-              icon: const Icon(Icons.close_rounded, size: 20),
-              onPressed: () {
-                _searchController.clear();
-                _performSearch('');
-              },
-            ),
-        ],
       ),
       body: Center(
         child: ConstrainedBox(

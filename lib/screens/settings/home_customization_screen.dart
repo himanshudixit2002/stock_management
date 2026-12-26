@@ -8,7 +8,6 @@ import '../../config/feature_visibility.dart';
 import '../../config/home_actions.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/home_customization_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -191,7 +190,6 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
   Widget build(BuildContext context) {
     final homeCustomization = context.watch<HomeCustomizationProvider>();
     final vis = FeatureVisibility.watch(context);
-    final isAdmin = context.watch<AuthProvider>().currentUser?.isAdmin ?? false;
 
     return AppScreenScaffold(
       icon: Icons.dashboard_customize_rounded,
@@ -216,16 +214,12 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
           ),
       ],
       maxWidth: FormSides.widest,
-      body: _buildBody(context, vis, isAdmin: isAdmin),
+      body: _buildBody(context, vis),
     );
   }
 
-  Widget _buildBody(
-    BuildContext context,
-    FeatureVisibility vis, {
-    required bool isAdmin,
-  }) {
-    final sections = _buildSectionsSection(vis, isAdmin: isAdmin);
+  Widget _buildBody(BuildContext context, FeatureVisibility vis) {
+    final sections = _buildSectionsSection(vis);
     final shortcuts = _hiddenSections.contains(HomeSection.quickActions)
         ? const <Widget>[]
         : [
@@ -260,17 +254,12 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
     );
   }
 
-  /// Sections this user could see at all. Getting started is an admin
-  /// checklist, and the AI panel needs the plan and the report permission, so
-  /// offering either switch to someone who never gets the section only
+  /// Sections this user could see at all. The AI panel needs the plan and the
+  /// report permission, so offering its switch to someone who never gets it only
   /// confused them.
-  List<HomeSection> _sectionsFor(
-    FeatureVisibility vis, {
-    required bool isAdmin,
-  }) => [
+  List<HomeSection> _sectionsFor(FeatureVisibility vis) => [
     for (final section in HomeSection.values)
       if (switch (section) {
-        HomeSection.gettingStarted => isAdmin,
         HomeSection.aiInsights =>
           vis.allowsId('aiAssistant') && vis.has(AppPermissions.viewReports),
         _ => true,
@@ -278,11 +267,11 @@ class _HomeCustomizationScreenState extends State<HomeCustomizationScreen> {
         section,
   ];
 
-  Widget _buildSectionsSection(FeatureVisibility vis, {required bool isAdmin}) {
+  Widget _buildSectionsSection(FeatureVisibility vis) {
     return SettingCard(
       title: 'What Home shows',
       children: [
-        for (final section in _sectionsFor(vis, isAdmin: isAdmin))
+        for (final section in _sectionsFor(vis))
           if (HomeCustomizationProvider.sectionInfo[section] case final info?)
             SettingSwitch(
               icon: info.icon,

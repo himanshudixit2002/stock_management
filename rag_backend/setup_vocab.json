@@ -370,17 +370,13 @@
       "kind": "switch",
       "about": "On Home: At a glance. Stock levels and what needs attention"
     },
-    "home.gettingStarted": {
-      "kind": "switch",
-      "about": "On Home: Getting started. Setup checklist for a new business (admins)"
-    },
     "home.aiInsights": {
       "kind": "switch",
       "about": "On Home: What Nova noticed. Unusual changes, what to buy and what will soon be finished"
     },
     "home.favoritesAndTips": {
       "kind": "switch",
-      "about": "On Home: Favorites and tips. Your pinned products, once you have some"
+      "about": "On Home: Favorites. Your pinned products, once you have some"
     },
     "home.featureShortcuts": {
       "kind": "switch",
@@ -473,9 +469,8 @@
     "home.today": "Should Home show \"Sold today\"?",
     "home.quickActions": "Should Home show \"Quick actions\"?",
     "home.stats": "Should Home show \"At a glance\"?",
-    "home.gettingStarted": "Should Home show \"Getting started\"?",
     "home.aiInsights": "Should Home show \"What Nova noticed\"?",
-    "home.favoritesAndTips": "Should Home show \"Favorites and tips\"?",
+    "home.favoritesAndTips": "Should Home show \"Favorites\"?",
     "home.featureShortcuts": "Should Home show \"Your tools\"?",
     "home.recentActivity": "Should Home show \"Recent activity\"?",
     "helpers.invite": "Does somebody work with you?",

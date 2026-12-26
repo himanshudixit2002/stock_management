@@ -25,16 +25,13 @@ import '../../utils/signup_defaults.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/floating_nav_padding.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/guide/guide_face.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'day_list_card.dart';
 import 'desk_home.dart';
-import 'getting_started_card.dart';
 import 'home_sections.dart';
-import 'setup_invite_card.dart';
-import '../setup/widgets/setup_progress_card.dart' deferred as setup_progress;
 import 'today_card.dart';
-import 'whats_new_card.dart';
 
 /// The Home tab body, built from [HomeSection]s the user can switch on and off
 /// in Home customization.
@@ -85,9 +82,9 @@ class HomeTab extends StatelessWidget {
         vis.has(AppPermissions.viewReports);
 
     // Each section with whether it spaces itself. Those that may turn out to
-    // have nothing to show (the checklist once it is done, "Show more" with
-    // no favorites or tip) put the gap above themselves only when they do; a
-    // fixed gap left an empty band where they rendered nothing.
+    // have nothing to show ("Show favorites" without any) put the gap above
+    // themselves only when they do; a fixed gap left an empty band where they
+    // rendered nothing.
     const gap = 16.0;
     // Until the first bill the list of the day comes first, and "Make a bill"
     // stands in the card above it. Then the counter is what one comes back for.
@@ -97,19 +94,11 @@ class HomeTab extends StatelessWidget {
       (b) => b.invoices.any((i) => i.isSales && !i.invoiceDate.isBefore(today)),
     );
     final sections = <(Widget, bool)>[
-      if (vis.has(AppPermissions.manageCompanySettings) && !vis.tailored)
-        (const SetupInviteCard(bottomGap: gap), true),
-      // A new shop's first steps, and then how the day is going: what the owner
-      // came to see. Both used to be a screen further down, or nowhere.
-      if (user.isAdmin && layout.isSectionVisible(HomeSection.gettingStarted))
-        (const GettingStartedCard(bottomGap: gap), true),
+      // How the day is going: what the owner came to see. Nothing here explains the
+      // app. Whoever wants help asks Chiku, in his round door above.
       if (layout.isSectionVisible(HomeSection.today) && TodayCard.shownTo(vis))
         (const TodayCard(), false),
       if (waits && isMorning) (const DayListCard(topGap: gap), true),
-      // Set up once, and with more left to choose. After the day's sale: that is
-      // what the owner came to see.
-      if (vis.has(AppPermissions.manageCompanySettings) && vis.tailored)
-        (const _GoOnWithSetup(topGap: gap), true),
       if (actions.isNotEmpty)
         (
           _QuickActionsSection(
@@ -126,7 +115,6 @@ class HomeTab extends StatelessWidget {
           false,
         ),
       if (waits && !isMorning) (const DayListCard(topGap: gap), true),
-      (const WhatsNewCard(topGap: gap), true),
       if (layout.isSectionVisible(HomeSection.stats))
         (const QuickStats(), false),
       if (showAi) (const AutonomousDashboardWidget(), false),
@@ -151,9 +139,6 @@ class HomeTab extends StatelessWidget {
           ),
           false,
         ),
-      // One sentence at the very end, for whoever came this far.
-      if (layout.isSectionVisible(HomeSection.favoritesAndTips))
-        (const TipOfTheDay(topGap: gap), true),
     ];
 
     // A computer has room for the bills and the goods themselves. The tools are
@@ -195,11 +180,7 @@ class HomeTab extends StatelessWidget {
                 // spacers around each block left double gaps where a block was
                 // hidden or rendered nothing.
                 for (var i = 0; i < sections.length; i++) ...[
-                  if (i > 0 &&
-                      !sections[i].$2 &&
-                      sections[i - 1].$1 is! SetupInviteCard &&
-                      sections[i - 1].$1 is! GettingStartedCard)
-                    const SizedBox(height: gap),
+                  if (i > 0 && !sections[i].$2) const SizedBox(height: gap),
                   sections[i].$1,
                 ],
                 const FloatingNavPadding(),
@@ -221,7 +202,6 @@ class HomeTab extends StatelessWidget {
     double side,
   ) {
     const gap = SizedBox(height: 16);
-    final admin = vis.has(AppPermissions.manageCompanySettings);
     final glance = layout.isSectionVisible(HomeSection.stats);
     return Center(
       child: ConstrainedBox(
@@ -253,13 +233,8 @@ class HomeTab extends StatelessWidget {
                   ),
               ],
               waiting: [
-                if (admin && !vis.tailored)
-                  const SetupInviteCard(bottomGap: 16),
                 if (layout.isSectionVisible(HomeSection.today))
                   const DayListCard(bottomGap: 16),
-                if (user.isAdmin &&
-                    layout.isSectionVisible(HomeSection.gettingStarted))
-                  const GettingStartedCard(bottomGap: 16),
                 if (actions.isNotEmpty) ...[
                   _QuickActionsSection(
                     titled: false,
@@ -278,12 +253,8 @@ class HomeTab extends StatelessWidget {
                 if (glance && RunningLow.shownTo(vis)) const RunningLow(),
                 if (glance && ToCollect.shownTo(vis)) const ToCollect(),
                 if (showAi) ...[const AutonomousDashboardWidget(), gap],
-                if (admin && vis.tailored) const _GoOnWithSetup(topGap: 0),
-                const WhatsNewCard(topGap: 0),
-                if (layout.isSectionVisible(HomeSection.favoritesAndTips)) ...[
+                if (layout.isSectionVisible(HomeSection.favoritesAndTips))
                   const _HomeMoreSection(topGap: 16),
-                  const TipOfTheDay(topGap: 16),
-                ],
               ],
             ),
           ],
@@ -399,18 +370,31 @@ class HomeTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  unnamed && user.companyName.isNotEmpty
-                      ? user.companyName
-                      : 'Hi, $firstName',
-                  style: AppTheme.display(
-                    20,
-                    weight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppTheme.textPri(context),
+                // A name that is a little too long gets smaller. Only a very long one
+                // is cut.
+                LayoutBuilder(
+                  builder: (context, room) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: room.maxWidth * 1.3,
+                      ),
+                      child: Text(
+                        unnamed && user.companyName.isNotEmpty
+                            ? user.companyName
+                            : 'Hi, $firstName',
+                        style: AppTheme.display(
+                          20,
+                          weight: FontWeight.w700,
+                          height: 1.2,
+                          color: AppTheme.textPri(context),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 if (user.companyName.isNotEmpty)
                   Text(
@@ -463,6 +447,7 @@ class HomeTab extends StatelessWidget {
               );
             },
           ),
+          const GuideFace(margin: EdgeInsets.only(left: 4)),
         ],
       ),
     );
@@ -495,31 +480,6 @@ class HomeTab extends StatelessWidget {
       },
     );
   }
-}
-
-/// How far setup is and what comes next, from a library of its own: it brings
-/// the list of every setting with it, which most visits to Home do not need.
-class _GoOnWithSetup extends StatefulWidget {
-  const _GoOnWithSetup({required this.topGap});
-
-  final double topGap;
-
-  @override
-  State<_GoOnWithSetup> createState() => _GoOnWithSetupState();
-}
-
-class _GoOnWithSetupState extends State<_GoOnWithSetup> {
-  late final Future<void> _load = setup_progress.loadLibrary();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
-    future: _load,
-    // Not there yet, or it did not load: Home is fine without it.
-    builder: (context, loaded) =>
-        loaded.connectionState != ConnectionState.done || loaded.hasError
-        ? const SizedBox.shrink()
-        : setup_progress.SetupProgressCard(topGap: widget.topGap),
-  );
 }
 
 /// The few features this workspace uses most, and the way to all the others.

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/key_service.dart';
 import '../../utils/dialogs.dart';
@@ -186,6 +187,7 @@ class _GiveKeyScreenState extends State<GiveKeyScreen> {
       ),
       const SizedBox(height: 12),
       JobGrid(
+        key: GuidePart.jobs,
         children: [
           for (final job in JobChoice.toGive(context))
             JobCard(

@@ -513,6 +513,8 @@ class MakeTestApp {
     Size size = const Size(390, 844),
     double letters = 1,
     bool dark = false,
+    // Stands in the place of the app and of [screen], with the same shop.
+    Widget? app,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final home = HomeCustomizationProvider();
@@ -550,25 +552,27 @@ class MakeTestApp {
           ChangeNotifierProvider(create: (_) => PlanCatalogProvider()),
           ChangeNotifierProvider(create: (_) => AuditLogProvider()),
         ],
-        child: MaterialApp(
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          onGenerateRoute: (settings) {
-            if (settings.name == '/') {
-              return MaterialPageRoute<void>(
-                settings: settings,
-                builder: (_) => screen,
-              );
-            }
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => const Scaffold(body: Text('another page')),
-            );
-          },
-        ),
+        child:
+            app ??
+            MaterialApp(
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              onGenerateRoute: (settings) {
+                if (settings.name == '/') {
+                  return MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (_) => screen,
+                  );
+                }
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => const Scaffold(body: Text('another page')),
+                );
+              },
+            ),
       ),
     );
-    await tester.pumpAndSettle();
+    app == null ? await tester.pumpAndSettle() : await tester.pump();
   }
 }
 

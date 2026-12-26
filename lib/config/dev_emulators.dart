@@ -28,8 +28,15 @@ class DevEmulators {
     defaultValue: '127.0.0.1',
   );
 
-  static const int authPort = 9099;
-  static const int firestorePort = 8080;
+  /// Other ports when somebody else on this computer uses these already.
+  static const int authPort = int.fromEnvironment(
+    'FIREBASE_AUTH_EMULATOR_PORT',
+    defaultValue: 9099,
+  );
+  static const int firestorePort = int.fromEnvironment(
+    'FIRESTORE_EMULATOR_PORT',
+    defaultValue: 8080,
+  );
 
   /// Must match `PROJECT_ID` in scripts/ui_harness/seed.mjs.
   ///

@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'shop_clock.dart';
+
 /// Shared, cached [DateFormat] instances.
 ///
 /// Constructing a `DateFormat` parses its pattern, and screens were building
@@ -36,7 +38,7 @@ class AppDates {
   /// A day picked in the calendar is its midnight. Compared as a time it was
   /// over before the day had begun, so what was due today was already "late".
   static int daysUntil(DateTime day, {DateTime? now}) {
-    final today = now ?? DateTime.now();
+    final today = now ?? ShopClock.now();
     return DateTime.utc(
       day.year,
       day.month,

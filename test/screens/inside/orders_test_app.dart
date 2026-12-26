@@ -770,6 +770,8 @@ class OrdersShop {
     Size size = const Size(390, 2400),
     double text = 1,
     bool dark = false,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -820,25 +822,27 @@ class OrdersShop {
           ),
           ...extra,
         ],
-        child: MaterialApp(
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              disableAnimations: true,
-              textScaler: TextScaler.linear(text),
+        child:
+            app ??
+            MaterialApp(
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: true,
+                  textScaler: TextScaler.linear(text),
+                ),
+                child: child!,
+              ),
+              onGenerateRoute: (settings) {
+                opened.add((settings.name!, settings.arguments));
+                return MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(body: Text('page ${settings.name}')),
+                );
+              },
+              home: page,
             ),
-            child: child!,
-          ),
-          onGenerateRoute: (settings) {
-            opened.add((settings.name!, settings.arguments));
-            return MaterialPageRoute<void>(
-              builder: (_) => Scaffold(body: Text('page ${settings.name}')),
-            );
-          },
-          home: page,
-        ),
       ),
     );
-    await tester.pumpAndSettle();
+    app == null ? await tester.pumpAndSettle() : await tester.pump();
   }
 }

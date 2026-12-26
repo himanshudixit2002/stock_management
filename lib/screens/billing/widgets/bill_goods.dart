@@ -25,6 +25,7 @@ class BillGoodsTable extends StatelessWidget {
     required this.products,
     required this.search,
     required this.onScan,
+    this.onNew,
     required this.places,
   });
 
@@ -35,6 +36,10 @@ class BillGoodsTable extends StatelessWidget {
   /// The cursor of the search under the table.
   final FocusNode search;
   final VoidCallback onScan;
+
+  /// A name that is in no list, to be written on the bill with its price. Null while
+  /// the list is not whole.
+  final ValueChanged<String>? onNew;
   final List<String> places;
 
   @override
@@ -127,6 +132,14 @@ class BillGoodsTable extends StatelessWidget {
         onScan: onScan,
         hint: 'What do they take? Type its name, or scan it',
         products: products,
+        onNew: onNew,
+        // The same words as on a phone.
+        newWords: onNew == null
+            ? null
+            : (name) => (
+                'Write "$name" on the bill',
+                'It is not in your list. Next, its price',
+              ),
         onPicked: (product) {
           final (line, _) = form.add(product);
           WidgetsBinding.instance.addPostFrameCallback(

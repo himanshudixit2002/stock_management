@@ -34,6 +34,8 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/tab_context_header.dart';
+import '../../widgets/guide/guide_face.dart';
+import '../../widgets/guide/guide_layer.dart';
 import 'manage_list_sheet.dart';
 import 'settings_context.dart';
 import 'settings_page_shell.dart';
@@ -537,8 +539,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               40 + navInset,
             ),
             children: [
-              // The contextual header is redundant on phones (the tab bar
-              // already names the screen) — keep it only on wide/desktop.
+              // On a phone the other tabs have their name and Chiku's door at the
+              // top, too.
+              if (isTabShell &&
+                  !Responsive.isWide(context) &&
+                  GuideLayer.of(context) != null)
+                const _PhoneHead(),
               if (isTabShell && Responsive.isWide(context))
                 const Padding(
                   padding: EdgeInsets.only(bottom: AppTheme.spacingMD),
@@ -851,6 +857,35 @@ class _RoleBadge extends StatelessWidget {
     if (role.isEmpty) return const SizedBox.shrink();
     return StatusBadge(role, color: AppTheme.primaryColor);
   }
+}
+
+/// "Settings", and Chiku's round door at the end of it.
+class _PhoneHead extends StatelessWidget {
+  const _PhoneHead();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              'Settings',
+              style: TextStyle(
+                fontFamily: AppTheme.displayFamily,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPri(context),
+              ),
+            ),
+          ),
+        ),
+        const GuideFace(margin: EdgeInsets.zero),
+      ],
+    ),
+  );
 }
 
 class _LogoutButton extends StatelessWidget {

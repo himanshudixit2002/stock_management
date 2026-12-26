@@ -7,6 +7,7 @@ import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/brand/toy_pen.dart';
+import '../../../widgets/brand/toy_tempo.dart';
 import '../../../widgets/brand/toys.dart';
 
 /// Something that stands on the shelf: which line it is, and its toy.
@@ -246,8 +247,7 @@ class _Thing extends StatelessWidget {
   }
 }
 
-/// The little three-wheeled carrier that brings the goods to every shop. It
-/// stands with its tray to the shelf.
+/// Who brought it. The tempo stands with its tray to the shelf.
 class _Tempo extends StatelessWidget {
   const _Tempo({
     required this.letter,
@@ -259,29 +259,26 @@ class _Tempo extends StatelessWidget {
   final int load;
   final double height;
 
-  static const double _w = 150;
-  static const double _h = 104;
-
   @override
   Widget build(BuildContext context) {
-    final k = height / _h;
+    final k = height / toyTempo.height;
     final name = letter.trim();
     return SizedBox(
-      width: _w * k,
+      width: toyTempo.width * k,
       height: height,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           CustomPaint(
-            size: Size(_w * k, height),
+            size: Size(toyTempo.width * k, height),
             painter: _TempoPainter(load.clamp(0, 3)),
           ),
           if (name.isNotEmpty)
             Positioned(
-              left: 88 * k,
-              top: 50 * k,
-              width: 30 * k,
-              height: 30 * k,
+              left: toyTempoSign.left * k,
+              top: toyTempoSign.top * k,
+              width: toyTempoSign.width * k,
+              height: toyTempoSign.height * k,
               child: Center(
                 child: Text(
                   name.characters.first.toUpperCase(),
@@ -305,40 +302,10 @@ class _TempoPainter extends CustomPainter {
 
   final int load;
 
-  static const _body = AppTheme.rani;
-  static const _shadow = Color(0xFFA9254A);
-  static const _tray = AppTheme.sky;
-  static const _rail = Color(0xFF4AA7C4);
-  static const _tyre = Color(0xFF04222B);
-
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.height / _Tempo._h);
-    final p = ToyPen(canvas);
-    // What is still on it, behind the side of the tray.
-    const boxes = [(72.0, 30.0), (100.0, 26.0), (84.0, 8.0)];
-    for (final (x, y) in boxes.take(load)) {
-      p.rect(x, y, 26, 22, const Color(0xFFD9A15B), 2);
-      p.rect(x + 10, y, 6, 22, const Color(0xFFC4833A));
-    }
-    // Chassis, then the tray with its rail.
-    p.rect(20, 80, 124, 8, _tyre, 3);
-    p.rect(62, 44, 84, 38, _tray, 5);
-    p.rect(62, 44, 84, 8, _rail, 4);
-    p.rect(62, 74, 84, 8, _rail, 4);
-    p.dot(103, 65, 15, AppTheme.cream);
-    // The cabin leans forward, with a big window.
-    p.path('M4 82V56C4 34 16 20 36 20h18a8 8 0 0 1 8 8v54z', _body);
-    p.path('M4 66h58v16H4z', _shadow);
-    p.path('M14 52c2-14 10-22 22-22h6v22z', AppTheme.cream);
-    p.rect(47, 30, 9, 22, AppTheme.cream, 2);
-    p.rect(14, 14, 50, 8, _shadow, 4);
-    p.dot(11, 73, 4.5, AppTheme.cream);
-    // Three wheels; one of the two at the back is behind the other.
-    p.dot(26, 91, 13, _tyre);
-    p.dot(26, 91, 5, AppTheme.creamShade);
-    p.dot(118, 91, 13, _tyre);
-    p.dot(118, 91, 5, AppTheme.creamShade);
+    canvas.scale(size.height / toyTempo.height);
+    paintTempo(ToyPen(canvas), load: load);
   }
 
   @override

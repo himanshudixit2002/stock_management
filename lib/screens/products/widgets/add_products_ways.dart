@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../config/feature_visibility.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/app_list_row.dart';
 import '../../../widgets/show_sheet.dart';
@@ -58,6 +59,7 @@ class AddProductsWays extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      key: GuidePart.waysToAdd,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [

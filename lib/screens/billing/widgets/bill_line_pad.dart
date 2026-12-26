@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
+import '../../../guide/guide_parts.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../utils/buyer_habits.dart';
 import '../../../utils/currency.dart';
@@ -117,18 +118,27 @@ class BillLinePad extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 6, 13, 0),
-                  child: NumberPad(
-                    keyHeight: low ? 46 : 54,
-                    onFigure: _figure,
-                    onBack: _back,
-                    corner: keys.takesPoint
-                        ? '.'
-                        : keys.slot == BillSlot.packs && line.hasPacks
-                        ? '+ ${line.baseUnit}'
-                        : null,
-                    onCorner: keys.takesPoint
-                        ? _point
-                        : () => _goTo(BillSlot.loose),
+                  child: GuideMark(
+                    part: keys.slot == BillSlot.price
+                        ? GuidePart.padPrice
+                        : GuidePart.pad,
+                    when: const {
+                      BillSlot.packs,
+                      BillSlot.price,
+                    }.contains(keys.slot),
+                    child: NumberPad(
+                      keyHeight: low ? 46 : 54,
+                      onFigure: _figure,
+                      onBack: _back,
+                      corner: keys.takesPoint
+                          ? '.'
+                          : keys.slot == BillSlot.packs && line.hasPacks
+                          ? '+ ${line.baseUnit}'
+                          : null,
+                      onCorner: keys.takesPoint
+                          ? _point
+                          : () => _goTo(BillSlot.loose),
+                    ),
                   ),
                 ),
                 Padding(
@@ -210,6 +220,11 @@ class BillLinePad extends StatelessWidget {
     }) => Expanded(
       flex: flex,
       child: PadBox(
+        key: switch (slot) {
+          BillSlot.packs => GuidePart.count,
+          BillSlot.price => GuidePart.price,
+          _ => null,
+        },
         label: label,
         said: said,
         hint: hint,

@@ -1,12 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
@@ -23,7 +20,6 @@ import '../../providers/sales_order_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
-import '../../widgets/brand/nova_says.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
 import '../home_screen.dart';
@@ -648,114 +644,6 @@ class FavoritesSection extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Tip of the Day
-// ---------------------------------------------------------------------------
-class TipOfTheDay extends StatefulWidget {
-  const TipOfTheDay({super.key, this.topGap = 0});
-
-  /// Space above it, applied only when it shows.
-  final double topGap;
-
-  /// Each tip names the feature it is about, or null when it applies to
-  /// everyone. Tips used to be shown regardless of access, so a Staff member
-  /// was told to "check the Dashboard" or "set up staff permissions".
-  static const List<(String?, String)> _tips = [
-    ('barcodeScanner', 'Scan a barcode to find a product fast.'),
-    (
-      'lowStock',
-      'Set a low stock limit on each product. The app tells you before '
-          'it finishes.',
-    ),
-    (
-      'excelExport',
-      'Take your list out to Excel, change many prices, and bring it back.',
-    ),
-    ('transfer', 'Use Transfer to move stock from one place to another.'),
-    ('dashboard', 'Open My shelves often to see how your stock is doing.'),
-    ('damage', 'Use Damage to write down what broke or went bad.'),
-    (
-      'purchaseOrders',
-      'To buy makes a list for each supplier. Look at it, and send it.',
-    ),
-    ('batchTracking', 'Use batches to follow expiry dates.'),
-    (
-      'abcAnalysis',
-      'Best sellers shows the products that bring the most money.',
-    ),
-    ('userManagement', 'Choose what each staff member can do with stock.'),
-    ('auditLog', 'The audit log shows every change and who made it.'),
-    (null, 'Mark the products you use most as favourites, to find them fast.'),
-    ('profitLoss', 'Profit and loss shows how much you really earn.'),
-    (null, 'Use search on Home to find any product, customer or feature.'),
-  ];
-
-  /// The feature each tip is about (null for everyone), for tests to check
-  /// against the catalog.
-  @visibleForTesting
-  static List<String?> get tipFeatureIds => [for (final (f, _) in _tips) f];
-
-  /// Today's tip among those the user can act on, or null if none apply.
-  static String? tipFor(FeatureVisibility vis) {
-    final tips = [
-      for (final (feature, text) in _tips)
-        if (feature == null || vis.allowsId(feature)) text,
-    ];
-    if (tips.isEmpty) return null;
-    final dayIndex = DateTime.now().difference(DateTime(2024)).inDays;
-    return tips[dayIndex % tips.length];
-  }
-
-  static String get _prefKey =>
-      'tip_dismissed_${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
-
-  @override
-  State<TipOfTheDay> createState() => _TipOfTheDayState();
-}
-
-class _TipOfTheDayState extends State<TipOfTheDay> {
-  bool _dismissed = false;
-  bool _loaded = false;
-
-  String get _prefKey => TipOfTheDay._prefKey;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkDismissed();
-  }
-
-  Future<void> _checkDismissed() async {
-    final prefs = await SharedPreferences.getInstance();
-    final dismissed = prefs.getBool(_prefKey) ?? false;
-    if (mounted) {
-      setState(() {
-        _dismissed = dismissed;
-        _loaded = true;
-      });
-    }
-  }
-
-  Future<void> _dismiss() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefKey, true);
-    if (mounted) setState(() => _dismissed = true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_loaded || _dismissed) return const SizedBox.shrink();
-
-    final tip = TipOfTheDay.tipFor(FeatureVisibility.watch(context));
-    if (tip == null) return const SizedBox.shrink();
-
-    return Padding(
-      padding: EdgeInsets.only(top: widget.topGap),
-      child: NovaSays(text: tip, onClose: _dismiss),
     );
   }
 }

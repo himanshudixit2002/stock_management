@@ -274,8 +274,8 @@ def test_rupees_are_no_percent(setup):
 
 
 def test_on_and_off_may_come_as_words(setup):
-    got = setup.says(reply="", answer="No", changes=[{"id": "home.gettingStarted", "value": "Off"}]).ask("wo card hata do, aur udhaar nahi dete", asking="credit")
-    assert got["answer"] is False and got["changes"] == [{"id": "home.gettingStarted", "value": False}]
+    got = setup.says(reply="", answer="No", changes=[{"id": "home.stats", "value": "Off"}]).ask("wo card hata do, aur udhaar nahi dete", asking="credit")
+    assert got["answer"] is False and got["changes"] == [{"id": "home.stats", "value": False}]
 
 
 def test_what_a_shop_sells_may_come_back_translated_but_not_its_brands(setup):

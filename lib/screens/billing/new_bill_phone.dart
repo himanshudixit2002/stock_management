@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/motion.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/billing_settings_model.dart';
 import '../../models/invoice_model.dart';
 import '../../models/product_model.dart';
@@ -469,6 +470,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           children: [
             GoodsRows(
+              key: GuidePart.found,
               children: [
                 for (final product in found)
                   FoundRow(
@@ -500,6 +502,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
         ? null
         : asksWho
         ? BillTray(
+            key: GuidePart.whoBuys,
             title: 'Who buys?',
             rows: rows,
             children: peopleTiles(
@@ -513,6 +516,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
         : goods.isEmpty
         ? null
         : BillTray(
+            key: GuidePart.oftenTaken,
             rows: rows,
             title: customer == null || form.habits.last == null
                 ? 'Sold most here'

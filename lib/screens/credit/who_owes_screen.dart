@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../guide/guide_parts.dart';
 import '../../models/customer_model.dart';
 import '../../models/invoice_model.dart';
 import '../../models/khata_model.dart';
@@ -260,16 +261,24 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
 
     final chips = [
       if (rights.seeSide(KhataSide.supplier)) ...[
-        ChoiceChip(
-          label: const Text('They owe you'),
-          selected: !_suppliers,
-          onSelected: (_) => _turnTo(suppliers: false),
+        GuideMark(
+          part: GuidePart.theirSide,
+          when: _suppliers,
+          child: ChoiceChip(
+            label: const Text('They owe you'),
+            selected: !_suppliers,
+            onSelected: (_) => _turnTo(suppliers: false),
+          ),
         ),
-        ChoiceChip(
-          key: const Key('you-owe'),
-          label: const Text('You owe'),
-          selected: _suppliers,
-          onSelected: (_) => _turnTo(suppliers: true),
+        GuideMark(
+          part: GuidePart.yourSide,
+          when: !_suppliers,
+          child: ChoiceChip(
+            key: const Key('you-owe'),
+            label: const Text('You owe'),
+            selected: _suppliers,
+            onSelected: (_) => _turnTo(suppliers: true),
+          ),
         ),
       ] else if (stopped > 0 || limits > 0)
         ChoiceChip(
@@ -339,19 +348,22 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
                         : 'When somebody takes goods and pays later, you see it '
                               'here.',
                   )
-                : Records<_Line>(
-                    key: ValueKey((_side, _show)),
-                    controller: _scroll,
-                    records: shown,
-                    idOf: (line) => line.owed.partyId,
-                    onOpen: _open,
-                    top: 4,
-                    head: _show == _Show.all && _search.isEmpty ? head : null,
-                    groupOf: _suppliers || _show != _Show.all
-                        ? null
-                        : (line) => _heading(line.row.turn),
-                    card: (context, line) => _card(line, symbol, rights),
-                    columns: _columns(symbol, rights),
+                : GuideMark(
+                    part: _suppliers ? GuidePart.whomYouOwe : GuidePart.whoOwes,
+                    child: Records<_Line>(
+                      key: ValueKey((_side, _show)),
+                      controller: _scroll,
+                      records: shown,
+                      idOf: (line) => line.owed.partyId,
+                      onOpen: _open,
+                      top: 4,
+                      head: _show == _Show.all && _search.isEmpty ? head : null,
+                      groupOf: _suppliers || _show != _Show.all
+                          ? null
+                          : (line) => _heading(line.row.turn),
+                      card: (context, line) => _card(line, symbol, rights),
+                      columns: _columns(symbol, rights),
+                    ),
                   ),
           ),
         ],

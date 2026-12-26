@@ -4,11 +4,20 @@ import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
 import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/app_list_row.dart';
-import '../../widgets/show_sheet.dart';
+import '../app_list_row.dart';
+import '../show_sheet.dart';
 
 /// Until this day the pages had other names.
 final namesChanged = DateTime(2026, 12, 26);
+
+/// Whether somebody may still look for an old name, whose first product is from
+/// [since]. Who came later never knew them, and after two months nobody asks.
+bool looksForOldNames(DateTime? since, {DateTime? now}) =>
+    since != null &&
+    since.isBefore(namesChanged) &&
+    (now ?? DateTime.now()).isBefore(
+      namesChanged.add(const Duration(days: 60)),
+    );
 
 /// What stood on the pages before [namesChanged], word for word, by the page that
 /// does the same now. The daily jobs first. It is about that day alone, so a name

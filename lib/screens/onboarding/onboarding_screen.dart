@@ -32,7 +32,6 @@ import '../../widgets/animations.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toys.dart';
 import '../../widgets/burst.dart';
-import '../../widgets/feature_tour.dart';
 import '../bills/bill_scan_flow.dart';
 import '../setup/scenes/scene_kit.dart';
 import '../setup/widgets/need_preview_sheet.dart';
@@ -350,8 +349,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _finished() async {
     await _markComplete();
-    // Setup has just explained the app; a tour of it on top is one too many.
-    await FeatureTour.markCompleted();
     if (!mounted) return;
     // What was agreed or refused here is answered; the talk goes on from there.
     // Not when it did not save: then it still has to be asked.

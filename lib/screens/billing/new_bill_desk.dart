@@ -81,11 +81,11 @@ class _NewBillDeskState extends State<NewBillDesk> {
     _toGoods();
   }
 
-  Future<void> _writeOther() async {
+  Future<void> _writeOther([String name = '']) async {
     final other = await showPosPanel<(String, double)>(
       context,
       maxWidth: 420,
-      builder: (_) => _OtherSheet(symbol: page.symbol),
+      builder: (_) => _OtherSheet(symbol: page.symbol, name: name),
     );
     if (other == null) return;
     form.addOther(name: other.$1, price: other.$2);
@@ -160,6 +160,10 @@ class _NewBillDeskState extends State<NewBillDesk> {
         products: context.watch<ProductProvider>().analyticsProducts,
         search: _goods,
         onScan: page.scan,
+        // While some products are still on their way, a name may be one of them.
+        onNew: context.watch<ProductProvider>().someAreMissing
+            ? null
+            : _writeOther,
         places: page.places,
       ),
       ..._offers(context),
@@ -449,16 +453,19 @@ class _NewBillDeskState extends State<NewBillDesk> {
 
 /// The name and the price of something that is in no list.
 class _OtherSheet extends StatefulWidget {
-  const _OtherSheet({required this.symbol});
+  const _OtherSheet({required this.symbol, required this.name});
 
   final String symbol;
+
+  /// As it was typed already.
+  final String name;
 
   @override
   State<_OtherSheet> createState() => _OtherSheetState();
 }
 
 class _OtherSheetState extends State<_OtherSheet> {
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.name);
   final _price = TextEditingController();
   String? _problem;
 
@@ -500,7 +507,7 @@ class _OtherSheetState extends State<_OtherSheet> {
         TextField(
           key: const Key('bill-other-name'),
           controller: _name,
-          autofocus: true,
+          autofocus: widget.name.isEmpty,
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(labelText: 'What is it?'),
@@ -508,6 +515,7 @@ class _OtherSheetState extends State<_OtherSheet> {
         TextField(
           key: const Key('bill-other-price'),
           controller: _price,
+          autofocus: widget.name.isNotEmpty,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: const [AmountInput()],
           onSubmitted: (_) => _done(),

@@ -291,7 +291,6 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('onboarding_completed_c1'), isTrue);
-    expect(prefs.getBool('feature_tour_completed'), isTrue);
 
     await _tap(tester, find.text('Go to Home'));
     expect(find.text('Home'), findsOneWidget);

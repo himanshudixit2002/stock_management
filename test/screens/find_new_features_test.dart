@@ -8,16 +8,16 @@ import 'package:stock_management/config/home_actions.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
+import 'package:stock_management/guide/understanding.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/billing_settings_provider.dart';
 import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/providers/settings_provider.dart';
-import 'package:stock_management/screens/home/new_names_sheet.dart';
-import 'package:stock_management/screens/home/whats_new_card.dart';
 import 'package:stock_management/screens/products/widgets/add_products_ways.dart';
 import 'package:stock_management/services/feature_usage.dart';
+import 'package:stock_management/widgets/guide/new_names_sheet.dart';
 
 import '../helpers/firebase_test_setup.dart';
 
@@ -187,91 +187,24 @@ void main() {
     });
   });
 
-  group('new for you', () {
-    testWidgets('tells a running shop, and goes for good once closed', (
-      tester,
-    ) async {
-      await _show(tester, const WhatsNewCard());
-      expect(find.text('Add products by video'), findsOneWidget);
-      expect(find.text('Aaj kitni bikri hui?'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      expect(find.text('New for you'), findsNothing);
-
-      await tester.pumpWidget(const SizedBox());
-      await _show(tester, const WhatsNewCard());
-      expect(find.text('New for you'), findsNothing);
-    });
-
-    testWidgets('does not repeat what has been tried', (tester) async {
-      final opened = await _show(tester, const WhatsNewCard());
-      await tester.tap(find.text('Add products by video'));
-      await tester.pumpAndSettle();
-      expect(opened, [AppRoutes.shopScan]);
-      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-      await tester.pumpAndSettle();
-      expect(find.text('Add products by video'), findsNothing);
-      expect(find.text('Aaj kitni bikri hui?'), findsOneWidget);
-    });
-
-    testWidgets('knows the video was already used from somewhere else', (
-      tester,
-    ) async {
-      FeatureUsage.instance.opened(AppRoutes.shopScan);
-      await _show(tester, const WhatsNewCard());
-      expect(find.text('Add products by video'), findsNothing);
-    });
-
-    testWidgets('leaves a new shop to its setup list', (tester) async {
-      await _show(tester, const WhatsNewCard(), products: 0);
-      expect(find.text('New for you'), findsNothing);
-    });
-
-    testWidgets('never offers what someone may not do', (tester) async {
-      await _show(
-        tester,
-        const WhatsNewCard(),
-        user: _someoneWithout({AppPermissions.addProducts}),
-      );
-      expect(find.text('Add products by video'), findsNothing);
-      expect(find.text('Aaj kitni bikri hui?'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox());
-      await _show(
-        tester,
-        const WhatsNewCard(),
-        user: _someoneWithout({
-          AppPermissions.addProducts,
-          AppPermissions.viewInvoices,
-        }),
-      );
-      expect(find.text('New for you'), findsNothing);
-    });
-
-    final before = namesChanged.subtract(const Duration(days: 1));
+  group('new names', () {
+    Widget button() => Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showNewNames(context),
+        child: const Text('names'),
+      ),
+    );
 
     testWidgets('says which pages have new names, and opens them', (
       tester,
     ) async {
-      // Also in a shop with a single product: it looks for "Stock In" too.
-      final opened = await _show(
-        tester,
-        const WhatsNewCard(),
-        products: 1,
-        oldest: before,
-      );
-      expect(find.text('Add products by video'), findsNothing);
-      await tester.tap(find.text('Some pages have new names'));
+      final opened = await _show(tester, button());
+      await tester.tap(find.text('names'));
       await tester.pumpAndSettle();
       expect(find.text('Before: Stock In, Bulk Stock In'), findsOneWidget);
       await tester.tap(find.text('Goods came in'));
       await tester.pumpAndSettle();
       expect(opened, [AppRoutes.goodsIn]);
-
-      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-      await tester.pumpAndSettle();
-      expect(find.text('New for you'), findsNothing);
     });
 
     test('every old name leads to a page that is there', () {
@@ -292,13 +225,23 @@ void main() {
       // A name that did not change is no news.
       for (final (:page, :before) in pages) {
         expect(before.split(', '), isNot(contains(page.label)));
+        // Chiku knows the old one as well, and goes there without asking.
+        for (final old in before.split(', ')) {
+          final got = Understanding.of(old);
+          expect(got.sure, isTrue, reason: old);
+          expect(got.topics.first.isPage, isTrue, reason: old);
+        }
       }
     });
 
-    testWidgets('who came later never knew the old names', (tester) async {
-      await _show(tester, const WhatsNewCard(), oldest: namesChanged);
-      expect(find.text('New for you'), findsOneWidget);
-      expect(find.text('Some pages have new names'), findsNothing);
+    test('who came later never knew the old names', () {
+      final before = namesChanged.subtract(const Duration(days: 1));
+      final soon = namesChanged.add(const Duration(days: 9));
+      expect(looksForOldNames(before, now: soon), isTrue);
+      expect(looksForOldNames(namesChanged, now: soon), isFalse);
+      expect(looksForOldNames(null, now: soon), isFalse);
+      final later = namesChanged.add(const Duration(days: 90));
+      expect(looksForOldNames(before, now: later), isFalse);
     });
 
     testWidgets('lists only pages they may open, on any phone', (tester) async {
@@ -310,15 +253,14 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       await _show(
         tester,
-        const WhatsNewCard(),
-        oldest: before,
+        button(),
         user: _someoneWithout({
           AppPermissions.stockIn,
           AppPermissions.bulkStockIn,
           AppPermissions.receivePurchaseOrders,
         }),
       );
-      await tester.tap(find.text('Some pages have new names'));
+      await tester.tap(find.text('names'));
       await tester.pumpAndSettle();
       expect(find.text('Goods went out'), findsOneWidget);
       expect(find.text('Goods came in'), findsNothing);
@@ -328,6 +270,7 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Before: Roles'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

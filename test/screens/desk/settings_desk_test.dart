@@ -189,7 +189,7 @@ void main() {
       'help': (
         (_) => const HelpScreen(),
         [
-          'New here?',
+          'Ask Chiku',
           'What shops ask most',
           'Contact support',
           'Send feedback',

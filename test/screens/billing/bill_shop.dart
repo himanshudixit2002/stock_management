@@ -306,6 +306,8 @@ class BillShop {
     double text = 1,
     bool dark = false,
     bool still = true,
+    // Stands in the place of the app and of [page], with the same shop.
+    Widget? app,
   }) async {
     await tester.runAsync(start);
     tester.view.physicalSize = size;
@@ -348,42 +350,45 @@ class BillShop {
           ChangeNotifierProvider<PosSyncProvider>.value(value: sync),
           ChangeNotifierProvider<KhataProvider>.value(value: khatas),
         ],
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(text),
-              disableAnimations: still,
-            ),
-            child: child!,
-          ),
-          onGenerateRoute: (route) {
-            if (route.name == '/') {
-              return MaterialPageRoute<void>(
-                settings: route,
-                builder: (context) => Scaffold(
-                  body: Center(
-                    child: TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(builder: (_) => page),
-                      ),
-                      child: const Text('open the page'),
-                    ),
-                  ),
+        child:
+            app ??
+            MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(text),
+                  disableAnimations: still,
                 ),
-              );
-            }
-            opened.add((route.name!, route.arguments));
-            return MaterialPageRoute<void>(
-              settings: route,
-              builder: (_) => const Scaffold(body: Text('another page')),
-            );
-          },
-        ),
+                child: child!,
+              ),
+              onGenerateRoute: (route) {
+                if (route.name == '/') {
+                  return MaterialPageRoute<void>(
+                    settings: route,
+                    builder: (context) => Scaffold(
+                      body: Center(
+                        child: TextButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(builder: (_) => page),
+                          ),
+                          child: const Text('open the page'),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                opened.add((route.name!, route.arguments));
+                return MaterialPageRoute<void>(
+                  settings: route,
+                  builder: (_) => const Scaffold(body: Text('another page')),
+                );
+              },
+            ),
       ),
     );
+    if (app != null) return tester.pump();
     await tester.pumpAndSettle();
     await tester.tap(find.text('open the page'));
     await tester.pumpAndSettle();

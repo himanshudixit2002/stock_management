@@ -10,7 +10,6 @@ import '../services/feature_usage.dart';
 
 /// The blocks Home is built from, in display order.
 enum HomeSection {
-  gettingStarted,
   today,
   quickActions,
   stats,
@@ -60,18 +59,13 @@ class HomeCustomizationProvider extends ChangeNotifier {
       'Stock levels and what needs attention',
       Icons.insights_rounded,
     ),
-    HomeSection.gettingStarted: HomeSectionInfo(
-      'Getting started',
-      'Setup checklist for a new business (admins)',
-      Icons.flag_rounded,
-    ),
     HomeSection.aiInsights: HomeSectionInfo(
       'What Nova noticed',
       'Unusual changes, what to buy and what will soon be finished',
       Icons.tips_and_updates_rounded,
     ),
     HomeSection.favoritesAndTips: HomeSectionInfo(
-      'Favorites and tips',
+      'Favorites',
       'Your pinned products, once you have some',
       Icons.favorite_rounded,
     ),
