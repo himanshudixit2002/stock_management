@@ -105,7 +105,7 @@ class Query:
 
     def count(self) -> Any:
         n = sum(1 for _ in self.stream())
-        return type("Counted", (), {"get": lambda _: [[type("Number", (), {"value": n})()]]})()
+        return type("Counted", (), {"get": lambda _, transaction=None: [[type("Number", (), {"value": n})()]]})()
 
 
 class Transaction:

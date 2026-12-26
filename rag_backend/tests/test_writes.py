@@ -289,12 +289,27 @@ def test_an_order_is_a_draft_for_the_right_supplier(shop):
     assert shop.docs[f"companies/{SHOP}"]["counts"]["purchaseOrders"] == 1 and on_shelf(shop, "soap")["quantity"] == 20
 
 
+def test_orders_count_on(shop):
+    # Two from before the numbers: they keep their letters, and are counted.
+    shop.put(SHOP, "purchaseOrders", {"id": "o1", "status": "received"}, {"id": "o2", "status": "received"})
+    talk = Talk()
+    talk("30 soap mangwa do")
+    talk("haan")
+    assert [o["number"] for o in shop.rows(SHOP, "purchaseOrders").values() if "number" in o] == [3]
+    shop.put(SHOP, "purchaseOrders", {"id": "o3", "status": "received", "number": 11})
+    talk = Talk()
+    talk("20 soap mangwa do")
+    talk("haan")
+    assert sorted(o["number"] for o in shop.rows(SHOP, "purchaseOrders").values() if "number" in o) == [3, 11, 12]
+
+
 def test_two_suppliers_are_two_orders(shop):
     shop.put(SHOP, "products", saved("Tea", 5, vendor_id="v2", vendor_name="Shah"))
     talk = Talk()
     talk("30 soap aur 10 tea mangwa do", read={"do": "order", "things": [{"name": "Soap", "qty": 30}, {"name": "Tea", "qty": 10}]})
     reply = talk("haan")
     assert sorted(o["vendorName"] for o in shop.rows(SHOP, "purchaseOrders").values()) == ["Mehta", "Shah"] and "2" in words_of(reply)
+    assert sorted(o["number"] for o in shop.rows(SHOP, "purchaseOrders").values()) == [1, 2]
 
 
 def add_biscuit(talk, **more):
