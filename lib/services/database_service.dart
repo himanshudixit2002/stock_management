@@ -211,6 +211,11 @@ class DatabaseService {
     PlanLimits.enforce(_plan, key, (snap.count ?? 0) + adding - 1);
   }
 
+  /// Refuses one more person when the plan has no room for them. A code that
+  /// lets somebody in counts too: whoever uses it is not asked again.
+  Future<void> ensureRoomForPerson() =>
+      _enforcePlanLimit(PlanLimitKeys.users, 'members');
+
   int? _storedUsageCount(Map<String, dynamic>? company, String key) {
     final counts = company?['counts'];
     if (counts is! Map) return null;

@@ -10,7 +10,8 @@ had to load before it could say anything.
   is tried, which has an allowance of its own. After a few failures in a row
   everything is left alone for a minute, so that nobody waits for nothing.
 * **What it costs is counted**, by what it was asked for, and for the device that asked.
-  One that has used its month's worth is told ``used_up``. See ``spending.py``.
+  One that has used its month's worth is told ``used_up``, and one for whom it was switched
+  off is told ``off``. See ``spending.py``.
 
 Tests put their own answers in with ``stand_in``; nothing here then goes out. A server that
 is run by hand does not ask Google either: ``practice.py`` answers, unless ``AI_REAL=1``.
@@ -55,7 +56,7 @@ StandIn = Callable[[str, str, List[Part], Optional[Dict[str, Any]]], str]
 
 
 class ModelError(Exception):
-    """``code``: rate_limited | timeout | unavailable | unreadable | used_up | practice."""
+    """``code``: rate_limited | timeout | unavailable | unreadable | used_up | off | practice."""
 
     def __init__(self, code: str, detail: str = ""):
         super().__init__(f"{code}: {detail}" if detail else code)
@@ -245,9 +246,10 @@ def _read_error(name: str, status: int, body: str) -> ModelError:
     return _error(status, body)
 
 
-def _within_limit() -> None:
-    if spending.used_up():
-        raise ModelError("used_up")
+def _within_limit(purpose: str) -> None:
+    why = spending.stopped(purpose)
+    if why:
+        raise ModelError(why)
 
 
 def _practised(purpose: str, parts: Sequence[Part]) -> str:
@@ -265,7 +267,7 @@ def ask(purpose: str, system: str, parts: Sequence[Part], *, schema: Optional[Di
         model: str = "", timeout: float = 0, max_tokens: int = 2048, temperature: float = 0.0) -> str:
     """What the model wrote, from a thread. Raises [ModelError]."""
     global _client
-    _within_limit()
+    _within_limit(purpose)
     if _stand_in is not None:
         return _from_stand_in(purpose, system, parts, schema)
     if practice.on():
@@ -320,7 +322,7 @@ async def ask_async(purpose: str, system: str, parts: Sequence[Part], *, schema:
                     model: str = "", timeout: float = 0, max_tokens: int = 1024, temperature: float = 0.0,
                     talk: Sequence[Tuple[str, str]] = ()) -> str:
     """The same without a thread. Raises [ModelError]."""
-    await asyncio.to_thread(_within_limit)
+    await asyncio.to_thread(_within_limit, purpose)
     if _stand_in is not None:
         await asyncio.sleep(0)
         return _from_stand_in(purpose, system, parts, schema)
@@ -361,7 +363,7 @@ async def stream(purpose: str, system: str, parts: Sequence[Part], *, model: str
                  max_tokens: int = 700, temperature: float = 0.2,
                  talk: Sequence[Tuple[str, str]] = ()) -> AsyncIterator[str]:
     """The words as they are written. Raises [ModelError] only before the first one."""
-    await asyncio.to_thread(_within_limit)
+    await asyncio.to_thread(_within_limit, purpose)
     if _stand_in is not None:
         yield _from_stand_in(purpose, system, parts, None)
         return

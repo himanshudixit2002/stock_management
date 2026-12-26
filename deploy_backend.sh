@@ -18,6 +18,10 @@ TIMEOUT="${TIMEOUT:-120}"
 #   gcloud services enable texttospeech.googleapis.com --project "$PROJECT_ID"
 # Free up to 1,000,000 characters a month; it stops itself at 900,000.
 NOVA_CLOUD_VOICE="${NOVA_CLOUD_VOICE:-}"
+# Who may always become super admin (rag_backend/platform_admin.py): an email or the uid of an
+# account, or several with commas between. Empty leaves the service as it is. Never write one
+# into this file.
+PLATFORM_OWNERS="${PLATFORM_OWNERS:-}"
 
 cd "$(dirname "$0")/rag_backend"
 
@@ -63,7 +67,7 @@ gcloud run deploy "$SERVICE" \
   --concurrency="${CONCURRENCY}" \
   --timeout="${TIMEOUT}" \
   --remove-env-vars="ROUTER_MODEL,FACTS_WINDOW_DAYS" \
-  --update-env-vars="AGENT_MODEL=gemini-3.5-flash-lite,HEAVY_MODEL=gemini-3.5-flash,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}"
+  --update-env-vars="AGENT_MODEL=gemini-3.5-flash-lite,HEAVY_MODEL=gemini-3.5-flash,GCP_PROJECT=$PROJECT_ID,GCP_LOCATION=$REGION${NOVA_CLOUD_VOICE:+,NOVA_CLOUD_VOICE=$NOVA_CLOUD_VOICE}${PLATFORM_OWNERS:+,PLATFORM_OWNERS=${PLATFORM_OWNERS//,/;}}"
 
 # The service signs in to Vertex AI as itself; no key is needed. To go through the
 # Gemini API instead:

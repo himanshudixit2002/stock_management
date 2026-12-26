@@ -11,9 +11,7 @@ void main() {
   /// which is exactly the failure these tests exist to catch.
   group('FeatureMap contract', () {
     test('every entry id is unique', () {
-      final ids = [
-        for (final e in [...FeatureMap.all, ...FeatureMap.parts]) e.id,
-      ];
+      final ids = [for (final e in FeatureMap.lockable) e.id];
       expect(ids.toSet().length, ids.length, reason: 'duplicate feature id');
     });
 
@@ -54,9 +52,7 @@ void main() {
 
   group('plan tier contract', () {
     test('every locked feature id exists in the catalog', () {
-      final ids = {
-        for (final e in [...FeatureMap.all, ...FeatureMap.parts]) e.id,
-      };
+      final ids = {for (final e in FeatureMap.lockable) e.id};
       for (final plan in PlanCatalog.seedDefaults) {
         for (final locked in plan.lockedFeatures) {
           expect(

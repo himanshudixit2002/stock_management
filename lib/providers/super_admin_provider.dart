@@ -1,40 +1,54 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/company_model.dart';
 import '../models/company_plan_model.dart';
+import '../services/platform_api.dart';
 import '../services/super_admin_service.dart';
 import '../utils/error_helpers.dart';
-
-/// The per-company data streams the console can open.
-///
-/// Named so the detail screen can subscribe to only the tab in view. Opening
-/// all of them at once — which is what the first version did — meant eight
-/// live listeners per workspace visit, most of them feeding a tab nobody
-/// looked at.
-enum SuperAdminSection {
-  users,
-  roles,
-  products,
-  invoices,
-  salesOrders,
-  purchaseOrders,
-  transactions,
-  auditLogs,
-}
 
 /// Cross-tenant oversight. Inert unless the signed-in user holds a
 /// `superAdmins/{uid}` doc — [isSuperAdmin] gates the UI, and the security
 /// rules gate the data.
 class SuperAdminProvider extends ChangeNotifier {
-  SuperAdminProvider({SuperAdminService? service})
-    : _service = service ?? SuperAdminService();
+  SuperAdminProvider({
+    SuperAdminService? service,
+    PlatformApi? api,
+    Future<String> Function()? passEmail,
+  }) : _service = service ?? SuperAdminService(),
+       _givenApi = api,
+       _passEmail = passEmail ?? _emailInPass;
 
   final SuperAdminService _service;
+  final PlatformApi? _givenApi;
+  final Future<String> Function() _passEmail;
+
+  /// The email in the pass somebody is signed in with. The one on their record
+  /// can be another, and the log takes only this one, or none.
+  static Future<String> _emailInPass() async {
+    try {
+      final pass = await FirebaseAuth.instance.currentUser
+          ?.getIdTokenResult()
+          .timeout(const Duration(seconds: 5));
+      return pass?.claims?['email'] as String? ?? '';
+    } catch (_) {
+      // Without it the line names them by their id.
+      return '';
+    }
+  }
+
+  /// For the other parts of the console, which work with the same two.
+  SuperAdminService get service => _service;
+
+  /// What the server does for the platform. Made when it is first asked for:
+  /// everybody has this provider, and nearly nobody runs the platform.
+  late final PlatformApi api = _givenApi ?? PlatformApi();
 
   bool _isSuperAdmin = false;
+  String _level = '';
 
   /// The uid the current answer belongs to, or null if nothing is resolved.
   ///
@@ -53,10 +67,12 @@ class SuperAdminProvider extends ChangeNotifier {
   /// answer so the wait is imposed only on someone already known to be an admin.
   bool _cachedIsSuperAdmin = false;
   String? _cachedForUid;
-  bool _isLoading = false;
   String? _errorMessage;
+  String? _companiesError;
+  bool _companiesKnown = false;
   List<CompanyModel> _companies = [];
   StreamSubscription? _companiesSubscription;
+  StreamSubscription? _levelSubscription;
 
   /// Per-company counts, filled in on demand so opening the dashboard does not
   /// fire an aggregation query for every tenant at once.
@@ -67,53 +83,24 @@ class SuperAdminProvider extends ChangeNotifier {
   /// placeholder, not a measurement, and the UI renders it as "—".
   final Set<String> _statsFailed = {};
 
-  // Active company detail streams, one per section actually being looked at.
-  String? _watchingCompanyId;
-  final Map<SuperAdminSection, StreamSubscription> _detailSubscriptions = {};
-  final Map<SuperAdminSection, List<Map<String, dynamic>>> _sectionData = {};
-  final Map<SuperAdminSection, String> _sectionErrors = {};
-  Map<String, dynamic>? _companySettings;
-
-  final Map<String, CompanyStats> _expandedStats = {};
-
-  /// Module document counts for the workspace being inspected, keyed by
-  /// collection name. Loaded once per workspace, alongside the expanded stats.
-  Map<String, int> _moduleCounts = {};
-  bool _moduleCountsLoading = false;
-  String? _moduleCountsError;
-
-  /// Live rows for whichever module collection the browser is showing. Only
-  /// one is open at a time — the browser is a drill-in, not a dashboard.
-  String? _openModuleCollection;
-  StreamSubscription? _moduleSubscription;
-  List<Map<String, dynamic>> _moduleRows = [];
-  String? _moduleRowsError;
-
-  // Global Users
-  StreamSubscription? _globalUsersSubscription;
-  List<Map<String, dynamic>> _globalUsers = [];
-  bool _globalUsersLoading = false;
-  String? _globalUsersError;
-
-  // Platform audit log
-  StreamSubscription? _auditSubscription;
-  List<Map<String, dynamic>> _platformAuditLogs = [];
-  String? _platformAuditError;
-  bool _platformAuditLoading = false;
-
-  // Company settings, which have their own loading/error state: null alone
-  // cannot say whether the read is pending, failed, or genuinely found nothing.
-  bool _companySettingsLoading = false;
-  String? _companySettingsError;
-
   /// Who is acting, for the audit trail. Null until [resolveSuperAdmin] runs.
   PlatformActor? _actor;
 
-  /// The workspace currently being inspected read-only, if any.
+  /// Whose console this is.
+  String get uid => _actor?.uid ?? '';
+
+  /// The company that is open from the inside, if any, and whether things may
+  /// be changed there.
   String? _inspectCompanyId;
   String? _inspectCompanyName;
+  bool _working = false;
+  PlatformDoor? _door;
+  StreamSubscription? _doorSubscription;
 
   bool get isSuperAdmin => _isSuperAdmin;
+
+  /// Whether this person may change things, and not only look at them.
+  bool get mayChange => _isSuperAdmin && _level != 'look';
 
   /// True once the check has completed *for this user*. Routing depends on it,
   /// so it must never report a previous user's answer.
@@ -141,105 +128,38 @@ class SuperAdminProvider extends ChangeNotifier {
     _cachedForUid = uid;
   }
 
-  bool get isLoading => _isLoading;
+  /// The list of companies is on its way.
+  bool get isLoading => !_companiesKnown && _companiesError == null;
+
+  /// Why the last thing that was done did not work.
   String? get errorMessage => _errorMessage;
   List<CompanyModel> get companies => _companies;
 
-  /// Companies that are neither suspended nor deleted.
-  List<CompanyModel> get activeCompanies =>
-      _companies.where((c) => c.isActive).toList();
+  /// Why the list of companies did not load. Not [errorMessage]: an email that
+  /// was refused is no reason to say that there are no companies.
+  String? get companiesError => _companiesError;
 
-  int get suspendedCount => _companies.where((c) => c.isSuspended).length;
-  int get deletedCount => _companies.where((c) => c.isDeleted).length;
-
-  /// Rows loaded for [section], or an empty list if it is not being watched.
-  List<Map<String, dynamic>> sectionData(SuperAdminSection section) =>
-      _sectionData[section] ?? const [];
-
-  /// Why [section] failed to load, or null.
-  String? sectionError(SuperAdminSection section) => _sectionErrors[section];
-
-  /// True while [section] is subscribed but has not produced its first
-  /// snapshot. Distinguishing this from "loaded and empty" is the whole reason
-  /// the console can tell a denied query from an empty workspace.
-  bool sectionLoading(SuperAdminSection section) =>
-      _detailSubscriptions.containsKey(section) &&
-      !_sectionData.containsKey(section) &&
-      !_sectionErrors.containsKey(section);
-
-  List<Map<String, dynamic>> get companyUsers =>
-      sectionData(SuperAdminSection.users);
-  List<Map<String, dynamic>> get companyRoles =>
-      sectionData(SuperAdminSection.roles);
-  List<Map<String, dynamic>> get companyProducts =>
-      sectionData(SuperAdminSection.products);
-  List<Map<String, dynamic>> get companyInvoices =>
-      sectionData(SuperAdminSection.invoices);
-  List<Map<String, dynamic>> get companySalesOrders =>
-      sectionData(SuperAdminSection.salesOrders);
-  List<Map<String, dynamic>> get companyPurchaseOrders =>
-      sectionData(SuperAdminSection.purchaseOrders);
-  List<Map<String, dynamic>> get companyTransactions =>
-      sectionData(SuperAdminSection.transactions);
-  List<Map<String, dynamic>> get companyAuditLogs =>
-      sectionData(SuperAdminSection.auditLogs);
-  Map<String, dynamic>? get companySettings => _companySettings;
-
-  /// How many user documents the global list will fetch.
-  ///
-  /// Exposed because several health checks are only sound when the list is
-  /// complete: past this cap, "this workspace's owner has no user document"
-  /// really means "their document is on a page we did not read".
-  static const int globalUsersLimit = 500;
-
-  List<Map<String, dynamic>> get globalUsers => _globalUsers;
-  bool get globalUsersLoading => _globalUsersLoading;
-  String? get globalUsersError => _globalUsersError;
-
-  /// True when the global user list hit its cap, so it may not be the whole
-  /// platform.
-  bool get globalUsersTruncated => _globalUsers.length >= globalUsersLimit;
-
-  List<Map<String, dynamic>> get platformAuditLogs => _platformAuditLogs;
-  String? get platformAuditError => _platformAuditError;
-  bool get platformAuditLoading => _platformAuditLoading;
-
-  bool get companySettingsLoading => _companySettingsLoading;
-  String? get companySettingsError => _companySettingsError;
+  /// Whether the list came at all. Before that nobody can say that a plan has no
+  /// company, or that a company is gone.
+  bool get companiesKnown => _companiesKnown;
 
   String? get inspectCompanyId => _inspectCompanyId;
   String? get inspectCompanyName => _inspectCompanyName;
   bool get isInspecting => _inspectCompanyId != null;
 
-  CompanyStats? expandedStatsFor(String companyId) => _expandedStats[companyId];
+  /// Inside a company with every right, and not only to look.
+  bool get isWorkingInside => isInspecting && _working;
 
-  Map<String, int> get moduleCounts => _moduleCounts;
+  /// The door that is open now, from whichever tab. Null is none.
+  PlatformDoor? get door => _door;
 
-  bool get moduleCountsLoading => _moduleCountsLoading;
-
-  String? get moduleCountsError => _moduleCountsError;
-
-  /// Modules this workspace has actually used, most-used first.
-  List<CompanyCollection> get modulesInUse {
-    final used = SuperAdminService.moduleCollections
-        .where((c) => (_moduleCounts[c.name] ?? 0) > 0)
-        .toList();
-    used.sort(
-      (a, b) =>
-          (_moduleCounts[b.name] ?? 0).compareTo(_moduleCounts[a.name] ?? 0),
-    );
-    return used;
-  }
-
-  int get moduleDocumentTotal =>
-      _moduleCounts.values.fold(0, (acc, v) => acc + v);
-
-  /// The module collection the browser currently has open, if any.
-  String? get browsingCollection => _openModuleCollection;
-
-  List<Map<String, dynamic>> get moduleRows => _moduleRows;
-
-  String? get moduleRowsError => _moduleRowsError;
+  /// Until when the door is open that leads into this company, or null when it is
+  /// not open any more: its time is over, or it leads into another company by
+  /// now, from another tab. Then nothing is saved.
+  DateTime? get doorOpenUntil => switch ((_door, _inspectCompanyId)) {
+    (final door?, final id?) when _working && door.leadsTo(id) => door.until,
+    _ => null,
+  };
 
   CompanyStats? statsFor(String companyId) => _stats[companyId];
 
@@ -296,31 +216,32 @@ class SuperAdminProvider extends ChangeNotifier {
   /// Routing depends on the answer, so this must run before the app decides
   /// what to render — and it must settle even on failure, or a transient error
   /// would leave the user staring at a spinner forever.
-  Future<void> resolveSuperAdmin(String uid, {String actorEmail = ''}) async {
+  Future<void> resolveSuperAdmin(String uid, {String actorName = ''}) async {
     if (uid.isEmpty) return;
-    _actor = PlatformActor(uid: uid, email: actorEmail);
-    if (_resolvedForUid == uid || _resolvingUid == uid) return;
-
     // A different user: drop the previous answer and anything streamed under
     // it before asking again.
     if (_resolvedForUid != null && _resolvedForUid != uid) {
       _clearForUserChange();
     }
+    _actor = PlatformActor(uid: uid, name: actorName);
+    if (_resolvedForUid == uid || _resolvingUid == uid) return;
 
     _resolvingUid = uid;
-    var result = false;
+    String? level;
     try {
-      result = await _service.isSuperAdmin(uid);
+      level = await _service.levelOf(uid);
     } catch (_) {
       // Treat an unresolvable check as "not a super admin": the normal app is
       // the safe fallback, and the rules deny the dashboard regardless.
-      result = false;
+      level = null;
     } finally {
       // Ignore a late reply for a user who is no longer signed in, or the
       // answer for the previous account could still land on the new one.
       if (_resolvingUid == uid) {
+        final result = level != null;
         _resolvingUid = null;
         _isSuperAdmin = result;
+        _level = level ?? '';
         _resolvedForUid = uid;
         _cachedIsSuperAdmin = result;
         _cachedForUid = uid;
@@ -328,6 +249,14 @@ class SuperAdminProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Asks again who this is: they have just become one.
+  Future<void> resolveAgain() async {
+    final now = _actor;
+    if (now == null) return;
+    _resolvedForUid = null;
+    await resolveSuperAdmin(now.uid, actorName: now.name);
   }
 
   Future<void> _persistCache(String uid, bool value) async {
@@ -341,52 +270,88 @@ class SuperAdminProvider extends ChangeNotifier {
 
   /// Drops everything tied to the previously resolved user.
   void _clearForUserChange() {
-    _companiesSubscription?.cancel();
-    _companiesSubscription = null;
-    stopWatchingCompanyDetail();
-    stopWatchingGlobalUsers();
-    stopWatchingPlatformAudit();
-    _inspectCompanyId = null;
-    _inspectCompanyName = null;
+    _clearConsole();
     _actor = null;
     _isSuperAdmin = false;
+    _level = '';
     _resolvedForUid = null;
+    _errorMessage = null;
+  }
+
+  /// Lets go of all that only whoever runs the platform may see.
+  void _clearConsole() {
+    _companiesSubscription?.cancel();
+    _companiesSubscription = null;
+    _levelSubscription?.cancel();
+    _levelSubscription = null;
+    _forgetInside();
+    _cameFrom = null;
     _companies = [];
+    _companiesKnown = false;
+    _companiesError = null;
     _stats.clear();
     _statsFailed.clear();
-    _expandedStats.clear();
     _statsInFlight.clear();
-    _errorMessage = null;
-    _isLoading = false;
+  }
+
+  void _forgetInside() {
+    _doorSubscription?.cancel();
+    _doorSubscription = null;
+    _door = null;
+    _inspectCompanyId = null;
+    _inspectCompanyName = null;
+    _working = false;
   }
 
   /// Starts streaming the company list. No-op unless this user is a super
   /// admin, so a normal session never attempts a query the rules would deny.
   void startWatching() {
-    if (!_isSuperAdmin || _companiesSubscription != null) return;
-    _isLoading = true;
-    _errorMessage = null;
+    if (!_isSuperAdmin) return;
+    _watchLevel();
+    if (_companiesSubscription != null) return;
+    _companiesError = null;
     notifyListeners();
 
     _companiesSubscription = _service.watchCompanies().listen(
       (companies) {
         _companies = companies;
-        _isLoading = false;
-        _errorMessage = null;
+        _companiesKnown = true;
+        _companiesError = null;
         notifyListeners();
       },
       onError: (error) {
-        _errorMessage = friendlyError(
+        _companiesError = friendlyError(
           error,
           fallback: 'Could not load companies.',
         );
-        _isLoading = false;
         // It brings nothing more. While it stood here, "Try again" returned at
         // once, because the list looked as if it was being watched.
         _companiesSubscription?.cancel();
         _companiesSubscription = null;
         notifyListeners();
       },
+    );
+  }
+
+  /// Hears when somebody else changes what this person may do here, or takes it
+  /// away. The console they have open follows at once.
+  void _watchLevel() {
+    final uid = _resolvedForUid;
+    if (uid == null || _levelSubscription != null) return;
+    _levelSubscription = _service.watchLevel(uid).listen(
+      (level) {
+        if (_resolvedForUid != uid || level == _level) return;
+        _level = level ?? '';
+        if (level == null) {
+          _isSuperAdmin = false;
+          _cachedIsSuperAdmin = false;
+          unawaited(_persistCache(uid, false));
+          _clearConsole();
+        }
+        notifyListeners();
+      },
+      // It brings nothing more, so the next console begins anew.
+      onError: (Object _) => _levelSubscription = null,
     );
   }
 
@@ -436,448 +401,205 @@ class SuperAdminProvider extends ChangeNotifier {
     await loadAllStats();
   }
 
-  Future<bool> setPlan({
-    required String companyId,
-    required String planId,
-    PlanStatus status = PlanStatus.active,
-    DateTime? trialEndsAt,
-    Map<String, int> limitOverrides = const {},
-    String note = '',
-  }) async {
-    final company = companyById(companyId);
-    return _run(
-      () => _service.setPlan(
-        companyId: companyId,
-        planId: planId,
-        status: status,
-        trialEndsAt: trialEndsAt,
-        limitOverrides: limitOverrides,
-        note: note,
-        actor: _actor,
-        previous: company?.plan,
-        companyName: company?.displayName,
-      ),
-      'Could not change the plan.',
-    );
-  }
+  /// Saves what is another in [plan] than in the plan of [company].
+  Future<bool> setPlan(CompanyModel company, CompanyPlan plan) => change(
+    (actor) => _service.setPlan(actor: actor, company: company, plan: plan),
+    'Could not change the plan.',
+  );
 
-  Future<bool> setStatus({
-    required String companyId,
-    required CompanyStatus status,
+  /// Opens (true), locks (false) or leaves to the plan (null) features of one
+  /// company.
+  Future<bool> setFeatures(CompanyModel company, Map<String, bool?> changes) =>
+      change(
+        (actor) => _service.setFeatures(
+          actor: actor,
+          company: company,
+          changes: changes,
+        ),
+        'Could not change the features.',
+      );
+
+  Future<bool> setStatus(
+    CompanyModel company,
+    CompanyStatus status, {
     String note = '',
-  }) async {
-    final company = companyById(companyId);
-    return _run(
-      () => _service.setStatus(
-        companyId: companyId,
-        status: status,
-        note: note,
-        actor: _actor,
-        previous: company?.status,
-        companyName: company?.displayName,
-      ),
-      'Could not change the company status.',
-    );
-  }
+  }) => change(
+    (actor) => _service.setStatus(
+      actor: actor,
+      company: company,
+      status: status,
+      note: note,
+    ),
+    'Could not change the company status.',
+  );
+
+  /// Changes settings of a company, by their path under `settings`.
+  Future<bool> saveSettings(
+    CompanyModel company,
+    Map<String, Object?> fields, {
+    Map<String, Object?> before = const {},
+    String? phone,
+  }) => change(
+    (actor) => _service.saveSettings(
+      actor: actor,
+      company: company,
+      fields: fields,
+      before: before,
+      phone: phone,
+    ),
+    'Could not save the settings.',
+  );
+
+  /// Something [service] writes for the platform: a message, a note, a switch.
+  /// [errorMessage] says why it did not work.
+  Future<bool> change(
+    Future<void> Function(PlatformActor actor) work,
+    String fallback,
+  ) => _run(() async => work(await _signed()), fallback);
+
+  /// Whoever acts, as the log names them.
+  Future<PlatformActor> _signed() async => PlatformActor(
+    uid: _actor!.uid,
+    name: _actor!.name,
+    email: await _passEmail(),
+  );
+
+  /// Something the server does. [errorMessage] says why it did not.
+  Future<bool> ask(
+    Future<void> Function(PlatformApi api) work, {
+    String fallback = 'That did not work. Try again.',
+  }) => _run(() => work(api), fallback);
 
   /// Permanently deletes a company and everything under it. Irreversible.
-  Future<bool> purgeCompany({
-    required String companyId,
-    void Function(String collection, int deleted)? onProgress,
+  Future<bool> eraseCompany(
+    CompanyModel company, {
+    bool withAccounts = false,
+    void Function(Map<String, int> gone)? onProgress,
   }) async {
-    final company = companyById(companyId);
     final ok = await _run(
-      () => _service.purgeCompany(
-        companyId: companyId,
+      () => api.eraseCompany(
+        company.id,
+        withAccounts: withAccounts,
         onProgress: onProgress,
-        actor: _actor,
-        companyName: company?.displayName,
       ),
       'Could not delete the company forever.',
     );
-    if (ok) _stats.remove(companyId);
+    if (ok) _stats.remove(company.id);
     return ok;
   }
 
   Future<bool> _run(Future<void> Function() action, String fallback) async {
     _errorMessage = null;
+    _nobodyAnswered = false;
     try {
       await action();
       return true;
     } catch (e) {
       _errorMessage = friendlyError(e, fallback: fallback);
+      _nobodyAnswered =
+          e is NoAnswer || e is PlatformException && e.code == 'offline';
       notifyListeners();
       return false;
     }
   }
 
-  void clearError() {
-    _errorMessage = null;
-    notifyListeners();
-  }
+  /// The last thing was not refused, it only got no answer. Then it is worth
+  /// trying again as it is.
+  bool get nobodyAnswered => _nobodyAnswered;
+  bool _nobodyAnswered = false;
 
   /// Clears everything on sign-out. The [isSuperAdmin] flag especially must not
   /// survive into the next session.
   void reset() {
-    _companiesSubscription?.cancel();
-    _companiesSubscription = null;
-    stopWatchingCompanyDetail();
-    stopWatchingGlobalUsers();
-    stopWatchingPlatformAudit();
-    _inspectCompanyId = null;
-    _inspectCompanyName = null;
-    _actor = null;
-    _isSuperAdmin = false;
-    _resolvedForUid = null;
+    _clearForUserChange();
     _resolvingUid = null;
-    _isLoading = false;
-    _errorMessage = null;
-    _companies = [];
-    _stats.clear();
-    _statsFailed.clear();
-    _expandedStats.clear();
-    _statsInFlight.clear();
     notifyListeners();
-  }
-
-  /// Streams every user across every tenant.
-  ///
-  /// This is the query the platform-admin branch on `/users` in the rules
-  /// exists for. Before that branch it was denied outright, and because there
-  /// was no [onError] the failure showed up as a permanent spinner rather than
-  /// a message — which is exactly why the console looked like it could only see
-  /// one workspace.
-  void startWatchingGlobalUsers() {
-    if (!_isSuperAdmin || _globalUsersSubscription != null) return;
-    _globalUsersLoading = true;
-    _globalUsersError = null;
-    notifyListeners();
-    _globalUsersSubscription = _service
-        .getAllUsersGlobal(limit: globalUsersLimit)
-        .listen(
-          (users) {
-            _globalUsers = users;
-            _globalUsersLoading = false;
-            _globalUsersError = null;
-            notifyListeners();
-          },
-          onError: (Object error) {
-            _globalUsersLoading = false;
-            _globalUsersError = friendlyError(
-              error,
-              fallback: 'Could not load users across businesses.',
-            );
-            notifyListeners();
-          },
-        );
-  }
-
-  void stopWatchingGlobalUsers() {
-    _globalUsersSubscription?.cancel();
-    _globalUsersSubscription = null;
-    _globalUsers = [];
-    _globalUsersLoading = false;
-    _globalUsersError = null;
-  }
-
-  void startWatchingPlatformAudit() {
-    if (!_isSuperAdmin || _auditSubscription != null) return;
-    // An explicit loading flag, because "no rows yet" is a legitimate state for
-    // this log: inferring loading from an empty list left a platform with no
-    // recorded actions spinning forever.
-    _platformAuditLoading = true;
-    _platformAuditError = null;
-    notifyListeners();
-    _auditSubscription = _service.watchPlatformAuditLogs().listen(
-      (logs) {
-        _platformAuditLogs = logs;
-        _platformAuditLoading = false;
-        _platformAuditError = null;
-        notifyListeners();
-      },
-      onError: (Object error) {
-        _platformAuditLoading = false;
-        _platformAuditError = friendlyError(
-          error,
-          fallback: 'Could not load the platform audit log.',
-        );
-        notifyListeners();
-      },
-    );
-  }
-
-  void stopWatchingPlatformAudit() {
-    _auditSubscription?.cancel();
-    _auditSubscription = null;
-    _platformAuditLogs = [];
-    _platformAuditError = null;
-    _platformAuditLoading = false;
-  }
-
-  /// Drops and re-opens the platform audit stream, for a retry action.
-  void retryPlatformAudit() {
-    stopWatchingPlatformAudit();
-    startWatchingPlatformAudit();
-  }
-
-  /// Drops and re-opens the global users stream, for a retry action.
-  void retryGlobalUsers() {
-    stopWatchingGlobalUsers();
-    startWatchingGlobalUsers();
-  }
-
-  /// Drops and re-opens one company section, for a retry action.
-  void retrySection(SuperAdminSection section) {
-    _detailSubscriptions.remove(section)?.cancel();
-    _sectionData.remove(section);
-    _sectionErrors.remove(section);
-    watchSection(section);
-  }
-
-  /// Binds the console to [companyId] and loads the parts every tab needs.
-  ///
-  /// Per-section streams are opened lazily by [watchSection] as tabs are
-  /// entered, so visiting a workspace no longer opens eight listeners at once.
-  void startWatchingCompanyDetail(String companyId) {
-    if (!_isSuperAdmin) return;
-    if (_watchingCompanyId == companyId) return;
-
-    stopWatchingCompanyDetail();
-    _watchingCompanyId = companyId;
-
-    _loadExpandedStats(companyId);
-    _loadModuleCounts(companyId);
-    _loadSettings(companyId);
-  }
-
-  /// Subscribes to one section of the company currently being watched.
-  ///
-  /// Idempotent, so a tab may call it from every build.
-  void watchSection(SuperAdminSection section) {
-    final companyId = _watchingCompanyId;
-    if (!_isSuperAdmin || companyId == null) return;
-    if (_detailSubscriptions.containsKey(section)) return;
-
-    _sectionErrors.remove(section);
-    _detailSubscriptions[section] = _streamFor(companyId, section).listen(
-      (data) {
-        _sectionData[section] = data;
-        _sectionErrors.remove(section);
-        notifyListeners();
-      },
-      onError: (Object error) {
-        _sectionErrors[section] = friendlyError(
-          error,
-          fallback: 'Could not load this data.',
-        );
-        notifyListeners();
-      },
-    );
-    notifyListeners();
-  }
-
-  Stream<List<Map<String, dynamic>>> _streamFor(
-    String companyId,
-    SuperAdminSection section,
-  ) => switch (section) {
-    SuperAdminSection.users => _service.watchCompanyUsers(companyId),
-    SuperAdminSection.roles => _service.watchCompanyRoles(companyId),
-    SuperAdminSection.products => _service.watchCompanyProducts(
-      companyId,
-      limit: 200,
-    ),
-    SuperAdminSection.invoices => _service.watchCompanyInvoices(
-      companyId,
-      limit: 200,
-    ),
-    SuperAdminSection.salesOrders => _service.watchCompanySalesOrders(
-      companyId,
-      limit: 200,
-    ),
-    SuperAdminSection.purchaseOrders => _service.watchCompanyPurchaseOrders(
-      companyId,
-      limit: 200,
-    ),
-    SuperAdminSection.transactions => _service.watchCompanyTransactions(
-      companyId,
-      limit: 200,
-    ),
-    SuperAdminSection.auditLogs => _service.watchCompanyAuditLogs(
-      companyId,
-      limit: 200,
-    ),
-  };
-
-  /// Closes the company detail streams.
-  ///
-  /// [companyId] scopes the teardown: the detail screen tears down from a
-  /// post-frame callback, by which point a *different* company may already be
-  /// bound, and an unconditional clear left that new screen with no streams and
-  /// every tab showing a false "this workspace has none".
-  void stopWatchingCompanyDetail([String? companyId]) {
-    if (companyId != null && _watchingCompanyId != companyId) return;
-    for (final sub in _detailSubscriptions.values) {
-      sub.cancel();
-    }
-    _detailSubscriptions.clear();
-    _sectionData.clear();
-    _sectionErrors.clear();
-    closeModuleCollection();
-    _moduleCounts = {};
-    _moduleCountsError = null;
-    _moduleCountsLoading = false;
-    _watchingCompanyId = null;
-    _companySettings = null;
-    _companySettingsLoading = false;
-    _companySettingsError = null;
-    notifyListeners();
-  }
-
-  /// Counts every module collection for the workspace being inspected.
-  ///
-  /// Aggregation queries only, so the cost does not grow with the tenant.
-  Future<void> _loadModuleCounts(String companyId) async {
-    _moduleCounts = {};
-    _moduleCountsError = null;
-    _moduleCountsLoading = true;
-    notifyListeners();
-    try {
-      final counts = await _service.moduleCounts(companyId);
-      // A workspace switch while this was in flight must not land the previous
-      // tenant's counts on the new one.
-      if (_watchingCompanyId != companyId) return;
-      _moduleCounts = counts;
-      _moduleCountsLoading = false;
-      notifyListeners();
-    } catch (e) {
-      if (_watchingCompanyId != companyId) return;
-      _moduleCountsError = friendlyError(
-        e,
-        fallback: "Could not count this business's modules.",
-      );
-      _moduleCountsLoading = false;
-      notifyListeners();
-    }
-  }
-
-  /// Opens a read-only stream over one module collection.
-  ///
-  /// Generic: any collection listed in [SuperAdminService.companyCollections]
-  /// can be browsed without a provider field of its own, which is what keeps
-  /// the console from drifting behind the schema again.
-  void openModuleCollection(String name) {
-    final companyId = _watchingCompanyId;
-    if (!_isSuperAdmin || companyId == null) return;
-    if (_openModuleCollection == name) return;
-
-    _moduleSubscription?.cancel();
-    _openModuleCollection = name;
-    _moduleRows = [];
-    _moduleRowsError = null;
-    notifyListeners();
-
-    _moduleSubscription = _service
-        .watchCompanyCollection(companyId, name)
-        .listen(
-          (rows) {
-            _moduleRows = rows;
-            _moduleRowsError = null;
-            notifyListeners();
-          },
-          onError: (Object error) {
-            _moduleRowsError = friendlyError(
-              error,
-              fallback: 'Could not read this collection.',
-            );
-            notifyListeners();
-          },
-        );
-  }
-
-  void closeModuleCollection() {
-    _moduleSubscription?.cancel();
-    _moduleSubscription = null;
-    _openModuleCollection = null;
-    _moduleRows = [];
-    _moduleRowsError = null;
-  }
-
-  /// Re-reads the counts for the workspace being inspected.
-  Future<void> refreshModuleCounts() async {
-    final companyId = _watchingCompanyId;
-    if (companyId == null) return;
-    await _loadModuleCounts(companyId);
-  }
-
-  Future<void> _loadExpandedStats(String companyId) async {
-    try {
-      _expandedStats[companyId] = await _service.expandedCompanyStats(
-        companyId,
-      );
-      notifyListeners();
-    } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not load counts.');
-      notifyListeners();
-    }
-  }
-
-  Future<void> _loadSettings(String companyId) async {
-    _companySettingsLoading = true;
-    _companySettingsError = null;
-    notifyListeners();
-    try {
-      _companySettings = await _service.getCompanySettings(companyId);
-      _companySettingsLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _companySettingsLoading = false;
-      _companySettingsError = friendlyError(
-        e,
-        fallback: 'Could not load business settings.',
-      );
-      notifyListeners();
-    }
   }
 
   // ---------------------------------------------------------------------------
-  // Read-only workspace inspection
+  // Inside a company
   // ---------------------------------------------------------------------------
 
-  /// Enters [company] as a read-only observer.
+  /// Goes into [company]: only to look, or with [work] to change things.
   ///
   /// The app shell reads [inspectCompanyId] and boots the ordinary tenant UI
   /// bound to it, which is why the console does not reimplement a single tenant
-  /// screen. Writes are refused by the security rules, which grant a platform
-  /// admin only read and delete under `companies/{id}` — the view-only
-  /// permission map the shell applies is convenience, the rule is the control.
-  void enterWorkspace(CompanyModel company) {
-    if (!_isSuperAdmin) return;
+  /// screen. While only looking, the security rules refuse every write: they ask
+  /// for the door that [SuperAdminService.enterCompany] opens for work. So the
+  /// door has to be open before the app is, and false says that it is not.
+  Future<bool> enterCompany(CompanyModel company, {bool work = false}) async {
+    if (!_isSuperAdmin || (work && !mayChange)) return false;
+    PlatformDoor? door;
+    final ok = await change(
+      (actor) async => door = await _service.enterCompany(
+        actor: actor,
+        company: company,
+        work: work,
+      ),
+      'Could not open the company.',
+    );
+    if (!ok || !_isSuperAdmin) return false;
     _inspectCompanyId = company.id;
     _inspectCompanyName = company.displayName;
-    unawaited(
-      _service.logInspection(
-        actor: _actor,
-        companyId: company.id,
-        companyName: company.displayName,
-        entering: true,
-      ),
-    );
+    _working = work;
+    _door = door;
+    if (work) _watchDoor();
     notifyListeners();
+    return true;
   }
 
-  void exitWorkspace() {
+  /// Opens the door into the company somebody is in once more.
+  Future<bool> openDoorAgain() async {
     final id = _inspectCompanyId;
-    final name = _inspectCompanyName;
+    if (id == null) return false;
+    return enterCompany(
+      companyById(id) ??
+          CompanyModel(id: id, companyName: _inspectCompanyName ?? ''),
+      work: true,
+    );
+  }
+
+  void _watchDoor() {
+    final uid = _actor?.uid;
+    if (uid == null || _doorSubscription != null) return;
+    _doorSubscription = _service.watchDoor(uid).listen((door) {
+      _door = door;
+      notifyListeners();
+    }, onError: (Object _) => _doorSubscription = null);
+  }
+
+  /// The company somebody was in just now. The console opens again on its page,
+  /// and not at the beginning.
+  String? _cameFrom;
+
+  String? takeCameFrom() {
+    final from = _cameFrom;
+    _cameFrom = null;
+    return from;
+  }
+
+  void leaveCompany() {
+    final id = _inspectCompanyId;
     if (id == null) return;
-    _inspectCompanyId = null;
-    _inspectCompanyName = null;
+    final name = _inspectCompanyName ?? id;
+    final worked = _working;
+    // Another tab can have gone into another company with it.
+    final isOwnDoor = _door?.companyId == id;
+    _forgetInside();
+    _cameFrom = id;
     unawaited(
-      _service.logInspection(
-        actor: _actor,
-        companyId: id,
-        companyName: name ?? id,
-        entering: false,
-      ),
+      _signed()
+          .then(
+            (actor) => _service.leaveCompany(
+              actor: actor,
+              companyId: id,
+              companyName: name,
+              worked: worked,
+              closeDoor: worked && isOwnDoor,
+            ),
+          )
+          // Without internet the door closes by itself.
+          .catchError((Object _) {}),
     );
     notifyListeners();
   }
@@ -885,12 +607,8 @@ class SuperAdminProvider extends ChangeNotifier {
   @override
   void dispose() {
     _companiesSubscription?.cancel();
-    _globalUsersSubscription?.cancel();
-    _auditSubscription?.cancel();
-    for (final sub in _detailSubscriptions.values) {
-      sub.cancel();
-    }
-    _detailSubscriptions.clear();
+    _levelSubscription?.cancel();
+    _doorSubscription?.cancel();
     super.dispose();
   }
 }

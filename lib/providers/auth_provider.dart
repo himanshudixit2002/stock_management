@@ -8,6 +8,7 @@ import '../models/role_model.dart';
 import '../models/user_model.dart';
 import '../models/workspace_member_model.dart';
 import '../services/auth_service.dart';
+import '../services/database_service.dart';
 import '../services/key_service.dart';
 import '../services/keys_on_device.dart';
 import '../services/membership_access.dart';
@@ -49,6 +50,10 @@ class AuthProvider extends ChangeNotifier {
   /// took the user's own sign-out for an expired session.
   bool _signingOut = false;
 
+  /// They are on their way out, and may be taking their shop along: that it is
+  /// gone then is no news to them.
+  bool get isLeaving => _signingOut;
+
   RoleProvider? _roleProvider;
   StreamSubscription<User?>? _authStateSub;
 
@@ -78,33 +83,55 @@ class AuthProvider extends ChangeNotifier {
 
   bool get isInspecting => _inspectionUser != null;
 
-  /// Rebinds this session to [companyId] as a read-only observer.
+  /// Whether a platform admin works in the company they are in, with every
+  /// right. The database lets them because of a door that names the company; see
+  /// `SuperAdminService.enterCompany`.
+  bool get isWorkingInside => _inspectionUser != null && _worksInside;
+  bool _worksInside = false;
+
+  /// Only looks at somebody else's company: nothing can be changed.
+  bool get isOnlyLooking => _inspectionUser != null && !_worksInside;
+
+  /// What support is called in a company's own log, and on what it writes there.
+  static const String supportName = 'SmartShelfKart support';
+
+  /// Gives the shop somebody works inside another name. It stands on the records
+  /// of everybody there, which only the server can change.
+  Future<void> Function(String name)? _renameInside;
+
+  /// Rebinds this session to [companyId]: as a read-only observer, or with
+  /// [work] as somebody who may do everything there.
   void beginInspection({
     required String companyId,
     required String companyName,
+    bool work = false,
+    Future<void> Function(String name)? rename,
   }) {
     final real = _currentUser;
     if (real == null) return;
-    _inspectionUser =
-        real.copyWith(
-            companyId: companyId,
-            companyName: companyName,
-            // Not 'admin'/'owner': UserModel.effectivePermissions short-circuits
-            // to allTrue() for those, which would hand the inspector every
-            // write control in the UI.
-            role: 'viewer',
-            roleId: '',
-            permissions: AppPermissions.viewOnly(),
-          )
-          // Set directly so a later role-stream emission cannot resolve this
-          // synthetic user against the inspected tenant's role documents.
-          ..resolvedPermissions = AppPermissions.viewOnly();
+    _worksInside = work;
+    _renameInside = rename;
+    _inspectionUser = real.copyWith(
+      companyId: companyId,
+      companyName: companyName,
+      companyMemberships: const [],
+      name: work ? supportName : null,
+      // Not 'admin'/'owner' for somebody who only looks:
+      // UserModel.effectivePermissions short-circuits to allTrue() for those,
+      // which would hand the inspector every write control in the UI.
+      role: work ? 'admin' : 'viewer',
+      roleId: work ? RoleModel.adminRoleId : '',
+      permissions: work ? const {} : AppPermissions.viewOnly(),
+    );
+    // Set directly so a later role-stream emission cannot resolve this
+    // synthetic user against the inspected tenant's role documents.
+    if (!work) _inspectionUser!.resolvedPermissions = AppPermissions.viewOnly();
     notifyListeners();
   }
 
   void endInspection() {
     if (_inspectionUser == null) return;
-    _inspectionUser = null;
+    _clearInspection();
     notifyListeners();
   }
 
@@ -119,20 +146,26 @@ class AuthProvider extends ChangeNotifier {
   /// provider bound to a workspace they had never touched.
   void _clearInspection() {
     _inspectionUser = null;
+    _worksInside = false;
+    _renameInside = null;
   }
 
   /// True (with an error surfaced) when a mutation was attempted mid-inspection.
   ///
-  /// Guards the calls that take their target workspace from the *real* account
-  /// while the rest of the app is bound to the inspected one — acting on them
-  /// would quietly change the inspector's own workspace.
+  /// Guards the calls that act on the *real* account — opening, joining, leaving
+  /// a shop — while the rest of the app is bound to the inspected one: they
+  /// would quietly change the inspector's own workspaces.
   bool _refuseWhileInspecting() {
     if (!isInspecting) return false;
     _errorMessage =
-        'You are looking at another shop. Go back to the console first.';
+        'You are inside another shop. Go back to the console first.';
     notifyListeners();
     return true;
   }
+
+  /// The same for what changes the shop that is open. That is what somebody who
+  /// works inside is there for.
+  bool _refuseWhileLooking() => !isWorkingInside && _refuseWhileInspecting();
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -169,6 +202,12 @@ class AuthProvider extends ChangeNotifier {
   static String _removedByAdminNotice(String companyName) => companyName.isEmpty
       ? 'You were taken out of this shop.'
       : 'You were taken out of $companyName.';
+
+  static String _blockedNotice(UserModel user) => user.blockedNote.isEmpty
+      ? 'This account was stopped. Ask support if you think that is a mistake.'
+      : 'This account was stopped: ${user.blockedNote}';
+  static const String _signedOutNotice =
+      'You were signed out on every device. Sign in again.';
 
   static const String _noAccountRecordNotice =
       'You are in no shop now. If you work in one, ask the owner for a key or an '
@@ -271,6 +310,11 @@ class AuthProvider extends ChangeNotifier {
     if (snap.metadata.hasPendingWrites || snap.metadata.isFromCache) return;
     final data = snap.data();
     final after = data == null ? null : {...data, 'uid': snap.id};
+    final sentAway = after == null ? null : _whySentAway(after);
+    if (sentAway != null) {
+      unawaited(_endSession(sentAway));
+      return;
+    }
     switch (MembershipAccess.classify(before, after)) {
       case AccessChange.none:
         return;
@@ -305,24 +349,44 @@ class AuthProvider extends ChangeNotifier {
     _resolveUserPermissions();
   }
 
+  /// Why the platform ends this session, or null. Blocked, or signed out
+  /// everywhere after this session began.
+  String? _whySentAway(Map<String, dynamic> record) {
+    final user = UserModel.fromMap(record);
+    if (user.blocked) return _blockedNotice(user);
+    final out = user.signedOutAt, began = _authService.signedInAt;
+    // The two clocks are not the same one, and whoever has just signed in again
+    // must not be sent away for it.
+    return out != null &&
+            began != null &&
+            began.isBefore(out.subtract(const Duration(seconds: 5)))
+        ? _signedOutNotice
+        : null;
+  }
+
   /// Signs out an account whose user doc is gone. Without that doc every rule
   /// refuses it, so there is nothing left to keep the session open for.
   Future<void> _endSessionAfterRemoval(String companyName) async {
-    _stopWatchingUserDoc();
-    detachRoleProvider();
-    _clearInspection();
     // The key was taken back, so the first page does not offer it any more.
     if (PersonKey.numberOf(_currentUser?.email ?? '') case final number?) {
       unawaited(KeysOnDevice.forget(number));
     }
+    await _endSession(
+      '${_lostAccessNotice(companyName)} If that is a mistake, ask the owner '
+      'for a new key.',
+    );
+  }
+
+  /// Signs out, with a word about why.
+  Future<void> _endSession(String notice) async {
+    _stopWatchingUserDoc();
+    detachRoleProvider();
+    _clearInspection();
     // Cleared before signing out so the auth listener does not also report an
     // expired session on top of the clearer notice below.
     _currentUser = null;
     _sessionExpired = false;
-    _raiseAccessNotice(
-      '${_lostAccessNotice(companyName)} If that is a mistake, ask the owner '
-      'for a new key.',
-    );
+    _raiseAccessNotice(notice);
     notifyListeners();
     try {
       await _authService.logout();
@@ -386,13 +450,16 @@ class AuthProvider extends ChangeNotifier {
           firebaseUser.uid,
           keptFirst: WebDevice.holdsShopData,
         );
-        _resolveUserPermissions();
         if (_currentUser == null) {
-          // Signed in to Firebase, but the account record is gone: an older
-          // build's "remove user" deleted it. The shell signs out next, and
-          // used to do so with no word of why.
-          _raiseAccessNotice(_noAccountRecordNotice);
+          // Signed in to Firebase, but the account record is gone. The shell
+          // signs out next, unless they can begin again.
+          _currentUser = await _startOver();
+          if (_currentUser == null) _raiseAccessNotice(_noAccountRecordNotice);
+        } else if (_currentUser!.blocked) {
+          _raiseAccessNotice(_blockedNotice(_currentUser!));
+          _currentUser = null;
         }
+        _resolveUserPermissions();
       } catch (e) {
         _currentUser = null;
         _errorMessage = friendlyError(
@@ -410,6 +477,16 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
     _listenAuthState();
+  }
+
+  /// See [AuthService.startOver]. Null too when it did not work: then it is as
+  /// it always was, and they are told that they are in no shop.
+  Future<UserModel?> _startOver() async {
+    try {
+      return await _authService.startOver();
+    } catch (_) {
+      return null;
+    }
   }
 
   void _listenAuthState() {
@@ -482,7 +559,9 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return _currentUser != null;
     } catch (e) {
-      _errorMessage = AuthService.getErrorMessage(e);
+      _errorMessage = e is FirebaseAuthException
+          ? AuthService.getErrorMessage(e)
+          : friendlyError(e, fallback: 'Your shop was not made. Try again.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -543,11 +622,17 @@ class AuthProvider extends ChangeNotifier {
     try {
       _currentUser = await _authService.login(email: email, password: password);
 
-      if (_currentUser == null) {
+      if (_currentUser case final user? when user.blocked) {
+        _currentUser = null;
+        await _authService.logout();
+        _errorMessage = _blockedNotice(user);
+      } else if (_currentUser == null) {
         final code = takeInvite?.call();
-        final refused = code == null
+        final refused = code != null
+            ? await _comeInFromNowhere(code)
+            : (_currentUser = await _startOver()) == null
             ? _noAccountRecordNotice
-            : await _comeInFromNowhere(code);
+            : null;
         if (refused != null) {
           await _authService.logout();
           _errorMessage = refused;
@@ -658,14 +743,13 @@ class AuthProvider extends ChangeNotifier {
   /// One change about the people of the shop that is open. Returns whether it was
   /// saved; [errorMessage] says why not.
   ///
-  /// Always the real account's shop, so nothing is changed while a platform
-  /// admin looks at another one.
+  /// Nothing is changed while a platform admin only looks at a shop.
   Future<bool> _changePeople(
     Future<void> Function(PeopleService people) change,
     String fallback,
   ) async {
-    if (_isLoading || _refuseWhileInspecting()) return false;
-    final me = _currentUser;
+    if (_isLoading || _refuseWhileLooking()) return false;
+    final me = currentUser;
     if (me == null || me.companyId.isEmpty) return false;
     _isLoading = true;
     _errorMessage = null;
@@ -704,9 +788,10 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     HelperKey? made;
     await _changePeople((_) async {
+      await DatabaseService().ensureRoomForPerson();
       if (ownPassword != null) await _authService.confirmOwner(ownPassword);
       made = await _keysOf(
-        _currentUser!,
+        currentUser!,
       ).give(name: name, roleId: roleId, roleName: roleName, newRole: newRole);
     }, 'The key was not made. Try again.');
     return made;
@@ -728,7 +813,7 @@ class AuthProvider extends ChangeNotifier {
   Future<HelperKey?> newDigits(HelperKey key) async {
     HelperKey? changed;
     await _changePeople((_) async {
-      changed = await _keysOf(_currentUser!).changeDigits(key);
+      changed = await _keysOf(currentUser!).changeDigits(key);
     }, 'The digits were not changed. Try again.');
     return changed;
   }
@@ -842,8 +927,9 @@ class AuthProvider extends ChangeNotifier {
   /// Renames the active workspace. For a workspace that is still on its
   /// signup name; see [AuthService.renameWorkspace].
   Future<bool> renameWorkspace(String name) async {
-    final user = _currentUser;
     final trimmed = name.trim();
+    if (isInspecting) return _renameTheOpenShop(trimmed);
+    final user = _currentUser;
     if (user == null || trimmed.isEmpty) return false;
     if (trimmed == user.companyName) return true;
     final memberships = [
@@ -878,7 +964,23 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> _renameTheOpenShop(String name) async {
+    final rename = _renameInside;
+    if (_refuseWhileLooking() || rename == null || name.isEmpty) return false;
+    try {
+      await rename(name);
+      _inspectionUser = _inspectionUser?.copyWith(companyName: name);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = friendlyError(e, fallback: 'The name was not changed.');
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> deleteAccount(String password) async {
+    if (_refuseWhileInspecting()) return false;
     _isLoading = true;
     _errorMessage = null;
     // The account deletes its own user doc on the way out. That is not a
@@ -1000,6 +1102,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// A mail that proves whose mailbox this is, and whether it did.
+  Future<void> sendProofMail() => _authService.sendProofMail();
+  Future<bool> hasProvedMailbox() => _authService.hasProvedMailbox();
+
   /// A code that lets one person in, with the role [roleId]. [newRole] is that
   /// role when the shop does not have it yet.
   Future<String?> generateInviteCode({
@@ -1007,16 +1113,14 @@ class AuthProvider extends ChangeNotifier {
     RoleModel? newRole,
     String? ownPassword,
   }) async {
-    if (_currentUser == null) return null;
-    // Targets the real account's workspace, so during an inspection this would
-    // mint a code for the inspector's own company while the UI showed someone
-    // else's. Inspection is read-only; refuse rather than act on the wrong one.
-    if (_refuseWhileInspecting()) return null;
+    final me = currentUser;
+    if (me == null || _refuseWhileLooking()) return null;
     try {
+      await DatabaseService().ensureRoomForPerson();
       if (ownPassword != null) await _authService.confirmOwner(ownPassword);
       return await _authService.generateInviteCode(
-        companyId: _currentUser!.companyId,
-        companyName: _currentUser!.companyName,
+        companyId: me.companyId,
+        companyName: me.companyName,
         roleId: roleId,
         newRole: newRole,
       );
@@ -1050,15 +1154,13 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<String?> regeneratePermanentJoinCode() async {
-    if (_currentUser == null) return null;
-    if (_refuseWhileInspecting()) return null;
+    final me = currentUser;
+    if (me == null || _refuseWhileLooking()) return null;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      final code = await _authService.regeneratePermanentJoinCode(
-        _currentUser!.companyId,
-      );
+      final code = await _authService.regeneratePermanentJoinCode(me.companyId);
       _isLoading = false;
       notifyListeners();
       return code;
@@ -1150,12 +1252,13 @@ class AuthProvider extends ChangeNotifier {
     String roleId = '',
     RoleModel? newRole,
   }) async {
-    if (_refuseWhileInspecting()) return Hiring.failed;
+    if (_refuseWhileLooking()) return Hiring.failed;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      await DatabaseService().ensureRoomForPerson();
       // The admin's own session is left alone (registerStaff creates the
       // account on an Auth instance of its own), so there is nothing to
       // restore afterwards, and a mistyped password ends nothing.
@@ -1163,8 +1266,8 @@ class AuthProvider extends ChangeNotifier {
         name: name,
         email: email,
         password: password,
-        companyId: _currentUser?.companyId ?? '',
-        companyName: _currentUser?.companyName ?? '',
+        companyId: currentUser?.companyId ?? '',
+        companyName: currentUser?.companyName ?? '',
         adminPassword: adminPassword,
         roleId: roleId,
         newRole: newRole,

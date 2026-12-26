@@ -4,7 +4,6 @@ const int kFirestoreBatchLimit = 450;
 const int kDefaultLowStockThreshold = 10;
 const int kSearchDebounceMs = 300;
 const String kDefaultUnit = 'pcs';
-const int kPaginationLimit = 200;
 const int kMaxProductsPerPage = 2000;
 
 /// The units a workspace starts with, until it edits its own list in

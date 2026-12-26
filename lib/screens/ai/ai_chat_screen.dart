@@ -8,15 +8,18 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
 import '../../config/theme.dart';
 import '../../models/chat_message.dart';
+import '../../models/company_plan_model.dart';
 import '../../models/nova_step.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/purchase_order_provider.dart';
 import '../../providers/sales_order_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 import '../../services/rag_api_service.dart';
@@ -1185,6 +1188,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Each photo of a bill costs money, so a plan can be without them.
+    final readsBills = FeatureMap.isInPlan(
+      FeatureMap.billPhotos,
+      context.watch<SettingsProvider?>()?.plan ?? const CompanyPlan(),
+    );
     final screenW = MediaQuery.sizeOf(context).width;
     final narrow = Responsive.isMobile(context);
     final compactBar = screenW < 380;
@@ -1393,7 +1401,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       onMicHoldStart: _startHoldToTalk,
                       onMicHoldCancelChanged: _updateHoldCancel,
                       onMicHoldEnd: (cancel) => _endHoldToTalk(cancel: cancel),
-                      onScanBill: () => BillScanFlow.start(context),
+                      onScanBill: readsBills
+                          ? () => BillScanFlow.start(context)
+                          : null,
                     ),
                   ),
                 ),

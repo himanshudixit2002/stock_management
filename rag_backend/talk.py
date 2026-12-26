@@ -214,7 +214,8 @@ def lost() -> Answer:
 
 
 def no_model(why: str = "") -> Answer:
-    """The part that understands sentences cannot be reached right now, or not before next month."""
+    """The part that understands sentences cannot be reached right now, or not before next month,
+    or it was switched off."""
     text = say("Abhi main sirf in sawaalon ka jawab de paungi. Thodi der mein phir se poochiye.", "Right now I can only answer these. Please ask the rest again in a minute.")
     if why == "practice":
         text = say("Yeh practice hai, asli AI ke bina. Abhi yeh poochiye.", "This is practice, without the real AI, and I don't know this line. Try one of these.")
@@ -222,5 +223,7 @@ def no_model(why: str = "") -> Answer:
         day = spending.starts_again()
         text = say(f"Is mahine ka AI poora ho gaya. **{day}** se phir chalega. Tab tak main yeh bata sakti hoon.",
                    f"This month's AI is used up. It starts again on **{day}**. Until then I can answer these.")
+    if why == "off":
+        text = say("Abhi main sirf in sawaalon ka jawab de sakti hoon. Baaki abhi band hai.", "I can only answer these for now. The rest is switched off.")
     return Answer(text, "prose",
                   chips=chips.chips(("low", "to_buy", "sales", "owed")))

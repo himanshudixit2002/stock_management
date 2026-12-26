@@ -82,7 +82,7 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
     final billing = context.watch<BillingSettingsProvider>();
     final canManage =
         vis.has(AppPermissions.manageCompanySettings) &&
-        !context.watch<AuthProvider>().isInspecting;
+        !context.watch<AuthProvider>().isOnlyLooking;
 
     final groups = <_Group>[
       for (final group in DeskMenu.groupsFor(vis))

@@ -20,8 +20,35 @@ service cloud.firestore {
         (getUserData().role == 'admin' || getUserData().role == 'owner');
     }
 
+    // Has this company open, and is not kept out by the platform. Nearly every rule
+    // asks this, so both questions are put to the record at once.
     function belongsToCompany(companyId) {
-      return isAuthenticated() && userDocExists() && getUserData().companyId == companyId;
+      return isAuthenticated() && userDocExists() && worksIn(getUserData(), companyId);
+    }
+
+    function worksIn(person, companyId) {
+      return person.companyId == companyId && person.get('blocked', false) != true;
+    }
+
+    // Somebody the platform keeps out: `blocked` stands on their record. An account
+    // without a record is not blocked. Whoever is signed in is asked about here.
+    function isBlocked() {
+      return userDocExists() && getUserData().get('blocked', false) == true;
+    }
+
+    // The record itself is of somebody who is blocked. It is kept as it is: they can
+    // read on it why, and whoever runs the platform changes it.
+    function isOfSomebodyBlocked() {
+      return resource != null && resource.data.get('blocked', false) == true;
+    }
+
+    // What stands on a record about a block is for the platform alone to write, to
+    // change and to take away.
+    function touchesBlock() {
+      return (resource == null
+          ? request.resource.data.keys().toSet()
+          : request.resource.data.diff(resource.data).affectedKeys())
+        .hasAny(['blocked', 'blockedAt', 'blockedBy', 'blockedNote']);
     }
 
     // Is there a server-verified membership record for this user in
@@ -117,10 +144,33 @@ service cloud.firestore {
     // Super admin allowlist. No client can write /superAdmins, so membership
     // here cannot be self-granted the way companyMemberships could — that is
     // the whole reason this is a separate collection rather than a field.
-    // Grant it from the Firebase console or the Admin SDK only.
+    // Grant it from the server or the Firebase console only.
+    //
+    // Whoever is on it may look at a company as its own people see it, and that is
+    // all this says. What may be changed is asked with the two functions below.
     function isSuperAdmin() {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/superAdmins/$(request.auth.uid));
+    }
+
+    // Runs the platform: may change plans, companies and people, and not only look.
+    // A record without a level is from before there were two, and has full rights.
+    function mayRunPlatform() {
+      return isSuperAdmin() &&
+        get(/databases/$(database)/documents/superAdmins/$(request.auth.uid)).data
+          .get('level', 'full') == 'full';
+    }
+
+    // Works inside this one company right now: runs the platform, and has opened a
+    // door to it that is not closed yet. See /platformDoors.
+    function hasDoorTo(companyId) {
+      return mayRunPlatform() &&
+        exists(/databases/$(database)/documents/platformDoors/$(request.auth.uid)) &&
+        isOpenTo(get(/databases/$(database)/documents/platformDoors/$(request.auth.uid)).data, companyId);
+    }
+
+    function isOpenTo(door, companyId) {
+      return door.companyId == companyId && door.until > request.time;
     }
 
     // A suspended or deleted workspace stops accepting new data.
@@ -144,14 +194,27 @@ service cloud.firestore {
     // initialises the counter. Missing plan means MAX (uncapped), matching
     // PlanCatalog.defaultId — a lower default would lock the existing tenant
     // base out of their own books.
+    //
+    // A cap of 0 means none at all. Without a cap there is a number below 0, or
+    // nothing written down; in here that is always -1.
     function companyData(companyId) {
       return get(/databases/$(database)/documents/companies/$(companyId)).data;
     }
 
+    // The plan that counts now. One that is over leads to the plan that was chosen
+    // for afterwards; where none was chosen, the company keeps what it has.
     function planIdOf(company) {
-      return ('plan' in company && company.plan is map && company.plan.planId is string)
-        ? company.plan.planId
+      let given = company.get(['plan', 'planId'], 'max');
+      let after = company.get(['plan', 'afterPlanId'], '');
+      return after != '' && after is string && isOver(company.plan) ? after
+        : given is string && given != '' ? given
         : 'max';
+    }
+
+    // It was cancelled, or its trial has ended.
+    function isOver(plan) {
+      return plan.get('status', '') == 'cancelled'
+        || (plan.get('trialEndsAt', 0) is timestamp && plan.trialEndsAt < request.time);
     }
 
     function seedPlanLimit(planId, key) {
@@ -161,35 +224,35 @@ service cloud.firestore {
           : key == 'salesOrders' ? 100
           : key == 'purchaseOrders' ? 100
           : key == 'users' ? 3
-          : 0)
+          : -1)
         : planId == 'growth'
         ? (key == 'products' ? 2000
           : key == 'invoices' ? 1000
           : key == 'salesOrders' ? 1000
           : key == 'purchaseOrders' ? 1000
           : key == 'users' ? 10
-          : 0)
+          : -1)
         : planId == 'pro'
-        ? (key == 'products' ? 20000 : key == 'users' ? 50 : 0)
-        : 0;
+        ? (key == 'products' ? 20000 : key == 'users' ? 50 : -1)
+        : -1;
     }
 
     function catalogPlanLimit(planId, key) {
       let path = /databases/$(database)/documents/plans/$(planId);
       return exists(path)
-        ? (('limits' in get(path).data) && (key in get(path).data.limits)
-            ? get(path).data.limits[key]
-            : 0)
+        ? asCap(get(path).data.get(['limits', key], -1))
         : seedPlanLimit(planId, key);
     }
 
+    // What is no number is no cap: the app and the server read it that way too.
+    function asCap(value) {
+      return value is number ? value : -1;
+    }
+
+    // What was agreed with this one company comes before what its plan says.
     function effectivePlanLimit(company, key) {
-      let overrides = ('plan' in company && company.plan is map)
-        ? company.plan.get('limitOverrides', {})
-        : {};
-      return (overrides is map && key in overrides)
-        ? overrides[key]
-        : catalogPlanLimit(planIdOf(company), key);
+      let own = company.get(['plan', 'limitOverrides', key], '');
+      return own is number ? own : catalogPlanLimit(planIdOf(company), key);
     }
 
     function withinPlanLimit(companyId, key) {
@@ -199,7 +262,7 @@ service cloud.firestore {
         || !(company.counts is map)
         || !(key in company.counts)
         || !(company.counts[key] is number)
-        || cap <= 0
+        || cap < 0
         || company.counts[key] < cap;
     }
 
@@ -231,7 +294,7 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products is int
           && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products
              > company.counts.products
-          && (cap <= 0
+          && (cap < 0
               || getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products <= cap)
         );
     }
@@ -322,7 +385,7 @@ service cloud.firestore {
     // is in the shop: it is open on their screen, or they have a member doc there,
     // or it is theirs. The list of shops on an account's own record proves nothing.
     function canReadCompanyDoc(companyId) {
-      return isAuthenticated() && userDocExists() &&
+      return isAuthenticated() && userDocExists() && !isBlocked() &&
         (belongsToCompany(companyId) || hasMemberDoc(companyId) ||
          resource.data.adminUid == request.auth.uid);
     }
@@ -388,9 +451,11 @@ service cloud.firestore {
     }
 
     // Allow the original creator of a company to bootstrap it (seed roles, etc.)
+    // While the platform keeps them out they are nobody there.
     function isCompanyCreator(companyId) {
       return isAuthenticated() &&
-        get(/databases/$(database)/documents/companies/$(companyId)).data.adminUid == request.auth.uid;
+        get(/databases/$(database)/documents/companies/$(companyId)).data.adminUid == request.auth.uid &&
+        !isBlocked();
     }
 
     // Fields on a company doc that only a platform admin may write.
@@ -401,7 +466,8 @@ service cloud.firestore {
     // themselves a paid plan, or hand ownership to someone else.
     function companyPrivilegedFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid', 'counts']);
+        .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid', 'counts',
+                 'erasing', 'createdBy']);
     }
 
     // Whoever writes products down may put a new maker or a new size on the two
@@ -1034,8 +1100,9 @@ service cloud.firestore {
       return resource.data.get(field, 1);
     }
 
+    // One that is left out reads as 1 from then on, like one that never was there.
     function billingCounterAfter(field) {
-      return request.resource.data.get(field, billingCounterBefore(field));
+      return request.resource.data.get(field, 1);
     }
 
     function billingCounterPlusOneOrSame(field) {
@@ -1073,25 +1140,84 @@ service cloud.firestore {
     // one step. Billing settings may start a series at a migrated number,
     // so a settings manager may jump a counter forward — never backward.
     function billingSequencesUpdateAllowed(companyId) {
-      let changed = request.resource.data.diff(resource.data).affectedKeys();
-      let onlySeqKeys = changed.hasOnly([
-        'nextInvoiceNumber', 'nextPurchaseNumber', 'nextCreditNoteNumber',
-        'nextChallanNumber', 'nextProformaNumber', 'nextDebitNoteNumber',
-        'updatedAt'
-      ]) && (!changed.hasAny(['updatedAt']) || request.resource.data.updatedAt is timestamp);
-      return onlySeqKeys && (
+      return onlyBillingCounters() && (
         billingCountersPlusOneOrSame()
         || ((isAdmin() || hasPermission(companyId, 'canManageCompanySettings'))
             && billingCountersNonDecreasing())
       );
     }
 
-    // Super admin allowlist. Readable only by the subject (so the app can ask
-    // "am I one?"), never listable, and never writable from a client.
+    function onlyBillingCounters() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
+        'nextInvoiceNumber', 'nextPurchaseNumber', 'nextCreditNoteNumber',
+        'nextChallanNumber', 'nextProformaNumber', 'nextDebitNoteNumber',
+        'updatedAt'
+      ]) && (!changed.hasAny(['updatedAt']) || request.resource.data.updatedAt is timestamp);
+    }
+
+    // What the platform says to every app. Where nothing is written down yet, that
+    // is an empty record, and everything is as it always was.
+    function platformSays() {
+      let path = /databases/$(database)/documents/publicConfig/platform;
+      return exists(path) ? get(path).data : {};
+    }
+
+    // Whether new companies may be opened now, and whether this one starts as the
+    // platform says: with that plan, for that long, and with that one afterwards.
+    // Where it says nothing, that is MAX without an end, which may also stay unsaid.
+    function startsAsThePlatformSays(company) {
+      let says = platformSays();
+      let planId = says.get(['newCompany', 'planId'], 'max');
+      let trialDays = says.get(['newCompany', 'trialDays'], 0);
+      let afterPlanId = says.get(['newCompany', 'afterPlanId'], '');
+      return says.get(['signups', 'open'], true) != false
+        && ('plan' in company
+            ? planStartsAs(company.plan, planId, trialDays, afterPlanId)
+            : planId == 'max' && trialDays == 0 && afterPlanId == '');
+    }
+
+    // The clock of the phone may be ahead of ours, so a trial has a day to spare.
+    // Special limits and features for one company are agreed later, on the console.
+    function planStartsAs(plan, planId, trialDays, afterPlanId) {
+      return plan.keys().hasOnly(['planId', 'status', 'startedAt', 'note', 'trialEndsAt', 'afterPlanId'])
+        && plan.planId == planId
+        && plan.get('afterPlanId', '') == afterPlanId
+        && plan.get('status', 'active') == 'active'
+        && (trialDays > 0
+            ? plan.trialEndsAt is timestamp
+              && plan.trialEndsAt <= request.time + duration.value(trialDays + 1, 'd')
+            : !('trialEndsAt' in plan));
+    }
+
+    // Super admin allowlist. Everybody may ask "am I one?"; the list itself is for
+    // those who are on it. Never writable from a client: the server adds people and
+    // takes them off.
     match /superAdmins/{uid} {
       allow get: if isAuthenticated() && request.auth.uid == uid;
-      allow list: if false;
+      allow read: if isSuperAdmin();
       allow write: if false;
+    }
+
+    // The door through which one person from the platform works inside one company.
+    // They open it for themselves, it names the company, and it closes by itself after
+    // twelve hours at the latest. Everybody who runs the platform sees which are open.
+    match /platformDoors/{uid} {
+      function isRightDoor() {
+        let door = request.resource.data;
+        return door.keys().hasOnly(['companyId', 'companyName', 'openedAt', 'until'])
+          && door.companyId is string && door.companyId != ''
+          && door.companyName is string
+          && door.openedAt == request.time
+          && door.until is timestamp
+          && door.until > request.time
+          && door.until <= request.time + duration.value(12, 'h')
+          && exists(/databases/$(database)/documents/companies/$(door.companyId));
+      }
+      allow read: if isSuperAdmin();
+      allow create, update: if isAuthenticated() && request.auth.uid == uid &&
+        mayRunPlatform() && isRightDoor();
+      allow delete: if isAuthenticated() && request.auth.uid == uid;
     }
 
     // The tier catalog. A price list is public information, and it has to be
@@ -1102,51 +1228,89 @@ service cloud.firestore {
     // workspace is capped at.
     match /plans/{planId} {
       allow read: if true;
-      allow write: if isSuperAdmin();
+      allow write: if mayRunPlatform();
     }
 
-    // Marketing configuration for the signed-out screens — the founding-member
-    // offer's copy and its advisory counter.
+    // What every app has to know before anybody has signed in: the offer for the
+    // first shops, and in `platform` whether new ones may be opened, what they
+    // start with, a break for repairs and how to reach support.
     //
     // World-readable for the same reason as /plans: the register and login
     // screens read it before anyone has authenticated, and the /metadata rule
-    // below requires auth. It holds copy and a count and must hold nothing
-    // else.
+    // below requires auth. It must hold nothing that is not for everybody.
     match /publicConfig/{docId} {
       allow read: if true;
-      allow write: if isSuperAdmin();
+      allow write: if mayRunPlatform();
+    }
+
+    // What only the platform knows: its own settings, and its notes about companies
+    // and people.
+    match /platformConfig/{docId} {
+      allow read: if isSuperAdmin();
+      allow write: if mayRunPlatform();
+    }
+    match /platformNotes/{noteId} {
+      allow read: if isSuperAdmin();
+      allow write: if mayRunPlatform();
     }
 
     // What platform admins did, across every tenant.
     //
-    // Append-only by construction: a platform admin can write history but never
-    // rewrite it, which is the entire point of keeping this separate from the
-    // per-company auditLogs a tenant admin can reach.
+    // Append-only by construction: a platform admin can write history, in their own
+    // name and with the time of the server, but never rewrite it, which is the entire
+    // point of keeping this separate from the per-company auditLogs a tenant admin can
+    // reach. Whoever only looks writes that they went in and came out, and nothing
+    // else.
+    //
+    // The server writes here too. A line of its own says in `state` how far it came,
+    // and the one about a company that was erased has an id that begins with "purge-".
     match /platformAuditLogs/{logId} {
-      allow read, create: if isSuperAdmin();
+      function isSigned() {
+        let line = request.resource.data;
+        return line.actorUid == request.auth.uid
+          && line.timestamp == request.time
+          && (!('actorEmail' in line) || line.actorEmail == request.auth.token.email);
+      }
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isSigned() &&
+        !logId.matches('(?s)purge-.*') &&
+        !('state' in request.resource.data) &&
+        (request.resource.data.action in ['inspect.enter', 'inspect.exit'] || mayRunPlatform());
       allow update, delete: if false;
+    }
+
+    // Messages from the platform: to everybody, or to one company. An app asks for
+    // the two apart, by `everyone` and by the company that is open, so each has a line
+    // of its own here. One that is not `live` is not sent yet, or was taken back: only
+    // the platform sees it.
+    match /announcements/{announcementId} {
+      allow read: if isAuthenticated() && resource.data.live == true &&
+        resource.data.everyone == true;
+      allow read: if resource.data.live == true &&
+        resource.data.companyId != '' && belongsToCompany(resource.data.companyId);
+      allow read: if isSuperAdmin();
+      allow write: if mayRunPlatform();
     }
 
     // Users collection (root level)
     match /users/{userId} {
-      // Platform admins read across tenants. This branch has to live here:
-      // users are a ROOT collection, so the companies/{id}/{document=**} grant
-      // below structurally cannot reach them. Without it the super admin
-      // console's global user list is denied outright and every per-company
-      // user count silently reads 0 — the console appeared to show only the
-      // admin's own workspace.
-      allow read: if isSuperAdmin() ||
-        (isAuthenticated() &&
+      allow read: if isAuthenticated() &&
         (request.auth.uid == userId ||
-         (userDocExists() &&
-          resource.data.companyId != '' &&
-          getUserData().companyId == resource.data.companyId)));
+         (resource.data.companyId != '' &&
+          belongsToCompany(resource.data.companyId)));
+      // Platform admins read across tenants. This has to live here: users are a
+      // ROOT collection, so the companies/{id}/{document=**} grant below
+      // structurally cannot reach them. Without it the super admin console's
+      // global user list is denied outright and every per-company user count
+      // silently reads 0 — the console appeared to show only the admin's own
+      // workspace.
+      allow read: if isSuperAdmin();
 
       // A user bootstraps their own doc. They may claim a privileged role only
       // for a workspace the company doc already says they created (adminUid is
       // server-side truth, not a client assertion). Everyone else lands as a
       // non-privileged member with no per-user permission overrides.
-      allow create: if isAuthenticated() && (
+      allow create: if isAuthenticated() && !touchesBlock() && (
         // Self-bootstrap: a user may create their own doc, but only as a
         // non-privileged member — unless the company doc already names them as
         // its creator, which is server-side truth rather than a claim.
@@ -1182,28 +1346,43 @@ service cloud.firestore {
                 || (hasPermission(request.resource.data.companyId, 'canManageUsers')
                     && roleValuesUnprivileged(request.resource.data))))
       );
+      // Support that works inside a company takes on people there, as its owner does.
+      // Their own record is not among them: it stays that of support.
+      allow create: if request.auth.uid != userId && !touchesBlock() &&
+        overridesNameTheirWorkspace(request.resource.data) &&
+        hasDoorTo(request.resource.data.companyId);
 
-      // isSuperAdmin() here is lifecycle, matching the company doc's own
-      // `allow update: if isSuperAdmin()`. Purging a workspace has to detach the
-      // people who were in it: without this their user docs kept pointing at a
-      // company that no longer exists, and they signed in to an empty,
-      // permission-less app with no explanation and no way out.
-      allow update: if (isAuthenticated() && request.auth.uid == userId &&
+      // Neither the person nor an admin of theirs writes what stands about a block,
+      // and whoever is blocked changes nothing on their record until it is over.
+      allow update: if !touchesBlock() &&
+        ((isAuthenticated() && request.auth.uid == userId &&
+          !isOfSomebodyBlocked() &&
           selfUserUpdateDoesNotEscalate()) ||
         (belongsToCompany(resource.data.companyId) &&
          (isAdmin()
           || (hasPermission(resource.data.companyId, 'canManageUsers')
               && canManageUsersWriteAllowed(userId))) &&
-         adminUserUpdateAllowed(userId)) ||
-        isSuperAdmin();
+         adminUserUpdateAllowed(userId)));
 
       // The workspace owner can delete their own doc (account deletion), but
-      // no other admin can delete it for them.
-      allow delete: if (isAuthenticated() && request.auth.uid == userId) ||
+      // no other admin can delete it for them. The record of somebody who is
+      // blocked is kept, by them and by their admins.
+      allow delete: if !isOfSomebodyBlocked() &&
+        ((isAuthenticated() && request.auth.uid == userId) ||
         (belongsToCompany(resource.data.companyId) &&
          (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers')) &&
-         !isWorkspaceOwner(resource.data.companyId, userId)) ||
-        isSuperAdmin();
+         !isWorkspaceOwner(resource.data.companyId, userId)));
+
+      // Support that works inside a company gives jobs there and takes people out, as
+      // its owner does. Everything else about a person — their account, a block, a
+      // company one is not in, support itself — is done by the server, which writes
+      // down each time that it did it.
+      allow update: if request.auth.uid != userId && !touchesBlock() &&
+        hasDoorTo(resource.data.companyId) &&
+        adminUserUpdateAllowed(userId);
+      allow delete: if !isOfSomebodyBlocked() &&
+        hasDoorTo(resource.data.companyId) &&
+        !isWorkspaceOwner(resource.data.companyId, userId);
     }
 
     // App metadata (e.g. first-user flag)
@@ -1213,7 +1392,7 @@ service cloud.firestore {
     // only.
     match /metadata/{docId} {
       allow read: if isAuthenticated();
-      allow write: if isSuperAdmin();
+      allow write: if mayRunPlatform();
     }
 
     // Notifications (created by Cloud Functions, read by recipients)
@@ -1242,21 +1421,18 @@ service cloud.firestore {
         request.resource.data.companyId is string &&
         request.resource.data.companyName is string &&
         exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId)) &&
-        (get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.adminUid == request.auth.uid ||
+        (isCompanyCreator(request.resource.data.companyId) ||
          (belongsToCompany(request.resource.data.companyId) &&
-          (isAdmin() || hasPermission(request.resource.data.companyId, 'canManageUsers'))));
+          (isAdmin() || hasPermission(request.resource.data.companyId, 'canManageUsers'))) ||
+         hasDoorTo(request.resource.data.companyId));
       allow update: if false;
-      // The super admin branch is first and unconditional because a purge
-      // deletes the company doc, and every other branch needs that doc to
-      // exist. Leaving these behind kept resolving a dead company id for any
-      // signed-in caller.
-      allow delete: if isSuperAdmin() ||
-        (isAuthenticated() &&
+      allow delete: if isAuthenticated() &&
         resource.data.companyId is string &&
         exists(/databases/$(database)/documents/companies/$(resource.data.companyId)) &&
-        (get(/databases/$(database)/documents/companies/$(resource.data.companyId)).data.adminUid == request.auth.uid ||
+        (isCompanyCreator(resource.data.companyId) ||
          (belongsToCompany(resource.data.companyId) &&
-          (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers')))));
+          (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers'))));
+      allow delete: if hasDoorTo(resource.data.companyId);
     }
 
     // What hangs on a helper's key: the shop's name and theirs, for the page on
@@ -1272,39 +1448,47 @@ service cloud.firestore {
           && tag.companyId is string
           && tag.shop is string && tag.shop.size() <= 200
           && tag.name is string && tag.name.size() <= 200
-          && belongsToCompany(tag.companyId)
           && companyActive(tag.companyId)
-          && (isAdmin() || hasPermission(tag.companyId, 'canManageUsers'));
+          && ((belongsToCompany(tag.companyId)
+               && (isAdmin() || hasPermission(tag.companyId, 'canManageUsers')))
+              || hasDoorTo(tag.companyId));
       }
       allow get: if true;
       allow list: if isSuperAdmin();
       allow create: if tagIsRight();
       allow update: if tagIsRight()
         && resource.data.companyId == request.resource.data.companyId;
-      allow delete: if isSuperAdmin() ||
-        (belongsToCompany(resource.data.companyId) &&
-         (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers')));
+      allow delete: if belongsToCompany(resource.data.companyId) &&
+        (isAdmin() || hasPermission(resource.data.companyId, 'canManageUsers'));
+      allow delete: if hasDoorTo(resource.data.companyId);
     }
 
     // Companies collection
     match /companies/{companyId} {
-      allow read: if canReadCompanyDoc(companyId) || isSuperAdmin();
+      allow read: if canReadCompanyDoc(companyId);
       // Enumerating tenants is impossible without this: a collection query has
       // no companyId for canReadCompanyDoc to check.
-      allow list: if isSuperAdmin();
-      // Signing up creates a workspace, so this stays open — but you may only
-      // create one you own, and you may not hand yourself a plan or a
-      // lifecycle state on the way in. It has to be a new one: the id of a shop
-      // that was here before is not given away again.
+      allow read: if isSuperAdmin();
+      // Signing up creates a workspace, so this stays open for as long as the
+      // platform takes new ones — but you may only create one you own, and you may
+      // not hand yourself a plan, a lifecycle state or what else only the platform
+      // writes on the way in.
+      //
+      // It has to be a new one: the id of a shop that was here before is not given away
+      // again. Whoever deletes a shop leaves its role `owner` behind (see below), and
+      // when the server erases one with all there is, its line in the log stays.
       allow create: if isAuthenticated()
         && request.resource.data.adminUid == request.auth.uid
+        && companyId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && !isBlocked()
         && !exists(/databases/$(database)/documents/companies/$(companyId)/roles/owner)
+        && !exists(/databases/$(database)/documents/platformAuditLogs/$('purge-' + companyId))
         && (!('status' in request.resource.data)
             || request.resource.data.status == 'active')
-        && (!('plan' in request.resource.data)
-            || request.resource.data.plan.planId == 'max');
-      allow update: if isSuperAdmin() ||
-        usageCountUpdateAllowed(companyId) ||
+        && !request.resource.data.keys().hasAny(['statusNote', 'statusChangedAt', 'erasing', 'createdBy'])
+        && request.resource.data.get('counts', {}) is map
+        && startsAsThePlatformSays(request.resource.data);
+      allow update: if usageCountUpdateAllowed(companyId) ||
         (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageCompanySettings')) &&
           companyPrivilegedFieldsUnchanged()) ||
@@ -1318,14 +1502,20 @@ service cloud.firestore {
         (belongsToCompany(companyId) &&
           hasPermission(companyId, 'canManageUsers') &&
           companyPermanentJoinCodeUpdateOnly());
-      // isCompanyCreator is here so a half-finished signup can clean up after
-      // itself: if the user doc write fails, belongsToCompany() is false (the
-      // doc is what it reads), leaving the company undeletable and the account
-      // stranded. adminUid is server-side truth, so this grants nothing beyond
-      // deleting a workspace you created.
-      allow delete: if (belongsToCompany(companyId) && isAdmin()) ||
-        isCompanyCreator(companyId) ||
-        isSuperAdmin();
+      // A company goes with whoever opened it, and with nobody else. adminUid is
+      // server-side truth, so a half-finished signup can clean up after itself, too:
+      // there belongsToCompany() is false, because the user doc is what it reads.
+      //
+      // The role `owner` has to be there. It is never deleted (see /roles), so it
+      // stays behind, and the id of a company that is gone is used up.
+      allow delete: if isCompanyCreator(companyId) &&
+        exists(/databases/$(database)/documents/companies/$(companyId)/roles/owner);
+      // The plan, the state and the settings of any company are changed from the
+      // console. That needs no door: a stopped company has to be let go on again.
+      // Whose it is, and that it is being erased, only the server says. Deleting one
+      // takes everything under it along, so only the server does that, too.
+      allow update: if mayRunPlatform() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminUid', 'erasing']);
 
       // Members subcollection — server-side truth for "who belongs to this
       // workspace".
@@ -1345,7 +1535,7 @@ service cloud.firestore {
       //   2. Ship the client build that writes member docs on join/register.
       //   3. Run scripts/migrate_members.js to backfill every existing user.
       //   4. Verify every active user has a member doc, THEN change
-      //      belongsToCompany() to:
+      //      belongsToCompany() to this, and go on asking for `blocked`:
       //        exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid))
       // Flipping step 4 before step 3 completes locks out every existing user.
       match /members/{memberUid} {
@@ -1356,6 +1546,7 @@ service cloud.firestore {
         // anything the user can write about themselves.
         allow create: if isAuthenticated() && request.auth.uid == memberUid
           && request.resource.data.uid == memberUid
+          && !isBlocked()
           && (
             (withinPlanLimit(companyId, 'users')
               && request.resource.data.joinCode is string
@@ -1398,8 +1589,16 @@ service cloud.firestore {
         // takes access away. Leaving used to edit the user doc alone, so the
         // member doc stayed and the leaver could still switch back in. (The
         // app does not offer the owner Leave; an owner who drops the doc can
-        // re-create it as the workspace's creator.)
-        allow delete: if isAuthenticated() && request.auth.uid == memberUid;
+        // re-create it as the workspace's creator.) Whoever is blocked changes
+        // nothing in a shop, and that is part of it.
+        allow delete: if isAuthenticated() && request.auth.uid == memberUid && !isBlocked();
+
+        // Support, through a door, as a second admin of the shop: the owner's place
+        // stays as it is. Nor do they write one for themselves, because a door closes
+        // and a place would stay.
+        allow create: if hasDoorTo(companyId) && request.auth.uid != memberUid;
+        allow update, delete: if hasDoorTo(companyId) && request.auth.uid != memberUid &&
+          !isWorkspaceOwner(companyId, memberUid);
       }
 
       // Accounts an admin removed from this workspace. The record is what stops
@@ -1415,33 +1614,49 @@ service cloud.firestore {
         // removedAt must be the server's clock. An invite only re-admits
         // someone if it was issued after the removal, so a client-chosen time
         // in the past would quietly turn existing invites back into keys.
+        function isRightRemoval() {
+          return request.auth.uid != memberUid &&
+            !isWorkspaceOwner(companyId, memberUid) &&
+            request.resource.data.uid == memberUid &&
+            request.resource.data.removedAt == request.time;
+        }
         allow create, update: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers')) &&
-          request.auth.uid != memberUid &&
-          !isWorkspaceOwner(companyId, memberUid) &&
-          request.resource.data.uid == memberUid &&
-          request.resource.data.removedAt == request.time;
+          isRightRemoval();
         allow delete: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
+
+        // Support, through a door, as the owner.
+        allow create, update: if hasDoorTo(companyId) && isRightRemoval();
+        allow delete: if hasDoorTo(companyId);
       }
 
       // The digits of the helpers' keys. A helper has no mailbox to get a new
       // password in, so the owner can read them the digits again. Nobody but the
       // owner and a second owner may: with them one is that helper.
       match /keys/{keyUid} {
+        function isRightKey() {
+          return request.auth.uid != keyUid &&
+            request.resource.data.number is string &&
+            request.resource.data.digits is string &&
+            request.resource.data.digits.matches('^[0-9]{6}$');
+        }
         allow read: if belongsToCompany(companyId) && isAdmin();
         // Whoever may add people makes keys, and sees each one once.
         allow create: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers')) &&
-          request.auth.uid != keyUid &&
-          request.resource.data.number is string &&
-          request.resource.data.digits is string &&
-          request.resource.data.digits.matches('^[0-9]{6}$');
+          isRightKey();
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) && isAdmin();
         allow delete: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageUsers'));
+
+        // Whoever runs the platform helps with keys, and so may read them. Whoever
+        // only looks may not: the digits are for those who may also work in a shop.
+        allow read: if mayRunPlatform();
+        allow create: if hasDoorTo(companyId) && isRightKey();
+        allow update, delete: if hasDoorTo(companyId);
       }
 
       // Roles subcollection
@@ -1460,8 +1675,15 @@ service cloud.firestore {
           (belongsToCompany(companyId) && mayChangeRole()));
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) && mayChangeRole();
-        allow delete: if companyActive(companyId) &&
+        // The role of the owner is never deleted, whatever else changes: it says that
+        // this id belongs to a company, also when that is gone (see above).
+        allow delete: if roleId != 'owner' && companyActive(companyId) &&
           belongsToCompany(companyId) && mayChangeRole() &&
+          resource.data.isSystem != true;
+
+        // Support, through a door.
+        allow create, update: if hasDoorTo(companyId);
+        allow delete: if roleId != 'owner' && hasDoorTo(companyId) &&
           resource.data.isSystem != true;
       }
 
@@ -1500,34 +1722,50 @@ service cloud.firestore {
       // its products get, and once it is done what they had before. That holds
       // buying prices, so only people who bring lists read it.
       match /imports/{listId} {
+        function isNewList() {
+          return request.resource.data.by == request.auth.uid &&
+            request.resource.data.done == 0 &&
+            request.resource.data.back == 0;
+        }
+        function goesOnWithList() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['done', 'doneCount', 'back', 'backAt', 'backBy', 'backByName', 'stayed']);
+        }
         allow read: if canBringLists(companyId);
         allow create: if companyActive(companyId) &&
-          canBringLists(companyId) &&
-          request.resource.data.by == request.auth.uid &&
-          request.resource.data.done == 0 &&
-          request.resource.data.back == 0;
+          canBringLists(companyId) && isNewList();
         allow update: if companyActive(companyId) &&
-          canBringLists(companyId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-            ['done', 'doneCount', 'back', 'backAt', 'backBy', 'backByName', 'stayed']);
+          canBringLists(companyId) && goesOnWithList();
         // Only with the whole shop.
         allow delete: if isCompanyCreator(companyId);
 
+        // Support, through a door, as whoever brings lists.
+        allow create: if hasDoorTo(companyId) && isNewList();
+        allow update: if hasDoorTo(companyId) && goesOnWithList();
+
         match /parts/{part} {
+          function isNewPart() {
+            return request.resource.data.by == request.auth.uid &&
+              !request.resource.data.keys().hasAny(['done', 'was', 'back']);
+          }
+          // Done once, then taken back once. What it did is never rewritten.
+          function goesOnWithPart() {
+            return !('back' in resource.data) &&
+              (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['back']) ||
+               (!('done' in resource.data) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                  ['done', 'was', 'made', 'changed', 'same', 'gone', 'kept'])));
+          }
           allow read: if canBringLists(companyId);
           allow create: if companyActive(companyId) &&
-            canBringLists(companyId) &&
-            request.resource.data.by == request.auth.uid &&
-            !request.resource.data.keys().hasAny(['done', 'was', 'back']);
-          // Done once, then taken back once. What it did is never rewritten.
+            canBringLists(companyId) && isNewPart();
           allow update: if companyActive(companyId) &&
-            canBringLists(companyId) &&
-            !('back' in resource.data) &&
-            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['back']) ||
-             (!('done' in resource.data) &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-                ['done', 'was', 'made', 'changed', 'same', 'gone', 'kept'])));
+            canBringLists(companyId) && goesOnWithPart();
           allow delete: if isCompanyCreator(companyId);
+
+          // Support, through a door, the same way.
+          allow create: if hasDoorTo(companyId) && isNewPart();
+          allow update: if hasDoorTo(companyId) && goesOnWithPart();
         }
       }
 
@@ -1576,6 +1814,10 @@ service cloud.firestore {
           (belongsToCompany(companyId) && isAdmin()) &&
           transactionLedgerUnchanged();
         allow delete: if false;
+
+        // Support, through a door, as the owner: what moved stays as it was written.
+        allow create: if hasDoorTo(companyId);
+        allow update: if hasDoorTo(companyId) && transactionLedgerUnchanged();
       }
 
       // Stock Holds subcollection
@@ -1715,6 +1957,14 @@ service cloud.firestore {
       match /ai_pending/{sessionId} {
         allow read, write: if false;
       }
+      // The same holds for what the server has counted and learned by itself, and for
+      // the photographed bills it has taken in, so that none goes in twice.
+      match /ai_usage/{useId} {
+        allow read, write: if false;
+      }
+      match /bill_commits/{commitId} {
+        allow read, write: if false;
+      }
 
       // Batches subcollection
       match /batches/{batchId} {
@@ -1754,6 +2004,11 @@ service cloud.firestore {
            hasPermission(companyId, 'canManageCompanySettings')) &&
           billingSequencesUpdateAllowed(companyId);
         allow delete: if false;
+
+        // Support, through a door, as the owner: a number is never given out again.
+        allow create: if hasDoorTo(companyId) && billingSequencesCreateAllowed(seqId);
+        allow update: if hasDoorTo(companyId) &&
+          onlyBillingCounters() && billingCountersNonDecreasing();
       }
 
       // Invoices subcollection
@@ -1792,33 +2047,51 @@ service cloud.firestore {
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canDeleteInvoices'))) &&
           invoiceIsDraft();
+
+        // Support, through a door, as the owner: a bill that was made is not rewritten
+        // and does not go, and money on a new one is accounted for.
+        allow create: if hasDoorTo(companyId) &&
+          noteIsSigned(companyId, invoiceId) &&
+          paidWithTheBill(companyId, request.resource.data.get('payments', []));
+        allow update: if hasDoorTo(companyId) && issuedInvoiceSnapshotUnchanged();
+        allow delete: if hasDoorTo(companyId) && invoiceIsDraft();
       }
 
       // Slips of money taken, one for each. Never deleted. A wrong one is struck
       // through, as on paper, by somebody who may change bills.
       match /receipts/{receiptId} {
+        function isRightSlip() {
+          return request.resource.data.sentBy == request.auth.uid &&
+            request.resource.data.state == 'ok' &&
+            isSum(request.resource.data.amount) &&
+            isSum(request.resource.data.get('letGo', 0)) &&
+            request.resource.data.get('kept', 0) <= request.resource.data.amount + 0.01 &&
+            waysComeToTheAmount(request.resource.data) &&
+            slipGivesBackWhatWasKept(companyId, receiptId);
+        }
+        function isStruckThrough() {
+          return resource.data.state == 'ok' &&
+            request.resource.data.stateBy == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['state', 'stateAt', 'stateBy', 'stateByName', 'why']);
+        }
         allow read: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canViewInvoices'));
         allow create: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canRecordPayments')) &&
-          request.resource.data.sentBy == request.auth.uid &&
-          request.resource.data.state == 'ok' &&
-          isSum(request.resource.data.amount) &&
-          isSum(request.resource.data.get('letGo', 0)) &&
-          request.resource.data.get('kept', 0) <= request.resource.data.amount + 0.01 &&
-          waysComeToTheAmount(request.resource.data) &&
-          slipGivesBackWhatWasKept(companyId, receiptId) &&
+          isRightSlip() &&
           (request.resource.data.get('letGo', 0) <= 10 ||
            isAdmin() || hasPermission(companyId, 'canEditInvoices'));
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canEditInvoices')) &&
-          resource.data.state == 'ok' &&
-          request.resource.data.stateBy == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['state', 'stateAt', 'stateBy', 'stateByName', 'why']);
+          isStruckThrough();
         allow delete: if false;
+
+        // Support, through a door, as the owner.
+        allow create: if hasDoorTo(companyId) && isRightSlip();
+        allow update: if hasDoorTo(companyId) && isStruckThrough();
       }
 
       // What one customer or supplier has open beyond bills: the balance of the
@@ -1841,6 +2114,9 @@ service cloud.firestore {
            (hasPermission(companyId, 'canCreateInvoices') &&
             khataPaysItsBill(companyId)))));
         allow delete: if false;
+
+        // Support, through a door, as the owner.
+        allow create, update: if hasDoorTo(companyId) && khataNumbersMakeSense();
       }
 
       // Audit Logs subcollection (append-only, no edits/deletes)
@@ -1850,6 +2126,10 @@ service cloud.firestore {
           belongsToCompany(companyId) &&
           request.resource.data.userId == request.auth.uid;
         allow update, delete: if false;
+
+        // Support, through a door, stands in it with its own account.
+        allow create: if hasDoorTo(companyId) &&
+          request.resource.data.userId == request.auth.uid;
       }
 
       // In-app Notifications subcollection
@@ -1869,6 +2149,10 @@ service cloud.firestore {
           belongsToCompany(companyId) &&
           request.resource.data.changedBy == request.auth.uid;
         allow update, delete: if false;
+
+        // Support, through a door, the same way.
+        allow create: if hasDoorTo(companyId) &&
+          request.resource.data.changedBy == request.auth.uid;
       }
 
       // Warehouse Zones subcollection
@@ -1956,6 +2240,10 @@ service cloud.firestore {
           isParcel();
         allow delete: if companyActive(companyId) &&
           (belongsToCompany(companyId) && isAdmin());
+
+        // Support, through a door, as the owner.
+        allow create, update: if hasDoorTo(companyId) && isParcel();
+        allow delete: if hasDoorTo(companyId);
       }
 
       // Purchase requisitions subcollection
@@ -2250,31 +2538,80 @@ service cloud.firestore {
         allow update: if companyActive(companyId) && usesInvite(companyId);
       }
 
-      // Super admin: read everything under a company, and delete (purge only).
+      // What people write to the platform, and what it answers. Any member may
+      // write, in their own name, and read the answer to it; admins and owners read
+      // all of the shop. The answer comes from the platform, see below.
+      match /feedback/{feedbackId} {
+        function isOwnLetter() {
+          return request.resource.data.userId == request.auth.uid &&
+            !request.resource.data.keys().hasAny(
+              ['state', 'reply', 'repliedAt', 'repliedBy', 'repliedByName']);
+        }
+        allow read: if belongsToCompany(companyId) &&
+          (isAdmin() || resource.data.userId == request.auth.uid);
+        allow create: if companyActive(companyId) && belongsToCompany(companyId) &&
+          isOwnLetter();
+        allow update, delete: if false;
+
+        // Support, through a door, writes one like anybody in the shop. What is there
+        // stays as it was written.
+        allow create: if hasDoorTo(companyId) && isOwnLetter();
+      }
+
+      // Super admin: look at what is under a company, and change it only through a door.
       //
       // Rules OR together, so this grants without weakening any rule above —
       // and being a single scoped block it stays auditable, rather than
       // sprinkling isSuperAdmin() through forty allow clauses. It also sits
-      // outside companyActive(), which is deliberate: a suspension has to be
-      // liftable.
+      // outside companyActive(), which is deliberate: support has to be able to put
+      // a stopped company right.
       //
-      // create/update are deliberately NOT granted. The platform admin's write
-      // powers are lifecycle only — plan and status, which are fields on the
-      // company doc and covered by its own `allow update: if isSuperAdmin()`
-      // above. This is also what makes the read-only workspace inspector a real
-      // control rather than a UI convention: a write that slips past the
-      // view-only permission map is denied by the server.
-      match /{document=**} {
-        allow read, delete: if isSuperAdmin();
+      // Looking inside is read-only here, and not only on the screen: without an
+      // open door nothing under a company is made, changed or deleted, also when a
+      // button was forgotten somewhere. With one (/platformDoors) support works in
+      // that one company like its owner, until the door closes. The company doc itself
+      // has its own line above, for the console.
+      //
+      // Like its owner, and no further. Where a rule above binds the owner too — the
+      // books, the logs, places, roles and keys, lists, parcels, letters to us — support
+      // has a line of its own there, with the same conditions. What is left are the
+      // collections in which an admin may do everything; those are named here. The
+      // limits of a plan do not hold support: they come from the platform.
+      //
+      // What is named in neither list — the digits of the keys, and what only the server
+      // writes — is seen with full rights alone, and this block lets nobody change it. So
+      // a new collection of the app has to be put into a list, and where its rule binds
+      // the owner too, get a line for support beside it.
+      //
+      // Erasing a company is done by the server, which these rules do not ask.
+      match /{kind}/{document=**} {
+        function isOpenToAdmins() {
+          return kind in [
+            'products', 'categories', 'stockHolds', 'vendors', 'purchaseOrders', 'salesOrders',
+            'returns', 'customers', 'batches', 'stockTakes', 'notifications', 'warehouseZones',
+            'boms', 'serials', 'requisitions', 'recurringInvoices', 'priceLists', 'landedCosts',
+            'quotations', 'shipments', 'expenses', 'registerSessions', 'commissionPlans',
+            'budgets', 'serviceJobs', 'jobWorkOrders', 'invites'];
+        }
+        function hasItsOwnLine() {
+          return kind in [
+            'members', 'removedMembers', 'roles', 'imports', 'transactions',
+            'billingSequences', 'invoices', 'receipts', 'khata', 'auditLogs', 'priceHistory',
+            'transferOrders', 'feedback'];
+        }
+        allow read: if isSuperAdmin() &&
+          (isOpenToAdmins() || hasItsOwnLine() || mayRunPlatform());
+        allow create, update, delete: if isOpenToAdmins() && hasDoorTo(companyId);
       }
+    }
 
-      // In-app feedback subcollection (append-only; any member may submit,
-      // only admins/owners may review).
-      match /feedback/{feedbackId} {
-        allow read: if belongsToCompany(companyId) && isAdmin();
-        allow create: if companyActive(companyId) && belongsToCompany(companyId);
-        allow update, delete: if false;
-      }
+    // What all shops wrote to the platform, in one list. An answer is put beside it;
+    // the words of whoever wrote stay as they are.
+    match /{path=**}/feedback/{feedbackId} {
+      allow read: if isSuperAdmin();
+      allow update: if mayRunPlatform() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['state', 'reply', 'repliedAt', 'repliedBy', 'repliedByName']);
     }
   }
 }

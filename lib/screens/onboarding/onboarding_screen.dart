@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/app_navigation.dart';
 import '../../config/business_needs.dart';
+import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
 import '../../config/motion.dart';
 import '../../config/routes.dart';
@@ -657,7 +658,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       onFilmShop: vis.allowsId('shopScan')
           ? () => Navigator.pushNamed(context, AppRoutes.shopScan)
           : null,
-      onScanBill: vis.allowsId('aiAssistant')
+      onScanBill: vis.allowsId(FeatureMap.billPhotos)
           ? () => BillScanFlow.start(context)
           : null,
       onImport: () => Navigator.pushNamed(context, AppRoutes.excelImport),

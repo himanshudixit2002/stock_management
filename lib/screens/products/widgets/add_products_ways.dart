@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../config/feature_map.dart';
 import '../../../config/feature_visibility.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -36,7 +37,7 @@ class AddProductsWays extends StatelessWidget {
     };
     return AddProductsWays(
       onVideo: vis.allowsId('shopScan') ? open(AppRoutes.shopScan) : null,
-      onBill: vis.allowsId('aiAssistant')
+      onBill: vis.allowsId(FeatureMap.billPhotos)
           ? () {
               before?.call();
               BillScanFlow.start(navigator.context);
@@ -50,7 +51,8 @@ class AddProductsWays extends StatelessWidget {
   /// Null hides the row when the owner has switched this off.
   final VoidCallback? onVideo;
 
-  /// Null hides the row for someone whose plan or role has no assistant.
+  /// Null hides the row for somebody whose plan does not read bills, or who may
+  /// not put goods in.
   final VoidCallback? onBill;
   final VoidCallback? onExcel;
   final VoidCallback? onScanBarcode;
@@ -110,7 +112,7 @@ Future<void> showAddProductsSheet(BuildContext context) async {
   final vis = FeatureVisibility.read(context);
   final typingOnly = !const [
     'shopScan',
-    'aiAssistant',
+    FeatureMap.billPhotos,
     'excelImport',
   ].any(vis.allowsId);
   if (typingOnly) {

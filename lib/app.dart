@@ -10,6 +10,7 @@ import 'config/feature_visibility.dart';
 import 'config/motion.dart';
 import 'config/permissions.dart';
 import 'config/router.dart' as app_router;
+import 'config/routes.dart';
 import 'config/theme.dart';
 import 'services/notification_engine.dart';
 import 'utils/currency.dart';
@@ -36,9 +37,10 @@ import 'providers/warehouse_zone_provider.dart';
 import 'providers/favorites_provider.dart';
 import 'providers/home_customization_provider.dart';
 import 'providers/plan_catalog_provider.dart';
+import 'providers/platform_news_provider.dart';
 import 'providers/promo_provider.dart';
 import 'providers/super_admin_provider.dart';
-import 'models/company_model.dart';
+import 'screens/closed/closed_screen.dart';
 import 'screens/super_admin/inspection_banner.dart';
 import 'screens/super_admin/super_admin_shell.dart'
     deferred as super_admin_shell;
@@ -76,6 +78,7 @@ import 'config/firebase_app_options.dart';
 import 'config/shop_localizations.dart';
 import 'services/day_end.dart';
 import 'services/evening_call.dart';
+import 'services/app_visit.dart';
 import 'services/feature_usage.dart';
 import 'services/firestore_config.dart';
 import 'services/local_notification_service.dart';
@@ -185,6 +188,7 @@ class StockManagementApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SuperAdminProvider()),
         ChangeNotifierProvider(create: (_) => PromoProvider()),
         ChangeNotifierProvider(create: (_) => PlanCatalogProvider()),
+        ChangeNotifierProvider(create: (_) => PlatformNewsProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         // Created with the app, not with the counter: bills made offline have
         // to be sent from whatever screen is open when the connection returns.
@@ -628,6 +632,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     // Owned by PlanCatalogProvider now: hydrating the global catalog is only
     // half the job, the other half is telling widgets to rebuild.
     context.read<PlanCatalogProvider>().start();
+    context.read<PlatformNewsProvider>().start();
     try {
       setState(() {
         _initError = null;
@@ -645,7 +650,7 @@ class _AuthWrapperState extends State<AuthWrapper>
         unawaited(
           superAdmin.resolveSuperAdmin(
             uid,
-            actorEmail: authProvider.currentUser!.email,
+            actorName: authProvider.currentUser!.name,
           ),
         );
 
@@ -834,6 +839,7 @@ class _AuthWrapperState extends State<AuthWrapper>
     context.read<PosSyncProvider>().reset();
     context.read<KhataProvider>().reset();
     context.read<GoodsInProvider>().reset();
+    context.read<PlatformNewsProvider>().openShop('');
     _providersInitializing = false;
   }
 
@@ -901,9 +907,19 @@ class _AuthWrapperState extends State<AuthWrapper>
       // Billing toggle gates the Home grid, so load it now. [SettingsProvider]
       // has just read `companies/{id}`; hand over that map so this does not
       // read the same document a second time.
-      context.read<BillingSettingsProvider>().initialize(
+      final billingSettings = context.read<BillingSettingsProvider>()
+        ..initialize(companyId, companySettings: settingsProvider.rawSettings);
+      settingsProvider.onChangedByPlatform = (settings) {
+        final billing = settings['billing'];
+        if (billing is Map) {
+          billingSettings.refresh(Map<String, dynamic>.from(billing));
+        }
+      };
+      // Not the letters of a customer, for a super admin inside a shop.
+      final me = context.read<AuthProvider>();
+      context.read<PlatformNewsProvider>().openShop(
         companyId,
-        companySettings: settingsProvider.rawSettings,
+        uid: me.isInspecting ? '' : me.currentUser?.uid ?? '',
       );
 
       // First product PAGE only — the full catalog/analytics is deferred to
@@ -959,6 +975,10 @@ class _AuthWrapperState extends State<AuthWrapper>
     _backgroundProvidersTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _providersBoundCompanyId != companyId) return;
+      if (context.read<AuthProvider>() case final auth
+          when !auth.isInspecting) {
+        unawaited(AppVisit.note(auth.currentUser?.uid ?? ''));
+      }
       // Core relational streams start immediately after first paint.
       context.read<VendorProvider>().initialize(companyId: companyId);
       context.read<PurchaseOrderProvider>().initialize(companyId: companyId);
@@ -1128,7 +1148,7 @@ class _AuthWrapperState extends State<AuthWrapper>
           if (!mounted) return;
           context.read<SuperAdminProvider>().resolveSuperAdmin(
             currentUid,
-            actorEmail: authProvider.currentUser?.email ?? '',
+            actorName: authProvider.currentUser?.name ?? '',
           );
         });
         // Only someone we already know is a platform admin waits here. For
@@ -1166,12 +1186,28 @@ class _AuthWrapperState extends State<AuthWrapper>
           });
         }
         _superAdminLoad ??= super_admin_shell.loadLibrary();
-        return DeferredScreenLoader(
-          future: _superAdminLoad!,
-          builder: (_) => super_admin_shell.SuperAdminShell(),
-          onRetry: () => setState(() {
-            _superAdminLoad = super_admin_shell.loadLibrary();
-          }),
+        // The console goes back page by page itself. Popping this route throws
+        // the browser off the site.
+        return PopScope(
+          canPop: false,
+          child: DeferredScreenLoader(
+            future: _superAdminLoad!,
+            builder: (_) => super_admin_shell.SuperAdminShell(),
+            onRetry: () => setState(() {
+              _superAdminLoad = super_admin_shell.loadLibrary();
+            }),
+          ),
+        );
+      }
+
+      // Closed for repairs, or an app too old to be let in. Whoever runs the
+      // platform is past this already.
+      final news = context.watch<PlatformNewsProvider>();
+      if (news.isTooOld) return const TooOldScreen();
+      if (news.config.paused && !superAdmin.isSuperAdmin) {
+        return PausedScreen(
+          note: news.config.pauseNote,
+          onSignOut: () => context.read<AuthProvider>().logout(),
         );
       }
 
@@ -1321,12 +1357,20 @@ class _AuthWrapperState extends State<AuthWrapper>
       // A workspace suspended or deleted by a platform admin. The rules
       // already refuse its writes (companyActive), so without this the user
       // would just hit permission errors with no explanation.
+      //
+      // Support still gets in: to see what is there, and to put it right.
       final workspaceSettings = context.watch<SettingsProvider>();
-      if (!workspaceSettings.isWorkspaceUsable) {
-        return _WorkspaceUnavailableScreen(
+      if (!workspaceSettings.isWorkspaceUsable &&
+          !authProvider.isInspecting &&
+          !authProvider.isLeaving) {
+        final shops = authProvider.currentUser!.companyMemberships;
+        return CompanyClosedScreen(
           status: workspaceSettings.workspaceStatus,
           note: workspaceSettings.workspaceStatusNote,
           onSignOut: () => context.read<AuthProvider>().logout(),
+          onOtherShops: shops.any((m) => m.companyId != currentCompanyId)
+              ? () => Navigator.pushNamed(context, AppRoutes.companySwitcher)
+              : null,
         );
       }
 
@@ -1477,72 +1521,6 @@ class _ProviderInitErrorScreen extends StatelessWidget {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Shown in place of the app when the active workspace has been suspended or
-/// deleted. Read access still works (suspension is enforced on writes only), so
-/// this explains the state rather than leaving the user with failing actions.
-class _WorkspaceUnavailableScreen extends StatelessWidget {
-  const _WorkspaceUnavailableScreen({
-    required this.status,
-    required this.note,
-    required this.onSignOut,
-  });
-
-  final CompanyStatus status;
-  final String note;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final suspended = status == CompanyStatus.suspended;
-    return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                suspended
-                    ? Icons.pause_circle_rounded
-                    : Icons.remove_circle_rounded,
-                size: 64,
-                color: suspended
-                    ? AppTheme.warning(context)
-                    : AppTheme.danger(context),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                suspended ? 'Business stopped' : 'Business not available',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                note.isNotEmpty
-                    ? note
-                    : suspended
-                    ? 'This business is stopped, so you cannot save anything new. '
-                          'Ask support.'
-                    : 'This business is not available any more. Ask support.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 28),
-              OutlinedButton.icon(
-                onPressed: onSignOut,
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Sign out'),
-              ),
             ],
           ),
         ),

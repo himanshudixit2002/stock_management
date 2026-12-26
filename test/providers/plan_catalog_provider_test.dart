@@ -6,6 +6,12 @@ import 'package:provider/provider.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/providers/plan_catalog_provider.dart';
 import 'package:stock_management/services/plan_catalog_service.dart';
+import 'package:stock_management/services/platform_log.dart';
+
+const _root = PlatformActor(uid: 'root', email: 'root@s.test');
+
+PlanDefinition _plan(String id) =>
+    PlanDefinition(id: id, label: id, description: '');
 
 /// A catalog whose published tiers can be pushed at will.
 class _ControllableService extends PlanCatalogService {
@@ -18,15 +24,22 @@ class _ControllableService extends PlanCatalogService {
   Stream<List<PlanDefinition>> watchPlans() => _controller.stream;
 
   @override
-  Future<void> savePlan(PlanDefinition plan) async {
+  Future<void> savePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+    PlanDefinition? before,
+  }) async {
     if (failWrites) throw Exception('denied');
     saved.add(plan);
   }
 
   @override
-  Future<void> deletePlan(String planId) async {
+  Future<void> deletePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+  }) async {
     if (failWrites) throw Exception('denied');
-    deleted.add(planId);
+    deleted.add(plan.id);
   }
 
   void publish(List<PlanDefinition> plans) => _controller.add(plans);
@@ -111,30 +124,34 @@ void main() {
       expect(notifications, 1);
     });
 
-    test('savePlan reports success and failure', () async {
+    test('savePlan says why it did not work', () async {
       final service = _ControllableService();
       addTearDown(service.close);
       final provider = PlanCatalogProvider(service: service);
 
       const plan = PlanDefinition(id: 'x', label: 'X', description: '');
-      expect(await provider.savePlan(plan), isTrue);
+      await provider.savePlan(plan, actor: _root);
       expect(service.saved.single.id, 'x');
 
       service.failWrites = true;
-      expect(await provider.savePlan(plan), isFalse);
+      await expectLater(provider.savePlan(plan, actor: _root), throwsException);
       expect(provider.busy, isFalse);
     });
 
-    test('deletePlan reports success and failure', () async {
+    test('deletePlan says why it did not work', () async {
       final service = _ControllableService();
       addTearDown(service.close);
       final provider = PlanCatalogProvider(service: service);
 
-      expect(await provider.deletePlan('x'), isTrue);
+      await provider.deletePlan(_plan('x'), actor: _root);
       expect(service.deleted, ['x']);
 
       service.failWrites = true;
-      expect(await provider.deletePlan('y'), isFalse);
+      await expectLater(
+        provider.deletePlan(_plan('y'), actor: _root),
+        throwsException,
+      );
+      expect(provider.busy, isFalse);
     });
   });
 

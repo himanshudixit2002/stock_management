@@ -121,9 +121,6 @@ import '../screens/settings/plan_features_screen.dart'
     deferred as plan_features;
 import '../screens/super_admin/super_admin_shell.dart'
     deferred as super_admin_shell;
-import '../screens/super_admin/super_admin_company_screen.dart'
-    deferred as super_admin_company;
-import '../models/company_model.dart';
 import '../screens/reports/stock_ledger_screen.dart' deferred as stock_ledger;
 import '../screens/users/jobs_screen.dart' deferred as jobs;
 import '../screens/users/job_screen.dart' deferred as job;
@@ -1379,38 +1376,15 @@ Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
       ),
     ),
 
-    // -- Super admin (cross-tenant; gated by SuperAdminProvider + rules) --
-    AppRoutes.superAdmin => _slideRoute(
+    // -- Super admin (gated by SuperAdminProvider and the rules). Its pages lie
+    // in a navigator of its own. --
+    AppRoutes.superAdmin || AppRoutes.superAdminCompany => _slideRoute(
       settings,
       DeferredLibraryLoader(
         loadLibrary: super_admin_shell.loadLibrary,
         builder: (_) => super_admin_shell.SuperAdminShell(),
       ),
     ),
-    // Nullable cast with a fallback, like every other argument-taking route
-    // here. These two cast to non-nullable, so a push with no arguments —
-    // including the unknown-route and deep-link recovery paths — threw a
-    // TypeError during route *generation* instead of degrading to a list.
-    AppRoutes.superAdminCompany => () {
-      final company = settings.arguments as CompanyModel?;
-      return company == null
-          ? _slideRoute(
-              settings,
-              DeferredLibraryLoader(
-                loadLibrary: super_admin_shell.loadLibrary,
-                builder: (_) => super_admin_shell.SuperAdminShell(),
-              ),
-            )
-          : _slideRoute(
-              settings,
-              DeferredLibraryLoader(
-                loadLibrary: super_admin_company.loadLibrary,
-                builder: (_) => super_admin_company.SuperAdminCompanyScreen(
-                  company: company,
-                ),
-              ),
-            );
-    }(),
     AppRoutes.aging || AppRoutes.creditControl => _slideRoute(
       settings,
       DeferredLibraryLoader(

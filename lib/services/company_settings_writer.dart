@@ -20,6 +20,17 @@ class CompanySettingsWriter {
 
   final DocumentReference<Map<String, dynamic>> doc;
 
+  /// [fields], by their path under `settings`, as `update()` wants them.
+  static Map<String, Object?> paths(
+    Map<String, Object?> fields, {
+    String prefix = '',
+  }) {
+    final head = prefix.isEmpty ? 'settings' : 'settings.$prefix';
+    return {
+      for (final entry in fields.entries) '$head.${entry.key}': entry.value,
+    };
+  }
+
   /// Sets `settings.<key>` (or `settings.<prefix>.<key>`) to [value].
   Future<void> write(String key, Object? value, {String prefix = ''}) =>
       writeAll({key: value}, prefix: prefix);
@@ -34,11 +45,8 @@ class CompanySettingsWriter {
     String prefix = '',
   }) async {
     if (fields.isEmpty) return;
-    final head = prefix.isEmpty ? 'settings' : 'settings.$prefix';
     try {
-      await doc.update({
-        for (final entry in fields.entries) '$head.${entry.key}': entry.value,
-      });
+      await doc.update(paths(fields, prefix: prefix));
     } on FirebaseException catch (e) {
       // update() requires the document to exist. A workspace whose company doc
       // has not been created yet still needs its settings to land, so re-send
