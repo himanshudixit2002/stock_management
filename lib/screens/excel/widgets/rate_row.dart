@@ -5,6 +5,7 @@ import '../../../config/theme.dart';
 import '../../../services/lists/rate_list.dart';
 import '../../../services/new_prices.dart' show isByTheGram;
 import '../../../utils/product_look.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/show_sheet.dart';
 import '../../products/widgets/price_sheet.dart' show priceInput;
@@ -109,7 +110,7 @@ class PriceMove extends StatelessWidget {
               text: '${words.money(line.was)}  ',
               style: TextStyle(
                 fontSize: size * .84,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
                 color: AppTheme.textTer(context),
               ),
             ),
@@ -125,11 +126,7 @@ class PriceMove extends StatelessWidget {
             ),
           TextSpan(
             text: ' ${words.each(now ?? line.was)}',
-            style: AppTheme.display(
-              size,
-              weight: FontWeight.w700,
-              color: color,
-            ),
+            style: AppTheme.display(size, color: color),
           ),
         ],
       ),
@@ -160,7 +157,7 @@ class RateRow extends StatelessWidget {
     final words = RateWords(line, money);
     final loses = line.isTheirs && (line.keepsWithout ?? 0) < -.005;
     final quiet = TextStyle(
-      fontSize: 14.5,
+      fontSize: 15,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -171,7 +168,7 @@ class RateRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ProductAvatar.of(line.product, size: 46),
+            ProductAvatar.of(line.product, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -184,7 +181,7 @@ class RateRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 16,
                       height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -315,7 +312,7 @@ class _SellAtState extends State<SellAt> {
         height: 42 * scale,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           border: Border.all(
             color: wrong
                 ? AppTheme.danger(context)
@@ -340,11 +337,7 @@ class _SellAtState extends State<SellAt> {
             const SizedBox(width: 6),
             Text(
               widget.symbol,
-              style: AppTheme.display(
-                16,
-                weight: FontWeight.w700,
-                color: AppTheme.textTertiary,
-              ),
+              style: AppTheme.display(16, color: AppTheme.textTertiary),
             ),
             const SizedBox(width: 2),
             Expanded(
@@ -362,11 +355,7 @@ class _SellAtState extends State<SellAt> {
                 ],
                 onChanged: _typed,
                 cursorColor: AppTheme.toyInk,
-                style: AppTheme.display(
-                  18,
-                  weight: FontWeight.w700,
-                  color: AppTheme.toyInk,
-                ),
+                style: AppTheme.display(17, color: AppTheme.toyInk),
                 decoration: InputDecoration(
                   isCollapsed: true,
                   filled: false,
@@ -377,7 +366,7 @@ class _SellAtState extends State<SellAt> {
                   hintText: '0',
                   semanticCounterText: '',
                   hintStyle: AppTheme.display(
-                    18,
+                    17,
                     color: AppTheme.dividerStrong,
                   ),
                 ),
@@ -401,7 +390,7 @@ class _SellAtState extends State<SellAt> {
       ),
     );
     final note = TextStyle(
-      fontSize: 14.5,
+      fontSize: 15,
       height: 1.3,
       color: AppTheme.textSec(context),
     );
@@ -462,29 +451,19 @@ Future<bool?> askOldPacks(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  showDragHandle: true,
   builder: (context) {
     final one = old.length == 1 ? old.single.product : null;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        SheetInMiddle.isHere(context) ? 24 : 0,
-        20,
-        24,
-      ),
+    return SheetBody(
+      title: 'What about the old packs?',
+      below: one != null
+          ? 'You still have ${one.formatQuantity(one.shelfQuantity)} of '
+                '${one.name} with ${money(one.mrp)} on it.'
+          : 'Of ${old.length} things you still have packs with the old '
+                'MRP on them.',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BigQuestion(
-            'What about the old packs?',
-            note: one != null
-                ? 'You still have ${one.formatQuantity(one.shelfQuantity)} of '
-                      '${one.name} with ${money(one.mrp)} on it.'
-                : 'Of ${old.length} things you still have packs with the old '
-                      'MRP on them.',
-          ),
-          const SizedBox(height: 18),
           BigAnswer(
             key: const Key('rates-old-first'),
             title: 'Sell them first, at the old price',
@@ -516,7 +495,6 @@ Future<void> openRateLine(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  showDragHandle: true,
   builder: (context) =>
       _LineSheet(plan: plan, line: line, money: money, onChanged: onChanged),
 );
@@ -556,42 +534,18 @@ class _LineSheetState extends State<_LineSheet> {
     final words = RateWords(line, widget.money);
     final row = line.row;
     final quiet = TextStyle(
-      fontSize: 15.5,
+      fontSize: 15,
       height: 1.45,
       color: AppTheme.textSec(context),
     );
     final tall = OutlinedButton.styleFrom(minimumSize: const Size(0, 50));
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        SheetInMiddle.isHere(context) ? 24 : 0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+    return SheetBody(
+      title: line.product.name,
+      leading: ProductAvatar(look: ProductLook.of(line.product), size: 56),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ProductAvatar(look: ProductLook.of(line.product), size: 60),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  line.product.name,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.display(
-                    20,
-                    weight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Text(
             [
               'In the list: ${line.calledName}',
@@ -664,9 +618,10 @@ class _LineSheetState extends State<_LineSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          FilledButton(
+          ShimmerButton(
+            label: 'Done',
+            fullWidth: false,
             onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
           ),
         ],
       ),

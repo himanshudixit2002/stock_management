@@ -185,7 +185,6 @@ class _WhatCameFieldState extends State<WhatCameField> {
           hintText: 'What came? Type a name, scan it, or paste a list',
           prefixIcon: Icon(Icons.search_rounded),
           isDense: true,
-          contentPadding: EdgeInsets.symmetric(vertical: 14),
         ),
       ),
       optionsViewBuilder: (context, choose, found) => Align(

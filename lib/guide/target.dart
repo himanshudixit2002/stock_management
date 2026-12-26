@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 sealed class Target {
   const Target();
 
-  /// These words, whatever stands around them: "Product *" is "Product".
+  /// These words, whatever stands around them: "Product" is "Product".
   const factory Target.words(String words) = WordsTarget;
 
   /// It begins with these: "Put 3 things in stock".

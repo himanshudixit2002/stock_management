@@ -279,6 +279,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
   }) => Records<_Line>(
     records: lines,
     idOf: (line) => line.person.uid,
+    opensFirst: true,
     onOpen: _open,
     rowHeight: 72,
     foot: foot,
@@ -316,7 +317,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.35,
             color: AppTheme.textSec(context),
           ),
@@ -461,7 +462,7 @@ class _FirstHelper extends StatelessWidget {
         children: [
           Text(
             'Does somebody help you?',
-            style: AppTheme.display(19, color: AppTheme.textPri(context)),
+            style: AppTheme.display(20, color: AppTheme.textPri(context)),
           ),
           const SizedBox(height: 6),
           Text(
@@ -469,7 +470,7 @@ class _FirstHelper extends StatelessWidget {
             'What you pay and earn stays in your cupboard, and you see who sold '
             'what.',
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               height: 1.5,
               color: AppTheme.textSec(context),
             ),

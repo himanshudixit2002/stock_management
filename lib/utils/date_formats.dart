@@ -18,17 +18,20 @@ class AppDates {
   static DateFormat of(String pattern) =>
       _cache[pattern] ??= DateFormat(pattern);
 
-  /// `12 Mar 2025` — the app's default date display.
-  static DateFormat get day => of('dd MMM yyyy');
+  // No zero in front, for a day or an hour: "6 Dec, 4:56 PM" is how people write.
+  // Half of the pages had "06 Dec" and "04:56 PM".
 
-  /// `12 Mar 2025, 04:30 PM` — date with time of day.
-  static DateFormat get dayTime => of('dd MMM yyyy, hh:mm a');
+  /// `6 Mar 2025` — the app's default date display.
+  static DateFormat get day => of('d MMM yyyy');
+
+  /// `6 Mar 2025, 4:30 PM` — date with time of day.
+  static DateFormat get dayTime => of('d MMM yyyy, h:mm a');
 
   /// `4:30 PM` — time of day alone.
   static DateFormat get time => of('h:mm a');
 
-  /// `12 Mar` — compact axis/label form.
-  static DateFormat get shortDay => of('dd MMM');
+  /// `6 Mar` — compact axis/label form.
+  static DateFormat get shortDay => of('d MMM');
 
   /// `2025-03-12` — a sortable grouping key, not for display.
   static DateFormat get isoDay => of('yyyy-MM-dd');

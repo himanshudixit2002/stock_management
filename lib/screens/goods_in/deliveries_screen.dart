@@ -25,11 +25,13 @@ import '../../utils/dialogs.dart';
 import '../../utils/error_helpers.dart';
 import '../../utils/goods_message.dart';
 import '../../utils/product_look.dart';
+import '../../utils/responsive.dart';
 import '../../utils/stock_rights.dart';
 import '../../utils/whatsapp_share.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -65,7 +67,7 @@ class DeliveriesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnyPermissionGate(
     permissions: goodsInRights,
-    featureName: 'Goods that came',
+    featureName: 'Old deliveries',
     child: openId.isEmpty ? const _Deliveries() : _OneDelivery(openId),
   );
 }
@@ -132,7 +134,7 @@ class _DeliveriesState extends State<_Deliveries> {
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
       iconColor: AppTheme.successColor,
-      title: 'Goods that came',
+      title: 'Old deliveries',
       isLoading: all == null && _problem.isEmpty,
       isEmpty:
           (all?.isEmpty ?? false) &&
@@ -140,8 +142,9 @@ class _DeliveriesState extends State<_Deliveries> {
           _problem.isEmpty,
       emptyState: EmptyStateWidget(
         icon: Icons.local_shipping_rounded,
-        title: 'Nothing came in yet',
-        subtitle: 'Write down the next delivery, and it stands here.',
+        title: 'No deliveries yet',
+        // Older stock did come in, only not on this page.
+        subtitle: 'New deliveries stand here. Older ones are in Stock changes.',
         buttonText: 'Goods came in',
         onButtonPressed: () => Navigator.pushReplacementNamed(
           context,
@@ -167,6 +170,7 @@ class _DeliveriesState extends State<_Deliveries> {
                 records: all ?? const [],
                 idOf: (d) => d.id,
                 groupOf: (d) => dayHeading(d.at),
+                opensFirst: true,
                 onOpen: (d) => openRecord(
                   context,
                   AppRoutes.goodsCame,
@@ -199,7 +203,7 @@ class _DeliveriesState extends State<_Deliveries> {
                     by: (d) => d.vendorName.toLowerCase(),
                     cell: (context, d) => NameCell(
                       d.vendorName.isEmpty ? 'Nobody written' : d.vendorName,
-                      picture: LetterBlock(d.vendorName, size: 34),
+                      picture: LetterBlock(d.vendorName, size: 32),
                       line: Records.roomFor(context, 860) ? '' : facts(d),
                     ),
                   ),
@@ -248,7 +252,7 @@ class _DeliveriesState extends State<_Deliveries> {
                     ),
                 ],
                 card: (context, d) => RecordCard(
-                  leading: LetterBlock(d.vendorName, size: 42),
+                  leading: LetterBlock(d.vendorName, size: 40),
                   title: d.vendorName.isEmpty ? 'Nobody written' : d.vendorName,
                   subtitle: facts(d),
                   amount: sum(d).isEmpty ? null : sum(d),
@@ -314,7 +318,7 @@ class _WaitingCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: RecordCard(
-        leading: LetterBlock(name, size: 42),
+        leading: LetterBlock(name, size: 40),
         title: name,
         subtitle: waiting.needsAttention
             ? waiting.error
@@ -501,9 +505,9 @@ class _OneDeliveryState extends State<_OneDelivery> {
       icon: Icons.local_shipping_rounded,
       iconColor: AppTheme.successColor,
       title: delivery == null || delivery.vendorName.isEmpty
-          ? 'Goods that came'
+          ? 'Old deliveries'
           : delivery.vendorName,
-      maxWidth: 760,
+      maxWidth: PageWidths.one,
       isLoading: delivery == null && !_gone,
       isEmpty: _gone,
       emptyState: const EmptyStateWidget(
@@ -512,8 +516,7 @@ class _OneDeliveryState extends State<_OneDelivery> {
         subtitle: 'It may be from another shop, or there is no internet.',
       ),
       bottomNavigationBar: switch (_next(delivery, sees)) {
-        final next? => SafeArea(
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        final next? => BottomActionBar(
           child: ShimmerButton(label: next, onPressed: _goOn),
         ),
         null => null,
@@ -576,7 +579,7 @@ class _OneDeliveryState extends State<_OneDelivery> {
       children: [
         Row(
           children: [
-            LetterBlock(delivery.vendorName, size: 52),
+            LetterBlock(delivery.vendorName, size: 56),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -586,7 +589,7 @@ class _OneDeliveryState extends State<_OneDelivery> {
                     '${delivery.things} ${delivery.things == 1 ? 'thing' : 'things'}'
                     '${sees && bill != null ? ', ${Money.short(symbol, bill.total)}' : ''}',
                     style: AppTheme.display(
-                      22,
+                      20,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -599,7 +602,7 @@ class _OneDeliveryState extends State<_OneDelivery> {
                         'their bill ${bill.number}',
                     ].join(', '),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.4,
                       color: AppTheme.textSec(context),
                     ),

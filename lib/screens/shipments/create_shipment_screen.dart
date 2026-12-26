@@ -13,6 +13,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
 import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -101,7 +102,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
   /// Tells it from another order of the same customer.
   static String _orderWords(SalesOrderModel order) =>
       '${orderNumber('SO', order.id)}, '
-      '${howMany(order.remainingUnits, 'unit')} left to send, '
+      '${piecesSaid(order.remainingUnits)} left to send, '
       'ordered ${shortDate(order.createdAt)}';
 
   void _selectOrder(SalesOrderModel order) {
@@ -137,7 +138,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
         value: order.id,
         label: SalesOrderCard.nameOf(order),
         subtitle: _orderWords(order),
-        leading: LetterBlock(SalesOrderCard.nameOf(order), size: 36),
+        leading: LetterBlock(SalesOrderCard.nameOf(order), size: 40),
       ),
   ];
 
@@ -170,7 +171,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     final order = _order;
     if (order == null) {
       showErrorSnackBar(context, 'Choose the customer order being shipped.');
@@ -240,6 +241,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     final order = _order;
 
     final place = DropdownButtonFormField<String>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: locations.contains(_location) ? _location : null,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'Picking from'),
@@ -257,7 +259,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     final create = ShimmerButton(
       onPressed: busy ? null : _save,
       icon: Icons.check_rounded,
-      label: busy ? 'Saving…' : 'Create shipment',
+      label: busy ? 'Saving…' : 'Save',
     );
     const about = OrderSmallPrint(
       'Making a shipment does not change stock. Stock goes out when '
@@ -310,7 +312,10 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                   children: [
                     TextField(
                       controller: _packages,
-                      decoration: const InputDecoration(labelText: 'Packages'),
+                      decoration: const InputDecoration(
+                        labelText: 'Packages',
+                        helperText: 'Optional',
+                      ),
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     ),
@@ -318,6 +323,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                       controller: _weight,
                       decoration: const InputDecoration(
                         labelText: 'Weight (kg)',
+                        helperText: 'Optional',
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -348,7 +354,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                 TextField(
                   controller: _notes,
                   decoration: const InputDecoration(
-                    labelText: 'Notes',
+                    labelText: 'Notes (optional)',
                     alignLabelWithHint: true,
                   ),
                   maxLines: 2,
@@ -357,6 +363,7 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
             ),
           ]),
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: create,
           narrow: [
             FormSection(
               title: 'What is being sent',
@@ -412,12 +419,14 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                     CustomTextField(
                       controller: _packages,
                       label: 'Packages',
+                      hint: 'Optional',
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     ),
                     CustomTextField(
                       controller: _weight,
                       label: 'Weight (kg)',
+                      hint: 'Optional',
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -435,14 +444,11 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
                 ),
                 CustomTextField(
                   controller: _notes,
-                  label: 'Notes',
+                  label: 'Notes (optional)',
                   maxLines: 2,
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            create,
-            const SizedBox(height: 12),
             about,
           ],
         ),

@@ -164,7 +164,7 @@ class _VisualHeader extends StatelessWidget {
                 title,
                 style: Theme.of(
                   context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
               ),
               if (subtitle != null && subtitle!.trim().isNotEmpty)
                 Padding(
@@ -348,8 +348,8 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                                     ?.copyWith(
                                       color: AppTheme.textPri(context),
                                       fontWeight: isActive
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
                                     ),
                               ),
                             ),
@@ -359,7 +359,7 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                               style: Theme.of(context).textTheme.labelMedium
                                   ?.copyWith(
                                     color: AppTheme.textPri(context),
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                     fontFeatures: AppTheme.tabular,
                                   ),
                             ),
@@ -527,8 +527,8 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                               ? AppTheme.textPri(context)
                               : AppTheme.textSec(context),
                           fontWeight: _activeIndex == idx
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
                       ),
                     );
@@ -545,7 +545,7 @@ class _ChatBarChartCardState extends State<ChatBarChartCard> {
                       toY: (items[i]['value'] as num).toDouble().abs(),
                       width: items.length > 6 ? 18 : 26,
                       borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(6),
+                        top: Radius.circular(AppTheme.radiusXS),
                       ),
                       color: (() {
                         final base = _barColor(
@@ -736,7 +736,7 @@ class _MetricTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: ink,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               fontFeatures: AppTheme.tabular,
             ),
           ),
@@ -843,7 +843,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
                     Text(
                       name,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (barcode.isNotEmpty)
@@ -875,7 +875,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
                   statusLabel,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: statusInk,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -920,7 +920,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
                     'buy $reorderQty',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: AppTheme.warning(context),
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: AppTheme.tabular,
                     ),
                   ),
@@ -969,7 +969,7 @@ class ChatProductSpotlightCard extends StatelessWidget {
                       Text(
                         value,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           fontFeatures: AppTheme.tabular,
                         ),
                       ),
@@ -1044,7 +1044,7 @@ class ChatComparisonCard extends StatelessWidget {
                   name,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
             ]),
           ),
@@ -1107,7 +1107,7 @@ class _ComparisonValue extends StatelessWidget {
           Text(
             value,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: best ? FontWeight.w800 : FontWeight.w500,
+              fontWeight: best ? FontWeight.w600 : FontWeight.w400,
               fontFeatures: AppTheme.tabular,
             ),
           ),
@@ -1115,7 +1115,7 @@ class _ComparisonValue extends StatelessWidget {
             const SizedBox(width: 4),
             Icon(
               Icons.check_circle_rounded,
-              size: 14,
+              size: 18,
               color: AppTheme.success(context),
             ),
           ],

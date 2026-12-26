@@ -27,6 +27,7 @@ import '../../widgets/record_card.dart';
 import '../../widgets/records.dart' show FigureCell, TextCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
 import '../billing/widgets/goods_back_sheet.dart';
 import '../orders/widgets/order_kit.dart';
 import 'give_back_screen.dart';
@@ -111,7 +112,7 @@ class ReturnDetailScreen extends StatelessWidget {
       title: 'Return',
       number: ret.isPile ? '' : orderNumber('RET', ret.id),
       head: OrderHead(
-        picture: LetterBlock(ReturnCard.nameOf(ret), size: 52),
+        picture: LetterBlock(ReturnCard.nameOf(ret), size: 56),
         title: ReturnCard.nameOf(ret),
         line: '$kind, ${shortDate(ret.createdAt)}',
         amount: ret.refundAmount > 0
@@ -134,7 +135,7 @@ class ReturnDetailScreen extends StatelessWidget {
               note: ret.isPile ? null : _stateOf(item),
               noteColor: AppTheme.warning(context),
               amount: item.unit.isEmpty
-                  ? howMany(item.quantity, 'unit')
+                  ? piecesSaid(item.quantity)
                   : '${item.quantity} ${item.unit}',
             ),
         ],
@@ -155,7 +156,7 @@ class ReturnDetailScreen extends StatelessWidget {
                     ? '–'
                     : item.reason,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   height: 1.35,
                   color: AppTheme.textSec(context),
                 ),
@@ -370,12 +371,11 @@ class ReturnDetailScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+            ShimmerButton.inDialog(
+              label: 'Finish',
               onPressed: selectedLocation != null
                   ? () => Navigator.pop(ctx, selectedLocation)
                   : null,
-              child: const Text('Finish'),
             ),
           ],
         ),

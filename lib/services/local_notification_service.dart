@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'notification_engine.dart';
 
@@ -73,6 +74,13 @@ class LocalNotificationService {
       );
 
       _initialized = true;
+      // A tap that starts the app is not told by the callback above, and the app is
+      // mostly closed when the evening message comes.
+      final start = await _plugin.getNotificationAppLaunchDetails();
+      final payload = start?.notificationResponse?.payload ?? '';
+      if ((start?.didNotificationLaunchApp ?? false) && payload.isNotEmpty) {
+        this.onSelect?.call(payload);
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('Local notifications unavailable: $e');
     }
@@ -150,6 +158,50 @@ class LocalNotificationService {
   }
 
   static const int _summaryId = 424242;
+
+  /// The evenings that are planned have the numbers from here on.
+  static const int _eveningId = 424300;
+  static const int _mostEvenings = 7;
+
+  /// Replaces what was planned for the next evenings with [messages]. Android shows
+  /// them by itself, also when the app is closed. Give or take some minutes: an exact
+  /// alarm needs a right that only clocks should have.
+  Future<void> planEvenings(
+    List<({DateTime at, String title, String body})> messages,
+  ) async {
+    if (!isSupported) return;
+    if (messages.isEmpty && !_initialized) return;
+    if (!_initialized) await initialize(onSelect: onSelect);
+    if (!_initialized) return;
+    try {
+      for (var i = 0; i < _mostEvenings; i++) {
+        await _plugin.cancel(id: _eveningId + i);
+      }
+      for (final (i, one) in messages.take(_mostEvenings).indexed) {
+        await _plugin.zonedSchedule(
+          id: _eveningId + i,
+          title: one.title,
+          body: one.body,
+          // A moment is the same in every zone.
+          scheduledDate: tz.TZDateTime.from(one.at.toUtc(), tz.UTC),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'close_day|',
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              'evening_call',
+              'Closing the day',
+              channelDescription:
+                  'One message in the evening, at the time you chose.',
+              color: Color(0xFF0E7490),
+              category: AndroidNotificationCategory.reminder,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Could not plan the evening: $e');
+    }
+  }
 
   Future<void> _show({
     required int id,

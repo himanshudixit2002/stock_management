@@ -109,13 +109,13 @@ class CanAndCannot extends StatelessWidget {
           children: [
             TextSpan(
               text: '$who: ',
-              style: TextStyle(fontWeight: FontWeight.w700, color: color),
+              style: TextStyle(fontWeight: FontWeight.w600, color: color),
             ),
             TextSpan(text: '$what.'),
           ],
         ),
         style: TextStyle(
-          fontSize: 15.5,
+          fontSize: 15,
           height: 1.45,
           color: AppTheme.textPri(context),
         ),
@@ -199,7 +199,7 @@ class _EverySwitchState extends State<EverySwitch> {
                       Icon(
                         _open
                             ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
+                            : Icons.expand_more_rounded,
                         color: AppTheme.iconMute(context),
                       ),
                     ],
@@ -243,7 +243,7 @@ class _EverySwitchState extends State<EverySwitch> {
                   color: perms.any((perm) => widget.draft.allows(perm.key))
                       ? LetterBlock.paintOf(group.label)
                       : AppTheme.iconMute(context),
-                  size: 36,
+                  size: 40,
                 ),
                 title: Text(group.label),
                 subtitle: Text(

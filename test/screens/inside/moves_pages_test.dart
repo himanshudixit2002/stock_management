@@ -132,15 +132,15 @@ final pages = <(String, List<String>, Widget Function(), List<Finder> taps)>[
   ),
   (
     'damage',
-    ['Report Damage', 'Water damage'],
+    ['Save', 'Water damage'],
     () => DamageReportScreen(product: gift),
     [],
   ),
   (
     'correct stock',
-    ['Save correction', 'The app says'],
+    ['Save', 'The app says'],
     () => StockAdjustmentScreen(product: gift),
-    [find.text('Choose the place'), find.text('Main Store')],
+    [],
   ),
   ('low stock', ['2 finished, 1 running low'], LowStockScreen.new, []),
   ('history', ['−3', '+4', '5'], TransactionHistoryScreen.new, []),
@@ -341,7 +341,7 @@ void main() {
     await app.pump(tester, const StockOutScreen());
     // It said that there is no stock at all.
     expect(find.text('Nothing is on the shelves'), findsNothing);
-    await press(tester, find.text('Tap to choose a product'));
+    await press(tester, find.text('Choose a product'));
     await press(tester, find.text(rice.name));
     expect(find.text('All of it is kept aside for somebody.'), findsOneWidget);
     expect(ready(tester), isFalse);
@@ -397,15 +397,55 @@ void main() {
     expect(find.text('9 pcs can leave here'), findsOneWidget);
   });
 
+  testWidgets('a count begins where the product lies', (tester) async {
+    final far = movesProduct('sugar', 'Sugar 1kg', at: const {'Godown': 50});
+    final two = movesProduct(
+      'rice',
+      'Rice 5kg',
+      at: const {'Godown': 4, 'Van': 6},
+    );
+    final none = movesProduct('new', 'New Tea', at: const {});
+    final app = MovesApp(
+      [tea, far, two, none],
+      places: const ['Main Store', 'Godown', 'Van'],
+    );
+    Finder place(String name) => find.descendant(
+      of: find.byType(InputDecorator),
+      matching: find.text(name),
+    );
+
+    // In the shop there is none of it. Counted there it would be in the shop twice.
+    await app.pump(tester, StockAdjustmentScreen(product: far));
+    expect(place('Godown'), findsOneWidget);
+    expect(find.text('50 pcs'), findsOneWidget);
+    // In two places, and neither is this one: that has to be said.
+    await app.pump(tester, StockAdjustmentScreen(product: two));
+    expect(place('Choose the place'), findsOneWidget);
+    // Nowhere yet: then it is found here.
+    await app.pump(tester, StockAdjustmentScreen(product: none));
+    expect(place('Main Store'), findsOneWidget);
+
+    // What somebody chose stays for the next product.
+    await app.pump(tester, const StockAdjustmentScreen());
+    await press(tester, find.text('Choose a product'));
+    await press(tester, find.text(tea.name));
+    expect(place('Main Store'), findsOneWidget);
+    await press(tester, place('Main Store'));
+    await press(tester, find.text('Van').last);
+    await press(tester, find.text(tea.name));
+    await press(tester, find.text(far.name));
+    expect(place('Van'), findsOneWidget);
+  });
+
   testWidgets('three boxes and nothing loose is a count', (tester) async {
     final app = MovesApp([gift]);
     await app.pump(tester, StockAdjustmentScreen(product: gift));
-    await press(tester, find.text('Choose the place'));
-    await press(tester, find.text('Main Store'));
+    // The place of this device is chosen already.
+    expect(find.text('Main Store'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '3');
     await tester.pumpAndSettle();
     expect(find.text('1 box 4 pcs less than the app says'), findsOneWidget);
-    await press(tester, find.text('Save correction'));
+    await press(tester, find.text('Save'));
     expect(app.stock.calls, ['count gift 72 Main Store']);
     await tester.pump(const Duration(seconds: 2));
   });

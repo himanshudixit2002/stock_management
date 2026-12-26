@@ -34,7 +34,7 @@ class UnsentLine extends StatelessWidget {
                       'No internet now. I keep this here and save it when it '
                       'is back.',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.35,
                         color: AppTheme.textPri(context),
                       ),

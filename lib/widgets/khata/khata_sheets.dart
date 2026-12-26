@@ -207,7 +207,7 @@ class _SlipSheetState extends State<_SlipSheet> {
                     onPressed: () => setState(() => _asking = true),
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.danger(context),
-                      minimumSize: const Size(0, 46),
+                      minimumSize: const Size(0, 44),
                     ),
                     child: const Text('This was wrong'),
                   )
@@ -444,7 +444,7 @@ class _OldBalanceSheetState extends State<_OldBalanceSheet> {
                 decimal: true,
               ),
               inputFormatters: const [AmountInput()],
-              style: AppTheme.display(30, color: AppTheme.textPri(context)),
+              style: AppTheme.display(28, color: AppTheme.textPri(context)),
               decoration: InputDecoration(
                 labelText: 'How much stood in the paper book?',
                 floatingLabelBehavior: FloatingLabelBehavior.always,
@@ -607,7 +607,7 @@ class _GiveBackSheetState extends State<_GiveBackSheet> {
                 decimal: true,
               ),
               inputFormatters: const [AmountInput()],
-              style: AppTheme.display(30, color: AppTheme.textPri(context)),
+              style: AppTheme.display(28, color: AppTheme.textPri(context)),
               decoration: InputDecoration(
                 labelText: 'How much?',
                 floatingLabelBehavior: FloatingLabelBehavior.always,

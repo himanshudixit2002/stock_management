@@ -31,6 +31,10 @@ abstract final class Desk {
 
   static double paneWidth(double page) => (page * .42).clamp(440, 620);
 
+  /// From this width beside the menu, which is a window of 1,920, a list opens its
+  /// first record by itself: a third of that window stood empty.
+  static const double firstOpenFrom = 1640;
+
   static bool of(BuildContext context) =>
       DeskScope.maybeOf(context)?.menu ?? Responsive.isDesktop(context);
 

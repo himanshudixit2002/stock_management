@@ -591,13 +591,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> {
           ? 'Send to another place'
           : widget.parcel!.title,
       maxWidth: FormSides.widest,
-      bottomNavigationBar: wide
-          ? null
-          : BottomActionBar(
-              maxWidth: Responsive.formMaxWidth(context),
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 10),
-              child: button,
-            ),
+      bottomNavigationBar: wide ? null : BottomActionBar(child: button),
       body: FormSides(
         sideWidth: orderSideWidth(context),
         padding: EdgeInsets.fromLTRB(side, 8, side, 28),
@@ -746,7 +740,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> {
   Widget _noteField() => TextField(
     controller: _note,
     textCapitalization: TextCapitalization.sentences,
-    decoration: const InputDecoration(labelText: 'Note, if you like'),
+    decoration: const InputDecoration(labelText: 'Note (optional)'),
   );
 
   List<Widget> _whoAndWhen(BuildContext context) {
@@ -758,7 +752,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> {
         textCapitalization: TextCapitalization.words,
         onChanged: (_) => setState(() {}),
         decoration: const InputDecoration(
-          labelText: 'Who takes it?',
+          labelText: 'Who takes it? (optional)',
           hintText: 'Raju, own tempo, Porter',
         ),
       ),
@@ -786,12 +780,14 @@ class _SendParcelScreenState extends State<SendParcelScreen> {
         ),
         TextField(
           controller: _vehicle,
-          decoration: const InputDecoration(labelText: 'Number of the vehicle'),
+          decoration: const InputDecoration(
+            labelText: 'Number of the vehicle (optional)',
+          ),
         ),
         TextField(
           controller: _number,
           decoration: const InputDecoration(
-            labelText: 'Your own number for it',
+            labelText: 'Your own number for it (optional)',
           ),
         ),
         _noteField(),

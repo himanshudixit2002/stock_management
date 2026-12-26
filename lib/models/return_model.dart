@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/paper_code.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/place_names.dart';
 
@@ -130,6 +131,10 @@ class ReturnItem {
 
 class ReturnModel {
   final String id;
+
+  /// Which one it is, counted by the shop: 8 is `SO-0008`. 0 for a paper from
+  /// before they were counted. See `paperCode`.
+  final int number;
   final ReturnType type;
   final String relatedOrderId;
 
@@ -172,6 +177,7 @@ class ReturnModel {
 
   ReturnModel({
     required this.id,
+    this.number = 0,
     required this.type,
     this.relatedOrderId = '',
     this.relatedOrderSummary = '',
@@ -240,6 +246,7 @@ class ReturnModel {
     final items = safeMaps(map['items']).map(ReturnItem.fromMap).toList();
     return ReturnModel(
       id: docId,
+      number: PaperNumbers.see(docId, map['number']),
       type: _typeFromString(safeString(map['type'], 'customerReturn')),
       relatedOrderId: safeString(map['relatedOrderId']),
       relatedOrderSummary: safeString(map['relatedOrderSummary']),
@@ -270,6 +277,7 @@ class ReturnModel {
   }
 
   Map<String, dynamic> toMap() => {
+    if (number > 0) 'number': number,
     'type': _typeToString(type),
     'relatedOrderId': relatedOrderId,
     'relatedOrderSummary': relatedOrderSummary,
@@ -296,6 +304,7 @@ class ReturnModel {
 
   ReturnModel copyWith({
     String? id,
+    int? number,
     ReturnType? type,
     String? relatedOrderId,
     String? relatedOrderSummary,
@@ -318,6 +327,7 @@ class ReturnModel {
   }) {
     return ReturnModel(
       id: id ?? this.id,
+      number: number ?? this.number,
       type: type ?? this.type,
       relatedOrderId: relatedOrderId ?? this.relatedOrderId,
       relatedOrderSummary: relatedOrderSummary ?? this.relatedOrderSummary,

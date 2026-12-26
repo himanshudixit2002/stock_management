@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../config/theme.dart';
+import '../../../widgets/animations.dart';
 import 'pos_ui.dart';
 
 /// What the counter made of a scanned code.
@@ -97,10 +98,10 @@ class _PosCameraScanState extends State<PosCameraScan> {
                 ),
               ),
       ),
-      footer: FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+      footer: ShimmerButton(
+        label: 'Done, ${widget.summary()}',
+        fullWidth: false,
         onPressed: () => Navigator.pop(context),
-        child: Text('Done, ${widget.summary()}'),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -127,10 +128,7 @@ class _PosCameraScanState extends State<PosCameraScan> {
             Text(
               'Show the barcode to the camera. Scan all the items.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             )
           else
             PosNotice(

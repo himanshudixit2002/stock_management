@@ -26,7 +26,7 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
 import '../../widgets/permission_gate.dart';
-import 'form_check.dart';
+import '../../widgets/form_sides.dart';
 
 /// Name and phone, and it is done. Everything else is behind "More".
 ///
@@ -65,8 +65,6 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
 
   /// "No, somebody else" was pressed for this one.
   String _notThis = '';
-
-  static const double _width = 640;
 
   CustomerModel? get _was => widget.customer;
   bool get _isNew => _was == null;
@@ -164,12 +162,11 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     permission: _isNew
         ? AppPermissions.addCustomers
         : AppPermissions.editCustomers,
-    featureName: _isNew ? 'Add Customer' : 'Edit Customer',
+    featureName: _isNew ? 'Add customer' : 'Edit customer',
     child: Builder(builder: _page),
   );
 
   Widget _page(BuildContext context) {
-    final side = Responsive.horizontalPadding(context);
     final user = context.watch<AuthProvider>().currentUser;
     // Whoever may only add gives a name and a number. The rest is for those who
     // look after the customers.
@@ -186,83 +183,72 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       label: _saving
           ? 'Saving'
           : _isNew
-          ? 'Add Customer'
+          ? 'Add customer'
           : 'Save',
       icon: _saving ? null : Icons.check_rounded,
       onPressed: _saving ? null : _save,
     );
     return PageScaffold(
-      maxWidth: _width + 2 * side,
+      maxWidth: PageWidths.one,
       appBar: AppBar(
         title: AppBarTitleRow(
           icon: _isNew ? Icons.person_add_rounded : Icons.edit_rounded,
           color: AppTheme.primaryColor,
-          title: _isNew ? 'Add Customer' : 'Edit Customer',
+          title: _isNew ? 'Add customer' : 'Edit customer',
         ),
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: _width + 2 * side),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-            child: Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _who(),
-                  if (same != null && same.id != _notThis) ...[
-                    const SizedBox(height: 12),
-                    _Here(
-                      customer: same,
-                      sameNumber:
-                          lastTen(same.phone).isNotEmpty &&
-                          lastTen(same.phone) == lastTen(_phone.text),
-                      onTake: () {
-                        if (!same.isActive && seesMore) {
-                          unawaited(
-                            context.read<CustomerProvider>().setHidden(
-                              same.id,
-                              hidden: false,
-                            ),
-                          );
-                        }
-                        Navigator.pop(context, same.id);
-                      },
-                      onOther: () => setState(() => _notThis = same.id),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  save,
-                  if (seesMore) ...[
-                    const SizedBox(height: 10),
-                    if (_more)
-                      ..._rest()
-                    else
-                      Center(
-                        child: TextButton.icon(
-                          key: const Key('customer-more'),
-                          onPressed: () => setState(() => _more = true),
-                          icon: const Icon(Icons.expand_more_rounded),
-                          label: const Text('More: shop, address, GST, notes'),
-                        ),
+      body: Form(
+        key: _form,
+        child: FormColumn(
+          button: save,
+          children: [
+            _who(),
+            if (same != null && same.id != _notThis) ...[
+              const SizedBox(height: 12),
+              _Here(
+                customer: same,
+                sameNumber:
+                    lastTen(same.phone).isNotEmpty &&
+                    lastTen(same.phone) == lastTen(_phone.text),
+                onTake: () {
+                  if (!same.isActive && seesMore) {
+                    unawaited(
+                      context.read<CustomerProvider>().setHidden(
+                        same.id,
+                        hidden: false,
                       ),
-                    if (!_isNew)
-                      SwitchListTile(
-                        title: const Text('In the lists'),
-                        subtitle: const Text(
-                          'When this is off they are hidden. Their khata stays',
-                        ),
-                        value: _isActive,
-                        onChanged: (v) => setState(() => _isActive = v),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                  ],
-                ],
+                    );
+                  }
+                  Navigator.pop(context, same.id);
+                },
+                onOther: () => setState(() => _notThis = same.id),
               ),
-            ),
-          ),
+            ],
+            if (seesMore) ...[
+              const SizedBox(height: 10),
+              if (_more)
+                ..._rest()
+              else
+                Center(
+                  child: TextButton.icon(
+                    key: const Key('customer-more'),
+                    onPressed: () => setState(() => _more = true),
+                    icon: const Icon(Icons.expand_more_rounded),
+                    label: const Text('More: shop, address, GST, notes'),
+                  ),
+                ),
+              if (!_isNew)
+                SwitchListTile(
+                  title: const Text('In the lists'),
+                  subtitle: const Text(
+                    'When this is off they are hidden. Their khata stays',
+                  ),
+                  value: _isActive,
+                  onChanged: (v) => setState(() => _isActive = v),
+                  contentPadding: EdgeInsets.zero,
+                ),
+            ],
+          ],
         ),
       ),
     );
@@ -329,7 +315,9 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           _row([
             TextFormField(
               controller: _company,
-              decoration: const InputDecoration(labelText: 'Shop or company'),
+              decoration: const InputDecoration(
+                labelText: 'Shop or company (optional)',
+              ),
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.next,
             ),
@@ -343,7 +331,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           ]),
           TextFormField(
             controller: _address,
-            decoration: const InputDecoration(labelText: 'Address'),
+            decoration: const InputDecoration(labelText: 'Address (optional)'),
             minLines: 1,
             maxLines: 3,
           ),
@@ -364,6 +352,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                 validator: (v) => GstHelpers.gstinProblem(v ?? ''),
               ),
               DropdownButtonFormField<String>(
+                icon: const Icon(Icons.expand_more_rounded),
                 key: ValueKey(_state),
                 initialValue: GstHelpers.stateCodes.containsKey(_state)
                     ? _state
@@ -393,7 +382,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           TextFormField(
             controller: _notes,
             decoration: const InputDecoration(
-              labelText: 'Anything to remember about them',
+              labelText: 'Anything to remember about them (optional)',
             ),
             minLines: 1,
             maxLines: 3,
@@ -458,7 +447,7 @@ class _Here extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 15,
                           height: 1.3,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
                       ),

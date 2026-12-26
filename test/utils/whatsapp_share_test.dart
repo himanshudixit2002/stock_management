@@ -214,7 +214,7 @@ void main() {
       );
       expect(
         WhatsAppShare.buildOverdueReminderMessage(_invoice(), bs),
-        contains('₹500 is left to pay on bill INV-0001 (01 Apr 2026).'),
+        contains('₹500 is left to pay on bill INV-0001 (1 Apr 2026).'),
       );
       expect(
         WhatsAppShare.buildOverdueReminderMessage(
@@ -222,7 +222,7 @@ void main() {
           bs,
           language: WhatsAppShareLanguage.hinglish,
         ),
-        contains('Bill INV-0001 (01 Apr 2026) mein ₹500 baaki hain.'),
+        contains('Bill INV-0001 (1 Apr 2026) mein ₹500 baaki hain.'),
       );
     });
 

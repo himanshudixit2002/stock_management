@@ -168,7 +168,7 @@ class _EmailWayState extends State<_EmailWay> {
                           : 'Send them an invite. They come in with the account '
                                 'they have, and you hear it when they are in.',
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.45,
                         color: AppTheme.textPri(context),
                       ),
@@ -236,6 +236,7 @@ class _EmailWayState extends State<_EmailWay> {
   Widget _jobField(List<JobChoice> jobs) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: DropdownButtonFormField<String>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: _roleId,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'What will they do?'),

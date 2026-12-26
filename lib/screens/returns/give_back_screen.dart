@@ -30,6 +30,7 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/buying/slip_paper.dart';
 import '../../widgets/buying/supplier_slip.dart';
+import '../../widgets/count_stepper.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/permission_gate.dart';
@@ -280,7 +281,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
     return AppScreenScaffold(
       icon: Icons.assignment_return_rounded,
       title: 'To give back',
-      maxWidth: twoSides ? FormSides.widest : 760,
+      maxWidth: twoSides ? FormSides.widest : PageWidths.one,
       isLoading: returns.returns.isEmpty && returns.isLoading,
       body: FormSides(
         padding: EdgeInsets.fromLTRB(side, 10, side, 28),
@@ -348,7 +349,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
                         children: [
                           Icon(
                             Icons.add_rounded,
-                            size: 22,
+                            size: 24,
                             color: SlipPaint.pen,
                           ),
                           SizedBox(width: 8),
@@ -400,11 +401,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
       ),
       bottomNavigationBar: twoSides || next == null
           ? null
-          : BottomActionBar(
-              maxWidth: 760 - side * 2,
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: next,
-            ),
+          : BottomActionBar(child: next),
     );
   }
 
@@ -445,7 +442,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Text(
               gaveWords(visit, symbol: symbol, seesCosts: rights.seesCosts),
-              style: AppTheme.display(19, color: SlipPaint.ink),
+              style: AppTheme.display(20, color: SlipPaint.ink),
             ),
           ),
           if (rights.mayUndo(visit))
@@ -545,8 +542,8 @@ class _PileRow extends StatelessWidget {
     final amount = Text(
       many < item.quantity ? '$many of ${item.quantity}' : quantity,
       style: TextStyle(
-        fontSize: 14.5,
-        fontWeight: FontWeight.w700,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
         color: goes ? SlipPaint.pen : SlipPaint.quiet,
         decoration: onMany == null ? null : TextDecoration.underline,
         decorationColor: SlipPaint.rule,
@@ -574,9 +571,9 @@ class _PileRow extends StatelessWidget {
               product == null
                   ? ProductAvatar(
                       look: ProductLook.named(item.productName),
-                      size: 36,
+                      size: 40,
                     )
-                  : ProductAvatar.of(product!, size: 36),
+                  : ProductAvatar.of(product!, size: 40),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -585,7 +582,7 @@ class _PileRow extends StatelessWidget {
                     Text(
                       item.productName,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: goes ? SlipPaint.ink : SlipPaint.quiet,
@@ -595,7 +592,7 @@ class _PileRow extends StatelessWidget {
                     Text(
                       goes ? item.whyWords() : 'Stays here this time',
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.35,
                         color: SlipPaint.quiet,
                       ),
@@ -680,30 +677,11 @@ class _HowManyState extends State<_HowMany> {
       children: [
         Text('How many of ${widget.most} do they take?'),
         const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.outlined(
-              tooltip: 'One less',
-              onPressed: _many > 1 ? () => setState(() => _many--) : null,
-              icon: const Icon(Icons.remove_rounded),
-            ),
-            SizedBox(
-              width: 84,
-              child: Text(
-                '$_many',
-                textAlign: TextAlign.center,
-                style: AppTheme.display(30, color: AppTheme.textPri(context)),
-              ),
-            ),
-            IconButton.outlined(
-              tooltip: 'One more',
-              onPressed: _many < widget.most
-                  ? () => setState(() => _many++)
-                  : null,
-              icon: const Icon(Icons.add_rounded),
-            ),
-          ],
+        CountStepper(
+          label: '$_many',
+          name: widget.name,
+          onLess: _many > 1 ? () => setState(() => _many--) : null,
+          onMore: _many < widget.most ? () => setState(() => _many++) : null,
         ),
       ],
     ),
@@ -712,9 +690,9 @@ class _HowManyState extends State<_HowMany> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      FilledButton(
+      ShimmerButton.inDialog(
+        label: 'Done',
         onPressed: () => Navigator.pop(context, _many),
-        child: const Text('Done'),
       ),
     ],
   );

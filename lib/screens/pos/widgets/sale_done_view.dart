@@ -1,27 +1,19 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../../config/motion.dart';
-import '../../../config/permissions.dart';
 import '../../../config/theme.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../models/invoice_model.dart';
-import '../../../providers/auth_provider.dart';
 import '../../../providers/billing_provider.dart';
 import '../../../services/billing_pdf_service.dart';
-import '../../../services/day_sales.dart';
 import '../../../utils/khata.dart' show isNewMoney;
 import '../../../utils/invoice_print_format.dart';
-import '../../../utils/shop_bills.dart';
-import '../../../utils/shop_clock.dart';
 import '../../../utils/whatsapp_share_ui.dart';
 import '../../../widgets/animations.dart';
-import '../../../widgets/brand/toy_elephant.dart';
 import '../../../widgets/burst.dart';
 import '../../../widgets/khata/khata_data.dart' show withOldDues;
+import '../../../widgets/sale_joy.dart';
 import 'payment_sheet.dart';
 import 'pos_ui.dart';
 import 'product_panel.dart' show PosKeyCap;
@@ -173,30 +165,6 @@ class _PosSaleDoneState extends State<PosSaleDone> {
     return KeyEventResult.ignored;
   }
 
-  /// The day with this sale in it, or null for somebody who may not see it.
-  DaySales? get _day {
-    final user = context.watch<AuthProvider>().currentUser;
-    if (user == null || !user.hasPermission(AppPermissions.viewInvoices)) {
-      return null;
-    }
-    final bills = watchShopBills(context);
-    // The list of bills can be a moment behind the sale just made.
-    final here = bills.any((i) => i.id == _invoice.id);
-    return DaySales.of(
-      [...bills, if (!here) _invoice],
-      now: ShopClock.now(),
-      by: user.hasPermission(AppPermissions.viewReports) ? null : user.uid,
-    );
-  }
-
-  /// Whether nobody in the shop sold anything today before this.
-  bool get _isFirstOfDay =>
-      DaySales.of(
-        readShopBills(context).where((i) => i.id != _invoice.id),
-        now: ShopClock.now(),
-      ).bills ==
-      0;
-
   @override
   Widget build(BuildContext context) {
     final outcome = widget.paid.outcome;
@@ -216,7 +184,6 @@ class _PosSaleDoneState extends State<PosSaleDone> {
             : 'Sale saved',
         footer: ShimmerButton.child(
           key: const Key('pos-next'),
-          height: 60,
           onPressed: _next,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -234,7 +201,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SoldScene(
+            SoldScene(
               amount: fullMoney(widget.symbol, _invoice.grandTotal),
               took: widget.took,
               goods: widget.goods,
@@ -260,7 +227,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
                           _invoice.invoiceNumber,
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -268,7 +235,7 @@ class _PosSaleDoneState extends State<PosSaleDone> {
                           '${fullMoney(widget.symbol, _invoice.grandTotal)}, '
                           '${_howPaid(due)}',
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             color: AppTheme.textSec(context),
                           ),
                         ),
@@ -300,17 +267,12 @@ class _PosSaleDoneState extends State<PosSaleDone> {
               const SizedBox(height: 16),
               rest,
             ],
-            if (_day case final day?) ...[
-              const SizedBox(height: 14),
-              _DaySoFar(
-                day: day,
-                symbol: widget.symbol,
-                own: !context.read<AuthProvider>().currentUser!.hasPermission(
-                  AppPermissions.viewReports,
-                ),
-                isBohni: !_first && _isFirstOfDay,
-              ),
-            ],
+            DaySoFar(
+              bill: _invoice,
+              symbol: widget.symbol,
+              isFirstEver: _first,
+              gap: 14,
+            ),
             if (_problem != null) ...[
               const SizedBox(height: 14),
               PosNotice(_problem!, tone: PosTone.warning),
@@ -392,153 +354,5 @@ class _PosSaleDoneState extends State<PosSaleDone> {
     onPressed: _busy ? null : onPressed,
     icon: Icon(icon, size: 20),
     label: Text(label),
-  );
-}
-
-/// The elephant rolls in with what was just sold, trunk up.
-///
-/// The seconds are counted from the first item to the money, and are only said
-/// when they are known and worth hearing.
-class _SoldScene extends StatelessWidget {
-  const _SoldScene({
-    required this.amount,
-    required this.took,
-    required this.goods,
-  });
-
-  final String amount;
-  final Duration? took;
-  final List<String> goods;
-
-  String? get _speed {
-    final seconds = took?.inSeconds;
-    if (seconds == null || seconds >= 180) return null;
-    if (seconds < 1) return 'Bill made in a second';
-    return seconds < 90
-        ? 'Bill made in $seconds ${seconds == 1 ? 'second' : 'seconds'}'
-        : 'Bill made in 2 minutes';
-  }
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-    child: ColoredBox(
-      color: AppTheme.peacock,
-      child: SizedBox(
-        height: 132,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final width = math.min(box.maxWidth * .36, 128.0);
-            return Stack(
-              children: [
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 22,
-                  child: ColoredBox(color: AppTheme.sceneFloor),
-                ),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 1, end: 0),
-                  duration: reduceMotion(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 900),
-                  curve: Curves.easeOutQuart,
-                  builder: (context, left, _) => Positioned(
-                    right: 14 + (box.maxWidth - width) * left,
-                    bottom: 9,
-                    child: ToyElephant(
-                      width: width,
-                      load: ElephantLoad.crate,
-                      goods: goods,
-                      rolled: -(box.maxWidth - width) * left / width,
-                      happy: true,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 18,
-                  right: width + 24,
-                  top: 0,
-                  bottom: 18,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: ExcludeSemantics(
-                          child: Text(
-                            amount,
-                            style: AppTheme.display(32, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                      if (_speed case final speed?)
-                        Text(
-                          speed,
-                          maxLines: 2,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.3,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.marigold,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
-  );
-}
-
-/// "Today so far ₹1,240, 14 bills": the day adds up in front of the cashier.
-class _DaySoFar extends StatelessWidget {
-  const _DaySoFar({
-    required this.day,
-    required this.symbol,
-    required this.own,
-    required this.isBohni,
-  });
-
-  final DaySales day;
-  final String symbol;
-
-  /// Only the bills of whoever stands here.
-  final bool own;
-
-  /// The first sale of the day, which is said to bring its luck.
-  final bool isBohni;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(
-        isBohni ? Icons.storefront_rounded : Icons.trending_up_rounded,
-        size: 20,
-        color: AppTheme.primary(context),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(
-          isBohni
-              ? 'Bohni! The first sale of today.'
-              : '${own ? 'You sold' : 'Today so far'} '
-                    '${shortMoney(symbol, day.sold)}${own ? ' today' : ''}, '
-                    '${day.bills == 1 ? '1 bill' : '${day.bills} bills'}'
-                    '${day.isBestOfWeek ? '. Best day of the week!' : ''}',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPri(context),
-          ),
-        ),
-      ),
-    ],
   );
 }

@@ -159,9 +159,9 @@ class _Pick extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     height: 1.2,
-                    fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+                    fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -212,7 +212,7 @@ class _Row extends StatelessWidget {
           ?lead,
           Opacity(
             opacity: faded ? .45 : 1,
-            child: ProductAvatar(look: look, size: 42),
+            child: ProductAvatar(look: look, size: 40),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -485,8 +485,8 @@ class UsualRow extends StatelessWidget {
                   child: Text(
                     last.isEmpty ? '+' : '+ $last',
                     style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.primaryText(context),
                     ),
                   ),
@@ -685,7 +685,7 @@ class AskedOfThem extends StatelessWidget {
                   const ToyBlock(
                     icon: Icons.receipt_long_rounded,
                     color: AppTheme.accentColor,
-                    size: 34,
+                    size: 32,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -700,7 +700,7 @@ class AskedOfThem extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             height: 1.3,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -709,7 +709,7 @@ class AskedOfThem extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             height: 1.35,
                             color: AppTheme.textSec(context),
                           ),
@@ -756,7 +756,7 @@ class OtherVan extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
             child: Row(
               children: [
-                LetterBlock(name, size: 34),
+                LetterBlock(name, size: 32),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -773,7 +773,7 @@ class OtherVan extends StatelessWidget {
                   'Go on',
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.primaryText(context),
                   ),
                 ),

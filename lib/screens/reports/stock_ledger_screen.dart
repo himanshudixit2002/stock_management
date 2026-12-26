@@ -187,7 +187,7 @@ class _ItemsState extends State<_Items> {
             },
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Search ${all.length} items',
+              hintText: 'Search ${all.length} products',
               prefixIcon: const Icon(Icons.search_rounded, size: 20),
               suffixIcon: _search.text.isEmpty
                   ? null
@@ -234,7 +234,7 @@ class _ItemsState extends State<_Items> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: NameCell(
               p.name,
-              picture: ProductAvatar.of(p, size: 36),
+              picture: ProductAvatar.of(p, size: 40),
               line: '${p.quantity} ${p.baseUnit} now',
             ),
           ),
@@ -260,12 +260,13 @@ class _Recent extends StatelessWidget {
         subtitle: 'Every time stock comes in or goes out, it is kept here.',
       );
     }
+    final side = Responsive.horizontalPadding(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      padding: EdgeInsets.fromLTRB(side, 0, side, 32),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: const BoxConstraints(maxWidth: PageWidths.tablet),
             child: ReportCard(
               title: 'Changed lately',
               hint: 'Tap one to see every change and what was left after it.',
@@ -275,13 +276,13 @@ class _Recent extends StatelessWidget {
                   for (final p in recent)
                     ListTile(
                       contentPadding: const EdgeInsets.only(right: 8),
-                      leading: ProductAvatar.of(p, size: 38),
+                      leading: ProductAvatar.of(p, size: 40),
                       title: Text(
                         p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -322,7 +323,7 @@ class _ProductSelector extends StatelessWidget {
           prefixIcon: Icon(Icons.inventory_2_rounded),
         ),
         child: Text(
-          product?.name ?? 'Tap to select',
+          product?.name ?? 'Choose',
           style: TextStyle(
             color: product != null ? null : AppTheme.textSec(context),
           ),
@@ -568,13 +569,12 @@ class _Balances extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
         ),
         Text(
           value,
           style: AppTheme.display(
-            19,
-            weight: FontWeight.w700,
+            20,
             height: 1.3,
             color: color ?? AppTheme.textPri(context),
           ),
@@ -591,7 +591,7 @@ class _Balances extends StatelessWidget {
               Expanded(
                 child: NameCell(
                   product.name,
-                  picture: ProductAvatar.of(product, size: 44),
+                  picture: ProductAvatar.of(product, size: 40),
                   line: changes == 1 ? '1 change' : '$changes changes',
                 ),
               ),
@@ -607,10 +607,7 @@ class _Balances extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               _BalanceCard.unsure,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.warning(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.warning(context)),
             ),
           ],
         ],
@@ -655,7 +652,7 @@ class _BalanceCard extends StatelessWidget {
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -663,7 +660,7 @@ class _BalanceCard extends StatelessWidget {
                   Text(
                     '$value $unit',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: emphasise ? AppTheme.primary(context) : null,
                     ),
                   ),
@@ -700,7 +697,7 @@ class _LedgerRowTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(row.transaction.typeIcon, style: const TextStyle(fontSize: 18)),
+          Text(row.transaction.typeIcon, style: const TextStyle(fontSize: 17)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -741,7 +738,7 @@ class _LedgerRowTile extends StatelessWidget {
               Text(
                 row.words,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: row.color(context),
                 ),
               ),

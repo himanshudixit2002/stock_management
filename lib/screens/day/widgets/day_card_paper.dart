@@ -31,7 +31,7 @@ class DayCardPaper extends StatelessWidget {
         Text(
           day,
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
             color: SlipPaint.quiet,
           ),
@@ -48,11 +48,11 @@ class DayCardPaper extends StatelessWidget {
             child: Text(
               line,
               style: i == 0
-                  ? AppTheme.display(23, color: SlipPaint.ink, height: 1.2)
+                  ? AppTheme.display(24, color: SlipPaint.ink, height: 1.2)
                   : const TextStyle(
                       fontSize: 15,
                       height: 1.35,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: SlipPaint.ink,
                     ),
             ),

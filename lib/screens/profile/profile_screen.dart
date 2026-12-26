@@ -35,7 +35,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
-  static const double _width = 960;
+  static const double _width = PageWidths.form;
 
   bool _isEditingName = false;
   bool _resolvedFocus = false;
@@ -277,7 +277,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
               textAlign: TextAlign.center,
               textCapitalization: TextCapitalization.words,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 17,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
@@ -383,7 +383,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     TextFormField(
                       controller: currentPw,
                       decoration: const InputDecoration(
-                        labelText: 'Current Password',
+                        labelText: 'Current password',
                       ),
                       obscureText: true,
                       validator: (v) =>
@@ -393,7 +393,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     TextFormField(
                       controller: newPw,
                       decoration: const InputDecoration(
-                        labelText: 'New Password',
+                        labelText: 'New password',
                       ),
                       obscureText: true,
                       onChanged: (_) => formKey.currentState?.validate(),
@@ -423,7 +423,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     const SizedBox(height: 20),
                     Consumer<AuthProvider>(
                       builder: (context, auth, _) => ShimmerButton(
-                        label: auth.isLoading ? 'Saving…' : 'Save password',
+                        label: auth.isLoading ? 'Saving…' : 'Save',
                         onPressed: auth.isLoading
                             ? null
                             : () async {
@@ -530,7 +530,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SettingsFocusMixin {
                     Text(
                       'You cannot undo this',
                       style: TextStyle(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.danger(context),
                         fontSize: 15,
                       ),

@@ -114,6 +114,11 @@ void main() {
     // The slip, and what it says.
     expect(find.byType(KhataSlip), findsOneWidget);
     expect(find.text('Left now'), findsOneWidget);
+    // And what the day has brought, for the courage to ask the next one.
+    expect(
+      find.text('₹1,000 came in today. Nobody else is left to ask.'),
+      findsOneWidget,
+    );
     await tapKey(tester, 'slip-done');
     expect(owed(tester), '₹2,650');
     expect(find.text('Cash'), findsOneWidget);

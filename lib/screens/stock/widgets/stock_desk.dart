@@ -17,6 +17,8 @@ import '../../../utils/desk.dart';
 import '../../../utils/dialogs.dart';
 import '../../../utils/stock_places.dart';
 import '../../../utils/unit_conversion.dart';
+import '../../../widgets/animations.dart';
+import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../../widgets/goods_table.dart';
@@ -136,7 +138,7 @@ class DeskLabel extends StatelessWidget {
       Text(
         text,
         style: TextStyle(
-          fontSize: 13.5,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: AppTheme.textSec(context),
         ),
@@ -147,7 +149,7 @@ class DeskLabel extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           error,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.danger(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.danger(context)),
         ),
       ],
     ],
@@ -191,7 +193,6 @@ class _DeskGoodsSearchState extends State<DeskGoodsSearch> {
             hintText: 'Loading your products…',
             prefixIcon: Icon(Icons.search_rounded),
             isDense: true,
-            contentPadding: EdgeInsets.symmetric(vertical: 14),
           ),
         )
       : GoodsSearch(
@@ -235,7 +236,7 @@ class StockProductField extends StatelessWidget {
     final product = this.product;
     if (product == null) {
       return DeskLabel(
-        'Product *',
+        'Product',
         error: error,
         child: DeskGoodsSearch(
           products: products,
@@ -247,7 +248,7 @@ class StockProductField extends StatelessWidget {
     }
     return Row(
       children: [
-        ProductAvatar.of(product, size: 52),
+        ProductAvatar.of(product, size: 56),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -258,8 +259,7 @@ class StockProductField extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.display(
-                  18,
-                  weight: FontWeight.w700,
+                  17,
                   height: 1.25,
                   color: AppTheme.textPri(context),
                 ),
@@ -677,7 +677,7 @@ class _StockHowManyState extends State<StockHowMany> {
                   builder: (context, total, _) => Text(
                     '= ${int.tryParse(total.text) ?? 0} $base',
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -690,10 +690,18 @@ class _StockHowManyState extends State<StockHowMany> {
   }
 
   Widget _step(IconData icon, String tip, int by) => ExcludeFocus(
-    child: IconButton.outlined(
-      tooltip: tip,
-      onPressed: () => _add(by),
-      icon: Icon(icon, size: 20),
+    child: Tooltip(
+      message: tip,
+      child: PlayfulPressable(
+        onTap: () => _add(by),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+        // The blocks of the same form on a phone.
+        child: ToyBlock(
+          icon: icon,
+          size: 40,
+          color: by > 0 ? AppTheme.leaf : AppTheme.peacockLit,
+        ),
+      ),
     ),
   );
 }
@@ -775,11 +783,7 @@ class _NumberState extends State<_Number> {
         textAlign: TextAlign.end,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly, _scan],
-        style: AppTheme.display(
-          20,
-          weight: FontWeight.w700,
-          color: AppTheme.textPri(context),
-        ),
+        style: AppTheme.display(20, color: AppTheme.textPri(context)),
         decoration: InputDecoration(
           isDense: true,
           hintText: '0',
@@ -787,7 +791,7 @@ class _NumberState extends State<_Number> {
           floatingLabelBehavior: FloatingLabelBehavior.always,
           suffixText: ' ${widget.unit}',
           suffixStyle: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             color: AppTheme.textSec(context),
           ),
           // The words stand under all of the line.
@@ -823,7 +827,7 @@ class StockAhead extends StatelessWidget {
   Widget build(BuildContext context) {
     final product = this.product;
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.4,
       color: AppTheme.textTer(context),
     );
@@ -955,10 +959,7 @@ class _Figure extends StatelessWidget {
       FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Text(
-          figure,
-          style: AppTheme.display(22, weight: FontWeight.w700, color: color),
-        ),
+        child: Text(figure, style: AppTheme.display(20, color: color)),
       ),
     ],
   );
@@ -976,7 +977,7 @@ class _PlaceLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final moves = then != null;
     final figure = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       fontFeatures: AppTheme.tabular,
       color: AppTheme.textSec(context),
     );
@@ -990,7 +991,7 @@ class _PlaceLine extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: moves ? FontWeight.w600 : FontWeight.w400,
                 color: AppTheme.textPri(context),
               ),
@@ -1003,7 +1004,7 @@ class _PlaceLine extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 5),
               child: Icon(
                 Icons.arrow_forward_rounded,
-                size: 14,
+                size: 18,
                 semanticLabel: 'then',
                 color: AppTheme.iconMute(context),
               ),
@@ -1011,7 +1012,7 @@ class _PlaceLine extends StatelessWidget {
             Text(
               then,
               style: figure.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
             ),
@@ -1066,7 +1067,7 @@ class StockChanges extends StatelessWidget {
             product == null
                 ? 'What you save today stands here.'
                 : 'Nothing has changed lately.',
-            style: TextStyle(fontSize: 13.5, color: AppTheme.textTer(context)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textTer(context)),
           ),
         for (final (i, row) in rows.indexed) ...[
           if (i > 0) Divider(height: 1, color: AppTheme.dividerC(context)),
@@ -1107,7 +1108,7 @@ class _ChangeLine extends StatelessWidget {
           if (withName) ...[
             ProductAvatar(
               look: lookOf(context, change.productId, change.productName),
-              size: 30,
+              size: 32,
             ),
             const SizedBox(width: 10),
           ],
@@ -1120,7 +1121,7 @@ class _ChangeLine extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.3,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
@@ -1131,7 +1132,7 @@ class _ChangeLine extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     height: 1.35,
                     color: AppTheme.textTer(context),
                   ),
@@ -1145,7 +1146,7 @@ class _ChangeLine extends StatelessWidget {
               figure,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 fontFeatures: AppTheme.tabular,
                 color: change.color(context),
               ),

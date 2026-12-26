@@ -454,6 +454,41 @@ void main() {
       expect(find.text('For today'), findsNothing);
     });
 
+    testWidgets('the morning begins with what yesterday brought', (
+      tester,
+    ) async {
+      Future<String?> said(List<InvoiceModel> bills, {String? as}) async {
+        final day = DayShop()..bills = bills;
+        await (as == null
+            ? day.show(tester, card, now: _morning)
+            : day.show(tester, card, now: _morning, as: as));
+        await tester.pumpAndSettle();
+        final line = find.byKey(const Key('good-morning'));
+        return line.evaluate().isEmpty ? null : tester.widget<Text>(line).data;
+      }
+
+      final yesterday = DayShop.bill('1', 9000, on: _day(1), cost: 3165);
+      expect(
+        await said([yesterday]),
+        'Yesterday you kept ₹5,835. Nothing is waiting. Have a good day.',
+      );
+      // What is earned is not for everybody.
+      expect(await said([yesterday], as: 'staff'), isNot(contains('₹')));
+      // Without the buying price it would be a guess, and nobody has to begin the
+      // day with a loss.
+      for (final other in [
+        DayShop.bill('1', 9000, on: _day(1)),
+        DayShop.bill('1', 9000, on: _day(1), cost: 9500),
+      ]) {
+        expect(await said([other]), 'Nothing is waiting. Have a good day.');
+      }
+      // Once something is sold today it has done its work.
+      expect(
+        await said([yesterday, DayShop.bill('2', 10, on: _morning)]),
+        isNull,
+      );
+    });
+
     testWidgets('in the evening it makes room for closing the day', (
       tester,
     ) async {

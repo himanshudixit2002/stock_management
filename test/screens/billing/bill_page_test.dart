@@ -94,7 +94,7 @@ void main() {
       expect(find.text('Say what came back'), findsOneWidget);
       await tap(tester, key('back-line-0'));
       await tap(tester, key('back-more-many-0'));
-      expect(find.text('- ₹120'), findsOneWidget);
+      expect(find.text('−₹120'), findsOneWidget);
       // First the goods, then the money.
       await tap(tester, key('back-save'));
       expect(find.text('₹120 is theirs'), findsOneWidget);
@@ -159,7 +159,7 @@ void main() {
       // Typed, and never more than they have.
       await tester.enterText(key('back-many-0'), '9');
       await tester.pumpAndSettle();
-      expect(find.text('- ₹300'), findsOneWidget);
+      expect(find.text('−₹300'), findsOneWidget);
       await tester.enterText(key('back-many-0'), '3');
       await tester.pumpAndSettle();
       await tap(tester, key('back-broken-0'));
@@ -284,7 +284,7 @@ void main() {
       });
       await open(tester, 'asha-0');
       await tap(tester, key('bill-do-goodsBack'));
-      expect(find.text('- ₹150'), findsOneWidget);
+      expect(find.text('−₹150'), findsOneWidget);
       await tap(tester, key('back-save'));
       await tap(tester, find.text('Take back, give ₹150 in cash'));
       expect(await shop.books.shelf('oil'), {'Shop': 101});

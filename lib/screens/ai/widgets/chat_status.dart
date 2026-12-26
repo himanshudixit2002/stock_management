@@ -152,7 +152,7 @@ class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
                   children: [
                     SizedBox(
                       width: NovaStepList.gutter,
-                      child: Icon(icon, size: 15, color: ink),
+                      child: Icon(icon, size: 18, color: ink),
                     ),
                     Flexible(
                       child: Text(
@@ -171,7 +171,7 @@ class _ChatThoughtTraceState extends State<ChatThoughtTrace> {
                       turns: _expanded ? 0.5 : 0,
                       duration: reduce ? Duration.zero : kHoverDuration,
                       child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
+                        Icons.expand_more_rounded,
                         size: 18,
                         color: ink,
                       ),
@@ -282,7 +282,7 @@ class _StepRow extends StatelessWidget {
                         )
                       : Icon(
                           _iconFor(step.kind),
-                          size: 15,
+                          size: 18,
                           color: step.kind == 'fallback'
                               ? AppTheme.warning(context)
                               : AppTheme.primaryText(context),
@@ -312,7 +312,7 @@ class _StepRow extends StatelessWidget {
                     step.label,
                     style: text.bodySmall?.copyWith(
                       color: AppTheme.textPri(context),
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   if (detail.isNotEmpty)

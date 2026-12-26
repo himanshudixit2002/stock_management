@@ -111,7 +111,7 @@ class _GaveFormState extends State<GaveForm> {
     final rights = BackRights.of(context);
     final answer = widget.answer;
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -174,7 +174,7 @@ class _GaveFormState extends State<GaveForm> {
           controller: _amount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: const [AmountInput()],
-          style: AppTheme.display(26, color: AppTheme.textPri(context)),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
           decoration: InputDecoration(
             labelText: widget.answer.gave == Gave.less
                 ? 'How much less?'

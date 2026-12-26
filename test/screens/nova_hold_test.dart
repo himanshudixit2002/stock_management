@@ -85,7 +85,6 @@ void main() {
         home: Builder(
           builder: (context) => Scaffold(
             floatingActionButton: NovaBotButton(
-              isWide: false,
               onTapChat: () {},
               onHoldVoice: (session) => openNovaVoice(
                 context,

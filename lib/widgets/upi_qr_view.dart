@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages
 import 'package:qr/qr.dart';
 
+import '../config/theme.dart';
+
 /// Square UPI QR drawn from [data] (`upi://pay?...`).
 class UpiQrView extends StatelessWidget {
   const UpiQrView({super.key, required this.data, this.size = 168});
@@ -36,7 +38,7 @@ class UpiQrView extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           border: Border.all(color: const Color(0xFFE5E7EB)),
         ),
         child: Padding(

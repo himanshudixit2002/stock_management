@@ -21,7 +21,7 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
-  static const double _width = 900;
+  static const double _width = PageWidths.one;
 
   PackageInfo? _packageInfo;
 
@@ -116,7 +116,7 @@ class _AboutScreenState extends State<AboutScreen> {
       children: [
         ScaleFadeIn(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
             child: const BrandLogo(size: 88),
           ),
         ),

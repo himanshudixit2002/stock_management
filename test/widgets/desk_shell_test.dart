@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/desk_menu.dart';
+import 'package:stock_management/config/feature_map.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/utils/desk.dart';
@@ -18,6 +22,7 @@ import 'package:stock_management/widgets/success_overlay.dart';
 
 import '../helpers/firebase_test_setup.dart';
 import '../screens/inside/people_test_app.dart';
+import 'package:stock_management/utils/notification_routing.dart';
 
 /// Pages as the app has them, small enough to see what the shell does to them.
 class _App extends StatefulWidget {
@@ -54,6 +59,8 @@ class _AppState extends State<_App> {
           child: switch (settings.name) {
             '/' => const _Home(),
             AppRoutes.customers => const _List(),
+            '/opens' => const _List(opensFirst: true, offers: _isNotBina),
+            '/away' => const _List(opensFirst: true),
             AppRoutes.customerDetail => _Record('${settings.arguments}'),
             AppRoutes.addCustomer => const _HalfTyped(),
             AppRoutes.expenseEditor => TypedGuard(
@@ -124,8 +131,15 @@ class _Plain extends StatelessWidget {
   );
 }
 
+bool _isNotBina((String, String, int) p) => p.$1 != 'b';
+
 class _List extends StatelessWidget {
-  const _List();
+  const _List({this.opensFirst = false, this.offers});
+
+  /// A list that opens a record by itself. In it Bina is like a bill that is still
+  /// being written: she opens somewhere else.
+  final bool opensFirst;
+  final bool Function((String, String, int))? offers;
 
   static const _people = [
     ('b', 'Bina', 20),
@@ -133,8 +147,15 @@ class _List extends StatelessWidget {
     ('c', 'Chetan', 90),
   ];
 
-  static void _open(BuildContext context, (String, String, int) p) =>
-      openRecord(context, AppRoutes.customerDetail, arguments: p.$2, id: p.$1);
+  void _open(BuildContext context, (String, String, int) p) =>
+      opensFirst && !_isNotBina(p)
+      ? Navigator.pushNamed(context, '/elsewhere')
+      : openRecord(
+          context,
+          AppRoutes.customerDetail,
+          arguments: p.$2,
+          id: p.$1,
+        );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -142,6 +163,8 @@ class _List extends StatelessWidget {
       head: const TextField(key: Key('find')),
       records: _people,
       idOf: (p) => p.$1,
+      opensFirst: opensFirst,
+      offers: offers,
       onOpen: (p) => _open(context, p),
       card: (context, p) =>
           ListTile(title: Text('card ${p.$2}'), onTap: () => _open(context, p)),
@@ -266,6 +289,12 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
   await tester.pumpAndSettle();
 }
 
+/// Presses a line of the menu. Its group is unfolded first when it is closed.
+Future<void> _line(WidgetTester tester, String group, String words) async {
+  if (_inMenu(words).evaluate().isEmpty) await _tap(tester, _inMenu(group));
+  await _tap(tester, _inMenu(words));
+}
+
 Future<void> _key(
   WidgetTester tester,
   LogicalKeyboardKey key, [
@@ -309,9 +338,9 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     expect(find.byType(_List), findsOneWidget);
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
     expect(find.byType(_List, skipOffstage: false), findsNothing);
     await _tap(tester, _inMenu('Home'));
@@ -319,18 +348,114 @@ void main() {
     expect(find.byType(_Home), findsOneWidget);
   });
 
+  group('where am I?', () {
+    /// The lit lines of the menu that somebody can really see.
+    List<String> lit(WidgetTester tester) {
+      final menu = tester.getRect(
+        find.descendant(
+          of: find.byType(DeskMenuBar),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      return [
+        for (final e
+            in find
+                .descendant(
+                  of: find.byType(DeskMenuBar),
+                  matching: find.byWidgetPredicate(
+                    (w) => w is Material && w.color == MenuInk.chosen,
+                  ),
+                )
+                .evaluate())
+          if (tester.getRect(find.byWidget(e.widget)) case final box
+              when box.top >= menu.top - 1 && box.bottom <= menu.bottom + 1)
+            tester
+                .widget<Text>(
+                  find
+                      .descendant(
+                        of: find.byWidget(e.widget),
+                        matching: find.byType(Text),
+                      )
+                      .first,
+                )
+                .data!,
+      ];
+    }
+
+    // Sell and Stock were both open and filled the menu. Nine pages of the other
+    // groups were opened, and no line in view was lit on any of them.
+    for (final height in [700.0, 900.0, 1440.0]) {
+      testWidgets('the lit line is in view on every page, $height high', (
+        tester,
+      ) async {
+        await _show(tester);
+        tester.view.physicalSize = Size(1440, height);
+        await tester.pumpAndSettle();
+        for (final (_, group, _, ids) in DeskMenu.groupIds) {
+          for (final id in ids) {
+            final item = FeatureMap.getById(id);
+            if (item == null) continue;
+            _pages.currentState!.pushNamedAndRemoveUntil(
+              item.route,
+              (route) => route.isFirst,
+            );
+            await tester.pumpAndSettle();
+            if (_inMenu(item.label).evaluate().isEmpty) continue;
+            expect(lit(tester), [item.label], reason: '$group, $id');
+          }
+        }
+      });
+    }
+
+    testWidgets('one group is open at a time', (tester) async {
+      await _show(tester);
+      expect(_inMenu('Customers'), findsOneWidget);
+      expect(_inMenu('Low stock'), findsNothing);
+      await _tap(tester, _inMenu('Stock'));
+      expect(_inMenu('Customers'), findsNothing);
+      expect(_inMenu('Low stock'), findsOneWidget);
+      // A second click folds it.
+      await _tap(tester, _inMenu('Stock'));
+      expect(_inMenu('Low stock'), findsNothing);
+    });
+
+    testWidgets('a folded group is lit while the page is in it', (
+      tester,
+    ) async {
+      await _show(tester);
+      await _tap(tester, _inMenu('Customers'));
+      expect(lit(tester), ['Customers']);
+      await _tap(tester, _inMenu('Buy'));
+      expect(lit(tester), ['Sell']);
+    });
+
+    testWidgets('the edge fades where the menu goes on', (tester) async {
+      double shown(String key) =>
+          tester.widget<AnimatedOpacity>(find.byKey(ValueKey(key))).opacity;
+      await _show(tester);
+      tester.view.physicalSize = const Size(1440, 700);
+      await tester.pumpAndSettle();
+      expect(shown('more-below'), 1);
+      expect(shown('more-above'), 0);
+      await tester.drag(_inMenu('Customers'), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(shown('more-below'), 0);
+      expect(shown('more-above'), 1);
+    });
+  });
+
   testWidgets('a page with something half typed asks first', (tester) async {
     await _show(tester);
     _pages.currentState!.pushNamed(AppRoutes.addCustomer);
     await tester.pumpAndSettle();
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     expect(find.text('Leave?'), findsOneWidget);
     // The menu is behind the question. A click on it only closes that.
     await _tap(tester, find.text('Stay'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('half typed'), findsOneWidget);
 
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     await _tap(tester, find.text('Leave'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -341,7 +466,7 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     expect(find.text('record Asha'), findsOneWidget);
     expect(find.text('Chetan'), findsOneWidget);
@@ -360,7 +485,7 @@ void main() {
 
   testWidgets('what the record opens stays beside the list', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await _tap(tester, find.text('its bills'));
     expect(find.text('page /deeper'), findsOneWidget);
@@ -375,7 +500,7 @@ void main() {
 
   testWidgets('something half typed beside a list asks too', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await _tap(tester, find.text('change it'));
     // Another record: not before the question is answered.
@@ -387,7 +512,7 @@ void main() {
     expect(find.text('half typed'), findsOneWidget);
 
     // Another page altogether.
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     await tester.pump(const Duration(seconds: 1));
     await _tap(tester, find.text('Leave'));
     await tester.pump(const Duration(seconds: 1));
@@ -395,11 +520,65 @@ void main() {
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
   });
 
+  group('on a big screen a list opens its first record by itself', () {
+    Future<void> open(WidgetTester tester, String page) async {
+      await _show(tester, width: 1920);
+      unawaited(_pages.currentState!.pushNamed(page));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('beside it, and the way back leaves the page', (tester) async {
+      await open(tester, '/opens');
+      // The first is Bina, and she would open somewhere else.
+      expect(find.text('record Asha'), findsOneWidget);
+      expect(find.text('Chetan'), findsOneWidget);
+      expect(find.text('page /elsewhere'), findsNothing);
+      await _pages.currentState!.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('Chetan'), findsNothing);
+      // On a laptop there is no room to give away.
+      await _show(tester);
+      unawaited(_pages.currentState!.pushNamed('/opens'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chetan'), findsOneWidget);
+      expect(find.text('record Asha'), findsNothing);
+    });
+
+    testWidgets('what is typed in it is not lost without a question', (
+      tester,
+    ) async {
+      await open(tester, '/opens');
+      await _tap(tester, find.text('change it'));
+      expect(find.text('half typed'), findsOneWidget);
+      await _pages.currentState!.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('Leave?'), findsOneWidget);
+      await _tap(tester, find.text('Stay'));
+      expect(find.text('half typed'), findsOneWidget);
+      expect(find.text('Chetan'), findsOneWidget);
+    });
+
+    testWidgets('once, and nobody is taken away from the list again', (
+      tester,
+    ) async {
+      await open(tester, '/away');
+      expect(find.text('page /elsewhere'), findsOneWidget);
+      _pages.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('page /elsewhere'), findsNothing);
+      // The list draws itself anew with every bill that comes in.
+      await _tap(tester, find.text('Bought'));
+      expect(find.text('page /elsewhere'), findsNothing);
+      expect(find.textContaining('record '), findsNothing);
+      expect(find.text('Chetan'), findsOneWidget);
+    });
+  });
+
   testWidgets('a real form beside a list asks its real question', (
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     Navigator.of(
       tester.element(find.text('record Asha')),
@@ -423,7 +602,7 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await _tap(tester, find.text('new bill'));
     expect(find.text('page ${AppRoutes.createInvoice}'), findsOneWidget);
@@ -448,7 +627,7 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     List<String> names() => [
       for (final e in find.byType(NameCell).evaluate())
         (e.widget as NameCell).name,
@@ -497,7 +676,7 @@ void main() {
   testWidgets('without room for two the record lies over its list, and keeps '
       'what was typed', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await tester.enterText(find.byKey(const Key('note')), 'pays on the 5th');
     tester.view.physicalSize = const Size(1000, 900);
@@ -520,13 +699,54 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await tester.tap(find.text('Asha'));
     await tester.pump(const Duration(milliseconds: 80));
     await tester.tap(find.text('Asha').first);
     await tester.pumpAndSettle();
     expect(find.text('record Asha'), findsOneWidget);
   });
+
+  testWidgets(
+    '"New bill" on the home screen of the phone: one counter, not two',
+    (tester) async {
+      await _show(tester);
+      Future<void> newBill() async {
+        unawaited(
+          NotificationRouting.open(
+            _pages.currentContext!,
+            entityType: 'new_bill',
+            entityId: '',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final counter = find.text(
+        'page ${AppRoutes.fastPos}',
+        skipOffstage: false,
+      );
+      await newBill();
+      expect(counter, findsOneWidget);
+      // Tapped again while it is open, and from a page over it, with a menu open.
+      await newBill();
+      expect(counter, findsOneWidget);
+      await _tap(tester, find.text('deeper'));
+      unawaited(
+        showDialog<void>(
+          context: _pages.currentContext!,
+          builder: (_) => const Text('a question'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await newBill();
+      expect(find.text('a question'), findsNothing);
+      expect(counter, findsOneWidget);
+      _pages.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('home, menu'), findsOneWidget);
+    },
+  );
 
   testWidgets('a double click in the menu stays on that page', (tester) async {
     await _show(tester);
@@ -545,7 +765,7 @@ void main() {
 
   testWidgets('Ctrl+Enter is for the page that is typed in', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     // Somebody looks for another one in the list. The button of the record is
     // not meant.
@@ -561,7 +781,7 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await _tap(tester, find.byKey(const Key('note')));
     await tester.tap(find.text('tick'));
@@ -582,7 +802,7 @@ void main() {
     tester,
   ) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Customers'));
+    await _line(tester, 'Sell', 'Customers');
     await _tap(tester, find.text('Asha'));
     await _tap(tester, find.byTooltip('More'));
     await _key(tester, LogicalKeyboardKey.arrowDown);
@@ -604,7 +824,7 @@ void main() {
     // Only looked at: no question.
     _pages.currentState!.pushNamed(AppRoutes.expenseEditor);
     await tester.pumpAndSettle();
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
 
     _pages.currentState!.pushNamed(AppRoutes.expenseEditor);
@@ -659,8 +879,8 @@ void main() {
 
     DeskNav.instance.hideNova();
     await tester.pumpAndSettle();
-    await _tap(tester, _inMenu('Customers'));
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Sell', 'Customers');
+    await _line(tester, 'Stock', 'Low stock');
     expect(find.text('page ${AppRoutes.lowStock}'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -668,7 +888,7 @@ void main() {
   testWidgets('the head of a page: no arrow from the menu, a button that says '
       'what it makes', (tester) async {
     await _show(tester);
-    await _tap(tester, _inMenu('Low stock'));
+    await _line(tester, 'Stock', 'Low stock');
     expect(find.byType(BackButton), findsNothing);
     // Only a plus on a phone.
     await _tap(tester, find.widgetWithText(FilledButton, 'Start a count'));

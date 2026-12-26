@@ -105,7 +105,7 @@ Widget _stepCard(BuildContext context, String title, List<String> steps) {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LetterBlock('${i + 1}', size: 28, paint: AppTheme.peacock),
+              LetterBlock('${i + 1}', size: 32, paint: AppTheme.peacock),
               const SizedBox(width: 12),
               Expanded(
                 child: Padding(

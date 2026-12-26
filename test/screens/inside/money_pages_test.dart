@@ -43,7 +43,7 @@ final _toRead = <_Page>[
     ['Left to pay', '₹12,34,56,789.50', longName],
     (_) => const InvoiceDetailScreen(invoiceId: 'INV-2026-27/000007'),
   ),
-  (['Just came in'], (_) => const InvoiceDetailScreen(invoiceId: 'INV-8')),
+  (['Walk-in customer'], (_) => const InvoiceDetailScreen(invoiceId: 'INV-8')),
   (
     ['Goods came back', 'CAME BACK'],
     (_) => const InvoiceDetailScreen(invoiceId: 'CN-1'),
@@ -94,7 +94,7 @@ final _toFillIn = <_Page>[
     ),
   ),
   (
-    ['Edit Schedule', 'Who to bill'],
+    ['Edit repeating bill', 'Who to bill'],
     (s) => RecurringInvoiceEditorScreen(schedule: s.schedules.first),
   ),
   (
@@ -108,11 +108,11 @@ final _toFillIn = <_Page>[
     ),
   ),
   (
-    ['Edit Budget', '3 months'],
+    ['Edit budget', '3 months'],
     (s) => BudgetEditorScreen(budget: s.budgets.first),
   ),
   (
-    ['Edit Plan', 'On sales'],
+    ['Edit plan', 'On sales'],
     (s) => CommissionPlanEditorScreen(plan: s.plans.first),
   ),
 ];
@@ -219,7 +219,7 @@ void main() {
       const InvoiceDetailScreen(invoiceId: 'INV-9'),
       size: tall,
     );
-    expect(find.text('- ₹400.00'), findsOneWidget);
+    expect(find.text('−₹400.00'), findsOneWidget);
     expect(find.text('₹600.00'), findsOneWidget);
     expect(find.text('₹600 LEFT'), findsOneWidget);
     await _tap(tester, find.text('Customer order'));
@@ -312,7 +312,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await _tap(tester, find.text('Cancel'));
 
-    await _tap(tester, find.text('Save changes'));
+    await _tap(tester, find.text('Save'));
     final saved = shop.saved.single as RecurringInvoiceModel;
     expect(
       (saved.items.single.quantity, saved.items.single.unitPrice),
@@ -357,10 +357,35 @@ void main() {
     expect(tester.takeException(), isNull);
     await _tap(tester, find.text('Cancel'));
 
-    await _tap(tester, find.text('Save changes'));
+    await _tap(tester, find.text('Save'));
     final entry = (shop.saved.single as PriceListModel).entries.single;
     expect((entry.productId, entry.value, entry.minQuantity), ('salt', 7, 10));
   });
+
+  testWidgets(
+    'the customers of a price list are ticked in a list of their own',
+    (tester) async {
+      final shop = MoneyShop();
+      await shop.show(tester, const PriceListEditorScreen());
+      expect(find.text('Nobody is on this list yet'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('choose-customers')));
+      await tester.tap(find.byKey(const Key('choose-customers')));
+      await tester.pumpAndSettle();
+      final first = tester.widget<CheckboxListTile>(
+        find.byType(CheckboxListTile).first,
+      );
+      final name = (first.title! as Text).data!;
+      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 customer'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 customer is on this list'), findsOneWidget);
+      await tester.tap(find.byTooltip('Take $name off the list'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nobody is on this list yet'), findsOneWidget);
+    },
+  );
 
   testWidgets('an expense has a simple name, and a budget saves the old one', (
     tester,
@@ -406,7 +431,7 @@ void main() {
     final amounts = find.widgetWithText(TextFormField, 'Amount');
     expect(amounts, findsNWidgets(3));
     await tester.enterText(amounts.last, '2500');
-    await _tap(tester, find.text('Save budget'));
+    await _tap(tester, find.text('Save'));
     final saved = (shop.saved.single as BudgetModel).lines.single;
     expect((saved.categoryKey, saved.amount), ('utilities', 2500));
     expect(saved.toMap()['label'], 'Utilities');
@@ -424,7 +449,7 @@ void main() {
     final shop = MoneyShop();
     final plan = shop.plans.first.copyWith(minimumSaleValue: 499.75);
     await shop.show(tester, CommissionPlanEditorScreen(plan: plan), size: tall);
-    await _tap(tester, find.text('Save changes'));
+    await _tap(tester, find.text('Save'));
     expect((shop.saved.last as CommissionPlanModel).minimumSaleValue, 499.75);
 
     final budget = shop.budgets.single;
@@ -442,7 +467,7 @@ void main() {
           MoneyShop.bill(id, total: paid, paid: paid, ago: 0),
       ];
     await shop.show(tester, const PaymentsLedgerScreen());
-    expect(find.text('+ ₹100.55'), findsOneWidget);
+    expect(find.text('+₹100.55'), findsOneWidget);
     expect(find.text('₹300.75'), findsOneWidget);
 
     shop.expenses.removeWhere((e) => e.amount == hugeAmount);
@@ -521,7 +546,7 @@ void main() {
     await shop.show(tester, const RecurringInvoiceListScreen());
     // In front of the name, which can be too long for the card.
     expect(
-      find.textContaining('Quarterly, 1 item, 2 bills made'),
+      find.textContaining('Quarterly, 1 thing, 2 bills made'),
       findsWidgets,
     );
     await _tap(tester, find.text('Make'));
@@ -573,7 +598,7 @@ void main() {
     );
     for (final (i, name) in ['Assam Tea 250g', 'Tata Salt 1kg'].indexed) {
       if (i > 0) await _tap(tester, find.text('Add item'));
-      await _tap(tester, find.text('Select product'));
+      await _tap(tester, find.text('Choose a product'));
       await _tap(tester, find.text(name));
     }
     // Room for the whole tax, and not for "18." of it.

@@ -34,7 +34,7 @@ Future<String?> showSearchablePicker({
   required List<PickerItem> items,
   String? selectedValue,
   String title = 'Select',
-  String searchHint = 'Type to narrow list',
+  String searchHint = 'Find a name',
   String? addNewLabel,
   String? addNewValue,
   List<PickerItem> Function(String words)? find,
@@ -130,55 +130,15 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 10),
-              Center(child: const SheetHandle(width: 40)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 10, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.title,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPri(context),
-                                ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            '${filtered.length} ${filtered.length == 1 ? 'option' : 'options'}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppTheme.textTer(context),
-                                  fontFeatures: AppTheme.tabular,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 44,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 20,
-                        color: AppTheme.textSec(context),
-                      ),
-                    ),
-                  ],
-                ),
+              SheetHead(
+                widget.title,
+                // Before a word is typed the list says itself how long it is.
+                below: _search.trim().isEmpty
+                    ? null
+                    : '${filtered.length} found',
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
                 child: TextField(
                   controller: _searchCtrl,
                   // On a computer the keys are there already. On a phone the
@@ -203,10 +163,6 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                             },
                           ),
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
                   ),
                   onChanged: (v) => setState(() => _search = v),
                 ),
@@ -218,8 +174,8 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                           padding: const EdgeInsets.all(24),
                           child: Text(
                             _search.isEmpty
-                                ? 'No options available'
-                                : 'No matches for "$_search"',
+                                ? 'Nothing here yet'
+                                : 'Nothing is called "${_search.trim()}"',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(color: AppTheme.textSec(context)),
@@ -272,9 +228,9 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                                 item.label,
                                 style: TextStyle(
                                   fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  fontSize: 14.5,
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  fontSize: 15,
                                   color: isSelected
                                       ? AppTheme.primaryText(context)
                                       : AppTheme.textPri(context),
@@ -284,7 +240,7 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                                   ? Text(
                                       item.subtitle!,
                                       style: TextStyle(
-                                        fontSize: 12.5,
+                                        fontSize: 13,
                                         color: AppTheme.textSec(context),
                                       ),
                                     )
@@ -322,7 +278,7 @@ class _SearchablePickerSheetState extends State<_SearchablePickerSheet> {
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: Text(widget.addNewLabel!),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 46),
+                      minimumSize: const Size(double.infinity, 50),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                       ),

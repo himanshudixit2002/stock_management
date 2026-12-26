@@ -75,8 +75,8 @@ class BillPreview extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: strong ? 15 : 12.5,
-                fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+                fontSize: strong ? 15 : 13,
+                fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
                 color: ink,
               ),
             ),
@@ -89,8 +89,8 @@ class BillPreview extends StatelessWidget {
               child: Text(
                 b,
                 style: TextStyle(
-                  fontSize: strong ? 15 : 12.5,
-                  fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: strong ? 15 : 13,
+                  fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
                   fontFeatures: AppTheme.tabular,
                   color: ink,
                 ),
@@ -129,7 +129,7 @@ class BillPreview extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFFEFB),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusXS),
                     boxShadow: const [
                       BoxShadow(
                         color: Color(0x22000000),
@@ -153,7 +153,7 @@ class BillPreview extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 17,
                             height: 1.25,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: bs.businessName.trim().isEmpty
                                 ? quiet.withValues(alpha: 0.6)
                                 : ink,
@@ -261,7 +261,7 @@ class BillPreview extends StatelessWidget {
                 '${lines.first.$1} has ${plainNumber(lines.first.$4)}% $tax',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textTer(context),
                 ),
               ),

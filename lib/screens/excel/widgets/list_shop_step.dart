@@ -5,6 +5,7 @@ import '../../../config/theme.dart';
 import '../../../services/lists/list_plan.dart';
 import '../../../services/lists/list_words.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/app_list_row.dart';
 import '../../../widgets/form_sides.dart';
 import '../../../widgets/product_visuals.dart';
@@ -59,7 +60,6 @@ class _ListShopStepState extends State<ListShopStep> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
       builder: (context) => ListLineSheet(
         line: line,
         money: widget.money,
@@ -296,7 +296,7 @@ class _ListShopStepState extends State<ListShopStep> {
                       ? 'The numbers came in now.'
                       : 'The numbers are all you have.',
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -541,7 +541,7 @@ class _KnownRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ProductAvatar.of(line.asProduct, size: 44),
+            ProductAvatar.of(line.asProduct, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -552,9 +552,9 @@ class _KnownRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -580,14 +580,14 @@ class _KnownRow extends StatelessWidget {
                                   TextSpan(
                                     text: c.after,
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w600,
                                       color: AppTheme.textPri(context),
                                     ),
                                   ),
                                 ],
                               ),
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 15,
                                 color: quiet,
                                 fontFeatures: AppTheme.tabular,
                               ),
@@ -671,37 +671,13 @@ class _ListLineSheetState extends State<ListLineSheet> {
         ? const <({String words, String before, String after})>[]
         : changesOf(_line, widget.money, seesCosts: widget.seesCosts);
     final product = _line.asProduct;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        SheetInMiddle.isHere(context) ? 24 : 0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+    return SheetBody(
+      title: _line.known?.name ?? _line.goods.name,
+      leading: ProductAvatar.of(product, size: 56),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ProductAvatar.of(product, size: 60),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  _line.known?.name ?? _line.goods.name,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.display(
-                    20,
-                    weight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
           if (_line.isNew) ...[
             TextField(
               controller: _name,
@@ -724,9 +700,7 @@ class _ListLineSheetState extends State<ListLineSheet> {
                     LengthLimitingTextInputFormatter(9),
                   ],
                   onSubmitted: (_) => _done(),
-                  decoration: const InputDecoration(
-                    labelText: 'You sell it for',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Your price'),
                 ),
               ),
               if (counts) ...[
@@ -778,14 +752,14 @@ class _ListLineSheetState extends State<ListLineSheet> {
               child: Text(
                 _rest,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   height: 1.45,
                   color: AppTheme.textSec(context),
                 ),
               ),
             ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _done, child: const Text('Done')),
+          ShimmerButton(label: 'Done', fullWidth: false, onPressed: _done),
           const SizedBox(height: 6),
           TextButton(
             onPressed: () => _leaveOut(!_line.leftOut),

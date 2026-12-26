@@ -323,8 +323,6 @@ class _PersonPageState extends State<_PersonPage> {
             bottomNavigationBar: wide || !changed
                 ? null
                 : BottomActionBar(
-                    maxWidth: Responsive.formMaxWidth(context),
-                    minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: Row(
                       children: [
                         TextButton(

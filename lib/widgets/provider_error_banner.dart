@@ -28,7 +28,7 @@ class ProviderErrorBanner extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline_rounded, color: danger, size: 22),
+              Icon(Icons.error_outline_rounded, color: danger, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(

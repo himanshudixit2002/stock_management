@@ -229,7 +229,7 @@ class PasswordEye extends StatelessWidget {
     onPressed: onPressed,
     icon: Icon(
       shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-      size: 21,
+      size: 20,
       color: AppTheme.textTer(context),
     ),
   );
@@ -255,7 +255,7 @@ class AuthSwitch extends StatelessWidget {
     children: [
       Text(
         question,
-        style: TextStyle(color: AppTheme.textSec(context), fontSize: 14.5),
+        style: TextStyle(color: AppTheme.textSec(context), fontSize: 15),
       ),
       TextButton(
         onPressed: onPressed,
@@ -265,8 +265,8 @@ class AuthSwitch extends StatelessWidget {
           foregroundColor: AppTheme.primaryText(context),
           textStyle: const TextStyle(
             fontFamily: AppTheme.fontFamily,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
           ),
         ),
         child: Text(action),

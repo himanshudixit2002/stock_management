@@ -50,7 +50,7 @@ class GuideSay extends StatelessWidget {
       color: AppTheme.textPri(context),
     );
     final small = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.35,
       color: AppTheme.textSec(context),
     );
@@ -102,7 +102,7 @@ class GuideSay extends StatelessWidget {
                                     TextSpan(
                                       text: it,
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   TextSpan(text: part),
@@ -161,7 +161,7 @@ class _Quiet extends StatelessWidget {
     child: strong
         ? FilledButton(
             style: FilledButton.styleFrom(
-              minimumSize: const Size(64, 40),
+              minimumSize: const Size(64, 44),
               padding: const EdgeInsets.symmetric(horizontal: 16),
               backgroundColor: AppTheme.marigold,
               foregroundColor: AppTheme.toyInk,
@@ -171,7 +171,7 @@ class _Quiet extends StatelessWidget {
           )
         : TextButton(
             style: TextButton.styleFrom(
-              minimumSize: const Size(56, 40),
+              minimumSize: const Size(56, 44),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               foregroundColor: AppTheme.textSec(context),
             ),
@@ -205,7 +205,10 @@ class _Bubble extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final body = Path()
       ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          const Radius.circular(AppTheme.radiusLG),
+        ),
       );
     var shape = body;
     if ((target, here()) case (final to?, final at?)) {

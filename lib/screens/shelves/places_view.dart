@@ -12,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../services/bring_list.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/name_order.dart';
 import '../../utils/new_names.dart';
 import '../../utils/parcel_words.dart';
@@ -159,7 +160,7 @@ class _PlacesViewState extends State<PlacesView> {
                       '${Desk.of(context) ? 'This computer' : 'This phone'} '
                       'is in ${settings.phonePlace.isEmpty ? main : settings.phonePlace}',
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         color: AppTheme.textSec(context),
                       ),
                     ),
@@ -190,7 +191,7 @@ class _PlacesViewState extends State<PlacesView> {
               children: [
                 Text(
                   place,
-                  style: AppTheme.display(22, color: AppTheme.textPri(context)),
+                  style: AppTheme.display(20, color: AppTheme.textPri(context)),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -205,7 +206,7 @@ class _PlacesViewState extends State<PlacesView> {
                     if (aside > 0) '$aside kept aside',
                   ].join(', '),
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     height: 1.35,
                     color: AppTheme.textSec(context),
                   ),
@@ -216,7 +217,7 @@ class _PlacesViewState extends State<PlacesView> {
                     Text(
                       'Bills take goods from here.',
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
                       ),
@@ -268,7 +269,7 @@ class _PlacesViewState extends State<PlacesView> {
                       '${context.watch<AuthProvider>().askOwner} to give it '
                       'another name${places.length > 1 ? ' or to close it' : ''}.',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.35,
                         color: AppTheme.textSec(context),
                       ),
@@ -332,7 +333,7 @@ class _PlacesViewState extends State<PlacesView> {
           by: (p) => p.name.toLowerCase(),
           cell: (context, p) => NameCell(
             p.name,
-            picture: ProductAvatar.of(p, size: 36),
+            picture: ProductAvatar.of(p, size: 40),
             line: Records.roomFor(context, 820) ? null : p.categoryName,
           ),
         ),
@@ -407,8 +408,8 @@ class _Card extends StatelessWidget {
                 child: Text(
                   left,
                   style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                     color: AppTheme.textPri(context),
                   ),

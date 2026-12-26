@@ -286,14 +286,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
       ),
       body: _parts(quotation, settings.enablePaymentTracking, bill, next),
       bottomNavigationBar: next != null && !FormSides.fitsIn(context)
-          ? BottomActionBar(
-              maxWidth: Responsive.formMaxWidth(context),
-              minimum: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 8,
-              ),
-              child: next,
-            )
+          ? BottomActionBar(child: next)
           : null,
     );
   }

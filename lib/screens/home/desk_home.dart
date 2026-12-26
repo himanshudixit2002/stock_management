@@ -8,17 +8,20 @@ import '../../config/theme.dart';
 import '../../models/invoice_model.dart' show InvoiceStatus;
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
+import '../../utils/bill_words.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/hidden_amounts.dart';
 import '../../utils/khata.dart';
 import '../../utils/shop_bills.dart';
+import '../../utils/supplier_list_ui.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/khata/khata_data.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
+import '../buying/put_on_list.dart';
 import '../reports/widgets/report_kit.dart' show exactMoney, reportMoney;
 
 // What Home shows on a computer and not on a phone: there is room for the things
@@ -152,7 +155,7 @@ class _Line extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: wordsColor ?? AppTheme.textTer(context),
                   ),
                 ),
@@ -169,7 +172,7 @@ class _Line extends StatelessWidget {
                 textAlign: TextAlign.end,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: AppTheme.tabular,
                   color: AppTheme.textPri(context),
                 ),
@@ -211,14 +214,10 @@ class LastBills extends StatelessWidget {
         for (final bill in bills.take(6))
           _Line(
             picture: LetterBlock(
-              bill.partyName.trim().isEmpty
-                  ? bill.invoiceNumber
-                  : bill.partyName,
-              size: 34,
+              isWalkIn(bill) ? bill.invoiceNumber : billNameOf(bill),
+              size: 32,
             ),
-            name: bill.partyName.trim().isEmpty
-                ? 'No name'
-                : bill.partyName.trim(),
+            name: billNameOf(bill),
             words:
                 '${bill.invoiceNumber}, ${AppDates.day.format(bill.invoiceDate)}',
             middle: StatusBadge(
@@ -244,7 +243,8 @@ class LastBills extends StatelessWidget {
   }
 }
 
-/// What ran out or soon will, the emptiest first, each with "Goods came in".
+/// What ran out or soon will, the emptiest first, each with the next step: it goes
+/// on the list to buy, as on the page Low stock.
 class RunningLow extends StatelessWidget {
   const RunningLow({super.key});
 
@@ -263,7 +263,9 @@ class RunningLow extends StatelessWidget {
             .toList()
           ..sort((a, b) => full(a).compareTo(full(b)));
     if (low.isEmpty) return const SizedBox.shrink();
-    final canAdd = FeatureVisibility.watch(context).allowsId('stockIn');
+    final canList = BuyRights.of(context).write;
+    final canAdd =
+        !canList && FeatureVisibility.watch(context).allowsId('stockIn');
     return DeskPanel(
       title: 'Running low',
       allLabel: low.length > 5 ? 'See all ${low.length}' : 'See all',
@@ -271,7 +273,7 @@ class RunningLow extends StatelessWidget {
       lines: [
         for (final p in low.take(5))
           _Line(
-            picture: ProductAvatar.of(p, size: 34),
+            picture: ProductAvatar.of(p, size: 32),
             name: p.name,
             words: p.isOutOfStock
                 ? 'Finished'
@@ -279,18 +281,20 @@ class RunningLow extends StatelessWidget {
             wordsColor: p.isOutOfStock
                 ? AppTheme.danger(context)
                 : AppTheme.warning(context),
-            end: canAdd
+            end: canList || canAdd
                 ? OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 34),
+                      minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: () => Navigator.pushNamed(
-                      context,
-                      AppRoutes.stockIn,
-                      arguments: p,
-                    ),
-                    child: const Text('Goods came in'),
+                    onPressed: () => canList
+                        ? putOnList(context, [p])
+                        : Navigator.pushNamed(
+                            context,
+                            AppRoutes.stockIn,
+                            arguments: p,
+                          ),
+                    child: Text(canList ? 'Put on the list' : 'Goods came in'),
                   )
                 : null,
             onTap: () => openRecord(
@@ -346,7 +350,7 @@ class ToCollect extends StatelessWidget {
       lines: [
         for (final one in all.take(5))
           _Line(
-            picture: LetterBlock(one.name, size: 34),
+            picture: LetterBlock(one.name, size: 32),
             name: one.name.trim().isEmpty ? 'No name' : one.name.trim(),
             words: one.ageWords(),
             wordsColor: one.daysLate > 0 ? AppTheme.danger(context) : null,

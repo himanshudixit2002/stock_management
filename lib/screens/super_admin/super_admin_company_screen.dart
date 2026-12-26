@@ -13,6 +13,7 @@ import '../../services/super_admin_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/paper_code.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/admin_search_bar.dart';
@@ -26,7 +27,6 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/shimmer_loading.dart';
-import '../orders/widgets/order_kit.dart' show orderNumber;
 import 'console_widgets.dart';
 import 'inspection_banner.dart';
 import 'plan_editor_dialog.dart';
@@ -340,9 +340,9 @@ class _AboutCard extends StatelessWidget {
                       child: Text(
                         company.displayName,
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                           color: AppTheme.textPri(context),
                         ),
@@ -436,7 +436,7 @@ class _PlanCard extends StatelessWidget {
             children: [
               Text(
                 plan.label,
-                style: AppTheme.display(22, color: AppTheme.textPri(context)),
+                style: AppTheme.display(20, color: AppTheme.textPri(context)),
               ),
               StatusBadge(
                 CompanyPlan.statusLabel(plan.status),
@@ -758,7 +758,7 @@ class _RolesTab extends StatelessWidget {
           leading: const ToyBlock(
             icon: Icons.badge_rounded,
             color: AppTheme.violetColor,
-            size: 44,
+            size: 40,
           ),
           title: _str(row, 'name', 'No name'),
           facts: [
@@ -920,9 +920,12 @@ _Entry _orderEntry(
   leading: LetterBlock(party),
   title: party.isEmpty ? nobody : party,
   facts: [
-    // The number the company knows it by. It is made from the id and is not
-    // stored, so every order here was only called "Sales order".
-    _str(row, 'orderNumber', orderNumber(kind, _str(row, 'id'))),
+    // The number the company knows it by. Old orders have none stored.
+    _str(
+      row,
+      'orderNumber',
+      paperCode(kind, _str(row, 'id'), (row['number'] as num?)?.toInt()),
+    ),
     _when(row, 'createdAt'),
   ],
   amount: _money(provider, row['totalAmount']),
@@ -948,7 +951,7 @@ class _AuditTab extends StatelessWidget {
           leading: const ToyBlock(
             icon: Icons.history_rounded,
             color: AppTheme.accentColor,
-            size: 44,
+            size: 40,
           ),
           title: about.isEmpty ? done : about,
           facts: [
@@ -1170,7 +1173,7 @@ class _CollectionBrowserState extends State<_CollectionBrowser> {
                 leading: ToyBlock(
                   icon: icon,
                   color: AppTheme.violetColor,
-                  size: 44,
+                  size: 40,
                 ),
                 sheetTitle: label,
                 title: _titleOf(visible[i]),
@@ -1657,7 +1660,7 @@ class _TypeTheNameDialogState extends State<_TypeTheNameDialog> {
           Text(
             widget.name,
             style: TextStyle(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),

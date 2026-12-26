@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/business_needs.dart';
+import '../../config/desk_menu.dart';
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../config/word_match.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -17,7 +19,9 @@ import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_sides.dart';
+import '../../widgets/records.dart';
 import '../settings/settings_page_shell.dart';
 import '../settings/settings_search_field.dart';
 import '../setup/widgets/need_preview_sheet.dart';
@@ -26,7 +30,9 @@ import '../setup/widgets/previews.dart';
 /// Everything the app can do: what this workspace uses, ready to open, and
 /// what it has put away, with a button to bring each one back.
 ///
-/// Home shows only a few tools, so this is the promise that nothing is lost.
+/// Home shows only a few tools, so this is the promise that nothing is lost. The
+/// groups are the ones of the menu of a computer, and a chip shows one of them: on
+/// a phone the list is almost seven screens long.
 class AllFeaturesScreen extends StatefulWidget {
   const AllFeaturesScreen({super.key});
 
@@ -36,7 +42,11 @@ class AllFeaturesScreen extends StatefulWidget {
 
 class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   String _query = '';
+
+  /// The one group that is shown, by its name. Null shows them all.
+  String? _group;
 
   /// What is being switched on right now, so its button cannot be hit twice.
   String? _saving;
@@ -44,11 +54,9 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
-
-  bool _matches(Iterable<String> texts) =>
-      _query.isEmpty || texts.any((t) => t.toLowerCase().contains(_query));
 
   Future<void> _turnOn(
     String id,
@@ -76,14 +84,38 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
         vis.has(AppPermissions.manageCompanySettings) &&
         !context.watch<AuthProvider>().isInspecting;
 
-    final inUse = [
-      for (final category in FeatureCategory.values)
-        if (_openable(vis, category) case final entries when entries.isNotEmpty)
-          (category, entries),
-    ];
+    final groups = <_Group>[
+      for (final group in DeskMenu.groupsFor(vis))
+        _Group(
+          group.title,
+          FeatureMap.categoryColor(
+            FeatureCategory.values.byName(group.id),
+            context,
+          ),
+          [for (final item in group.items) _Page.ofMenu(item)],
+        ),
+      _Group(
+        FeatureMap.categoryMeta[FeatureCategory.more]!.title,
+        FeatureMap.categoryColor(FeatureCategory.more, context),
+        [
+          for (final e in vis.entriesIn(FeatureCategory.more))
+            // The assistant has a button of its own on Home, not a screen.
+            if (e.id != 'aiAssistant') _Page.ofMenu(DeskMenuItem.of(e)),
+        ],
+      ),
+    ].where((group) => group.pages.isNotEmpty).toList();
     final putAway = canManage
         ? _putAway(vis, WorkspaceNeeds(settings, billing))
         : const <_PutAway>[];
+    // Whoever types gets one list, with what fits best on top.
+    final found = <(int, Color, _Page)>[
+      if (_query.isNotEmpty)
+        for (final group in groups)
+          for (final page in group.pages)
+            if (page.score(_query) case final score when score > 0)
+              (score, group.color, page),
+    ]..sort((a, b) => b.$1 - a.$1);
+    final chosen = _query.isEmpty ? _group : null;
 
     final desk = Desk.of(context);
     final guides = [
@@ -103,93 +135,113 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
       ),
     ];
 
-    final showGuides = canManage && _query.isEmpty;
-    final search = SettingsSearchField(
-      controller: _search,
-      hintText: 'What do you want to do?',
-      onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-    );
+    final showGuides = canManage && _query.isEmpty && chosen == null;
+    void choose(String? group) {
+      setState(() => _group = group);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
 
     return AppScreenScaffold(
       icon: Icons.apps_rounded,
       title: 'All features',
       maxWidth: FormSides.widest,
       constrainWidth: !desk,
-      body: SettingsPageBody(
-        width: FormSides.widest,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (desk)
-            // On the lines of the columns below.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 20,
-              children: [
-                Expanded(child: search),
-                for (final guide in guides)
-                  Expanded(child: showGuides ? guide : const SizedBox.shrink()),
-              ],
-            )
-          else ...[
-            search,
-            if (showGuides)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
-                child: RowPanel(children: guides),
+          PageWidth(
+            width: FormSides.widest,
+            child: ListTools(
+              search: SettingsSearchField(
+                controller: _search,
+                hintText: 'What do you want to do?',
+                onChanged: (v) => setState(() => _query = v.trim()),
               ),
-          ],
-          SettingsColumns(
-            children: [
-              for (final (category, entries) in inUse)
-                SettingsGroup(
-                  title: FeatureMap.categoryMeta[category]!.title,
+              chips: [
+                for (final name in [null, for (final g in groups) g.title])
+                  ChoiceChip(
+                    label: Text(name ?? 'All'),
+                    selected: chosen == name && _query.isEmpty,
+                    onSelected: (_) {
+                      _search.clear();
+                      _query = '';
+                      choose(name);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SettingsPageBody(
+              controller: _scroll,
+              width: FormSides.widest,
+              children: [
+                if (showGuides)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppTheme.spacingMD),
+                    child: desk
+                        // On the lines of the columns below.
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 20,
+                            children: [
+                              for (final guide in guides)
+                                Expanded(child: RowPanel(children: [guide])),
+                            ],
+                          )
+                        : RowPanel(children: guides),
+                  ),
+                SettingsColumns(
                   children: [
-                    for (final e in entries)
-                      AppListRow(
-                        icon: e.icon,
-                        accent: FeatureMap.categoryColor(category, context),
-                        title: e.label,
-                        subtitle: e.subtitle,
-                        onTap: () => Navigator.pushNamed(context, e.route),
+                    if (found.isNotEmpty)
+                      SettingsGroup(
+                        title: 'Found',
+                        children: [
+                          for (final (_, color, page) in found)
+                            _row(page, color),
+                        ],
+                      ),
+                    if (_query.isEmpty)
+                      for (final group in groups)
+                        if (chosen == null || chosen == group.title)
+                          SettingsGroup(
+                            title: group.title,
+                            children: [
+                              for (final page in group.pages)
+                                _row(page, group.color),
+                            ],
+                          ),
+                    if (putAway.isNotEmpty && chosen == null)
+                      SettingsGroup(
+                        title: 'More you can switch on',
+                        subtitle: 'Off for now, so they stay out of your way',
+                        children: [
+                          for (final item in putAway) _putAwayRow(item),
+                        ],
                       ),
                   ],
                 ),
-              if (putAway.isNotEmpty)
-                SettingsGroup(
-                  title: 'More you can switch on',
-                  subtitle: 'Off for now, so they stay out of your way',
-                  children: [for (final item in putAway) _putAwayRow(item)],
-                ),
-            ],
-          ),
-          if (inUse.isEmpty && putAway.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Text(
-                'Nothing matches "${_search.text.trim()}".',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.textSec(context)),
-              ),
+                if (_query.isNotEmpty && found.isEmpty && putAway.isEmpty)
+                  EmptyStateWidget(
+                    icon: Icons.search_off_rounded,
+                    title: 'Nothing found',
+                    subtitle: 'Nothing here is called "$_query".',
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  List<FeatureEntry> _openable(
-    FeatureVisibility vis,
-    FeatureCategory category,
-  ) => [
-    for (final e in vis.entriesIn(category))
-      // The assistant has a button of its own on Home, not a screen.
-      if (e.id != 'aiAssistant' && _matches(_wordsOf(e))) e,
-  ];
-
-  /// A name, what it does, and every name it had or people have for it.
-  static List<String> _wordsOf(FeatureEntry e) => [
-    e.label,
-    e.subtitle,
-    FeatureVisibility.otherNamesOf(e.id),
-  ];
+  Widget _row(_Page page, Color color) => AppListRow(
+    icon: page.icon,
+    accent: color,
+    title: page.name,
+    subtitle: page.about,
+    onTap: () => Navigator.pushNamed(context, page.route),
+  );
 
   /// Needs that are off, and single features hidden inside a need that is on.
   List<_PutAway> _putAway(FeatureVisibility vis, WorkspaceNeeds needs) {
@@ -206,9 +258,9 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
               for (final id in need.features)
                 if (inPlan(id)) FeatureMap.getById(id)!.label,
             ].join(', '),
-            words: [
+            pages: [
               for (final id in need.features)
-                if (inPlan(id)) ..._wordsOf(FeatureMap.getById(id)!),
+                if (inPlan(id)) FeatureMap.getById(id)!,
             ],
             turnOn: () => UnsentChanges.instance.keep(needs.set(need.id, true)),
             look: need,
@@ -223,10 +275,10 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
             icon: entry.icon,
             title: entry.label,
             subtitle: entry.subtitle,
-            words: _wordsOf(entry),
+            pages: [entry],
             turnOn: () => needs.settings.setFeatureHidden(entry.id, false),
           ),
-    ].where((item) => _matches([item.title, ...item.words])).toList();
+    ].where((item) => _query.isEmpty || item.fits(_query)).toList();
   }
 
   void _look(_PutAway item) {
@@ -269,7 +321,7 @@ class _PutAway {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.words,
+    required this.pages,
     required this.turnOn,
     this.look,
   });
@@ -282,7 +334,41 @@ class _PutAway {
   final String title;
   final String subtitle;
 
-  /// What it is found by, besides its title.
-  final List<String> words;
+  /// What it brings back. Each of them is found by its name and its other names.
+  final List<FeatureEntry> pages;
   final Future<bool> Function() turnOn;
+
+  bool fits(String typed) =>
+      wordScore(typed, name: title) > 0 ||
+      pages.any((e) => _Page.ofMenu(DeskMenuItem.of(e)).score(typed) > 0);
+}
+
+class _Group {
+  const _Group(this.title, this.color, this.pages);
+
+  final String title;
+  final Color color;
+  final List<_Page> pages;
+}
+
+class _Page {
+  _Page.ofMenu(DeskMenuItem item)
+    : id = item.id,
+      name = item.label,
+      about = item.about,
+      icon = item.icon,
+      route = item.route;
+
+  final String id;
+  final String name;
+  final String about;
+  final IconData icon;
+  final String route;
+
+  int score(String typed) => wordScore(
+    typed,
+    name: name,
+    alsoCalled: [FeatureVisibility.otherNamesOf(id)],
+    about: about,
+  );
 }

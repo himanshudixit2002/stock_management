@@ -59,7 +59,7 @@ class ScanStartStep extends StatelessWidget {
           words.headline,
           textAlign: wide ? TextAlign.start : TextAlign.center,
           style: AppTheme.display(
-            wide ? 36 : 27,
+            wide ? 44 : 28,
             color: AppTheme.textPri(context),
           ),
         ),
@@ -68,7 +68,7 @@ class ScanStartStep extends StatelessWidget {
           words.intro,
           textAlign: wide ? TextAlign.start : TextAlign.center,
           style: TextStyle(
-            fontSize: 16.5,
+            fontSize: 17,
             height: 1.45,
             color: AppTheme.textSec(context),
           ),
@@ -203,7 +203,7 @@ class LanguagePicker extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: language == current
                             ? AppTheme.primaryText(context)
                             : AppTheme.textSec(context),
@@ -237,13 +237,13 @@ class _FilmButton extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: AppTheme.marigoldFoot,
-        borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
       ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 5),
         child: Material(
           color: AppTheme.marigold,
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -271,7 +271,7 @@ class _FilmButton extends StatelessWidget {
                       children: [
                         Text(
                           words.film,
-                          style: AppTheme.display(21, color: AppTheme.toyInk),
+                          style: AppTheme.display(20, color: AppTheme.toyInk),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -280,7 +280,7 @@ class _FilmButton extends StatelessWidget {
                             color: Color(0xFF24505C),
                             fontSize: 14,
                             height: 1.35,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ],
@@ -322,14 +322,14 @@ class _Choice extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ToyBlock(icon: icon, color: colour, size: 48),
+              ToyBlock(icon: icon, color: colour, size: 56),
               const SizedBox(height: 10),
               Text(
                 label,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),
@@ -363,7 +363,7 @@ class _DropHere extends StatelessWidget {
           color: isOver
               ? AppTheme.primaryTint(context)
               : AppTheme.card(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           border: Border.all(
             color: isOver ? colour : AppTheme.dividerStrongC(context),
             width: 2,
@@ -372,7 +372,7 @@ class _DropHere extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
@@ -393,7 +393,7 @@ class _DropHere extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 17,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -442,7 +442,7 @@ class _Unfinished extends StatelessWidget {
                 words.unfinished(count),
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),
@@ -475,7 +475,7 @@ class _Notes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(
-      fontSize: Responsive.isMobile(context) ? 13 : 13.5,
+      fontSize: Responsive.isMobile(context) ? 13 : 14,
       height: 1.4,
       color: AppTheme.textTer(context),
     );
@@ -496,7 +496,7 @@ class _Notes extends StatelessWidget {
           children: [
             Icon(
               Icons.lock_outline_rounded,
-              size: 15,
+              size: 18,
               color: AppTheme.textTer(context),
             ),
             const SizedBox(width: 6),

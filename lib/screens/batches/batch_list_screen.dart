@@ -68,7 +68,14 @@ class _BatchListScreenState extends State<BatchListScreen> {
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<BatchProvider>();
-    final batches = provider.batches.where(_shows).toList();
+    // What expires first stands first: that is what to sell today. What is over
+    // cannot be sold, so it stands behind, the last one first.
+    final batches = provider.batches.where(_shows).toList()
+      ..sort((a, b) {
+        if (a.isOver != b.isOver) return a.isOver ? 1 : -1;
+        final by = a.expiryDate.compareTo(b.expiryDate);
+        return a.isOver ? -by : by;
+      });
     final desk = Desk.of(context);
     final side = desk
         ? Responsive.horizontalPadding(context)
@@ -101,10 +108,10 @@ class _BatchListScreenState extends State<BatchListScreen> {
         ),
         floatingActionButton: noneYet
             ? null
-            : FloatingActionButton(
+            : FloatingActionButton.extended(
                 onPressed: add,
-                tooltip: 'Add batch',
-                child: const Icon(Icons.add_rounded),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add batch'),
               ),
         body: error != null
             ? EmptyStateWidget(

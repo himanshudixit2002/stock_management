@@ -263,7 +263,7 @@ class _WhatChangedScreenState extends State<WhatChangedScreen> {
     final (icon, color) = _face(context, change);
     final few = sees.few(change);
     return RecordCard(
-      leading: ToyBlock(icon: icon, color: color, size: 44),
+      leading: ToyBlock(icon: icon, color: color, size: 40),
       title: sees.titleOf(change),
       subtitle: [
         '${_many(change)}, ${_when(change.at)}',
@@ -305,7 +305,7 @@ class _WhatChangedScreenState extends State<WhatChangedScreen> {
         final (icon, color) = _face(context, change);
         return NameCell(
           sees.titleOf(change),
-          picture: ToyBlock(icon: icon, color: color, size: 36),
+          picture: ToyBlock(icon: icon, color: color, size: 40),
           line: sees.few(change),
         );
       },
@@ -397,7 +397,7 @@ class _WhatChangedScreenState extends State<WhatChangedScreen> {
                   ? TextButton.icon(
                       key: const Key('changes-one'),
                       onPressed: _pickProduct,
-                      icon: const Icon(Icons.search_rounded, size: 19),
+                      icon: const Icon(Icons.search_rounded, size: 20),
                       label: const Text('Find a product'),
                     )
                   : IconButton(
@@ -508,7 +508,7 @@ class _WhatChangedScreenState extends State<WhatChangedScreen> {
             look: products[h.productId] == null
                 ? ProductLook.named(name(h))
                 : ProductLook.of(products[h.productId]!),
-            size: 34,
+            size: 32,
           ),
         ),
       ),

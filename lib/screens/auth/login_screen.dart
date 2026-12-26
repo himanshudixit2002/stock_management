@@ -108,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 header: true,
                 child: Text(
                   _invited ? 'You are invited' : 'Welcome back',
-                  style: AppTheme.display(30, color: AppTheme.textPri(context)),
+                  style: AppTheme.display(28, color: AppTheme.textPri(context)),
                 ),
               ),
               const SizedBox(height: 4),
@@ -117,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ? 'Sign in, then you can come into the shop.'
                     : 'Your shop is as you left it.',
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: 15,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -250,7 +250,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SlideUpSheet(
-        title: 'Reset Password',
+        title: 'Reset password',
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Form(
@@ -298,14 +298,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: ElevatedButton(
-                        onPressed: _isSending ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 14,
-                          ),
-                        ),
+                      child: ShimmerButton.child(
                         child: _isSending
                             ? SizedBox(
                                 width: 20,
@@ -317,7 +310,9 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
                                       : Colors.white,
                                 ),
                               )
-                            : const Text('Send Reset Link'),
+                            : const Text('Send the link'),
+                        fullWidth: false,
+                        onPressed: _isSending ? null : _submit,
                       ),
                     ),
                   ],

@@ -184,7 +184,7 @@ class HomeActionsRegistry {
     ),
     HomeAction(
       id: 'dashboard',
-      label: 'My shelves',
+      label: 'Stock today',
       icon: Icons.dashboard_rounded,
       gradient: AppTheme.heroGradient,
       route: AppRoutes.dashboard,

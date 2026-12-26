@@ -33,6 +33,7 @@ import '../../config/app_navigation.dart';
 import '../../utils/unit_conversion.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/currency.dart';
+import '../../utils/goods_count.dart';
 import '../orders/sales_order_list_screen.dart' show SalesOrderCard;
 import '../orders/widgets/order_kit.dart';
 import '../../widgets/show_sheet.dart';
@@ -172,7 +173,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   });
 
   Future<void> _saveReturn() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!checkForm(_formKey)) {
       // In a table a field turns red, and has no room to say why.
       if (FormSides.fitsIn(context)) {
         showErrorSnackBar(context, 'Write how many. The empty ones are red.');
@@ -375,7 +376,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         .join(', ');
     final more = o.items.length > 4 ? '… +${o.items.length - 4} more' : '';
     final detail =
-        '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${o.items.length} line(s)';
+        '${o.statusLabel} · ${AppDates.day.format(o.createdAt)} · ${thingsOf(o.items.length)}';
     return [
       'Customer order · ${o.customerName.isNotEmpty ? o.customerName : 'Customer'} · ${o.statusLabel}',
       '$detail · Total ${o.totalAmount.toStringAsFixed(2)}',
@@ -389,8 +390,8 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
       PickerItem(
         value: c.id,
         label: c.name,
-        subtitle: c.email.isNotEmpty ? c.email : null,
-        leading: LetterBlock(c.name, size: 36),
+        subtitle: c.phone.isNotEmpty ? c.phone : null,
+        leading: LetterBlock(c.name, size: 40),
       ),
   ];
 
@@ -402,7 +403,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           context: context,
           title: 'Customer',
           selectedValue: _selectedPartyId,
-          addNewLabel: 'Create new customer',
+          addNewLabel: 'Add a customer',
           addNewValue: _addNew,
           items: _customerChoices(customers),
         ),
@@ -424,7 +425,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.createReturns,
-      featureName: 'Create Return',
+      featureName: 'New return',
       child: Builder(builder: _buildContent),
     );
   }
@@ -448,14 +449,14 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
             ),
           );
     final save = ShimmerButton(
-      label: _isLoading ? 'Saving…' : 'Save return',
+      label: _isLoading ? 'Saving…' : 'Save',
       icon: Icons.check_rounded,
       onPressed: _isLoading ? null : _saveReturn,
     );
     const orderPicture = ToyBlock(
       icon: Icons.receipt_long_rounded,
       color: AppTheme.primaryColor,
-      size: 30,
+      size: 32,
     );
 
     return AppScreenScaffold(
@@ -480,7 +481,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                         ..._customerChoices(customers),
                         const PickerItem(
                           value: _addNew,
-                          label: 'Create new customer',
+                          label: 'Add a customer',
                           isAction: true,
                         ),
                       ],
@@ -506,11 +507,10 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               child: OrderSum(
                 'In all',
-                howMany(
+                piecesSaid(
                   _items
                       .where((i) => i.productId != null)
                       .fold(0, (sum, i) => sum + i.baseQuantity),
-                  'unit',
                 ),
                 strong: true,
               ),
@@ -530,6 +530,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
             ),
           ]),
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: save,
           narrow: [
             FormSection(
               title: 'Return details',
@@ -579,8 +580,6 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            save,
           ],
         ),
       ),
@@ -647,11 +646,11 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
         children: [
           Text(
             'On that order:',
-            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
           for (final p in products.take(8))
             ActionChip(
-              avatar: const Icon(Icons.add_rounded, size: 16),
+              avatar: const Icon(Icons.add_rounded, size: 18),
               label: Text(p.name),
               onPressed: () => _put(p),
             ),
@@ -688,13 +687,14 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           cells: (context, i) {
             final item = lines[i];
             final reason = OrderWordsCell(
-              label: 'Reason',
+              label: 'Reason (optional)',
               hint: 'Why?',
               value: item.reasonController.text,
               onChanged: (words) => item.reasonController.text = words,
               onDone: _cursor.toGoods,
             );
             final condition = DropdownButtonFormField<String>(
+              icon: const Icon(Icons.expand_more_rounded),
               key: i == lines.length - 1 ? GuidePart.condition : null,
               initialValue: item.condition,
               isDense: true,
@@ -793,7 +793,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
               TextFormField(
                 controller: item.reasonController,
                 decoration: const InputDecoration(
-                  labelText: 'Reason',
+                  labelText: 'Reason (optional)',
                   isDense: true,
                 ),
               ),
@@ -802,6 +802,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           // Decides whether these units rejoin sellable stock or are written off
           // on arrival.
           DropdownButtonFormField<String>(
+            icon: const Icon(Icons.expand_more_rounded),
             key: index == _items.length - 1 ? GuidePart.condition : null,
             initialValue: item.condition,
             isDense: true,

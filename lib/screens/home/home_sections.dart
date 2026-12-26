@@ -95,7 +95,7 @@ class _HomeActionCardState extends State<HomeActionCard> {
                   child: ToyBlock(
                     icon: widget.icon,
                     color: widget.gradient.colors.first,
-                    size: 58,
+                    size: 56,
                   ),
                 ),
                 // Each card brings its own piece, and in a row they make one
@@ -111,7 +111,7 @@ class _HomeActionCardState extends State<HomeActionCard> {
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: SizedBox(
                     height:
-                        MediaQuery.textScalerOf(context).scale(13.5) * 1.2 * 2,
+                        MediaQuery.textScalerOf(context).scale(14) * 1.2 * 2,
                     child: Text(
                       widget.label,
                       textAlign: TextAlign.center,
@@ -120,7 +120,7 @@ class _HomeActionCardState extends State<HomeActionCard> {
                       style: TextStyle(
                         color: AppTheme.textPri(context),
                         fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.2,
                       ),
                     ),
@@ -354,7 +354,7 @@ class _StockShelf extends StatelessWidget {
             ? DecoratedBox(
                 decoration: BoxDecoration(
                   color: AppTheme.well(context),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusXS),
                 ),
               )
             : Row(
@@ -369,7 +369,9 @@ class _StockShelf extends StatelessWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: color,
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusXS,
+                            ),
                           ),
                         ),
                       ),
@@ -420,7 +422,7 @@ class _Stat extends StatelessWidget {
                 height: 28,
                 decoration: BoxDecoration(
                   color: AppTheme.well(context),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 ),
               )
             else
@@ -434,7 +436,7 @@ class _Stat extends StatelessWidget {
             Text(
               data.label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.2,
                 color: AppTheme.textSec(context),
                 fontWeight: FontWeight.w600,
@@ -478,11 +480,11 @@ class HomeNavTile extends StatelessWidget {
       },
       borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         child: Row(
           children: [
             ToyBlock(icon: icon, color: color ?? AppTheme.primaryColor),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               // A fixed two-line block, so tiles side by side stay the same
               // height whether a label like "Inventory Valuation" wraps or
@@ -492,7 +494,7 @@ class HomeNavTile extends StatelessWidget {
                 // 13.5 * 1.4 * 1.25 = 23.6 -> 24px/line) never overflow by 0.5px
                 // while side-by-side tiles keep identical height.
                 height:
-                    (MediaQuery.textScalerOf(context).scale(13.5) * 1.25)
+                    (MediaQuery.textScalerOf(context).scale(14) * 1.25)
                         .ceilToDouble() *
                     2,
                 child: Column(
@@ -502,7 +504,7 @@ class HomeNavTile extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
@@ -558,11 +560,7 @@ class FavoritesSection extends StatelessWidget {
           children: [
             Text(
               'Favorites',
-              style: AppTheme.display(
-                18,
-                weight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(17, color: AppTheme.textPri(context)),
             ),
             const Spacer(),
             TextButton(
@@ -574,7 +572,7 @@ class FavoritesSection extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
               child: const Text(
-                'View All',
+                'See all',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
@@ -606,7 +604,7 @@ class FavoritesSection extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.favorite_rounded,
-                          size: 14,
+                          size: 18,
                           color: AppTheme.danger(context),
                         ),
                         const SizedBox(width: 6),
@@ -673,12 +671,8 @@ class RecentActivity extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  'Recent Activity',
-                  style: AppTheme.display(
-                    18,
-                    weight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
-                  ),
+                  'Recent activity',
+                  style: AppTheme.display(17, color: AppTheme.textPri(context)),
                 ),
                 const Spacer(),
                 if (showViewAll)
@@ -695,7 +689,7 @@ class RecentActivity extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     child: const Text(
-                      'View All',
+                      'See all',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -808,7 +802,7 @@ class _TransactionTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         child: Row(
           children: [
-            ToyBlock(icon: icon, color: color, size: 36),
+            ToyBlock(icon: icon, color: color, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -817,7 +811,7 @@ class _TransactionTile extends StatelessWidget {
                   Text(
                     txn.productName,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -829,7 +823,7 @@ class _TransactionTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textTer(context),
                     ),
                   ),
@@ -843,11 +837,7 @@ class _TransactionTile extends StatelessWidget {
                 what,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTheme.display(
-                  15.5,
-                  weight: FontWeight.w700,
-                  color: color,
-                ),
+                style: AppTheme.display(15, color: color),
               ),
             ),
           ],

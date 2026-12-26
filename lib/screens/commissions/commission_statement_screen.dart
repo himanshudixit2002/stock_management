@@ -97,7 +97,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
               icon: const Icon(Icons.tune_rounded, size: 18),
               label: const Text('Commission plans'),
               // The buttons of the app are as wide as their page.
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
             )
           else
             IconButton(
@@ -109,9 +109,14 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
       body: Desk.of(context)
           ? _desk(provider, run, symbol, canManage)
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  4,
+                  Responsive.horizontalPadding(context),
+                  32,
+                ),
                 children: [
                   _monthSwitch(),
                   const SizedBox(height: 4),
@@ -198,7 +203,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
           subtitle:
               'Choose what to count (sales or profit), the rate and who gets it. '
               'The app works out the commission from your invoices.',
-          buttonText: canManage ? 'Create a plan' : null,
+          buttonText: canManage ? 'New commission plan' : null,
           onButtonPressed: canManage
               ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)
               : null,
@@ -228,7 +233,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
                       'people who are not in any plan. Did someone '
                       'new join?',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppTheme.textPri(context),
             ),
@@ -324,7 +329,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
         by: (s) => s.userName.toLowerCase(),
         cell: (context, s) => NameCell(
           s.userName,
-          picture: LetterBlock(s.userName, size: 36),
+          picture: LetterBlock(s.userName, size: 40),
           line: Records.roomFor(context, 960) ? null : s.planName,
         ),
       ),
@@ -376,7 +381,7 @@ class _CommissionStatementScreenState extends State<CommissionStatementScreen> {
         width: 22,
         cell: (context, s) => Icon(
           Icons.chevron_right_rounded,
-          size: 22,
+          size: 24,
           color: s.userId == chosen.userId
               ? AppTheme.primary(context)
               : Colors.transparent,
@@ -480,7 +485,7 @@ class _StatementCard extends StatelessWidget {
         padding: const EdgeInsets.only(left: 6, right: 6),
         child: Icon(
           expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-          size: 22,
+          size: 24,
           color: AppTheme.iconMute(context),
         ),
       ),
@@ -550,7 +555,7 @@ class _BillLine extends StatelessWidget {
                     '${(line.collectedShare * 100).round()}% paid',
                 ].join(', '),
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.35,
                   color: AppTheme.textSec(context),
                 ),

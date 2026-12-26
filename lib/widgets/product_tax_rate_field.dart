@@ -29,6 +29,7 @@ class ProductTaxRateField extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = {...gstRates, ?rate}.toList()..sort();
     return DropdownButtonFormField<double>(
+      icon: const Icon(Icons.expand_more_rounded),
       key: const Key('product-tax-rate'),
       initialValue: rate ?? _usual,
       isExpanded: true,

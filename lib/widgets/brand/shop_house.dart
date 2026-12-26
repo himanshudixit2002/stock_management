@@ -254,7 +254,7 @@ class _RoomState extends State<_Room> {
                         textAlign: TextAlign.center,
                         textScaler: letters,
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           height: 1.25,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.toyInk,

@@ -18,6 +18,7 @@ import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../utils/stock_places.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/product_visuals.dart';
@@ -120,15 +121,16 @@ class _DamageHistoryScreenState extends State<DamageHistoryScreen> {
                   color: AppTheme.textSec(context),
                 ),
               ),
-              Text(
-                costs ? reportMoney(symbol, money) : pieces,
-                style: TextStyle(
-                  fontFamily: AppTheme.displayFamily,
-                  fontSize: 34,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: AppTheme.tabular,
-                  color: AppTheme.danger(context),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  costs ? reportMoney(symbol, money) : pieces,
+                  style: AppTheme.display(
+                    44,
+                    color: AppTheme.danger(context),
+                    height: 1.25,
+                  ),
                 ),
               ),
               if (costs)
@@ -139,7 +141,7 @@ class _DamageHistoryScreenState extends State<DamageHistoryScreen> {
                       '${reportMoney(symbol, was)} in the days before',
                   ].join(', '),
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -295,7 +297,7 @@ class _DamageHistoryScreenState extends State<DamageHistoryScreen> {
           by: (t) => t.productName.toLowerCase(),
           cell: (context, t) => NameCell(
             t.productName.isEmpty ? 'Removed item' : t.productName,
-            picture: ProductAvatar(look: look(t), size: 36),
+            picture: ProductAvatar(look: look(t), size: 40),
             line: [
               if (!Records.roomFor(context, 620))
                 AppDates.of('d MMM').format(t.date),
@@ -305,7 +307,7 @@ class _DamageHistoryScreenState extends State<DamageHistoryScreen> {
         ),
         RecordColumn(
           'When',
-          width: 116,
+          width: 132,
           from: 620,
           by: (t) => t.date,
           cell: (_, t) => TextCell(AppDates.of('d MMM, h:mm a').format(t.date)),
@@ -453,7 +455,7 @@ class _DamageTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            ProductAvatar(look: look, size: 38),
+            ProductAvatar(look: look, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -478,7 +480,7 @@ class _DamageTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -488,7 +490,7 @@ class _DamageTile extends StatelessWidget {
                       if (txn.userName.isNotEmpty) txn.userName,
                     ].join(' · '),
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textTer(context),
                     ),
                   ),
@@ -500,7 +502,7 @@ class _DamageTile extends StatelessWidget {
               lost ?? amount,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 fontFeatures: AppTheme.tabular,
                 color: AppTheme.danger(context),
               ),
@@ -570,50 +572,7 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
             expand: false,
             builder: (_, scrollController) => Column(
               children: [
-                const SizedBox(height: 10),
-                const SheetHandle(width: 40),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.edit_location_alt_rounded,
-                        color: AppTheme.primary(context),
-                        size: 22,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Where was it damaged?',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPri(context),
-                              ),
-                            ),
-                            Text(
-                              widget.productName,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSec(context),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
+                SheetHead('Where was it damaged?', below: widget.productName),
                 if (widget.currentLocation.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -635,7 +594,9 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                             color: AppTheme.primary(
                               context,
                             ).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusXS,
+                            ),
                           ),
                           child: Text(
                             widget.currentLocation,
@@ -668,15 +629,15 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                             color: isCurrent
                                 ? AppTheme.primary(context)
                                 : AppTheme.textTer(context),
-                            size: 22,
+                            size: 24,
                           ),
                           title: Text(
                             loc,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: isCurrent
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                               color: isCurrent
                                   ? AppTheme.primary(context)
                                   : AppTheme.textPri(context),
@@ -722,12 +683,10 @@ class _DamageLocationSheetState extends State<_DamageLocationSheet> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          ElevatedButton(
+                          ShimmerButton(
+                            label: 'Set',
+                            fullWidth: false,
                             onPressed: _submitCustom,
-                            style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(72, 48),
-                            ),
-                            child: const Text('Set'),
                           ),
                         ],
                       ),

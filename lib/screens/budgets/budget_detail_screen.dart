@@ -102,7 +102,7 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
       'The bar shows the money and the thin mark shows today. Spending '
       'past the mark is too fast. Sales before the mark are behind.',
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: 13,
         height: 1.4,
         color: AppTheme.textSec(context),
       ),
@@ -137,9 +137,14 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
               ],
             )
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  8,
+                  Responsive.horizontalPadding(context),
+                  32,
+                ),
                 children: [
                   // One height for both, also when one amount is so long that it is
                   // drawn smaller.
@@ -231,7 +236,7 @@ class _PlanAndReal extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               _money(report.actualNet),
-              style: AppTheme.display(30, color: color),
+              style: AppTheme.display(28, color: color),
             ),
           ),
           Text(
@@ -277,7 +282,7 @@ class _PlanAndReal extends StatelessWidget {
   }) {
     final style = head
         ? TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: AppTheme.textTer(context),
           )
@@ -370,12 +375,7 @@ class _LineRow extends StatelessWidget {
                         line.line.isSpend
                             ? '${_money(line.variance)} ${good ? 'left' : 'over'}'
                             : '${_money(line.variance)} ${good ? 'more' : 'to go'}',
-                        style: AppTheme.display(
-                          15,
-                          weight: FontWeight.w700,
-                          height: 1.3,
-                          color: color,
-                        ),
+                        style: AppTheme.display(15, height: 1.3, color: color),
                       ),
                     ),
                   ],

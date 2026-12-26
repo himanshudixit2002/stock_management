@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +12,8 @@ import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/bottom_action_bar.dart';
+import '../../widgets/count_stepper.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/form_sides.dart';
@@ -190,8 +190,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     final desk = tableFitsBeside(context);
     // With room enough the choices stand beside the products.
     final wide = width >= 1000;
-    final column = wide ? 1100.0 : 860.0;
-    final side = Responsive.sideInPage(context, column);
+    final side = Responsive.horizontalPadding(context);
     final choices = [_paper(options), _whatToPrint(options)];
 
     return AppScreenScaffold(
@@ -214,15 +213,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
       maxWidth: FormSides.widest,
       bottomNavigationBar: _requests.isEmpty || desk
           ? null
-          // The bar goes across the whole window, the page does not.
-          : _printBar(
-              options,
-              labels,
-              math.max(
-                Responsive.horizontalPadding(context),
-                (width - column) / 2,
-              ),
-            ),
+          : _printBar(options, labels),
       body: desk
           ? _buildDesk(options, labels)
           : ListView(
@@ -315,7 +306,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
   );
 
   static final ButtonStyle _small = OutlinedButton.styleFrom(
-    minimumSize: const Size(0, 46),
+    minimumSize: const Size(0, 50),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
   );
 
@@ -325,6 +316,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
     index: 1,
     children: [
       DropdownButtonFormField<String>(
+        icon: const Icon(Icons.expand_more_rounded),
         initialValue: options.layout.id,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Labels on a page'),
@@ -349,6 +341,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
         },
       ),
       DropdownButtonFormField<LabelSymbology>(
+        icon: const Icon(Icons.expand_more_rounded),
         initialValue: options.symbology,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Barcode'),
@@ -533,8 +526,8 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
           ExcludeFocus(
             child: IconButton(
               onPressed: request.copies > 1 ? () => step(-1) : null,
-              icon: const Icon(Icons.remove_circle_outline_rounded),
-              tooltip: 'One fewer',
+              icon: const Icon(Icons.remove_rounded),
+              tooltip: 'One less',
             ),
           ),
           Expanded(
@@ -549,7 +542,7 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
           ExcludeFocus(
             child: IconButton(
               onPressed: () => step(1),
-              icon: const Icon(Icons.add_circle_outline_rounded),
+              icon: const Icon(Icons.add_rounded),
               tooltip: 'One more',
             ),
           ),
@@ -567,17 +560,14 @@ class _LabelPrintScreenState extends State<LabelPrintScreen> {
         : code;
   }
 
-  Widget _printBar(LabelOptions options, int labels, double side) => SafeArea(
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(side, 10, side, 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
-        children: [
-          Expanded(flex: 2, child: _saveButton(options)),
-          Expanded(flex: 3, child: _printButton(options, labels)),
-        ],
-      ),
+  Widget _printBar(LabelOptions options, int labels) => BottomActionBar(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Expanded(flex: 2, child: _saveButton(options)),
+        Expanded(flex: 3, child: _printButton(options, labels)),
+      ],
     ),
   );
 }
@@ -595,10 +585,10 @@ class _Toggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile.adaptive(
+    return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
-      title: Text(label, style: const TextStyle(fontSize: 14.5)),
+      title: Text(label, style: const TextStyle(fontSize: 15)),
       value: value,
       onChanged: onChanged,
     );
@@ -629,7 +619,7 @@ class _LabelRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               height: 1.25,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
@@ -641,7 +631,7 @@ class _LabelRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.3,
               color: AppTheme.textSec(context),
             ),
@@ -649,32 +639,12 @@ class _LabelRow extends StatelessWidget {
         ],
       ),
     );
-    final copies = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          onPressed: () => onCopies(request.copies - 1),
-          icon: const Icon(Icons.remove_circle_outline_rounded),
-          tooltip: 'One fewer',
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 26),
-          child: Text(
-            '${request.copies}',
-            textAlign: TextAlign.center,
-            style: AppTheme.display(
-              18,
-              weight: FontWeight.w700,
-              color: AppTheme.textPri(context),
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: () => onCopies(request.copies + 1),
-          icon: const Icon(Icons.add_circle_outline_rounded),
-          tooltip: 'One more',
-        ),
-      ],
+    final copies = CountStepper(
+      label: '${request.copies}',
+      name: product.name,
+      takesOut: request.copies <= 1,
+      onLess: () => onCopies(request.copies - 1),
+      onMore: () => onCopies(request.copies + 1),
     );
     // On a small phone, or with big letters, the name needs the whole line.
     final under =
@@ -689,7 +659,7 @@ class _LabelRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              ProductAvatar.of(product, size: 42),
+              ProductAvatar.of(product, size: 40),
               const SizedBox(width: 12),
               words,
               if (!under) ...[const SizedBox(width: 4), copies],

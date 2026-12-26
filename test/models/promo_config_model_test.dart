@@ -3,6 +3,23 @@ import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/promo_config_model.dart';
 
 void main() {
+  test('the words the app once filled in are said as it says them now', () {
+    final old = PromoConfig.fromMap(const {
+      'enabled': true,
+      'headline': 'Founding member offer',
+      'subtext':
+          'The first 1000 workspaces get the full MAX plan — every feature, no '
+          'limits — free.',
+    });
+    expect(old.headline, const PromoConfig().headline);
+    expect(old.subtext, const PromoConfig().subtext);
+    // What somebody wrote stays.
+    expect(
+      PromoConfig.fromMap(const {'headline': 'Diwali offer'}).headline,
+      'Diwali offer',
+    );
+  });
+
   group('PromoConfig', () {
     test('a missing document yields a disabled offer', () {
       // The banner keys off `enabled`, so the safe default is "show nothing"

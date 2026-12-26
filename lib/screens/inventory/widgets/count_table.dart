@@ -135,7 +135,7 @@ class CountTable extends StatelessWidget {
         (box.maxWidth - 32 - 48 - 130) / _Line.fixed(packed, roomy),
       );
       final head = TextStyle(
-        fontSize: 12.5,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
         color: AppTheme.textTer(context),
       );
@@ -383,9 +383,9 @@ class _CountRowState extends State<_CountRow> {
               product == null
                   ? ProductAvatar(
                       look: ProductLook.named(item.productName),
-                      size: 36,
+                      size: 40,
                     )
-                  : ProductAvatar.of(product, size: 36),
+                  : ProductAvatar.of(product, size: 40),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -411,7 +411,7 @@ class _CountRowState extends State<_CountRow> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.35,
                             color: widget.stuck == null
                                 ? AppTheme.textTer(context)
@@ -513,7 +513,7 @@ class _Quick extends StatelessWidget {
     child: roomy
         ? TextButton(
             style: TextButton.styleFrom(
-              minimumSize: const Size(0, 40),
+              minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
             onPressed: onTap,

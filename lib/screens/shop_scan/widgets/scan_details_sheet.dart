@@ -5,6 +5,7 @@ import '../../../config/theme.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/show_sheet.dart';
 
 /// Everything about a product that is usually right already, for the times it
@@ -100,73 +101,53 @@ class _DetailsSheetState extends State<_DetailsSheet> {
     final w = widget.words;
     final known = widget.controller.context;
     final units = {_unit, ...known.units.take(8), 'pcs', 'kg'}.toList();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              w.details,
-              style: TextStyle(
-                fontFamily: AppTheme.displayFamily,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textPri(context),
+    return SheetBody(
+      title: w.details,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _box(_name, w.name),
+          Row(
+            children: [
+              Expanded(child: _box(_brand, w.brand)),
+              const SizedBox(width: 12),
+              Expanded(child: _box(_size, w.size)),
+            ],
+          ),
+          _box(_category, w.category),
+          if (known.categories.isNotEmpty)
+            _chips(
+              known.categories.take(10).toList(),
+              _category.text,
+              (c) => _category.text = c,
+            ),
+          Text(
+            w.unit,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textSec(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          _chips(units, _unit, (u) => _unit = u),
+          if (widget.item.barcode.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.qr_code_rounded,
+                    size: 20,
+                    color: AppTheme.textTer(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(widget.item.barcode),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            _box(_name, w.name),
-            Row(
-              children: [
-                Expanded(child: _box(_brand, w.brand)),
-                const SizedBox(width: 12),
-                Expanded(child: _box(_size, w.size)),
-              ],
-            ),
-            _box(_category, w.category),
-            if (known.categories.isNotEmpty)
-              _chips(
-                known.categories.take(10).toList(),
-                _category.text,
-                (c) => _category.text = c,
-              ),
-            Text(
-              w.unit,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-            const SizedBox(height: 4),
-            _chips(units, _unit, (u) => _unit = u),
-            if (widget.item.barcode.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.qr_code_rounded,
-                      size: 20,
-                      color: AppTheme.textTer(context),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(widget.item.barcode),
-                  ],
-                ),
-              ),
-            SizedBox(
-              height: 52,
-              child: FilledButton(onPressed: _save, child: Text(w.save)),
-            ),
-          ],
-        ),
+          ShimmerButton(label: w.save, onPressed: _save),
+        ],
       ),
     );
   }

@@ -191,7 +191,7 @@ class _Standing extends StatelessWidget {
                               '${progress.left == 1 ? 'question' : 'questions'}'
                               ' left',
                     style: AppTheme.display(
-                      22,
+                      20,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -202,7 +202,7 @@ class _Standing extends StatelessWidget {
                         : 'I show you each thing as we go. Stop any time, '
                               'every answer is kept.',
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.4,
                       color: AppTheme.textSec(context),
                     ),
@@ -380,7 +380,7 @@ class _PartRow extends StatelessWidget {
                           ToyBlock(
                             icon: part.icon,
                             color: _paint[part]!,
-                            size: 38,
+                            size: 40,
                           ),
                           if (done)
                             Positioned(
@@ -391,7 +391,7 @@ class _PartRow extends StatelessWidget {
                                 backgroundColor: AppTheme.surface(context),
                                 child: Icon(
                                   Icons.check_circle_rounded,
-                                  size: 17,
+                                  size: 18,
                                   color: AppTheme.success(context),
                                 ),
                               ),
@@ -412,10 +412,10 @@ class _PartRow extends StatelessWidget {
                         Text(
                           part.title,
                           style: TextStyle(
-                            fontSize: 15.5,
+                            fontSize: 15,
                             fontWeight: isNext
-                                ? FontWeight.w700
-                                : FontWeight.w600,
+                                ? FontWeight.w600
+                                : FontWeight.w400,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -446,7 +446,7 @@ class _PartRow extends StatelessWidget {
                 ),
                 Icon(
                   Icons.chevron_right_rounded,
-                  size: 22,
+                  size: 24,
                   color: AppTheme.iconMute(context),
                 ),
               ],
@@ -509,9 +509,9 @@ class _Everything extends StatelessWidget {
                         Text(
                           'See everything the app can do',
                           style: TextStyle(
-                            fontSize: 15.5,
+                            fontSize: 15,
                             height: 1.3,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),

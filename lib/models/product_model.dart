@@ -271,7 +271,7 @@ class ProductModel {
   String get stockStatus {
     if (isOutOfStock) return 'Out of stock';
     if (isLowStock) return 'Low stock';
-    return 'In Stock';
+    return 'In stock';
   }
 
   factory ProductModel.fromMap(Map<String, dynamic> map, String docId) {

@@ -92,7 +92,7 @@ class _ChatItemListCardState extends State<ChatItemListCard> {
             onPressed: () => setState(() => _expanded = true),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 36),
+              minimumSize: const Size(0, 44),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text('Show $hidden more'),
@@ -102,7 +102,7 @@ class _ChatItemListCardState extends State<ChatItemListCard> {
             onPressed: () => setState(() => _expanded = false),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 36),
+              minimumSize: const Size(0, 44),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: const Text('Show less'),
@@ -244,7 +244,7 @@ class _ItemRow extends StatelessWidget {
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
                                 color: AppTheme.primaryText(context),
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 fontFeatures: AppTheme.tabular,
                               ),
                         ),
@@ -266,7 +266,7 @@ class _ItemRow extends StatelessWidget {
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
                                 color: expiryInk,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 fontFeatures: AppTheme.tabular,
                               ),
                         ),
@@ -409,7 +409,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
           children: [
             Icon(
               done ? Icons.check_circle_rounded : Icons.cancel_outlined,
-              size: 16,
+              size: 18,
               color: ink,
             ),
             const SizedBox(width: 6),
@@ -417,7 +417,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
               done ? 'Confirmed' : 'Cancelled',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: ink,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -454,7 +454,7 @@ class _ChatBulkConfirmCardState extends State<ChatBulkConfirmCard> {
         children: [
           Row(
             children: [
-              Icon(Icons.layers_outlined, size: 17, color: accent),
+              Icon(Icons.layers_outlined, size: 18, color: accent),
               const SizedBox(width: AppTheme.spacingSM),
               Expanded(
                 child: Text(
@@ -569,7 +569,7 @@ class _TargetRow extends StatelessWidget {
                           ? AppTheme.success(context)
                           : const Color(0xFF065F46))
                     : AppTheme.warning(context),
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 fontFeatures: AppTheme.tabular,
               ),
             ),
@@ -615,7 +615,7 @@ class ChatFollowUpChips extends StatelessWidget {
                 },
                 avatar: Icon(
                   Icons.north_east_rounded,
-                  size: 15,
+                  size: 18,
                   color: AppTheme.primary(context),
                 ),
                 label: Text(
@@ -656,7 +656,7 @@ class ChatClarificationChips extends StatelessWidget {
                     ? null
                     : Icon(
                         Icons.inventory_2_outlined,
-                        size: 15,
+                        size: 18,
                         color: AppTheme.primary(context),
                       ),
                 label: Text(
@@ -720,13 +720,13 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
     if (args is Map) {
       final delta = args['qty_change'];
       if (delta is num && delta != 0) {
-        return '${delta > 0 ? 'Add' : 'Remove'} ${delta.abs()} units'
+        return '${delta > 0 ? 'Add' : 'Remove'} ${delta.abs()} pieces'
             '${delta > 0 ? ' to' : ' from'} $name';
       }
       final reorder = args['reorder_qty'];
       if (reorder is num) return 'Order $reorder units of $name';
       final counted = args['actual_stock'];
-      if (counted is num) return 'Set $name to $counted units';
+      if (counted is num) return 'Set $name to $counted pieces';
       final threshold = args['new_threshold'];
       if (threshold is num)
         return 'Set the low stock limit of $name to $threshold';
@@ -764,7 +764,7 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
           children: [
             Icon(
               done ? Icons.check_circle_rounded : Icons.cancel_outlined,
-              size: 16,
+              size: 18,
               color: ink,
             ),
             const SizedBox(width: 6),
@@ -772,7 +772,7 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
               done ? 'Confirmed' : 'Cancelled',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: ink,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -848,7 +848,7 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
                         '${before ?? '—'} → ${after ?? '—'} $unit',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           color: AppTheme.textPri(context),
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           fontFeatures: AppTheme.tabular,
                         ),
                       ),
@@ -870,7 +870,7 @@ class _ChatConfirmCardState extends State<ChatConfirmCard> {
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
                                 color: dInk,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 fontFeatures: AppTheme.tabular,
                               ),
                         ),

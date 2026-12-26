@@ -140,7 +140,6 @@ class SupplierKhataCard extends StatelessWidget {
                   child: ShimmerButton(
                     label: words.take,
                     icon: Icons.payments_rounded,
-                    height: 50,
                     onPressed: () => showTakeMoney(context, party),
                   ),
                 ),

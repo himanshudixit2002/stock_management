@@ -69,7 +69,7 @@ class _SomeBackState extends State<_SomeBack> {
                     null => ProductLook.named(line.productName),
                     final product => ProductLook.of(product),
                   },
-                  size: 44,
+                  size: 40,
                 ),
                 Expanded(
                   child: Column(

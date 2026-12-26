@@ -33,7 +33,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final favorites = products.allProducts
         .where((p) => favoriteIds.contains(p.id))
         .toList();
-    final side = Responsive.sideInPage(context, 860);
+    final side = Responsive.horizontalPadding(context);
 
     return AppScreenScaffold(
       icon: Icons.favorite_rounded,
@@ -101,6 +101,7 @@ extension on _FavoritesScreenState {
       top: 4,
       records: favorites,
       idOf: (p) => p.id,
+      opensFirst: true,
       onOpen: open,
       columns: [
         RecordColumn(
@@ -109,7 +110,7 @@ extension on _FavoritesScreenState {
           by: (p) => p.name.toLowerCase(),
           cell: (context, p) => NameCell(
             p.name,
-            picture: ProductAvatar.of(p, size: 36),
+            picture: ProductAvatar.of(p, size: 40),
             line: Records.roomFor(context, 760) ? null : p.categoryName,
           ),
         ),
@@ -193,7 +194,7 @@ class _FavoriteProductCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: RecordCard(
-        leading: ProductAvatar.of(product, size: 50),
+        leading: ProductAvatar.of(product, size: 56),
         title: product.name,
         subtitle: product.categoryName,
         badges: [

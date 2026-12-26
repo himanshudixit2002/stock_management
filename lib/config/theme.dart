@@ -3,6 +3,50 @@ import 'package:flutter/cupertino.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// The ten sizes of lettering in the app. A page has no other.
+///
+/// There were 103 kinds on a phone: 12.5 beside 13, 13.5 beside 14, each in four
+/// weights. Nobody sees half a pixel, but everybody sees that it is not one hand.
+/// Reading text is `FontWeight.w400`, a name or a label `w600`; headings and
+/// amounts are [AppTheme.display]. `test/config/letters_test.dart` looks for
+/// others.
+abstract final class Letters {
+  /// Small print: a date beside something, a number on a badge.
+  static const double small = 12;
+
+  /// The line under a name.
+  static const double second = 13;
+
+  /// Text to read.
+  static const double reading = 14;
+
+  /// The name of something in a list.
+  static const double name = 15;
+
+  /// A button, and what somebody types.
+  static const double button = 16;
+
+  /// A heading on a page.
+  static const double heading = 17;
+
+  /// The name of a page on a phone, and of a sheet.
+  static const double title = 20;
+
+  /// The name of a page on a computer.
+  static const double deskTitle = 24;
+
+  /// The amount of a record.
+  static const double amount = 28;
+
+  /// The one big number of a page.
+  static const double hero = 44;
+
+  static const List<double> all = [
+    small, second, reading, name, button, heading, title, deskTitle, //
+    amount, hero,
+  ];
+}
+
 class AppTheme {
   /// Every text style names the bundled font. A style without a family
   /// falls back to the platform default, which on web is Roboto fetched from
@@ -21,21 +65,20 @@ class AppTheme {
   /// reading text, and only in w700 and w800, which are the cuts bundled.
   static const String displayFamily = 'Anek Shelf';
 
-  /// A heading or an amount in [displayFamily].
-  static TextStyle display(
-    double size, {
-    Color? color,
-    FontWeight weight = FontWeight.w800,
-    double height = 1.1,
-  }) => TextStyle(
-    fontFamily: displayFamily,
-    fontSize: size,
-    fontWeight: weight,
-    height: height,
-    color: color,
-    letterSpacing: 0,
-    fontFeatures: tabular,
-  );
+  /// A heading or an amount in [displayFamily], in one of the sizes of
+  /// [Letters]. The size also says how heavy it is.
+  static TextStyle display(double size, {Color? color, double height = 1.1}) =>
+      TextStyle(
+        fontFamily: displayFamily,
+        fontSize: size,
+        fontWeight: size < Letters.deskTitle
+            ? FontWeight.w700
+            : FontWeight.w800,
+        height: height,
+        color: color,
+        letterSpacing: 0,
+        fontFeatures: tabular,
+      );
 
   /// Tabular lining figures so KPI numbers, invoice totals, and ledger columns
   /// align vertically and never jitter while animating.
@@ -136,7 +179,7 @@ class AppTheme {
   static const Color textPrimary = toyInk;
   static const Color textSecondary = Color(0xFF2B515C);
   static const Color textTertiary = Color(0xFF45656E);
-  static const Color textMuted = Color(0xFF587981);
+  static const Color textMuted = Color(0xFF4B6B74);
   static const Color iconMuted = Color(0xFF587981);
   static const Color emptyStateIcon = Color(0xFFB9D2D0);
   static const Color dividerColor = Color(0xFFD3E4E2);
@@ -215,9 +258,12 @@ class AppTheme {
   static const double radiusXS = 6;
   static const double radiusSM = 10;
   static const double radiusMD = 14;
+
+  /// Every big card, whatever stands on it.
   static const double radiusLG = 20;
+
+  /// What lies over the page: a sheet, a window, a question.
   static const double radiusXL = 24;
-  static const double radiusCardXL = 28;
   static const double radiusPill = 999;
 
   // Input field colors
@@ -233,7 +279,7 @@ class AppTheme {
   static const Color _darkText = Color(0xFFF3FAFA);
   static const Color _darkTextSec = Color(0xFFC5DCDF);
   static const Color _darkTextTer = Color(0xFF9DBDC3);
-  static const Color _darkMuted = Color(0xFF7FA3AA);
+  static const Color _darkMuted = Color(0xFF8AAFB6);
   static const Color _darkDivider = Color(0xFF103E4B);
   static const Color _darkDividerStrong = Color(0xFF1F5866);
   static const Color _darkInputFill = Color(0xFF041F28);
@@ -525,7 +571,7 @@ class AppTheme {
   static String getStockLabel(int quantity, {int threshold = 10}) {
     if (quantity <= 0) return 'Out of stock';
     if (quantity <= threshold) return 'Low stock';
-    return 'In Stock';
+    return 'In stock';
   }
 
   static IconData getStockIcon(int quantity, {int threshold = 10}) {
@@ -558,17 +604,12 @@ class AppTheme {
     required Color ter,
   }) => TextTheme(
     displayLarge: display(44, color: ink),
-    displayMedium: display(36, color: ink),
-    displaySmall: display(30, color: ink),
-    headlineLarge: display(26, color: ink, height: 1.15),
-    headlineMedium: display(22, color: ink, height: 1.2),
-    headlineSmall: display(
-      19,
-      color: ink,
-      height: 1.2,
-      weight: FontWeight.w700,
-    ),
-    titleLarge: display(17, color: ink, height: 1.25, weight: FontWeight.w700),
+    displayMedium: display(44, color: ink),
+    displaySmall: display(28, color: ink),
+    headlineLarge: display(28, color: ink, height: 1.15),
+    headlineMedium: display(20, color: ink, height: 1.2),
+    headlineSmall: display(20, color: ink, height: 1.2),
+    titleLarge: display(17, color: ink, height: 1.25),
     titleMedium: TextStyle(
       fontSize: 15,
       fontWeight: FontWeight.w600,
@@ -604,7 +645,7 @@ class AppTheme {
       letterSpacing: 0.2,
     ),
     labelSmall: TextStyle(
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: FontWeight.w600,
       color: ter,
       letterSpacing: 0.4,
@@ -708,14 +749,17 @@ class AppTheme {
           ? off
           : paper,
     ),
-    side: WidgetStateBorderSide.resolveWith(
-      (states) => BorderSide(
-        color: states.contains(WidgetState.selected) ? chosen : line,
-      ),
-    ),
+    side: WidgetStateBorderSide.resolveWith((states) {
+      final on = states.contains(WidgetState.selected);
+      // A ring where the cursor is. It only was a little grey, and then a chip
+      // looked chosen, or switched off.
+      return states.contains(WidgetState.focused)
+          ? BorderSide(color: on ? ink : chosen, width: 2)
+          : BorderSide(color: on ? chosen : line);
+    }),
     labelStyle: TextStyle(
       fontFamily: _fontFamily,
-      fontSize: 13.5,
+      fontSize: 14,
       fontWeight: FontWeight.w600,
       color: WidgetStateColor.resolveWith(
         (states) => states.contains(WidgetState.selected)
@@ -727,12 +771,13 @@ class AppTheme {
     ),
     secondaryLabelStyle: TextStyle(
       fontFamily: _fontFamily,
-      fontSize: 13.5,
+      fontSize: 14,
       fontWeight: FontWeight.w600,
       color: onChosen,
     ),
     checkmarkColor: onChosen,
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+    // 36 high for a finger and 32 for a mouse.
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8.5),
     shape: const StadiumBorder(),
   );
 
@@ -744,7 +789,7 @@ class AppTheme {
         foregroundColor: toyInk,
         elevation: 3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(18)),
+          borderRadius: BorderRadius.all(Radius.circular(radiusLG)),
         ),
         extendedTextStyle: TextStyle(
           fontFamily: displayFamily,
@@ -759,6 +804,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: _lightScheme,
+      focusColor: peacock.withValues(alpha: 0.1),
       scaffoldBackgroundColor: backgroundColor,
       splashFactory: InkSparkle.splashFactory,
 
@@ -776,7 +822,7 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: textPrimary,
         ),
-        iconTheme: const IconThemeData(color: textPrimary, size: 22),
+        iconTheme: const IconThemeData(color: textPrimary, size: 24),
       ),
 
       fontFamily: _fontFamily,
@@ -811,14 +857,14 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: peacock,
           foregroundColor: Colors.white,
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          minimumSize: const Size(0, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -845,7 +891,7 @@ class AppTheme {
           fontFamily: _fontFamily,
           color: surfaceColor,
           fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
 
@@ -853,6 +899,9 @@ class AppTheme {
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: surfaceColor,
+        // As thin and as pale as [SheetHandle], which most sheets draw.
+        dragHandleColor: dividerStrong,
+        dragHandleSize: const Size(40, 4),
         clipBehavior: Clip.antiAlias,
         constraints: const BoxConstraints(maxWidth: 560),
         shape: const RoundedRectangleBorder(
@@ -920,7 +969,9 @@ class AppTheme {
             width: 1.5,
           ),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXS),
+        ),
       ),
 
       radioTheme: RadioThemeData(
@@ -945,7 +996,7 @@ class AppTheme {
         unselectedLabelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 14,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
 
@@ -1002,8 +1053,8 @@ class AppTheme {
         textColor: Colors.white,
         textStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
 
@@ -1044,8 +1095,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: peacock,
           foregroundColor: Colors.white,
-          minimumSize: const Size(double.infinity, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          minimumSize: const Size(double.infinity, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
@@ -1054,7 +1105,6 @@ class AppTheme {
             fontFamily: _fontFamily,
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.2,
           ),
         ),
       ),
@@ -1064,14 +1114,14 @@ class AppTheme {
           foregroundColor: textPrimary,
           backgroundColor: _cardLight,
           minimumSize: const Size(double.infinity, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           side: const BorderSide(color: dividerStrong, width: 1.2),
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1112,7 +1162,7 @@ class AppTheme {
         ),
         labelStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 14.5,
+          fontSize: 14,
           color: textTertiary,
         ),
         floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
@@ -1123,7 +1173,9 @@ class AppTheme {
               : textSecondary;
           return TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 13.5,
+            // It is drawn at three quarters of this: 12. With 13.5 the names of
+            // filled fields were 10 high.
+            fontSize: 16,
             fontWeight: FontWeight.w600,
             color: color,
           );
@@ -1136,7 +1188,7 @@ class AppTheme {
         errorStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
           color: dangerColor,
         ),
         prefixIconColor: textTertiary,
@@ -1162,15 +1214,15 @@ class AppTheme {
         selectedLabelStyle: TextStyle(
           fontFamily: _fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
         unselectedLabelStyle: TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
         ),
-        selectedIconTheme: IconThemeData(size: 26),
-        unselectedIconTheme: IconThemeData(size: 22),
+        selectedIconTheme: IconThemeData(size: 24),
+        unselectedIconTheme: IconThemeData(size: 24),
         type: BottomNavigationBarType.fixed,
         elevation: 12,
       ),
@@ -1186,7 +1238,7 @@ class AppTheme {
         ),
         titleTextStyle: const TextStyle(
           fontFamily: displayFamily,
-          fontSize: 19,
+          fontSize: 20,
           fontWeight: FontWeight.w700,
           color: textPrimary,
         ),
@@ -1203,6 +1255,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         headerBackgroundColor: peacock,
         headerForegroundColor: Colors.white,
+        subHeaderForegroundColor: textSecondary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: dividerColor),
@@ -1227,7 +1280,7 @@ class AppTheme {
           foregroundColor: primaryDark,
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -1339,6 +1392,7 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: _darkScheme,
+      focusColor: primaryLight.withValues(alpha: 0.14),
       scaffoldBackgroundColor: darkBg,
       splashFactory: InkSparkle.splashFactory,
 
@@ -1356,7 +1410,7 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: darkText,
         ),
-        iconTheme: const IconThemeData(color: darkText, size: 22),
+        iconTheme: const IconThemeData(color: darkText, size: 24),
       ),
 
       fontFamily: _fontFamily,
@@ -1391,14 +1445,14 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: primaryLight,
           foregroundColor: darkBg,
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          minimumSize: const Size(0, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1426,7 +1480,7 @@ class AppTheme {
           fontFamily: _fontFamily,
           color: darkText,
           fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
 
@@ -1434,6 +1488,9 @@ class AppTheme {
         backgroundColor: darkSurface,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: darkSurface,
+        // As thin and as pale as [SheetHandle], which most sheets draw.
+        dragHandleColor: darkDividerStrong,
+        dragHandleSize: const Size(40, 4),
         clipBehavior: Clip.antiAlias,
         constraints: const BoxConstraints(maxWidth: 560),
         shape: const RoundedRectangleBorder(
@@ -1502,7 +1559,9 @@ class AppTheme {
             width: 1.5,
           ),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusXS),
+        ),
       ),
 
       radioTheme: RadioThemeData(
@@ -1529,7 +1588,7 @@ class AppTheme {
         unselectedLabelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 14,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
 
@@ -1586,8 +1645,8 @@ class AppTheme {
         textColor: darkBg,
         textStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
 
@@ -1627,8 +1686,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryLight,
           foregroundColor: darkBg,
-          minimumSize: const Size(double.infinity, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          minimumSize: const Size(double.infinity, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
@@ -1637,7 +1696,6 @@ class AppTheme {
             fontFamily: _fontFamily,
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.2,
           ),
         ),
       ),
@@ -1647,14 +1705,14 @@ class AppTheme {
           foregroundColor: darkText,
           backgroundColor: darkCard,
           minimumSize: const Size(double.infinity, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMD),
           ),
           side: const BorderSide(color: darkDividerStrong, width: 1.2),
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1695,7 +1753,7 @@ class AppTheme {
         ),
         labelStyle: const TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 14.5,
+          fontSize: 14,
           color: darkTextSecondary,
         ),
         floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
@@ -1706,7 +1764,9 @@ class AppTheme {
               : darkTextSecondary;
           return TextStyle(
             fontFamily: _fontFamily,
-            fontSize: 13.5,
+            // It is drawn at three quarters of this: 12. With 13.5 the names of
+            // filled fields were 10 high.
+            fontSize: 16,
             fontWeight: FontWeight.w600,
             color: color,
           );
@@ -1719,7 +1779,7 @@ class AppTheme {
         errorStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
           color: _dangerDarkMode,
         ),
         prefixIconColor: darkTextSecondary,
@@ -1745,15 +1805,15 @@ class AppTheme {
         selectedLabelStyle: TextStyle(
           fontFamily: _fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
         unselectedLabelStyle: TextStyle(
           fontFamily: _fontFamily,
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
         ),
-        selectedIconTheme: IconThemeData(size: 26),
-        unselectedIconTheme: IconThemeData(size: 22),
+        selectedIconTheme: IconThemeData(size: 24),
+        unselectedIconTheme: IconThemeData(size: 24),
         type: BottomNavigationBarType.fixed,
         elevation: 12,
       ),
@@ -1769,7 +1829,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         titleTextStyle: const TextStyle(
           fontFamily: displayFamily,
-          fontSize: 19,
+          fontSize: 20,
           fontWeight: FontWeight.w700,
           color: darkText,
         ),
@@ -1786,6 +1846,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         headerBackgroundColor: darkSurface,
         headerForegroundColor: darkText,
+        subHeaderForegroundColor: darkTextSec,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXL),
           side: const BorderSide(color: darkDividerStrong),
@@ -1811,7 +1872,7 @@ class AppTheme {
           foregroundColor: primaryLight,
           textStyle: const TextStyle(
             fontFamily: _fontFamily,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

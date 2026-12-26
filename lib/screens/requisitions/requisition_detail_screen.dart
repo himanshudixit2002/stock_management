@@ -15,6 +15,7 @@ import '../../utils/date_formats.dart';
 import '../../utils/supplier_list_ui.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/not_found_state.dart';
@@ -65,7 +66,7 @@ class RequisitionDetailScreen extends StatelessWidget {
     final symbol = Money.symbolOf(context);
     final busy = provider.isBusy;
     final rejected = requisition.status == RequisitionStatus.rejected;
-    final units = howMany(requisition.totalQuantity, 'unit');
+    final units = piecesSaid(requisition.totalQuantity);
     final time = AppDates.dayTime;
     // Whoever says yes or no asks first how much there still is.
     final open = requisition.canEdit || requisition.canDecide;
@@ -112,7 +113,7 @@ class RequisitionDetailScreen extends StatelessWidget {
                 spacing: 2,
                 children: [
                   Text(
-                    rejected ? 'Why it was rejected' : 'Note from the approver',
+                    rejected ? 'Why it was rejected' : 'Note from the owner',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -124,7 +125,7 @@ class RequisitionDetailScreen extends StatelessWidget {
                   Text(
                     requisition.decisionNote,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.4,
                       color: AppTheme.textPri(context),
                     ),

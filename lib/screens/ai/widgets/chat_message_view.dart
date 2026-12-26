@@ -139,7 +139,7 @@ class ChatMessageView extends StatelessWidget {
                   Text(
                     'Nova',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -198,14 +198,14 @@ class ChatMessageView extends StatelessWidget {
                   isSpeaking
                       ? Icons.stop_circle_outlined
                       : Icons.volume_up_outlined,
-                  size: 16,
+                  size: 18,
                   color: speakColor,
                 ),
                 label: Text(
                   isSpeaking ? 'Stop' : 'Listen',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: speakColor,
-                    fontWeight: isSpeaking ? FontWeight.w700 : null,
+                    fontWeight: isSpeaking ? FontWeight.w600 : null,
                   ),
                 ),
                 style: TextButton.styleFrom(
@@ -222,7 +222,7 @@ class ChatMessageView extends StatelessWidget {
               onPressed: onRetry,
               icon: Icon(
                 Icons.refresh_rounded,
-                size: 16,
+                size: 18,
                 color: AppTheme.textTer(context),
               ),
               label: Text(
@@ -288,7 +288,7 @@ class ChatMessageView extends StatelessWidget {
                         padding: const EdgeInsets.only(top: AppTheme.spacingSM),
                         child: TextButton.icon(
                           onPressed: onRetry,
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
                           label: const Text('Try again'),
                           style: TextButton.styleFrom(
                             foregroundColor: AppTheme.isDark(context)
@@ -330,7 +330,7 @@ class _Sections extends StatelessWidget {
               sections[i]['title']?.toString() ?? '',
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           const SizedBox(height: AppTheme.spacingSM),

@@ -9,6 +9,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/show_sheet.dart';
 import '../pos/widgets/pos_ui.dart';
@@ -98,7 +99,7 @@ class _MainPlaceSheetState extends State<MainPlaceSheet> {
                     Text(
                       'What you take in, take out and count on it starts there.',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.35,
                         color: AppTheme.textSec(context),
                       ),

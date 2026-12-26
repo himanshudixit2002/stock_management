@@ -94,11 +94,9 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     // On a big screen the groups stand in two columns: each is a short panel
     // that is read by itself.
     final two = desk && width >= 1200;
-    final most = two
-        ? 1500.0
-        : wide
-        ? 1120.0
-        : 640 + 2 * side;
+    final most = desk
+        ? (two ? PageWidths.list : PageWidths.form)
+        : Responsive.contentMaxWidth(context);
     if (provider.isInitialized && !_focused) {
       _focused = true;
       focusAfterLayout(widget.focusId ?? settingsAnchorOf(context));
@@ -184,16 +182,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
           child: child,
         );
     if (!wide) {
-      return page(
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: rows,
-          ),
-        ),
-        side,
-        side,
-      );
+      return page(rows, side, side);
     }
     return Align(
       alignment: Alignment.topCenter,

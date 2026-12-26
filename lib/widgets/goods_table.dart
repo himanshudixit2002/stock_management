@@ -189,7 +189,6 @@ class _GoodsSearchState extends State<GoodsSearch> {
                   ),
                 ),
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
         ),
       ),
       optionsViewBuilder: (context, choose, found) => Align(
@@ -250,7 +249,7 @@ class _New extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Row(
           children: [
-            ProductAvatar(look: ProductLook.named(name), size: 34),
+            ProductAvatar(look: ProductLook.named(name), size: 32),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -271,7 +270,7 @@ class _New extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textTer(context),
                     ),
                   ),
@@ -307,7 +306,7 @@ class _Found extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Row(
           children: [
-            ProductAvatar.of(product, size: 34),
+            ProductAvatar.of(product, size: 32),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -328,7 +327,7 @@ class _Found extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: product.quantity <= 0
                           ? AppTheme.danger(context)
                           : AppTheme.textTer(context),
@@ -418,7 +417,7 @@ class GoodsTable extends StatelessWidget {
 
   Widget _table(BuildContext context, double part) {
     final head = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       fontWeight: FontWeight.w600,
       color: AppTheme.textTer(context),
     );
@@ -528,7 +527,7 @@ class GoodsName extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      ProductAvatar(look: ProductLook.named(name), size: 34),
+      ProductAvatar(look: ProductLook.named(name), size: 32),
       const SizedBox(width: 10),
       Expanded(
         child: Column(
@@ -551,7 +550,7 @@ class GoodsName extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.35,
                   color: lineColor ?? AppTheme.textTer(context),
                 ),

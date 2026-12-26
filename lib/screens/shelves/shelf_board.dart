@@ -223,7 +223,7 @@ class SmallBoard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 14,
                             height: 1.25,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: Colors.white,
                           ),
                         ),
@@ -263,16 +263,16 @@ class _NameTag extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
     ),
     child: Text(
       name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
-        fontSize: 14.5,
+        fontSize: 15,
         height: 1.25,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: AppTheme.toyInk,
       ),
     ),
@@ -342,7 +342,7 @@ class ToyRow extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.sceneQuiet,
                   ),
                 ),
@@ -461,7 +461,7 @@ void showShelvesDone(
                           maxLines: 8,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             height: 1.3,
                             fontWeight: FontWeight.w600,
                             color: Colors.white,

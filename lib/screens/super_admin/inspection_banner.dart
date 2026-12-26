@@ -103,14 +103,14 @@ class _Strip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.3,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: ink,
                   ),
                 ),
                 // On a line of its own, where a long name cannot push it out.
                 Text(
                   'You can only look.',
-                  style: TextStyle(fontSize: 12.5, height: 1.3, color: ink),
+                  style: TextStyle(fontSize: 13, height: 1.3, color: ink),
                 ),
               ],
             ),

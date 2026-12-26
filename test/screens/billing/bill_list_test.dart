@@ -152,7 +152,7 @@ void main() {
     );
     expect(cardOf(tester, 'Patel'), contains('13 days late'));
     // A paid one says what it was, and nothing else.
-    final paid = cardOf(tester, 'Just came in');
+    final paid = cardOf(tester, 'Walk-in customer');
     expect(paid, containsAll(['₹845.00', 'Paid']));
     expect(paid, isNot(contains('to pay')));
     // Nobody owes what is not finished, or a paper.

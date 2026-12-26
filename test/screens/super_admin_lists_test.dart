@@ -578,7 +578,7 @@ void main() {
       expect(copied!.trim().split('\n'), [
         'Id\tTitle\tDetail',
         'i1\tCafe Aroma\t'
-            'INV-0051 · 24 Dec 2026, 04:30 PM · ₹1,25,000.50 · Part paid',
+            'INV-0051 · 24 Dec 2026, 4:30 PM · ₹1,25,000.50 · Part paid',
       ]);
     });
 

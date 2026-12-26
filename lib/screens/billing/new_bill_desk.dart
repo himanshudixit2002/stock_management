@@ -242,6 +242,7 @@ class _NewBillDeskState extends State<NewBillDesk> {
       icon: Icons.person_rounded,
       hint: 'A name or a phone number. Empty: somebody who came in',
       autofocus: !form.knowsWho,
+      onEmpty: form.isSale ? () => _picked(_walkIn) : null,
       selected: customer?.id,
       name: form.partyName,
       detail: customer == null ? form.buyerPhone : page.lineOf(customer),
@@ -250,7 +251,7 @@ class _NewBillDeskState extends State<NewBillDesk> {
         if (form.isSale)
           const PickerItem(
             value: _walkIn,
-            label: 'Just came in',
+            label: walkInName,
             subtitle: 'No name on the bill',
             icon: Icons.directions_walk_rounded,
           ),
@@ -308,7 +309,7 @@ class _NewBillDeskState extends State<NewBillDesk> {
                   ? 'Sold most here'
                   : '${form.customer!.name} often takes',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSec(context),
               ),
@@ -493,10 +494,10 @@ class _OtherSheetState extends State<_OtherSheet> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'Something that is not in your list',
-    footer: FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+    footer: ShimmerButton(
+      label: 'Write it on the bill',
+      fullWidth: false,
       onPressed: _done,
-      child: const Text('Write it on the bill'),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

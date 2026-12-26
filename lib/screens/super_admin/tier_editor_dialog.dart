@@ -295,7 +295,7 @@ class _TierEditorDialogState extends State<_TierEditorDialog> {
       avatar: locked
           ? Icon(
               Icons.lock_rounded,
-              size: 16,
+              size: 18,
               color: Theme.of(context).colorScheme.onPrimary,
             )
           : null,

@@ -340,7 +340,7 @@ class _Row extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     height: 1.25,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
@@ -397,7 +397,7 @@ class _TwinQuestion extends StatelessWidget {
         Text(
           'You have $twin already. Is it the same?',
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             height: 1.35,
             fontWeight: FontWeight.w600,
             color: AppTheme.textPri(context),

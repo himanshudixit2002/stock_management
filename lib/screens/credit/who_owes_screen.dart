@@ -355,6 +355,7 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
                       controller: _scroll,
                       records: shown,
                       idOf: (line) => line.owed.partyId,
+                      opensFirst: true,
                       onOpen: _open,
                       top: 4,
                       head: _show == _Show.all && _search.isEmpty ? head : null,
@@ -408,7 +409,7 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
     tooltip: _suppliers ? 'Pay $name' : 'Ask $name on WhatsApp',
     icon: Icon(
       _suppliers ? Icons.payments_rounded : Icons.chat_rounded,
-      size: 22,
+      size: 24,
       color: _suppliers ? AppTheme.primary(context) : AppTheme.success(context),
     ),
     onPressed: () => _suppliers ? _take(line) : _ask(line),
@@ -435,7 +436,7 @@ class _WhoOwesScreenState extends State<WhoOwesScreen> {
       by: (l) => l.owed.name.toLowerCase(),
       cell: (context, l) => NameCell(
         l.owed.name.isEmpty ? 'No name' : l.owed.name,
-        picture: LetterBlock(l.owed.name, size: 36),
+        picture: LetterBlock(l.owed.name, size: 40),
         line: [
           if (!Records.roomFor(context, 760)) roundWords(l.row),
           if (Records.roomFor(context, 760)) _phoneOf(l.owed),
@@ -582,7 +583,7 @@ class _Head extends StatelessWidget {
             child: Text(
               // The sum of what stands below it, to the paisa.
               Money.short(symbol, book.total),
-              style: AppTheme.display(34, color: AppTheme.textPri(context)),
+              style: AppTheme.display(44, color: AppTheme.textPri(context)),
             ),
           ),
         Text(
@@ -598,7 +599,7 @@ class _Head extends StatelessWidget {
               '${Money.withSymbol(symbol, old, decimals: 0)} of it is older '
               'than 2 months.',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.warning(context),
               ),

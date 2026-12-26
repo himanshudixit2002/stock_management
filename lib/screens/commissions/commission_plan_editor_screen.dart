@@ -11,13 +11,10 @@ import '../../providers/commission_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/auth_service.dart';
 import '../../utils/currency.dart';
-import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
-import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/form_section.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/permission_gate.dart';
@@ -94,7 +91,7 @@ class _CommissionPlanEditorScreenState
               label: category.name,
               leading: ProductAvatar(
                 look: ProductLook.named(category.name),
-                size: 36,
+                size: 40,
               ),
             ),
       ],
@@ -114,7 +111,7 @@ class _CommissionPlanEditorScreenState
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     final percent = double.tryParse(_percent.text.trim()) ?? 0;
     if (percent <= 0 && _rates.isEmpty) {
       showErrorSnackBar(context, 'Set a rate, or add a category rate.');
@@ -187,7 +184,7 @@ class _CommissionPlanEditorScreenState
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageCommissions,
-      featureName: 'Commission Plans',
+      featureName: 'Commission plans',
       child: Builder(builder: _buildContent),
     );
   }
@@ -235,7 +232,7 @@ class _CommissionPlanEditorScreenState
                   : 'A part (%) of the profit. Profit is the sale price minus the cost '
                         'price. A bigger discount means less commission.',
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.4,
                 color: AppTheme.textSec(context),
               ),
@@ -250,7 +247,7 @@ class _CommissionPlanEditorScreenState
             Expanded(
               child: TextFormField(
                 controller: _percent,
-                decoration: const InputDecoration(labelText: 'Commission %'),
+                decoration: const InputDecoration(labelText: 'Percent'),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -263,6 +260,7 @@ class _CommissionPlanEditorScreenState
                 decoration: InputDecoration(
                   labelText: 'Smallest sale',
                   helperText: 'Optional. Smaller ones do not count.',
+                  helperMaxLines: 3,
                   prefixText: '${Money.symbolOf(context)} ',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -372,21 +370,13 @@ class _CommissionPlanEditorScreenState
       ],
     );
     final save = ShimmerButton(
-      label: busy
-          ? 'Saving…'
-          : _isEditing
-          ? 'Save changes'
-          : 'Create plan',
+      label: busy ? 'Saving…' : 'Save',
       onPressed: busy ? null : _save,
     );
 
-    // Beside the list the form is longer than the window, and the button would
-    // be under its edge.
-    final pinned = Desk.inPane(context) && !FormSides.fitsIn(context);
-
     return AppScreenScaffold(
       icon: Icons.percent_rounded,
-      title: _isEditing ? 'Edit Plan' : 'New Commission Plan',
+      title: _isEditing ? 'Edit plan' : 'New commission plan',
       actions: [
         if (_isEditing)
           IconButton(
@@ -396,13 +386,6 @@ class _CommissionPlanEditorScreenState
           ),
       ],
       maxWidth: FormSides.widest,
-      bottomNavigationBar: pinned
-          ? BottomActionBar(
-              maxWidth: double.infinity,
-              minimum: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: save,
-            )
-          : null,
       body: Form(
         key: _formKey,
         child: FormSides.fitsIn(context)
@@ -410,18 +393,7 @@ class _CommissionPlanEditorScreenState
                 main: [plan, rates],
                 side: [save, const SizedBox(height: 16), people],
               )
-            : ResponsiveCenter(
-                maxWidth: 720,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    plan,
-                    rates,
-                    people,
-                    if (!pinned) ...[const SizedBox(height: 4), save],
-                  ],
-                ),
-              ),
+            : FormColumn(button: save, children: [plan, rates, people]),
       ),
     );
   }

@@ -51,7 +51,7 @@ class PerButton extends StatelessWidget {
             ),
             Icon(
               Icons.expand_more_rounded,
-              size: 16,
+              size: 18,
               color: AppTheme.iconMute(context),
             ),
           ],
@@ -79,7 +79,7 @@ class NotAllOk extends StatelessWidget {
     ),
     icon: Icon(
       Icons.report_gmailerrorred_rounded,
-      size: 19,
+      size: 20,
       color: line.broken.isZero && line.missing.isZero
           ? AppTheme.iconMute(context)
           : AppTheme.danger(context),
@@ -156,7 +156,6 @@ class _NotAllOkPanelState extends State<_NotAllOkPanel> {
       title: _line.name,
       footer: ShimmerButton(
         label: 'Done',
-        height: 50,
         onPressed: problem == null ? _done : null,
       ),
       child: Column(
@@ -211,7 +210,7 @@ class KeysOfTheTable extends StatelessWidget {
               Text(
                 does,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textTer(context),
                 ),
               ),

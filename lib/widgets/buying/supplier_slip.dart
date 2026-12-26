@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import '../../config/theme.dart';
 import '../../services/buy_lists.dart';
 import '../../utils/currency.dart';
+import '../../utils/goods_count.dart';
 import '../brand/toy_block.dart';
 import '../product_visuals.dart';
 import 'slip_paper.dart';
-
-/// `9 things`, `1 thing`.
-String thingsOf(int count) => count == 1 ? '1 thing' : '$count things';
 
 /// The slip of one supplier as it hangs on the page: whose it is, what stands
 /// on it, and at the bottom what can be done with it.
@@ -163,7 +161,6 @@ class SlipHead extends StatelessWidget {
                     name,
                     style: AppTheme.display(
                       17,
-                      weight: FontWeight.w700,
                       color: SlipPaint.ink,
                       height: 1.15,
                     ),
@@ -205,7 +202,7 @@ class _Thing extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      ProductAvatar.of(line.product, size: 30),
+      ProductAvatar.of(line.product, size: 32),
       const SizedBox(width: 9),
       Expanded(
         child: Column(
@@ -217,8 +214,8 @@ class _Thing extends StatelessWidget {
               maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w500,
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
                 color: SlipPaint.ink,
               ),
             ),
@@ -243,8 +240,8 @@ class _Thing extends StatelessWidget {
       Text(
         line.product.formatQuantity(line.quantity),
         style: const TextStyle(
-          fontSize: 14.5,
-          fontWeight: FontWeight.w700,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
           color: SlipPaint.pen,
         ),
       ),

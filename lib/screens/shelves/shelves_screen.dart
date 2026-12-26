@@ -77,7 +77,7 @@ class ShelvesScreen extends StatefulWidget {
 
 class _ShelvesScreenState extends State<ShelvesScreen> {
   /// How wide the page is at most.
-  static const double _width = 1360;
+  static const double _width = PageWidths.list;
 
   late ShelvesView _view = widget.view;
   final _search = TextEditingController();
@@ -89,6 +89,11 @@ class _ShelvesScreenState extends State<ShelvesScreen> {
 
   /// The shelf that is open. Empty for the goods on none.
   String? _open;
+
+  /// The first board, until somebody opens another one. On a big screen half of the
+  /// page stood empty and said "Open a shelf".
+  String? _offered;
+  String? get _shown => _open ?? _offered;
   bool _bringing = false;
   bool _busy = false;
 
@@ -389,8 +394,10 @@ class _ShelvesScreenState extends State<ShelvesScreen> {
     final loading =
         (products.isLoadingAnalytics || products.isLoading) &&
         products.analyticsProducts.isEmpty;
-    final open = _open == null || _open!.isEmpty ? null : wall[_open!];
-    final showsOne = !places && _open != null && (open != null || _open == '');
+    _offered = sides && !places ? wall.full.firstOrNull?.id : null;
+    final shown = _shown;
+    final open = shown == null || shown.isEmpty ? null : wall[shown];
+    final showsOne = !places && shown != null && (open != null || shown == '');
     final actions = _actions();
     final mayMake = !places && actions.mayMake(_kind);
     final alone = showsOne && !sides;
@@ -445,7 +452,6 @@ class _ShelvesScreenState extends State<ShelvesScreen> {
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('New shelf'),
               ),
-            const SizedBox(width: 8),
           ],
         ),
         // On a big screen in line with the head, which ends there too.
@@ -727,7 +733,7 @@ class _ShelvesScreenState extends State<ShelvesScreen> {
       kind: _kind,
       chosen:
           sides &&
-          (_open == shelf.id || _wall?[_open ?? '']?.inside == shelf.id),
+          (_shown == shelf.id || _wall?[_shown ?? '']?.inside == shelf.id),
       on: _wall?.bigOf(shelf)?.name ?? '',
       waiting: waiting,
       fresh: _onWall(_freshOn)?.id == shelf.id ? _fresh : const {},
@@ -738,7 +744,7 @@ class _ShelvesScreenState extends State<ShelvesScreen> {
     if (!sides) return KeyedSubtree(key: key, child: board());
     return DragTarget<List<ProductModel>>(
       key: key,
-      onWillAcceptWithDetails: (_) => !_busy && _open != shelf.id,
+      onWillAcceptWithDetails: (_) => !_busy && _shown != shelf.id,
       onAcceptWithDetails: (held) => unawaited(
         _run(
           (a) => a.move(_kind, held.data, ShelfTarget.on(shelf)),
@@ -787,7 +793,13 @@ class _OpenBeside extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
+    // In line with the buttons of the head.
+    padding: EdgeInsets.fromLTRB(
+      0,
+      8,
+      Responsive.horizontalPadding(context),
+      16,
+    ),
     child: Material(
       color: AppTheme.surface(context),
       borderRadius: BorderRadius.circular(AppTheme.radiusLG),
@@ -809,7 +821,7 @@ class _OpenBeside extends StatelessWidget {
                   child: Text(
                     name,
                     style: AppTheme.display(
-                      22,
+                      20,
                       color: AppTheme.textPri(context),
                     ),
                   ),

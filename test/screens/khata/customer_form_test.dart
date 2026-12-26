@@ -188,7 +188,7 @@ void main() {
     );
     await tester.tap(field('customer-more'));
     await tester.pumpAndSettle();
-    expect(find.text('Address'), findsOneWidget);
+    expect(find.text('Address (optional)'), findsOneWidget);
     expect(field('customer-gstin'), findsNothing);
   });
 
@@ -242,8 +242,14 @@ void main() {
       final where = '$width letters $text';
       expect(tester.takeException(), isNull, reason: where);
       if (text == 1.0 && !desk) {
-        final button = tester.getRect(field('save-customer'));
-        expect(button.bottom, lessThan(640 - 260), reason: where);
+        // At the bottom edge, and over the keyboard once somebody types.
+        Rect button() => tester.getRect(field('save-customer'));
+        expect(button().bottom, greaterThan(600), reason: where);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        expect(button().bottom, lessThanOrEqualTo(640 - 260), reason: where);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
       }
       await tester.ensureVisible(field('customer-more'));
       await tester.pumpAndSettle();

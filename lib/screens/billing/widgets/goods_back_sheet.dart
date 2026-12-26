@@ -361,7 +361,7 @@ class _GoodsBackSheetState extends State<GoodsBackSheet> {
           names.length == 1
               ? '${names.single} takes the broken ones back'
               : 'Their suppliers take the broken ones back',
-          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           back.toTakers
@@ -593,7 +593,7 @@ class _BackRow extends StatelessWidget {
             opacity: gone ? .5 : 1,
             child: ProductAvatar(
               look: ProductLook.named(item.productName),
-              size: 38,
+              size: 40,
             ),
           ),
           const SizedBox(width: 11),
@@ -621,9 +621,9 @@ class _BackRow extends StatelessWidget {
                       : '${item.quantity} ${item.unit} at '
                             '${Money.withSymbol(symbol, item.unitPrice)}',
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.35,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                     color: KhataPaint.quiet,
                   ),
                 ),
@@ -639,12 +639,8 @@ class _BackRow extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    '- ${Money.short(symbol, back.worthOf(line))}',
-                    style: AppTheme.display(
-                      17,
-                      weight: FontWeight.w700,
-                      color: KhataPaint.cross,
-                    ),
+                    '−${Money.short(symbol, back.worthOf(line))}',
+                    style: AppTheme.display(17, color: KhataPaint.cross),
                   ),
                 ),
               ),
@@ -766,7 +762,7 @@ class _InkChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 17, color: ink),
+                    Icon(icon, size: 18, color: ink),
                     const SizedBox(width: 6),
                   ],
                   Text(
@@ -1015,7 +1011,7 @@ class _WrittenState extends State<_Written> {
                       words,
                       key: const Key('back-words'),
                       style: AppTheme.display(
-                        21,
+                        20,
                         color: AppTheme.textPri(context),
                         height: 1.25,
                       ),
@@ -1048,7 +1044,7 @@ class _WrittenState extends State<_Written> {
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
+                      minimumSize: const Size(0, 50),
                     ),
                     onPressed: _busy
                         ? null
@@ -1067,7 +1063,7 @@ class _WrittenState extends State<_Written> {
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
+                      minimumSize: const Size(0, 50),
                     ),
                     onPressed: _busy
                         ? null

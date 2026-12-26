@@ -393,7 +393,7 @@ class _PlanCard extends StatelessWidget {
       leading: ToyBlock(
         icon: Icons.sell_rounded,
         color: planBlockPaint(index),
-        size: 44,
+        size: 40,
       ),
       title: plan.label,
       subtitle: priceInWords(plan) ?? 'No price',

@@ -627,7 +627,9 @@ class _BringListState extends State<_BringList> {
             BringStep.others => (
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _narrow),
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.formMaxWidth(context),
+                  ),
                   child: RateOthersStep(
                     controller: _c,
                     money: _money,
@@ -671,10 +673,10 @@ class _BringListState extends State<_BringList> {
     );
   }
 
-  static const double _narrow = 680;
+  static const double _narrow = PageWidths.one;
 
   /// The start with the lists beside it, on a computer.
-  static const double _wide = 1080;
+  static const double _wide = PageWidths.form;
 
   /// One thing at a time, in a column that can be read.
   Widget _page(Widget child) => SingleChildScrollView(
@@ -690,7 +692,9 @@ class _BringListState extends State<_BringList> {
       child: ConstrainedBox(
         // As wide as the button under it.
         constraints: BoxConstraints(
-          maxWidth: _narrow - 2 * Responsive.horizontalPadding(context),
+          maxWidth:
+              Responsive.formMaxWidth(context) -
+              2 * Responsive.horizontalPadding(context),
         ),
         child: child,
       ),
@@ -874,10 +878,7 @@ class _BringListState extends State<_BringList> {
                 'more wait for your answer.',
               ),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
             ),
           ),
       ],
@@ -934,7 +935,7 @@ class _BringListState extends State<_BringList> {
     ];
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _narrow),
+        constraints: BoxConstraints(maxWidth: Responsive.formMaxWidth(context)),
         child: ListPeopleStep(
           controller: _c,
           money: _money,
@@ -996,7 +997,7 @@ class _BringListState extends State<_BringList> {
                     : '$waiting more wait for your answer.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -1023,19 +1024,7 @@ class _BringListState extends State<_BringList> {
   Widget _button(String label, VoidCallback? onPressed, {Widget? below}) =>
       _inBar(_twoButtons(label, onPressed, below));
 
-  Widget _inBar(Widget child) => BottomActionBar(
-    maxWidth: _narrow,
-    minimum: const EdgeInsets.only(bottom: 10),
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        Responsive.horizontalPadding(context),
-        8,
-        Responsive.horizontalPadding(context),
-        0,
-      ),
-      child: child,
-    ),
-  );
+  Widget _inBar(Widget child) => BottomActionBar(child: child);
 
   Widget _rightBar() => _button(
     'Yes, this is right',

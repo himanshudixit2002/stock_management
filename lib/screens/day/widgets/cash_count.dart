@@ -141,7 +141,7 @@ class _CashCountState extends State<CashCount> {
         Text(
           'Notes and coins. Then you see how much there should be.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),
@@ -154,7 +154,7 @@ class _CashCountState extends State<CashCount> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _check(),
-          style: AppTheme.display(30, color: AppTheme.textPri(context)),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
           decoration: InputDecoration(
             labelText: 'Money in the drawer',
             prefixText: '${widget.symbol} ',
@@ -179,7 +179,7 @@ class _CashCountState extends State<CashCount> {
             inputFormatters: amountInput,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'In it this morning, if you know',
+              labelText: 'In it this morning (optional)',
               prefixText: '${widget.symbol} ',
             ),
           ),
@@ -234,7 +234,7 @@ class _CashCountState extends State<CashCount> {
               'This is the first count. From the next one on, the app can say '
               'how much there should be.',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.4,
                 color: AppTheme.textSec(context),
               ),

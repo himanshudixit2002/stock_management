@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../config/theme.dart';
 import '../../../models/customer_model.dart';
 import '../../../models/product_model.dart';
+import '../../../utils/bill_words.dart';
 import '../../../utils/date_formats.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/product_visuals.dart';
@@ -109,7 +110,7 @@ class _Tile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         child: SizedBox(
-          width: 82 * scale,
+          width: 96 * scale,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
             child: Column(
@@ -143,24 +144,25 @@ class _Tile extends StatelessWidget {
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     height: 1.2,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
                   ),
                 ),
                 if (line.isNotEmpty)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      line,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.35,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryText(context),
-                      ),
+                  // Two lines and not smaller letters: what somebody owes was
+                  // read out in letters of 10.
+                  Text(
+                    line,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primaryText(context),
                     ),
                   ),
               ],
@@ -188,9 +190,9 @@ List<Widget> peopleTiles({
       picture: const ToyBlock(
         icon: Icons.directions_walk_rounded,
         color: AppTheme.warningColor,
-        size: 46,
+        size: 40,
       ),
-      name: 'Just came in',
+      name: walkInName,
     ),
   _Tile(
     key: const Key('bill-who-other'),
@@ -198,7 +200,7 @@ List<Widget> peopleTiles({
     picture: const ToyBlock(
       icon: Icons.person_search_rounded,
       color: AppTheme.primaryColor,
-      size: 46,
+      size: 40,
     ),
     name: people.isEmpty ? 'Write their name' : 'Find a name',
   ),
@@ -206,7 +208,7 @@ List<Widget> peopleTiles({
     _Tile(
       key: Key('bill-who-${customer.id}'),
       onTap: () => onPick(customer),
-      picture: LetterBlock(customer.name, size: 46),
+      picture: LetterBlock(customer.name, size: 40),
       name: customer.name,
       line: lineOf(customer),
     ),
@@ -232,7 +234,7 @@ List<Widget> goodsTiles({
         picture: const ToyBlock(
           icon: Icons.replay_rounded,
           color: AppTheme.warningColor,
-          size: 46,
+          size: 40,
         ),
         name: 'All ${last.items.length} as on',
         line: AppDates.shortDay.format(last.invoiceDate),
@@ -247,7 +249,7 @@ List<Widget> goodsTiles({
         return _Tile(
           key: Key('bill-offer-${product.id}'),
           isOn: line != null,
-          picture: ProductAvatar.of(product, size: 46),
+          picture: ProductAvatar.of(product, size: 40),
           name: product.name,
           line: line != null
               ? line.wordsOf(line.pieces)

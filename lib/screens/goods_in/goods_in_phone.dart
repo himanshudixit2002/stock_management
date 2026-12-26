@@ -18,6 +18,7 @@ import '../../services/total_check.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_search.dart';
+import '../../utils/responsive.dart';
 import '../../utils/shop_barcode.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
@@ -338,7 +339,7 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
                 itemBuilder: (context) => [
                   PopupMenuItem(
                     value: page.earlier,
-                    child: const Text('Goods that came earlier'),
+                    child: const Text('Old deliveries'),
                   ),
                   if (c.draft.lines.isNotEmpty)
                     PopupMenuItem(
@@ -510,7 +511,12 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
     return ListView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(16, 4, 16, room),
+      padding: EdgeInsets.fromLTRB(
+        Responsive.horizontalPadding(context),
+        4,
+        Responsive.horizontalPadding(context),
+        room,
+      ),
       children: [
         if (!typing) ...[
           VanAndShelf(
@@ -679,7 +685,12 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
       alignment: Alignment.bottomCenter,
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+        padding: EdgeInsets.fromLTRB(
+          Responsive.horizontalPadding(context),
+          8,
+          Responsive.horizontalPadding(context),
+          10,
+        ),
         children: [
           GoodsRows(
             key: GuidePart.found,
@@ -717,7 +728,6 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
           : things == 1
           ? 'Put 1 thing in stock'
           : 'Put $things things in stock',
-      height: 50,
       onPressed: page.saving ? null : page.putIn,
     );
     final bill = c.shop.seesPrices
@@ -739,7 +749,12 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context),
+            10,
+            Responsive.horizontalPadding(context),
+            10,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -871,7 +886,7 @@ class _BillButton extends StatelessWidget {
               total == null ? 'Their bill' : Money.short(symbol, total!),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
         ],

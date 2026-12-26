@@ -168,6 +168,7 @@ class _BuildAssemblySheetState extends State<BuildAssemblySheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      icon: const Icon(Icons.expand_more_rounded),
                       initialValue: locations.contains(_location)
                           ? _location
                           : null,
@@ -286,7 +287,7 @@ class _ComponentRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          ProductAvatar(look: ProductLook.named(name), size: 36),
+          ProductAvatar(look: ProductLook.named(name), size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -323,7 +324,6 @@ class _ComponentRow extends StatelessWidget {
                 '$needed $unit'.trim(),
                 style: AppTheme.display(
                   16,
-                  weight: FontWeight.w700,
                   color: short
                       ? AppTheme.danger(context)
                       : AppTheme.textPri(context),

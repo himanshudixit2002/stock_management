@@ -184,7 +184,7 @@ void main() {
                   onPressed: () async {
                     picked = await showSearchablePicker(
                       context: context,
-                      title: 'Select supplier',
+                      title: 'Choose a supplier',
                       selectedValue: 'b',
                       items: const [
                         PickerItem(value: 'a', label: 'Alpha Goods'),
@@ -203,17 +203,17 @@ void main() {
 
         await tester.tap(find.text('Pick'));
         await tester.pumpAndSettle();
-        expect(find.text('2 options'), findsOneWidget);
+        expect(find.text('Beta Traders'), findsOneWidget);
         expect(find.byTooltip('Close'), findsOneWidget);
 
         await tester.enterText(find.byType(TextField), 'Alpha');
         await tester.pumpAndSettle();
-        expect(find.text('1 option'), findsOneWidget);
+        expect(find.text('1 found'), findsOneWidget);
         expect(find.text('Beta Traders'), findsNothing);
 
         await tester.tap(find.byTooltip('Clear search'));
         await tester.pumpAndSettle();
-        expect(find.text('2 options'), findsOneWidget);
+        expect(find.text('Beta Traders'), findsOneWidget);
 
         await tester.tap(find.text('Alpha Goods'));
         await tester.pumpAndSettle();

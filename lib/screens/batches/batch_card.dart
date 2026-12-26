@@ -15,6 +15,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/give_back.dart';
 import '../../utils/back_rights.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
@@ -80,8 +81,8 @@ List<RecordColumn<BatchModel>> batchColumns(
         return NameCell(
           nameOf(b),
           picture: product == null
-              ? ProductAvatar(look: ProductLook.named(b.productName), size: 36)
-              : ProductAvatar.of(product, size: 36),
+              ? ProductAvatar(look: ProductLook.named(b.productName), size: 40)
+              : ProductAvatar.of(product, size: 40),
           line: [
             if (!Records.roomFor(context, 720) && b.productName.isNotEmpty)
               b.batchNumber,
@@ -225,8 +226,7 @@ class BatchCard extends StatelessWidget {
       title: name.isEmpty ? 'Batch ${batch.batchNumber}' : name,
       subtitle: [
         if (name.isNotEmpty) 'Batch ${batch.batchNumber}',
-        product?.formatQuantity(batch.quantity) ??
-            (batch.quantity == 1 ? '1 piece' : '${batch.quantity} pieces'),
+        product?.formatQuantity(batch.quantity) ?? piecesSaid(batch.quantity),
         if (batch.location.isNotEmpty) batch.location,
       ].join(', '),
       amount: under ? null : date,

@@ -98,7 +98,7 @@ class _ListRunStepState extends State<ListRunStep>
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: AppTheme.peacock,
-            borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           ),
           child: Stack(
             children: [
@@ -142,7 +142,7 @@ class _ListRunStepState extends State<ListRunStep>
             _headline(over, stopped),
             textAlign: TextAlign.center,
             style: AppTheme.display(
-              27,
+              28,
               height: 1.18,
               color: AppTheme.textPri(context),
             ),

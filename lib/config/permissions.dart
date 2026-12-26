@@ -276,7 +276,7 @@ class AppPermissions {
     // Dashboard & Reports
     PermissionDef(
       key: viewDashboard,
-      label: 'See My shelves',
+      label: 'See Stock today',
       description: 'How much is there, what moves and what runs low',
       group: 'dashboard',
       icon: Icons.dashboard_rounded,
@@ -1078,7 +1078,7 @@ class AppPermissions {
     ),
     PermissionDef(
       key: manageWarehouseZones,
-      label: 'Arrange zones and racks',
+      label: 'Arrange the racks',
       description: 'The parts of the godown',
       group: 'settings',
       icon: Icons.warehouse_rounded,

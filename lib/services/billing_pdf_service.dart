@@ -16,6 +16,7 @@ import 'excel_service.dart';
 import 'file_helper.dart' as file_helper;
 import '../utils/bill_foot.dart';
 import '../utils/currency.dart';
+import '../utils/date_formats.dart';
 import '../utils/gst_helpers.dart';
 import '../utils/invoice_print_format.dart';
 import '../utils/khata.dart';
@@ -26,7 +27,7 @@ import 'thermal_receipt_pdf.dart';
 import 'thermal_receipt_text.dart';
 
 class BillingPdfService {
-  static final _dateFormat = DateFormat('dd MMM yyyy');
+  static final _dateFormat = AppDates.day;
 
   static pw.Font? _notoSans;
 
@@ -43,7 +44,7 @@ class BillingPdfService {
 
   String _fmt(double v, String symbol) => Money.withSymbol(symbol, v);
   String _signed(double v, String symbol) =>
-      v < 0 ? '- ${_fmt(-v, symbol)}' : _fmt(v, symbol);
+      v < 0 ? '${Money.minus}${_fmt(-v, symbol)}' : _fmt(v, symbol);
 
   // ==================== A4 INVOICE PDF ====================
 
@@ -377,16 +378,24 @@ class BillingPdfService {
       if (invoice.invoiceDiscount > 0 &&
           invoice.totalDiscount > invoice.invoiceDiscount) {
         final lineDiscount = invoice.totalDiscount - invoice.invoiceDiscount;
-        rows.add(_totalRow('Line Discount', '- ${_fmt(lineDiscount, sym)}'));
+        rows.add(
+          _totalRow(
+            'Line Discount',
+            '${Money.minus}${_fmt(lineDiscount, sym)}',
+          ),
+        );
         rows.add(
           _totalRow(
             'Invoice Discount',
-            '- ${_fmt(invoice.invoiceDiscount, sym)}',
+            '${Money.minus}${_fmt(invoice.invoiceDiscount, sym)}',
           ),
         );
       } else {
         rows.add(
-          _totalRow('Total Discount', '- ${_fmt(invoice.totalDiscount, sym)}'),
+          _totalRow(
+            'Total Discount',
+            '${Money.minus}${_fmt(invoice.totalDiscount, sym)}',
+          ),
         );
       }
     }
@@ -409,7 +418,7 @@ class BillingPdfService {
     rows.add(pw.Divider(thickness: 0.5));
     rows.add(
       _totalRow(
-        'Grand Total',
+        'Grand total',
         _fmt(invoice.grandTotal, sym),
         bold: true,
         size: 12,
@@ -780,7 +789,8 @@ class BillingPdfService {
   ) {
     String money(int paise) =>
         Money.withSymbol(words.symbol, fromPaise(paise.abs()));
-    String left(int paise) => paise < 0 ? '- ${money(paise)}' : money(paise);
+    String left(int paise) =>
+        paise < 0 ? '${Money.minus}${money(paise)}' : money(paise);
     return [
       if (days.before != 0)
         [
@@ -829,7 +839,7 @@ class BillingPdfService {
         margin: const pw.EdgeInsets.all(40),
         build: (context) => [
           pw.Text(
-            customer ? 'Customer Statement' : 'Supplier Statement',
+            customer ? 'Customer statement' : 'Supplier statement',
             style: pw.TextStyle(
               fontSize: 18,
               fontWeight: pw.FontWeight.bold,

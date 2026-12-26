@@ -24,6 +24,7 @@ import '../../utils/debouncer.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/old_packs.dart';
 import '../../utils/product_tidy.dart';
+import '../../utils/responsive.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/animations.dart';
@@ -34,6 +35,7 @@ import '../../widgets/guide/guide_face.dart';
 import '../../widgets/page_scaffold.dart' show PageHead;
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
+import '../../widgets/scroll_to_top_button.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../shelves/lost_goods_card.dart';
 import 'product_actions.dart';
@@ -91,7 +93,6 @@ class _ProductListScreenState extends State<ProductListScreen>
   Timer? _slowTimer;
   bool _slow = false;
   bool _typing = false;
-  bool _showTop = false;
 
   /// Hidden until proven otherwise, so the card never flashes and goes.
   bool _tidyHidden = true;
@@ -148,8 +149,6 @@ class _ProductListScreenState extends State<ProductListScreen>
   }
 
   void _onScroll() {
-    final show = _scroll.offset > 400;
-    if (show != _showTop) setState(() => _showTop = show);
     final products = _products;
     if (products == null ||
         !products.hasMoreProducts ||
@@ -386,27 +385,17 @@ class _ProductListScreenState extends State<ProductListScreen>
     final thumb = _picking && !layout.isTable;
     final page = Scaffold(
       backgroundColor: AppTheme.bg(context),
-      floatingActionButton: _showTop
-          ? Padding(
-              padding: EdgeInsets.only(
-                bottom:
-                    floatingNavContentInset(context) +
-                    (thumb ? PickBar.heightOf(context) : 0),
-              ),
-              child: FloatingActionButton.small(
-                heroTag: 'products-to-top',
-                tooltip: 'Go to the top',
-                onPressed: () => _scroll.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeOutCubic,
-                ),
-                backgroundColor: AppTheme.surface(context),
-                foregroundColor: AppTheme.primary(context),
-                child: const Icon(Icons.arrow_upward_rounded),
-              ),
-            )
-          : null,
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom:
+              floatingNavContentInset(context) +
+              (thumb ? PickBar.heightOf(context) : 0),
+        ),
+        child: ScrollToTopButton(
+          controller: _scroll,
+          heroTag: 'products-to-top',
+        ),
+      ),
       body: DecoratedBox(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: Center(
@@ -557,29 +546,41 @@ class _ProductListScreenState extends State<ProductListScreen>
     ProductRights rights,
     double pad,
   ) {
-    final shortcuts = FeatureVisibility.watch(context).entriesIn(
-      FeatureCategory.inventory,
-      placement: FeaturePlacement.tabShortcut,
-    );
+    final shortcuts = FeatureVisibility.watch(
+      context,
+    ).entriesIn(FeatureCategory.stock, placement: FeaturePlacement.tabShortcut);
     final wide = layout != ProductListLayout.rows;
     final desk = Desk.hasMenu(context);
     final title = AppTheme.display(
       desk ? 24 : 20,
       color: AppTheme.textPri(context),
     );
+    // Opened from the menu of a computer it needs no arrow back: the menu is
+    // still there. On a tablet the arrow leans out as on every other page.
+    final fromMenu =
+        desk && DeskNav.instance.isFirstPage(ModalRoute.of(context));
+    final tablet = !desk && Responsive.isWide(context);
+    final arrow = Navigator.canPop(context) && !fromMenu;
     return SliverAppBar(
       pinned: true,
+      automaticallyImplyLeading: false,
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: desk ? PageHead.height : kToolbarHeight,
       backgroundColor: desk ? AppTheme.bg(context) : AppTheme.surface(context),
       surfaceTintColor: Colors.transparent,
-      titleSpacing: Navigator.canPop(context) || _picking ? 0 : pad,
+      titleSpacing: arrow || _picking ? 0 : pad,
+      leadingWidth: tablet ? pad + 40 : null,
       leading: _picking
           ? IconButton(
               tooltip: 'Stop picking',
               onPressed: _letGo,
               icon: const Icon(Icons.close_rounded),
+            )
+          : arrow
+          ? Padding(
+              padding: EdgeInsets.only(left: tablet ? pad - 12 : 0),
+              child: const BackButton(),
             )
           : null,
       title: !_picking
@@ -620,7 +621,7 @@ class _ProductListScreenState extends State<ProductListScreen>
                         child: FilledButton.icon(
                           // Marigold, as the round button of every other list.
                           style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 42),
+                            minimumSize: const Size(0, 50),
                             backgroundColor: AppTheme.marigold,
                             foregroundColor: AppTheme.toyInk,
                           ),
@@ -665,14 +666,16 @@ class _ProductListScreenState extends State<ProductListScreen>
                     ),
                 ],
               ),
-              if (!desk) const GuideFace(),
-              SizedBox(width: desk ? 24 : (wide ? 12 : 0)),
+              if (desk) const SizedBox(width: 24) else const GuideFace(),
             ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(62),
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 0, pad, 10),
-          child: SizedBox(height: 52, child: _searchRow(context, products)),
+          child: SizedBox(
+            height: 52,
+            child: _searchRow(context, products, joined: !wide),
+          ),
         ),
       ),
     );
@@ -693,13 +696,38 @@ class _ProductListScreenState extends State<ProductListScreen>
     ),
   );
 
-  Widget _searchRow(BuildContext context, ProductProvider products) {
+  /// With the filters in the same box on a phone ([joined]): two boxes beside each
+  /// other left no room for the words in the first one.
+  Widget _searchRow(
+    BuildContext context,
+    ProductProvider products, {
+    required bool joined,
+  }) {
     final busy = _typing || products.isSearching;
     // Category and stock have their own place on the screen.
     final more =
         products.activeFilterCount -
         (products.selectedCategoryId != null ? 1 : 0) -
         (products.selectedStockStatus != null ? 1 : 0);
+    final inBox = _search.text.isNotEmpty
+        ? IconButton(
+            tooltip: 'Clear search',
+            onPressed: _clearSearch,
+            icon: const Icon(Icons.close_rounded),
+          )
+        : kIsWeb || !context.watch<SettingsProvider>().barcodeEnabled
+        ? null
+        : IconButton(
+            tooltip: 'Scan a barcode',
+            onPressed: _scan,
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+          );
+    Widget filters(Widget button) => Badge(
+      isLabelVisible: more > 0,
+      label: Text('$more'),
+      offset: joined ? const Offset(-4, 4) : null,
+      child: button,
+    );
     return Row(
       children: [
         Expanded(
@@ -710,8 +738,7 @@ class _ProductListScreenState extends State<ProductListScreen>
             textInputAction: TextInputAction.search,
             onChanged: _onSearch,
             decoration: InputDecoration(
-              hintText: 'Search name, company or barcode',
-              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              hintText: 'Name, company or barcode',
               prefixIcon: busy
                   ? const Padding(
                       padding: EdgeInsets.all(15),
@@ -721,44 +748,49 @@ class _ProductListScreenState extends State<ProductListScreen>
                       ),
                     )
                   : const Icon(Icons.search_rounded),
-              suffixIcon: _search.text.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: _clearSearch,
-                      icon: const Icon(Icons.close_rounded),
-                    )
-                  : kIsWeb || !context.watch<SettingsProvider>().barcodeEnabled
-                  ? null
-                  : IconButton(
-                      tooltip: 'Scan a barcode',
-                      onPressed: _scan,
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
+              suffixIcon: !joined
+                  ? inBox
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ?inBox,
+                        filters(
+                          IconButton(
+                            tooltip: 'More filters',
+                            color: more > 0 ? AppTheme.primary(context) : null,
+                            onPressed: () => showProductFilters(context),
+                            icon: const Icon(Icons.tune_rounded),
+                          ),
+                        ),
+                      ],
                     ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Badge(
-          isLabelVisible: more > 0,
-          label: Text('$more'),
-          child: IconButton.outlined(
-            tooltip: 'More filters',
-            style: IconButton.styleFrom(
-              minimumSize: const Size(50, 50),
-              backgroundColor: more > 0 ? AppTheme.primaryTint(context) : null,
-              side: BorderSide(
-                color: more > 0
-                    ? AppTheme.primary(context)
-                    : AppTheme.inputBorder(context),
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        if (!joined) ...[
+          const SizedBox(width: 8),
+          filters(
+            Tooltip(
+              message: 'More filters',
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 52),
+                  backgroundColor: more > 0
+                      ? AppTheme.primaryTint(context)
+                      : null,
+                  side: BorderSide(
+                    color: more > 0
+                        ? AppTheme.primary(context)
+                        : AppTheme.inputBorder(context),
+                  ),
+                ),
+                onPressed: () => showProductFilters(context),
+                icon: const Icon(Icons.tune_rounded, size: 20),
+                label: const Text('Filter'),
               ),
             ),
-            onPressed: () => showProductFilters(context),
-            icon: const Icon(Icons.tune_rounded),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -771,6 +803,7 @@ class _ProductListScreenState extends State<ProductListScreen>
     ProductRights rights,
     double pad,
   ) {
+    final rows = layout == ProductListLayout.rows;
     final tidy = !_tidyHidden && rights.edit && !products.isLoading
         ? ProductTidy.of(
             products.analyticsProducts,
@@ -787,10 +820,14 @@ class _ProductListScreenState extends State<ProductListScreen>
         ? null
         : TidyCard(
             tidy: tidy,
-            onStart: () => Navigator.pushNamed(context, AppRoutes.productTidy),
+            slim: rows,
+            // Whoever had a look knows it. Then the products come first again.
+            onStart: () async {
+              await Navigator.pushNamed(context, AppRoutes.productTidy);
+              if (mounted) await _hideTidy();
+            },
             onHide: _hideTidy,
           );
-    final rows = layout == ProductListLayout.rows;
     final searching = _search.text.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -972,7 +1009,7 @@ class _ProductListScreenState extends State<ProductListScreen>
                   Text(
                     sort ?? 'Name',
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.primaryText(context),
                     ),
@@ -996,7 +1033,11 @@ class _ProductListScreenState extends State<ProductListScreen>
     style: TextButton.styleFrom(
       minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      textStyle: const TextStyle(
+        fontFamily: AppTheme.fontFamily,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     onPressed: onTap,
     icon: icon == null ? null : Icon(icon, size: 18),
@@ -1291,7 +1332,7 @@ class _OnlyPart extends StatelessWidget {
           child: Text(
             'Only $here of your products are here. The internet was slow.',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.35,
               color: AppTheme.textPri(context),
             ),

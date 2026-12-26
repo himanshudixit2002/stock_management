@@ -162,7 +162,6 @@ class _LinePanelState extends State<LinePanel> {
                     children: [
                       ShimmerButton(
                         label: widget.busy ? 'One moment' : widget.nextLabel,
-                        height: height < 700 ? 48 : 54,
                         onPressed: widget.busy ? null : widget.onNext,
                       ),
                       if (widget.onOther case final other?)
@@ -202,7 +201,7 @@ class _LinePanelState extends State<LinePanel> {
           look: product == null
               ? ProductLook.named(line.name)
               : ProductLook.of(product),
-          size: 46,
+          size: 40,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -465,10 +464,10 @@ class _LinePanelState extends State<LinePanel> {
         child: Text(
           text,
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: problem != null || odd != null
                 ? FontWeight.w600
-                : FontWeight.w500,
+                : FontWeight.w400,
             color: color,
           ),
         ),
@@ -528,7 +527,7 @@ class _NumberBox extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: active
                         ? AppTheme.primaryText(context)
@@ -542,7 +541,7 @@ class _NumberBox extends StatelessWidget {
                   child: Text(
                     empty ? hint : said,
                     style: AppTheme.display(
-                      21,
+                      20,
                       height: 1.2,
                       color: empty
                           ? AppTheme.textMute(context)

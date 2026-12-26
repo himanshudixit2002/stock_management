@@ -41,7 +41,7 @@ class BackWithVan extends StatelessWidget {
               const ToyBlock(
                 icon: Icons.assignment_return_rounded,
                 color: AppTheme.warningColor,
-                size: 34,
+                size: 32,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -49,7 +49,7 @@ class BackWithVan extends StatelessWidget {
                   '${pileThings(pile)} ${one ? 'waits' : 'wait'} to go back '
                   'with them',
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     height: 1.3,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),

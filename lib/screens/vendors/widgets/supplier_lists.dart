@@ -20,10 +20,10 @@ import '../../../utils/currency.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/give_back.dart';
 import '../../../utils/give_back_ui.dart';
+import '../../../utils/goods_count.dart';
 import '../../../utils/shop_plan.dart';
 import '../../../utils/supplier_list_ui.dart';
 import '../../../widgets/app_list_row.dart';
-import '../../../widgets/buying/supplier_slip.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../buying/order_words.dart';
 
@@ -288,7 +288,7 @@ class _Van extends StatelessWidget {
                     Text(
                       words,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.4,
                         color: AppTheme.textSec(context),
                       ),
@@ -300,16 +300,12 @@ class _Van extends StatelessWidget {
                 const SizedBox(width: 10),
                 Text(
                   Money.short(symbol, amount),
-                  style: AppTheme.display(
-                    15,
-                    weight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
-                  ),
+                  style: AppTheme.display(15, color: AppTheme.textPri(context)),
                 ),
               ],
               Icon(
                 Icons.chevron_right_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.iconMute(context),
               ),
             ],

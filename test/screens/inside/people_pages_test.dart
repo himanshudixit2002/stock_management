@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:stock_management/config/desk_menu.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/screens/home/home_sections.dart';
+import 'package:stock_management/services/last_opened.dart';
 import 'package:stock_management/models/invoice_model.dart';
 import 'package:stock_management/screens/about/about_screen.dart';
 import 'package:stock_management/screens/audit/audit_log_screen.dart';
@@ -28,6 +31,7 @@ import 'package:stock_management/services/notification_engine.dart';
 import 'package:stock_management/services/offline_queue_service.dart';
 import 'package:stock_management/utils/json_timestamps.dart';
 import 'package:stock_management/widgets/animations.dart';
+import 'package:stock_management/widgets/app_list_row.dart';
 import 'package:stock_management/widgets/form_section.dart';
 import 'package:stock_management/widgets/record_card.dart';
 
@@ -132,7 +136,7 @@ void main() {
       await _fits(
         tester,
         (_) => const CustomerListScreen(),
-        words: ['Customers (2)', 'Cafe Aroma', 'to pay', 'Add Customer'],
+        words: ['Customers (2)', 'Cafe Aroma', 'to pay', 'Add customer'],
       );
       for (final id in ['c1', 'c2', 'c3']) {
         await _fits(
@@ -144,7 +148,7 @@ void main() {
       await _fits(
         tester,
         (shop) => AddEditCustomerScreen(customer: shop.customers.list[1]),
-        words: ['Edit Customer', 'Phone number', 'More about them'],
+        words: ['Edit customer', 'Phone number', 'More about them'],
       );
     });
 
@@ -152,7 +156,7 @@ void main() {
       await _fits(
         tester,
         (_) => const VendorListScreen(),
-        words: ['Suppliers (2)', 'Konkan Foods', 'Comes in 1 day'],
+        words: ['Suppliers (2)', 'Konkan Foods', 'Needs 1 day to bring'],
       );
       for (final at in [0, 1, 2]) {
         await _fits(
@@ -164,7 +168,7 @@ void main() {
       await _fits(
         tester,
         (shop) => AddEditVendorScreen(vendor: shop.vendors.list[1]),
-        words: ['Edit Supplier', 'Who', 'Phone *'],
+        words: ['Edit supplier', 'Who', 'Phone'],
       );
     });
 
@@ -228,7 +232,7 @@ void main() {
       await shop.show(tester, const AuditLogScreen());
       expect(shop.log.asked, ['c1']);
       expect(find.text('INV-0051'), findsOneWidget);
-      expect(find.text('Counter sale by the app'), findsOneWidget);
+      expect(find.text('Sold 3 things for ₹708, by the app'), findsOneWidget);
 
       // Opened again it is still listening, and does not ask again.
       await shop.show(tester, const AuditLogScreen());
@@ -251,14 +255,14 @@ void main() {
     testWidgets('says when it did not load, and tries again', (tester) async {
       final shop = PeopleShop()..log.fails = true;
       await shop.show(tester, const AuditLogScreen());
-      expect(find.text('The audit log did not load'), findsOneWidget);
+      expect(find.text('This did not load'), findsOneWidget);
       expect(find.text('Nothing yet'), findsNothing);
 
       // Still no internet.
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(shop.log.asked, hasLength(2));
-      expect(find.text('The audit log did not load'), findsOneWidget);
+      expect(find.text('This did not load'), findsOneWidget);
 
       shop.log.fails = false;
       await tester.tap(find.text('Try again'));
@@ -279,9 +283,9 @@ void main() {
 
       // Each kind that can be chosen has something in it.
       for (final (kind, name) in [
-        ('Invoice', 'INV-0051'),
-        ('Transfer order', longName),
-        ('Settings', 'Unit conversion added'),
+        ('Bill', 'INV-0051'),
+        ('Parcel', longName),
+        ('Settings', 'New: 1 box = 24 pcs, for Snacks, by Asha Kulkarni'),
         ('Product', 'Masala Chai 250g'),
       ]) {
         await _tap(tester, find.widgetWithText(ChoiceChip, kind));
@@ -290,12 +294,17 @@ void main() {
       }
       expect(find.byType(ChoiceChip), findsNWidgets(5));
 
-      await _tap(tester, find.text('Masala Chai 250g'));
-      expect(find.text('Quantity change'), findsOneWidget);
-      expect(find.text('24'), findsOneWidget);
+      expect(
+        find.text('24 pcs came in at Main, by Asha Kulkarni'),
+        findsOneWidget,
+      );
+      // What did not go into the sentence is behind the arrow.
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Parcel'));
+      await _tap(tester, find.text(longName));
+      expect(find.text('Route'), findsOneWidget);
       // What comes to stand in its place is not open as well.
-      await _tap(tester, find.widgetWithText(ChoiceChip, 'Transfer order'));
-      expect(find.text('Units'), findsNothing);
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Product'));
+      expect(find.text('Route'), findsNothing);
     });
   });
 
@@ -330,6 +339,52 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.text('Konkan Foods'), findsOneWidget);
+    });
+
+    testWidgets('finds pages, settings and the way out', (tester) async {
+      final shop = PeopleShop();
+      await shop.show(tester, const GlobalSearchScreen());
+      await _search(tester, 'dark');
+      expect(find.text('Pages (1)'), findsOneWidget);
+      await _tap(tester, find.text('Theme'));
+      expect(shop.opened.single.$1, AppRoutes.settingsAppearance);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      // It asks before it does, as in Settings.
+      await _search(tester, 'logout');
+      await _tap(tester, find.text('Log out'));
+      expect(find.text('Log out?'), findsOneWidget);
+      await _tap(tester, find.text('Cancel'));
+      expect(shop.auth.calls, isEmpty);
+
+      // Nothing is called so. Chiku thinks what it may be.
+      await _search(tester, 'paper size');
+      expect(find.text('Is it one of these?'), findsOneWidget);
+      expect(find.text('Size of the words'), findsOneWidget);
+    });
+
+    testWidgets('shows what was open last before anything is typed', (
+      tester,
+    ) async {
+      final shop = PeopleShop();
+      final soap = goods('soap', 'Neem Soap');
+      shop.products.debugLoad([soap]);
+      await LastOpened.instance.load('c1');
+      addTearDown(() => LastOpened.instance.load(''));
+      LastOpened.instance
+        ..opened(AppRoutes.vendorDetail, shop.vendors.vendors.first)
+        ..opened(AppRoutes.productDetail, soap)
+        // Deleted since then.
+        ..opened(AppRoutes.customerDetail, 'nobody');
+      await shop.show(tester, const GlobalSearchScreen());
+      expect(find.text('Open again'), findsOneWidget);
+      expect(find.text('Neem Soap'), findsOneWidget);
+      expect(find.text(shop.vendors.vendors.first.name), findsOneWidget);
+      // And six pages of every day.
+      expect(find.byType(HomeActionCard), findsNWidgets(6));
+      await _tap(tester, find.text('Neem Soap'));
+      expect(shop.opened.single.$1, AppRoutes.productDetail);
     });
 
     testWidgets('builds only the rows in view, and says what is low', (
@@ -453,9 +508,53 @@ void main() {
       await tester.enterText(find.byType(TextField), typed);
       await tester.pumpAndSettle();
       expect(find.textContaining(page), findsWidgets, reason: typed);
-      expect(find.textContaining('Nothing matches'), findsNothing);
+      expect(find.text('Nothing found'), findsNothing);
     }
+    await tester.enterText(find.byType(TextField), 'zebra');
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing found'), findsOneWidget);
   });
+
+  testWidgets(
+    'All features has the groups of the big menu, and a way to each',
+    (tester) async {
+      final shop = PeopleShop();
+      await shop.show(tester, const AllFeaturesScreen(), height: 5000);
+      final titles = [
+        for (final (_, title, _, _) in DeskMenu.groupIds) title,
+        'More',
+      ];
+      Finder chip(String title) => find.widgetWithText(ChoiceChip, title);
+      Finder rows() => find.byType(AppListRow);
+      for (final title in titles) {
+        expect(chip(title), findsOneWidget, reason: title);
+      }
+      // Under each other in that order.
+      final tops = [
+        for (final title in titles) tester.getTopLeft(find.text(title).last).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      final all = rows().evaluate().length;
+
+      await tester.ensureVisible(chip('Buy'));
+      await tester.pumpAndSettle();
+      await tester.tap(chip('Buy'));
+      await tester.pumpAndSettle();
+      expect(find.text('To buy'), findsOneWidget);
+      expect(find.text('Suppliers'), findsOneWidget);
+      expect(find.text('Expenses'), findsNothing);
+      expect(rows().evaluate().length, lessThan(all / 4));
+
+      // Whoever types looks through all of them, and what fits best is on top.
+      await tester.enterText(find.byType(TextField), 'kharcha');
+      await tester.pumpAndSettle();
+      expect(find.text('Found'), findsOneWidget);
+      expect(
+        find.descendant(of: rows().first, matching: find.text('Expenses')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('a form without a name shows where it is missing', (
     tester,
@@ -641,11 +740,11 @@ void main() {
       }
     }
     await tester.enterText(find.byType(TextFormField).last, 'other');
-    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save password'));
+    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save'));
     expect(find.text('Passwords do not match'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).last, 'new-one');
     await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save password'));
+    await _tap(tester, find.widgetWithText(ShimmerButton, 'Save'));
     expect(shop.auth.calls.last, 'password old-one new-one');
     expect(find.text('Password changed!'), findsOneWidget);
   });

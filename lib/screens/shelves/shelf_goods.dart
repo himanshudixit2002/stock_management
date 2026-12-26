@@ -23,6 +23,7 @@ import '../../utils/same_name.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/no_products_yet.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/show_sheet.dart';
@@ -488,6 +489,9 @@ class _ShelfGoodsState extends State<ShelfGoods> {
   }
 
   Widget _nothing(BuildContext context) {
+    if (_shelf == null && NoProductsYet.isSo(context)) {
+      return const NoProductsYet(then: 'New ones without a shelf stand here.');
+    }
     if (_shelf == null) {
       return const EmptyStateWidget(
         icon: Icons.check_rounded,
@@ -612,7 +616,7 @@ class _RackLine extends StatelessWidget {
         key: const Key('shelf-rack'),
         style: TextButton.styleFrom(
           padding: const EdgeInsets.only(right: 10),
-          minimumSize: const Size(44, 40),
+          minimumSize: const Size(44, 44),
         ),
         onPressed: () => sayRackOfShelf(context, shelf: category, place: place),
         icon: const Icon(Icons.pin_drop_rounded, size: 18),
@@ -686,7 +690,7 @@ class _GoodRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: AppTheme.textTer(context),
                           ),
                         ),
@@ -702,7 +706,7 @@ class _GoodRow extends StatelessWidget {
                           ? 'None left'
                           : p.formatQuantity(p.quantity),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         fontFeatures: AppTheme.tabular,
                         color: p.stockLevel.color(context),
@@ -791,7 +795,7 @@ class _Picture extends StatelessWidget {
                 padding: const EdgeInsets.all(3),
                 child: Icon(
                   Icons.check_rounded,
-                  size: 15,
+                  size: 18,
                   color: Theme.of(context).colorScheme.onPrimary,
                 ),
               ),

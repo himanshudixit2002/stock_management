@@ -168,7 +168,7 @@ class _PosRecentBillsState extends State<PosRecentBills> {
         '${bill.invoiceNumber}, ${bill.customerName}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
       subtitle: Text.rich(
         TextSpan(

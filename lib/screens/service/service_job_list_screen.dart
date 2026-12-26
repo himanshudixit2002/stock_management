@@ -12,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
@@ -60,7 +61,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewServiceJobs,
-      featureName: 'Service Jobs',
+      featureName: 'Repairs',
       child: Builder(builder: _buildContent),
     );
   }
@@ -84,9 +85,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
     return AppScreenScaffold(
       icon: Icons.build_circle_rounded,
       title: 'Repairs',
-      subtitle: inShop == 1
-          ? '1 item in the shop'
-          : '$inShop items in the shop',
+      subtitle: '${thingsOf(inShop)} in the shop',
       iconColor: AppTheme.infoColor,
       isLoading: provider.isLoading && provider.jobs.isEmpty,
       floatingActionButton: canManage && provider.jobs.isNotEmpty
@@ -134,7 +133,12 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                         onDismiss: provider.clearError,
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        4,
+                      ),
                       // As high as each other, also when one name takes two lines.
                       child: IntrinsicHeight(
                         child: Row(
@@ -156,7 +160,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                             Expanded(
                               child: MetricCard(
                                 label: 'Not billed yet',
-                                value: Money.compactWithSymbol(
+                                value: Money.short(
                                   symbol,
                                   provider.openBillableValue,
                                 ),
@@ -172,8 +176,8 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                     ),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: Responsive.horizontalPadding(context),
                         vertical: 6,
                       ),
                       child: Row(spacing: 8, children: _chips()),
@@ -182,7 +186,12 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
                       child: jobs.isEmpty
                           ? _noneHere
                           : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                              padding: EdgeInsets.fromLTRB(
+                                Responsive.horizontalPadding(context),
+                                4,
+                                Responsive.horizontalPadding(context),
+                                96,
+                              ),
                               itemCount: jobs.length,
                               itemBuilder: (context, i) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
@@ -276,6 +285,7 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
               : Records<ServiceJobModel>(
                   records: found,
                   idOf: (j) => j.id,
+                  opensFirst: true,
                   onOpen: _open,
                   top: 4,
                   head: DeskSums([
@@ -322,8 +332,8 @@ class _ServiceJobListScreenState extends State<ServiceJobListScreen> {
               ? product
               : 'Repair',
           picture: product.isEmpty
-              ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 36)
-              : ProductAvatar(look: ProductLook.named(product), size: 36),
+              ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 40)
+              : ProductAvatar(look: ProductLook.named(product), size: 40),
           line: [
             j.jobNumber,
             Records.roomFor(context, 860)
@@ -445,7 +455,7 @@ class _Two extends StatelessWidget {
           line,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
         ),
     ],
   );

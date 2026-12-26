@@ -85,7 +85,7 @@ class ListRightStep extends StatelessWidget {
         const SizedBox(height: 16),
         Material(
           color: AppTheme.card(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,7 +112,7 @@ class ListRightStep extends StatelessWidget {
                   child: Text(
                     rest,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.45,
                       color: AppTheme.textSec(context),
                     ),
@@ -129,7 +129,7 @@ class ListRightStep extends StatelessWidget {
               'Buying prices are in this list too. They stay out, because your '
               'key does not open them. $askOwner to bring them.',
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: 15,
                 height: 1.45,
                 color: AppTheme.textSec(context),
               ),
@@ -227,7 +227,7 @@ class ListRightStep extends StatelessWidget {
           list.sheet.isEmpty
               ? 'There is more in this file:'
               : 'This is the sheet "${list.sheet}". There is more in the file:',
-          style: TextStyle(fontSize: 14.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -336,19 +336,14 @@ class _Board extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 7),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             ),
             child: Text(
               name,
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: AppTheme.display(
-                19,
-                weight: FontWeight.w700,
-                height: 1.2,
-                color: AppTheme.toyInk,
-              ),
+              style: AppTheme.display(20, height: 1.2, color: AppTheme.toyInk),
             ),
           ),
         ),
@@ -402,7 +397,7 @@ class _Line extends StatelessWidget {
                           Text(
                             value,
                             style: AppTheme.display(
-                              25,
+                              24,
                               color: AppTheme.textPri(context),
                             ),
                           ),
@@ -503,7 +498,7 @@ class _Person extends StatelessWidget {
         const SizedBox(height: 16),
         Material(
           color: AppTheme.card(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -526,8 +521,7 @@ class _Person extends StatelessWidget {
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: AppTheme.display(
-                                21,
-                                weight: FontWeight.w700,
+                                20,
                                 height: 1.2,
                                 color: AppTheme.cream,
                               ),
@@ -580,7 +574,7 @@ class _Person extends StatelessWidget {
                   case final rest when rest.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-                  child: Text(rest, style: quiet.copyWith(fontSize: 14.5)),
+                  child: Text(rest, style: quiet.copyWith(fontSize: 15)),
                 ),
             ],
           ),

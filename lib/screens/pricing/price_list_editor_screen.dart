@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/customer_model.dart';
 import '../../models/price_list_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
@@ -25,6 +26,7 @@ import '../../widgets/product_picker.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/records.dart' show FigureCell, TextCell;
 import '../../utils/date_formats.dart';
+import '../../widgets/show_sheet.dart';
 import '../billing/widgets/desk_tools.dart';
 
 /// Creates or edits a price list, including who is on it.
@@ -55,7 +57,6 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
   /// On a computer, for the box with the price of each row.
   final Map<Key, FocusNode> _priceFocus = {};
   final _goodsFocus = FocusNode(debugLabel: 'goods search');
-  String _customerSearch = '';
   Set<String> _customerIds = {};
 
   bool get _isEditing => widget.list != null;
@@ -146,7 +147,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
 
     final user = context.read<AuthProvider>().currentUser;
     final provider = context.read<PriceListProvider>();
@@ -216,6 +217,32 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
     );
   }
 
+  /// More than these open in the list to tick.
+  static const _mostShown = 8;
+
+  /// All customers with a box to tick. They stood in a small box that scrolled
+  /// inside the page and ended in the middle of a name.
+  Future<void> _chooseCustomers(List<CustomerModel> customers) =>
+      showSheet<void>(
+        context: context,
+        constraints: Responsive.sheetConstraints(context),
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: AppTheme.surface(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
+          ),
+        ),
+        builder: (_) => _ChooseCustomers(
+          customers: customers,
+          on: {..._customerIds},
+          onTick: (id, on) => setState(
+            () => on ? _customerIds.add(id) : _customerIds.remove(id),
+          ),
+        ),
+      );
+
   Widget _buildContent(BuildContext context) {
     final busy = context.watch<PriceListProvider>().isBusy;
     final customers = context.watch<CustomerProvider>().customers;
@@ -225,12 +252,10 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
         context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
 
     final wide = FormSides.fitsIn(context);
-    final shown = !wide || _customerSearch.isEmpty
-        ? customers
-        : [
-            for (final c in customers)
-              if (deskFinds(_customerSearch, [c.name, c.phone])) c,
-          ];
+    final chosen = [
+      for (final c in customers)
+        if (_customerIds.contains(c.id)) c,
+    ];
     final name = TextFormField(
       controller: _name,
       decoration: const InputDecoration(
@@ -281,7 +306,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
         ),
       ),
     );
-    final active = SwitchListTile.adaptive(
+    final active = SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Active'),
       subtitle: const Text('When this is off, everyone pays the normal price'),
@@ -304,35 +329,24 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
             style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           )
         else ...[
-          if (wide)
-            DeskSearch(
-              hint: 'Search name or phone',
-              onChanged: (words) => setState(() => _customerSearch = words),
+          for (final customer in chosen.take(_mostShown))
+            _OnTheList(
+              customer: customer,
+              onOff: () => setState(() => _customerIds.remove(customer.id)),
             ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: shown.length,
-              itemBuilder: (context, i) {
-                final customer = shown[i];
-                return CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _customerIds.contains(customer.id),
-                  secondary: LetterBlock(customer.name, size: 38),
-                  title: Text(customer.name),
-                  subtitle: customer.phone.isEmpty
-                      ? null
-                      : Text(customer.phone),
-                  onChanged: (checked) => setState(() {
-                    if (checked ?? false) {
-                      _customerIds.add(customer.id);
-                    } else {
-                      _customerIds.remove(customer.id);
-                    }
-                  }),
-                );
-              },
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('choose-customers'),
+              onPressed: () => _chooseCustomers(customers),
+              icon: const Icon(Icons.people_alt_rounded, size: 18),
+              label: Text(
+                chosen.isEmpty
+                    ? 'Choose customers'
+                    : chosen.length > _mostShown
+                    ? 'See all ${chosen.length}'
+                    : 'Add or take off',
+              ),
             ),
           ),
         ],
@@ -340,7 +354,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
           'Put a customer in only one list. If they are in two, the '
           'bigger discount is used.',
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),
@@ -348,11 +362,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
       ],
     );
     final save = ShimmerButton(
-      label: busy
-          ? 'Saving…'
-          : _isEditing
-          ? 'Save changes'
-          : 'Create price list',
+      label: busy ? 'Saving…' : 'Save',
       onPressed: busy ? null : _save,
     );
 
@@ -407,62 +417,57 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
                   ),
                 ],
               )
-            : ResponsiveCenter(
-                maxWidth: 720,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    FormSection(
-                      title: 'The list',
-                      icon: Icons.sell_rounded,
-                      index: 0,
-                      gap: 14,
-                      children: [name, description, discount, until, active],
-                    ),
-                    FormSection(
-                      title: 'Product prices',
-                      subtitle: 'Products with a price of their own',
-                      icon: Icons.inventory_2_rounded,
-                      index: 1,
-                      gap: 14,
-                      children: [
-                        for (var i = 0; i < _entries.length; i++) ...[
-                          if (i > 0) const Divider(height: 1),
-                          _EntryEditor(
-                            key: _rows[i],
-                            entry: _entries[i],
-                            seesCosts: seesCosts,
-                            symbol: symbol,
-                            product: products
-                                .where((p) => p.id == _entries[i].productId)
-                                .firstOrNull,
-                            onChanged: (entry) => _change(i, entry),
-                            onRemove: () => _remove(i),
-                          ),
-                        ],
-                        OutlinedButton.icon(
-                          onPressed: _addEntry,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: Text(
-                            _entries.isEmpty
-                                ? 'Add a product'
-                                : 'Add another product',
-                          ),
+            : FormColumn(
+                button: save,
+                children: [
+                  FormSection(
+                    title: 'The list',
+                    icon: Icons.sell_rounded,
+                    index: 0,
+                    gap: 14,
+                    children: [name, description, discount, until, active],
+                  ),
+                  FormSection(
+                    title: 'Product prices',
+                    subtitle: 'Products with a price of their own',
+                    icon: Icons.inventory_2_rounded,
+                    index: 1,
+                    gap: 14,
+                    children: [
+                      for (var i = 0; i < _entries.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _EntryEditor(
+                          key: _rows[i],
+                          entry: _entries[i],
+                          seesCosts: seesCosts,
+                          symbol: symbol,
+                          product: products
+                              .where((p) => p.id == _entries[i].productId)
+                              .firstOrNull,
+                          onChanged: (entry) => _change(i, entry),
+                          onRemove: () => _remove(i),
                         ),
                       ],
-                    ),
-                    people,
-                    const SizedBox(height: 4),
-                    save,
-                  ],
-                ),
+                      OutlinedButton.icon(
+                        onPressed: _addEntry,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(
+                          _entries.isEmpty
+                              ? 'Add a product'
+                              : 'Add another product',
+                        ),
+                      ),
+                    ],
+                  ),
+                  people,
+                ],
               ),
       ),
     );
   }
 
   /// The table of prices has more columns than most forms.
-  static const double _widest = 1400;
+  static const double _widest = PageWidths.list;
 
   /// A price list to type on a computer: the price of a product, Enter, and the
   /// cursor is on the price of the next. After the last one it waits for the name
@@ -511,6 +516,7 @@ class _PriceListEditorScreenState extends State<PriceListEditorScreen> {
             TextCell(entry.minQuantity == 0 ? '' : '${entry.minQuantity}'),
           ] else ...[
             DropdownButtonFormField<PriceListMode>(
+              icon: const Icon(Icons.expand_more_rounded),
               initialValue: entry.mode,
               isExpanded: true,
               decoration: const InputDecoration(
@@ -670,7 +676,7 @@ class _EntryEditorState extends State<_EntryEditor> {
                         '${Money.withSymbol(widget.symbol, resolved)} each, '
                         'normal price ${Money.withSymbol(widget.symbol, product.sellingPrice)}',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           height: 1.35,
                           color: resolved > product.sellingPrice
                               ? AppTheme.warning(context)
@@ -692,10 +698,11 @@ class _EntryEditorState extends State<_EntryEditor> {
         if (widget.entry.isLockedFor(seesCosts: widget.seesCosts))
           Text(
             'The owner set this price.',
-            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           )
         else ...[
           DropdownButtonFormField<PriceListMode>(
+            icon: const Icon(Icons.expand_more_rounded),
             initialValue: widget.entry.mode,
             decoration: const InputDecoration(labelText: 'How', isDense: true),
             items: [
@@ -759,6 +766,167 @@ class _EntryEditorState extends State<_EntryEditor> {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Somebody who is on the list, with a cross to take them off.
+class _OnTheList extends StatelessWidget {
+  const _OnTheList({required this.customer, required this.onOff});
+
+  final CustomerModel customer;
+  final VoidCallback onOff;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      LetterBlock(customer.name, size: 40),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              customer.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (customer.phone.isNotEmpty)
+              Text(
+                customer.phone,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textSec(context),
+                ),
+              ),
+          ],
+        ),
+      ),
+      IconButton(
+        tooltip: 'Take ${customer.name} off the list',
+        onPressed: onOff,
+        icon: Icon(
+          Icons.close_rounded,
+          size: 20,
+          color: AppTheme.iconMute(context),
+        ),
+      ),
+    ],
+  );
+}
+
+class _ChooseCustomers extends StatefulWidget {
+  const _ChooseCustomers({
+    required this.customers,
+    required this.on,
+    required this.onTick,
+  });
+
+  final List<CustomerModel> customers;
+
+  /// Who was on the list when this opened. They stand first.
+  final Set<String> on;
+  final void Function(String id, bool on) onTick;
+
+  @override
+  State<_ChooseCustomers> createState() => _ChooseCustomersState();
+}
+
+class _ChooseCustomersState extends State<_ChooseCustomers> {
+  late final _on = {...widget.on};
+  late final _all = [
+    for (final first in const [true, false])
+      for (final c in widget.customers)
+        if (widget.on.contains(c.id) == first) c,
+  ];
+  String _words = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final c in _all)
+        if (_words.isEmpty || deskFinds(_words, [c.name, c.phone])) c,
+    ];
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .85,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SheetHead(
+                'Who gets these prices?',
+                below: switch (_on.length) {
+                  0 => 'Nobody yet',
+                  1 => '1 customer',
+                  final n => '$n customers',
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+                child: TextField(
+                  autofocus: SheetInMiddle.isHere(context),
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    hintText: 'Find a name',
+                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                    isDense: true,
+                  ),
+                  onChanged: (words) => setState(() => _words = words.trim()),
+                ),
+              ),
+              Expanded(
+                child: shown.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Nobody is called "$_words"',
+                          style: TextStyle(color: AppTheme.textSec(context)),
+                        ),
+                      )
+                    : ListView.builder(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: shown.length,
+                        itemBuilder: (context, i) {
+                          final customer = shown[i];
+                          return CheckboxListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                            ),
+                            value: _on.contains(customer.id),
+                            secondary: LetterBlock(customer.name, size: 40),
+                            title: Text(customer.name),
+                            subtitle: customer.phone.isEmpty
+                                ? null
+                                : Text(customer.phone),
+                            onChanged: (on) {
+                              setState(
+                                () => on ?? false
+                                    ? _on.add(customer.id)
+                                    : _on.remove(customer.id),
+                              );
+                              widget.onTick(customer.id, on ?? false);
+                            },
+                          );
+                        },
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: ShimmerButton(
+                  label: 'Done',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

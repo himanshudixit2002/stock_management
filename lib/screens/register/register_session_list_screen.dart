@@ -171,9 +171,14 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
       body: Desk.of(context) && provider.sessions.isNotEmpty
           ? _table(provider, open, closed, shortfalls, symbol)
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  8,
+                  Responsive.horizontalPadding(context),
+                  96,
+                ),
                 children: [
                   if (widget.tabs case final tabs?) ...[
                     tabs,
@@ -283,6 +288,7 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
           child: Records<RegisterSessionModel>(
             records: [...open, ...closed],
             idOf: (s) => s.id,
+            opensFirst: true,
             onOpen: (s) => _openRecord(context, s),
             groupOf: (s) => s.isOpen ? 'Open now' : 'Earlier shifts',
             head: closed.isEmpty
@@ -332,7 +338,7 @@ class _RegisterSessionListScreenState extends State<RegisterSessionListScreen> {
               : s.isBalanced
               ? AppTheme.leaf
               : AppTheme.rani,
-          size: 36,
+          size: 40,
         ),
         line: Records.roomFor(context, 1100) ? null : s.openedByName,
       ),
@@ -429,7 +435,7 @@ String _cashWords(RegisterSessionModel session, String symbol) {
       : '$off short';
 }
 
-String _dayTime(DateTime at) => AppDates.of('dd MMM, h:mm a').format(at);
+String _dayTime(DateTime at) => AppDates.of('d MMM, h:mm a').format(at);
 
 /// A shift that is running. It never says how much cash there should be: who
 /// has read that here does not count the drawer any more, and a difference stays
@@ -448,7 +454,7 @@ class _OpenShiftCard extends StatelessWidget {
       leading: const ToyBlock(
         icon: Icons.point_of_sale_rounded,
         color: AppTheme.peacock,
-        size: 44,
+        size: 40,
       ),
       title: session.registerName,
       subtitle:
@@ -485,7 +491,7 @@ class _ClosedShiftCard extends StatelessWidget {
       leading: ToyBlock(
         icon: right ? Icons.check_rounded : Icons.priority_high_rounded,
         color: right ? AppTheme.leaf : AppTheme.rani,
-        size: 44,
+        size: 40,
       ),
       title: session.registerName,
       subtitle: '$_when, ${sales == 1 ? '1 sale' : '$sales sales'}',

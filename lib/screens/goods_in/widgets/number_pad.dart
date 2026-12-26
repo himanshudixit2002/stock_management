@@ -112,7 +112,7 @@ class _Key extends StatelessWidget {
                       child: icon != null
                           ? Icon(
                               icon,
-                              size: 22,
+                              size: 24,
                               color: AppTheme.textSec(context),
                             )
                           : FittedBox(
@@ -122,7 +122,7 @@ class _Key extends StatelessWidget {
                                 style: small
                                     ? TextStyle(
                                         fontSize: 15,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w600,
                                         color: AppTheme.textSec(context),
                                       )
                                     : AppTheme.display(

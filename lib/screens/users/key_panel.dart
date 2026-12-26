@@ -156,7 +156,7 @@ class _KeyPanelState extends State<KeyPanel> {
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
           decoration: BoxDecoration(
             color: AppTheme.peacock,
-            borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -240,7 +240,7 @@ class _KeyPanelState extends State<KeyPanel> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppTheme.well(context),
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           ),
           child: Text(
             number,
@@ -258,7 +258,7 @@ class _KeyPanelState extends State<KeyPanel> {
               padding: const EdgeInsets.only(top: 3),
               child: Text(
                 title,
-                style: AppTheme.display(18, color: AppTheme.textPri(context)),
+                style: AppTheme.display(17, color: AppTheme.textPri(context)),
               ),
             ),
             if (line != null)

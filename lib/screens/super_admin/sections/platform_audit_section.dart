@@ -198,7 +198,7 @@ class _LogCard extends StatelessWidget {
       leading: ToyBlock(
         icon: _iconFor(action),
         color: _colorFor(action),
-        size: 44,
+        size: 40,
       ),
       title: target.isEmpty ? done : target,
       subtitle: target.isEmpty ? null : done,

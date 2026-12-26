@@ -172,4 +172,39 @@ void main() {
     });
     expect(ages.values.fold(0.0, (a, b) => a + b), book.total);
   });
+
+  test('what came in today, and who is next', () {
+    ReceiptModel slip(
+      String id,
+      double amount, {
+      DateTime? at,
+      KhataSide side = KhataSide.customer,
+      ReceiptKind kind = ReceiptKind.taken,
+      ReceiptState state = ReceiptState.ok,
+    }) => ReceiptModel(
+      id: id,
+      side: side,
+      kind: kind,
+      state: state,
+      partyId: 'ravi',
+      partyName: 'Ravi',
+      date: at ?? now,
+      createdAt: at ?? now,
+      amount: amount,
+    );
+    expect(
+      cameInOn(now, [
+        slip('a', 5000),
+        slip('b', 33.5, at: day(0)),
+        slip('yesterday', 700, at: day(1)),
+        slip('to a supplier', 900, side: KhataSide.supplier),
+        slip('given back', 50, kind: ReceiptKind.givenBack),
+        slip('wrong', 80, state: ReceiptState.values.last),
+      ]),
+      5033.5,
+    );
+    expect(cameInWords('₹5,033', 6), '₹5,033 came in today. 6 more to ask.');
+    expect(cameInWords('₹5,033', 1), '₹5,033 came in today. 1 more to ask.');
+    expect(cameInWords('₹5,033', 0), endsWith('Nobody else is left to ask.'));
+  });
 }

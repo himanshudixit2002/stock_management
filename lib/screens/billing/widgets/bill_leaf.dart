@@ -93,7 +93,7 @@ class BillLeaf extends StatelessWidget {
             Text(
               end,
               style: const TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.sceneQuiet,
               ),
@@ -110,7 +110,7 @@ class _BackPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const r = Radius.circular(14);
+    const r = Radius.circular(AppTheme.radiusMD);
     canvas.drawRRect(
       RRect.fromRectAndCorners(Offset.zero & size, topLeft: r, topRight: r),
       Paint()..color = AppTheme.peacock,
@@ -148,8 +148,8 @@ class _LeafPainter extends CustomPainter {
       size.height - 20,
       size.width - 3,
       size.height,
-      bottomLeft: const Radius.circular(9),
-      bottomRight: const Radius.circular(9),
+      bottomLeft: const Radius.circular(AppTheme.radiusSM),
+      bottomRight: const Radius.circular(AppTheme.radiusSM),
     );
     if (!torn) {
       canvas.drawRRect(copy, Paint()..color = BillLeaf._carbon);
@@ -245,7 +245,7 @@ class LeafRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
       child: Row(
         children: [
-          ProductAvatar(look: ProductLook.named(name), size: 38),
+          ProductAvatar(look: ProductLook.named(name), size: 40),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -267,11 +267,11 @@ class LeafRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.35,
                     fontWeight: asks.isEmpty
-                        ? FontWeight.w500
-                        : FontWeight.w700,
+                        ? FontWeight.w400
+                        : FontWeight.w600,
                     color: asks.isEmpty ? KhataPaint.quiet : KhataPaint.cross,
                   ),
                 ),
@@ -285,11 +285,7 @@ class LeafRow extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 amount,
-                style: AppTheme.display(
-                  17,
-                  weight: FontWeight.w700,
-                  color: KhataPaint.pen,
-                ),
+                style: AppTheme.display(17, color: KhataPaint.pen),
               ),
             ),
           ),
@@ -374,7 +370,7 @@ class LeafSum extends StatelessWidget {
     final name = Text(
       label,
       style: strong
-          ? AppTheme.display(18, color: KhataPaint.ink)
+          ? AppTheme.display(17, color: KhataPaint.ink)
           : TextStyle(fontSize: 14, color: ink ?? KhataPaint.quiet),
     );
     final figure = FittedBox(
@@ -383,7 +379,7 @@ class LeafSum extends StatelessWidget {
       child: Text(
         amount,
         style: strong
-            ? AppTheme.display(26, color: ink ?? KhataPaint.pen)
+            ? AppTheme.display(28, color: ink ?? KhataPaint.pen)
             : TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -450,7 +446,7 @@ class PaidStamp extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
           decoration: BoxDecoration(
             border: Border.all(color: ink, width: 2.6),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -458,16 +454,16 @@ class PaidStamp extends StatelessWidget {
               Text(
                 words,
                 textScaler: TextScaler.noScaling,
-                style: AppTheme.display(21, color: ink, height: 1.1),
+                style: AppTheme.display(20, color: ink, height: 1.1),
               ),
               if (line.isNotEmpty)
                 Text(
                   line,
                   textScaler: TextScaler.noScaling,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     height: 1.25,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: ink,
                   ),
                 ),

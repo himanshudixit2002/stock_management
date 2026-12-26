@@ -24,7 +24,7 @@ import '../../widgets/success_overlay.dart';
 import 'widgets/price_sheet.dart' show priceInput;
 
 /// Bulk-creates product SKUs for every combination of attribute axes
-/// (for example Size: S, M, L × Color: Red, Blue) sharing one `itemGroupId`.
+/// (for example Size: S, M, L × Colour: Red, Blue) sharing one `itemGroupId`.
 class VariantGeneratorScreen extends StatefulWidget {
   const VariantGeneratorScreen({super.key});
 
@@ -44,7 +44,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
   int get _lowStockDefault => context.read<SettingsProvider>().lowStockDefault;
   final _attr1KeyCtrl = TextEditingController(text: 'Size');
   final _attr1ValsCtrl = TextEditingController();
-  final _attr2KeyCtrl = TextEditingController(text: 'Color');
+  final _attr2KeyCtrl = TextEditingController(text: 'Colour');
   final _attr2ValsCtrl = TextEditingController();
   String? _selectedCategoryId;
   bool _saving = false;
@@ -108,7 +108,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
   );
 
   Future<void> _generate() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     if (_selectedCategoryId == null) {
       showErrorSnackBar(context, 'Choose what kind of product it is');
       return;
@@ -238,7 +238,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
             children: [
               ProductAvatar(
                 look: ProductLook.named(_baseNameCtrl.text),
-                size: 52,
+                size: 56,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -258,6 +258,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            icon: const Icon(Icons.expand_more_rounded),
             initialValue: categories.any((c) => c.id == _selectedCategoryId)
                 ? _selectedCategoryId
                 : null,
@@ -274,6 +275,18 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
           ResponsiveFormRow(
             stackedSpacing: 12,
             children: [
+              // In the order of Add product.
+              TextFormField(
+                controller: _priceCtrl,
+                decoration: InputDecoration(
+                  labelText: 'You sell at',
+                  prefixText: '${Money.symbolOf(context)} ',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [priceInput],
+              ),
               if (context.watch<AuthProvider>().currentUser?.seesCosts ?? false)
                 TextFormField(
                   controller: _costCtrl,
@@ -287,17 +300,6 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   // "1,200" was saved as 0.
                   inputFormatters: [priceInput],
                 ),
-              TextFormField(
-                controller: _priceCtrl,
-                decoration: InputDecoration(
-                  labelText: 'You sell at',
-                  prefixText: '${Money.symbolOf(context)} ',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [priceInput],
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -307,7 +309,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
               TextFormField(
                 controller: _hsnCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'HSN / SAC (if you know it)',
+                  labelText: 'HSN / SAC (optional)',
                 ),
               ),
               TextFormField(
@@ -359,7 +361,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
               TextFormField(
                 controller: _attr2KeyCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'And what else? (if you want)',
+                  labelText: 'And what else? (optional)',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -410,13 +412,8 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                   button,
                 ],
               )
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  Responsive.horizontalPadding(context),
-                  12,
-                  Responsive.horizontalPadding(context),
-                  32,
-                ),
+            : FormColumn(
+                button: button,
                 children: [
                   about,
                   const SizedBox(height: 14),
@@ -448,7 +445,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                                       ? null
                                       : Icon(
                                           Icons.check_rounded,
-                                          size: 16,
+                                          size: 18,
                                           color: AppTheme.success(context),
                                         ),
                                   label: Text(
@@ -463,8 +460,6 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  button,
                 ],
               ),
       ),
@@ -479,7 +474,7 @@ class _VariantGeneratorScreenState extends State<VariantGeneratorScreen> {
     Set<String> taken,
   ) {
     const most = 10;
-    final quiet = TextStyle(fontSize: 13.5, color: AppTheme.textTer(context));
+    final quiet = TextStyle(fontSize: 14, color: AppTheme.textTer(context));
     return GlassPanel(
       useContentVariant: true,
       padding: const EdgeInsets.all(16),

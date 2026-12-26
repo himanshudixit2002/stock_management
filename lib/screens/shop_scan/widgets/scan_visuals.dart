@@ -242,8 +242,8 @@ class _ShelfPictureState extends State<ShelfPicture>
                 textScaler: TextScaler.noScaling,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -445,7 +445,7 @@ class _DemoPainter extends CustomPainter {
         style: TextStyle(
           fontFamily: AppTheme.fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: colour.withValues(alpha: alpha),
         ),
       ),

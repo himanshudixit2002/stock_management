@@ -115,7 +115,7 @@ class ShelfScene extends StatelessWidget {
     return RepaintBoundary(
       child: Material(
         color: AppTheme.peacock,
-        borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         clipBehavior: Clip.antiAlias,
         child: LayoutBuilder(
           builder: (context, box) => box.maxWidth < 620
@@ -360,7 +360,7 @@ class _ShelfState extends State<_Shelf> {
       fontFamily: AppTheme.fontFamily,
       fontSize: size,
       height: 1.22,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
       color: AppTheme.sceneQuiet,
     );
     final size = roomy ? 13.0 : 12.0;
@@ -393,7 +393,6 @@ class _ShelfState extends State<_Shelf> {
                 textScaler: scaler,
                 style: AppTheme.display(
                   roomy ? 17 : 15,
-                  weight: FontWeight.w700,
                   height: 1.25,
                   color: Colors.white,
                 ),

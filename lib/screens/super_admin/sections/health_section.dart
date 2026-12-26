@@ -268,7 +268,7 @@ class _Summary extends StatelessWidget {
                   ? Icons.priority_high_rounded
                   : Icons.question_mark_rounded,
               color: found > 0 ? AppTheme.warningColor : AppTheme.infoColor,
-              size: 52,
+              size: 56,
             ),
           const SizedBox(width: 14),
           Expanded(

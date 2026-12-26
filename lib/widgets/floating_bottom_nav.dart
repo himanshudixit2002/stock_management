@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../config/motion.dart';
 import '../config/theme.dart';
 import '../providers/product_provider.dart';
-import '../providers/stock_provider.dart';
 import 'floating_nav_padding.dart';
 
 /// Corner radius of the floating bar — full stadium pill to echo the
@@ -33,7 +32,7 @@ class FloatingNavTab {
 /// A floating bottom navigation bar, modelled on Apple's tab bars.
 ///
 /// Rendered as a `Stack` overlay (NOT via `Scaffold.bottomNavigationBar`) so
-/// body content scrolls behind it, with a raised centre "Quick Actions" button.
+/// body content scrolls behind it, with a raised centre "Quick actions" button.
 ///
 /// Three deliberate departures from the previous version, all of them things
 /// Apple's own tab bars do not do:
@@ -67,7 +66,6 @@ class FloatingBottomNav extends StatelessWidget {
   /// render in a test. Left null in the app; supplied by tests.
   final int? outOfStockCount;
   final int? lowStockCount;
-  final int? todayTransactionCount;
 
   /// Nova, in the middle of the bar and a little above it.
   final Widget? center;
@@ -79,7 +77,6 @@ class FloatingBottomNav extends StatelessWidget {
     required this.onTap,
     this.outOfStockCount,
     this.lowStockCount,
-    this.todayTransactionCount,
     this.center,
   });
 
@@ -130,20 +127,6 @@ class FloatingBottomNav extends StatelessWidget {
     final lowStock =
         lowStockCount ??
         context.select<ProductProvider, int>((p) => p.lowStockCount);
-    final todayTxns =
-        todayTransactionCount ??
-        context.select<StockProvider, int>((s) {
-          final now = DateTime.now();
-          return s.allTransactions
-              .where(
-                (t) =>
-                    t.date.year == now.year &&
-                    t.date.month == now.month &&
-                    t.date.day == now.day,
-              )
-              .length;
-        });
-
     final decoration = BoxDecoration(
       color: AppTheme.card(context),
       borderRadius: BorderRadius.circular(_kNavRadius),
@@ -163,7 +146,6 @@ class FloatingBottomNav extends StatelessWidget {
             tab.kind,
             outOfStock: outOfStock,
             lowStock: lowStock,
-            todayTxns: todayTxns,
           ),
           onTap: () {
             HapticFeedback.selectionClick();
@@ -191,44 +173,27 @@ class FloatingBottomNav extends StatelessWidget {
     return RepaintBoundary(child: container);
   }
 
-  /// Live badge for a tab. Products: red out-of-stock count takes priority over
-  /// amber low-stock count. Reports: a small dot when there is activity today.
+  /// How many products ran out or run low, as in the menu of a computer. It was
+  /// only what had run out here, and the same shop had a 1 on the phone and a 4 on
+  /// the computer.
   Widget? _badgeFor(
     BuildContext context,
     FloatingNavTabKind kind, {
     required int outOfStock,
     required int lowStock,
-    required int todayTxns,
   }) {
-    switch (kind) {
-      case FloatingNavTabKind.products:
-        if (outOfStock > 0) {
-          return _CountBadge(
-            count: outOfStock,
-            color: AppTheme.danger(context),
-            textColor: AppTheme.isDark(context)
-                ? AppTheme.bg(context)
-                : Colors.white,
-          );
-        }
-        if (lowStock > 0) {
-          return _CountBadge(
-            count: lowStock,
-            color: AppTheme.warning(context),
-            textColor: AppTheme.onWarning(context),
-          );
-        }
-        return null;
-      case FloatingNavTabKind.reports:
-        if (todayTxns > 0) {
-          return _DotBadge(color: AppTheme.info(context));
-        }
-        return null;
-      case FloatingNavTabKind.ai:
-      case FloatingNavTabKind.home:
-      case FloatingNavTabKind.settings:
-        return null;
+    if (kind != FloatingNavTabKind.products || outOfStock + lowStock == 0) {
+      return null;
     }
+    return _CountBadge(
+      count: outOfStock + lowStock,
+      color: outOfStock > 0
+          ? AppTheme.danger(context)
+          : AppTheme.warning(context),
+      textColor: outOfStock > 0
+          ? (AppTheme.isDark(context) ? AppTheme.bg(context) : Colors.white)
+          : AppTheme.onWarning(context),
+    );
   }
 }
 
@@ -280,7 +245,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
               color: selected
                   ? AppTheme.primary(context)
                   : AppTheme.textTer(context),
-              size: 25,
+              size: 24,
             ),
           ),
         ),
@@ -332,12 +297,13 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                           : const Duration(milliseconds: 180),
                       curve: Curves.easeOut,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 12,
                         height: 1.1,
                         letterSpacing: 0.1,
                         fontWeight: selected
                             ? FontWeight.w600
-                            : FontWeight.w500,
+                            : FontWeight.w400,
                         color: color,
                       ),
                       child: Text(
@@ -379,7 +345,7 @@ class _CountBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         border: Border.all(color: AppTheme.card(context), width: 1.5),
       ),
       alignment: Alignment.center,
@@ -390,29 +356,10 @@ class _CountBadge extends StatelessWidget {
         textScaler: TextScaler.noScaling,
         style: TextStyle(
           color: textColor,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
           height: 1,
         ),
-      ),
-    );
-  }
-}
-
-class _DotBadge extends StatelessWidget {
-  final Color color;
-
-  const _DotBadge({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 10,
-      height: 10,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.card(context), width: 1.5),
       ),
     );
   }

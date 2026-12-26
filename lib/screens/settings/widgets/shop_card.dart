@@ -101,7 +101,7 @@ class ShopCard extends StatelessWidget {
                               : next.ask,
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),

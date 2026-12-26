@@ -135,6 +135,9 @@ class NewBillPageState extends State<NewBillPage> {
   (String, VoidCallback)? saidAction;
   PosSaleOutcome? _made;
 
+  /// How long the bill took, for its end.
+  Duration? _took;
+
   /// What stays of the name slip the bill was made of.
   SlipLeft? _left;
 
@@ -718,6 +721,7 @@ class NewBillPageState extends State<NewBillPage> {
       setState(() {
         saving = false;
         _unsure = false;
+        _took = form.timeSoFar;
         _made = made;
         _left = left;
       });
@@ -847,14 +851,14 @@ class NewBillPageState extends State<NewBillPage> {
           children: [
             FilledButton(
               key: const Key('bill-leave-later'),
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
               onPressed: () => Navigator.pop(sheet, 'later'),
               child: const Text('Finish it later'),
             ),
             OutlinedButton(
               key: const Key('bill-leave-away'),
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 52),
+                minimumSize: const Size(0, 50),
                 foregroundColor: AppTheme.danger(sheet),
               ),
               onPressed: () => Navigator.pop(sheet, 'away'),
@@ -878,6 +882,7 @@ class NewBillPageState extends State<NewBillPage> {
     final before = form;
     form = _empty(kind: before.kind);
     _made = null;
+    _took = null;
     _left = null;
     _unsure = false;
     // Its fields may still be on the screen in this frame.
@@ -896,6 +901,7 @@ class NewBillPageState extends State<NewBillPage> {
       return BillMadeView(
         bill: made.invoice,
         settings: settings,
+        took: _took,
         isWaiting: made.isWaiting,
         wasThere: made.alreadySaved,
         rest: switch (_left) {

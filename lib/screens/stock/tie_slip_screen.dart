@@ -489,7 +489,7 @@ class _TieSlipScreenState extends State<TieSlipScreen> {
       goods: [
         for (final line in _lines.take(6))
           if (_product(line) case final product?)
-            ProductAvatar.of(product, size: 30),
+            ProductAvatar.of(product, size: 32),
       ],
       words: _who == null
           ? 'Tap here and write the name.'
@@ -585,14 +585,14 @@ class _TieSlipScreenState extends State<TieSlipScreen> {
                   icon: Icons.location_on_rounded,
                   picture: const Icon(Icons.location_on_rounded),
                   name: place,
-                  hint: 'Tap to choose',
+                  hint: 'Choose',
                   onTap: _askPlace,
                 ),
               TextField(
                 controller: _note,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  labelText: 'Note, if you like',
+                  labelText: 'Note (optional)',
                   hintText: 'Blue border, blouse size 36',
                 ),
               ),
@@ -632,13 +632,7 @@ class _TieSlipScreenState extends State<TieSlipScreen> {
       icon: Icons.sell_rounded,
       title: 'Keep for someone',
       maxWidth: FormSides.widest,
-      bottomNavigationBar: wide
-          ? null
-          : BottomActionBar(
-              maxWidth: Responsive.formMaxWidth(context),
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: button,
-            ),
+      bottomNavigationBar: wide ? null : BottomActionBar(child: button),
       body: FormSides(
         sideWidth: orderSideWidth(context),
         padding: EdgeInsets.fromLTRB(side, 4, side, 28),

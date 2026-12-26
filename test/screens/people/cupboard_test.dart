@@ -64,7 +64,7 @@ void main() {
           sees ? findsOneWidget : findsNothing,
           reason: '$size',
         );
-        expect(find.text('Save job'), findsOneWidget);
+        expect(find.text('Save'), findsOneWidget);
       }
     }
   });

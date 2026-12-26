@@ -108,7 +108,7 @@ class MetricCard extends StatelessWidget {
     // name. The icon was in a ring of its own, bigger than the number.
     final name = Row(
       children: [
-        Icon(icon, size: 16, color: accent),
+        Icon(icon, size: 18, color: accent),
         const SizedBox(width: 6),
         Expanded(
           child: Text(

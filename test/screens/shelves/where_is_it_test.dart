@@ -4,6 +4,7 @@ import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/screens/shelves/shelf_board.dart';
 import 'package:stock_management/screens/shelves/where_is_it_screen.dart';
 import 'package:stock_management/services/rack_service.dart';
+import 'package:stock_management/utils/desk.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import 'shelves_test_app.dart';
@@ -179,6 +180,31 @@ void main() {
       expect(tester.takeException(), isNull);
       await tap(tester, find.byKey(const Key('not-here')));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  // On a computer the title stood in the middle and the page ran over the whole
+  // window: 788 pixels apart on a big screen.
+  for (final width in [1216.0, 1696.0, 2336.0]) {
+    testWidgets('the page stands under its title at $width', (tester) async {
+      final app = await open();
+      await app.show(
+        tester,
+        page: DeskScope(
+          menu: true,
+          child: WhereIsItScreen(
+            racks: RackService(
+              companyId: ShelvesTestApp.company,
+              firestore: app.db,
+            ),
+          ),
+        ),
+        size: Size(width, 900),
+      );
+      final title = tester.getTopLeft(find.text('Where is it?').first).dx;
+      final field = tester.getRect(find.byKey(const Key('where-field')));
+      expect(field.left, closeTo(title, 1));
+      expect(field.width, lessThan(700));
     });
   }
 }

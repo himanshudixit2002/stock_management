@@ -60,7 +60,6 @@ Future<void> _pump(
             onTap: onTap ?? (_) {},
             outOfStockCount: 3,
             lowStockCount: 7,
-            todayTransactionCount: 0,
             center: center,
           ),
         ),
@@ -105,9 +104,8 @@ void main() {
 
     testWidgets('still carries live badges', (tester) async {
       await _pump(tester);
-      // Out-of-stock takes priority over low-stock on the Products tab.
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text('7'), findsNothing);
+      // What ran out and what runs low, as in the menu of a computer.
+      expect(find.text('10'), findsOneWidget);
     });
 
     for (final brightness in Brightness.values) {
@@ -147,7 +145,6 @@ void main() {
                   onTap: (_) {},
                   outOfStockCount: 3,
                   lowStockCount: 7,
-                  todayTransactionCount: 0,
                 ),
               ),
             ),

@@ -28,6 +28,7 @@ import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../utils/currency.dart';
+import '../../widgets/head_actions.dart';
 
 /// Which bills are shown. "What is left to pay" is the one question of the evening,
 /// and it took three taps before: not paid, part paid, late.
@@ -159,36 +160,41 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       icon: Icons.receipt_long_rounded,
       title: 'Billing',
       actions: [
-        if (canCreate)
-          PopupMenuButton<InvoiceType>(
-            tooltip: 'Another kind of paper',
-            icon: const Icon(Icons.note_add_rounded),
-            // By itself that was only a paper: nothing left the stock, and the shop
-            // still owed for it.
-            onSelected: (type) => type == InvoiceType.debitNote
-                ? chooseWhoseVan(context)
-                : Navigator.pushNamed(
-                    context,
-                    AppRoutes.createInvoice,
-                    arguments: <String, dynamic>{'type': type},
+        HeadActions([
+          if (canCreate)
+            HeadAction(
+              icon: Icons.note_add_rounded,
+              word: 'Other papers',
+              tooltip: 'Another kind of paper',
+              choices: [
+                for (final (type, words) in [
+                  if (_seesBuying) (InvoiceType.purchase, "A supplier's bill"),
+                  (InvoiceType.deliveryChallan, 'A delivery slip'),
+                  (InvoiceType.proforma, 'A bill before the sale'),
+                  if (BackRights.of(context, listen: false).took)
+                    (InvoiceType.debitNote, 'Goods go back to a supplier'),
+                ])
+                  (
+                    words,
+                    // By itself that was only a paper: nothing left the stock, and
+                    // the shop still owed for it.
+                    () => type == InvoiceType.debitNote
+                        ? chooseWhoseVan(context)
+                        : Navigator.pushNamed(
+                            context,
+                            AppRoutes.createInvoice,
+                            arguments: <String, dynamic>{'type': type},
+                          ),
                   ),
-            itemBuilder: (_) => [
-              for (final (type, words) in [
-                if (_seesBuying) (InvoiceType.purchase, "A supplier's bill"),
-                (InvoiceType.deliveryChallan, 'A delivery slip'),
-                (InvoiceType.proforma, 'A bill before the sale'),
-                if (BackRights.of(context, listen: false).took)
-                  (InvoiceType.debitNote, 'Goods go back to a supplier'),
-              ])
-                PopupMenuItem(value: type, child: Text(words)),
-            ],
+              ],
+            ),
+          HeadAction(
+            icon: Icons.bar_chart_rounded,
+            word: 'Report',
+            tooltip: 'Bills and payments',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.billingReports),
           ),
-        IconButton(
-          icon: const Icon(Icons.bar_chart_rounded),
-          tooltip: 'Bills and payments',
-          onPressed: () =>
-              Navigator.pushNamed(context, AppRoutes.billingReports),
-        ),
+        ]),
       ],
       body: Column(
         children: [
@@ -299,6 +305,9 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           : null,
       records: invoices,
       idOf: (invoice) => invoice.id,
+      opensFirst: true,
+      // An unfinished one opens the page to write on.
+      offers: (invoice) => !invoice.isDraft,
       onOpen: (invoice) => _open(context, invoice),
       columns: _columns(sym),
       top: 4,
@@ -420,8 +429,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   /// would ask for, and nobody owes it.
   static double _due(InvoiceModel invoice) => invoice.outstanding;
 
-  /// The letter of a name. Somebody who came in off the street has none, and "J" for
-  /// "Just came in" looked like a customer.
+  /// The letter of a name. Somebody who came in off the street has none, and "W" for
+  /// "Walk-in" looked like a customer.
   static Widget _pictureOf(InvoiceModel bill, {double size = 40}) {
     final name = billNameOf(bill);
     return isWalkIn(bill)
@@ -542,7 +551,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       controller: _searchController,
       style: TextStyle(color: AppTheme.textPri(context)),
       decoration: InputDecoration(
-        hintText: 'Name, phone, number or amount',
+        hintText: 'Name, number or amount',
         prefixIcon: const Icon(Icons.search, size: 20),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -555,7 +564,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
               )
             : null,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
       onChanged: (v) => setState(() => _searchQuery = v.trim()),
     );

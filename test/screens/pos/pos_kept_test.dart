@@ -251,7 +251,7 @@ void main() {
     await tap(tester, find.byKey(const Key('pos-take-slip')));
     expect(find.text('Tied up for Sharma ji, ₹100 given'), findsOneWidget);
     // The tea they had in the hand is the one on the slip.
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('3 pieces'), findsOneWidget);
   });
 
   testWidgets('the tag is scanned: the bundle is on the bill', (tester) async {
@@ -261,7 +261,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('Tied up for Sharma ji'), findsOneWidget);
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('3 pieces'), findsOneWidget);
   });
 
   // On a paper tag stands the number, written by hand.
@@ -273,7 +273,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('Tied up for Sharma ji'), findsOneWidget);
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('3 pieces'), findsOneWidget);
   });
 
   testWidgets('the name typed among the products shows the bundle', (
@@ -294,7 +294,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('pos-bundle-slip1')));
     expect(find.text('Tied up for Sharma ji'), findsOneWidget);
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('3 pieces'), findsOneWidget);
     expect(find.text('Neem Soap'), findsWidgets);
   });
 

@@ -9,7 +9,6 @@ import '../../models/role_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/role_provider.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
@@ -241,7 +240,7 @@ class _JobScreenState extends State<JobScreen> {
                     'closed for them. For somebody who should do less, choose '
                     'another job.',
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             height: 1.5,
             color: AppTheme.textPri(context),
           ),
@@ -294,11 +293,7 @@ class _JobScreenState extends State<JobScreen> {
         ],
         bottomNavigationBar: wide || _isFull || !_isChanged
             ? null
-            : BottomActionBar(
-                maxWidth: Responsive.formMaxWidth(context),
-                minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: save,
-              ),
+            : BottomActionBar(child: save),
         body: FormSides(
           sideWidth: 320,
           main: [...rooms, ...switches],
@@ -358,7 +353,7 @@ class _JobScreenState extends State<JobScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    LetterBlock(name, size: 28),
+                    LetterBlock(name, size: 32),
                     const SizedBox(width: 7),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 220),
@@ -367,7 +362,7 @@ class _JobScreenState extends State<JobScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           color: AppTheme.textPri(context),
                         ),
                       ),
@@ -432,6 +427,7 @@ class _DeleteJobDialogState extends State<_DeleteJobDialog> {
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
+                  icon: const Icon(Icons.expand_more_rounded),
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'New job'),
                   items: [

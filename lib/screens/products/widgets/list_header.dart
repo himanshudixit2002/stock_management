@@ -99,26 +99,23 @@ class _Tile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+          padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 17, color: color),
+                  Icon(icon, size: 18, color: color),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       '$count',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTheme.displayFamily,
-                        fontSize: 20,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: AppTheme.tabular,
+                      style: AppTheme.display(
+                        20,
                         color: AppTheme.textPri(context),
+                        height: 1.15,
                       ),
                     ),
                   ),
@@ -130,8 +127,8 @@ class _Tile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -150,9 +147,14 @@ class TidyCard extends StatelessWidget {
     required this.tidy,
     required this.onStart,
     required this.onHide,
+    this.slim = false,
   });
 
   final ProductTidy tidy;
+
+  /// One line, for a phone. There the head took half of the screen before the
+  /// first product.
+  final bool slim;
   final VoidCallback onStart;
   final VoidCallback onHide;
 
@@ -188,11 +190,18 @@ class TidyCard extends StatelessWidget {
     child: InkWell(
       onTap: onStart,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
+        padding: EdgeInsets.fromLTRB(12, slim ? 0 : 10, 0, slim ? 0 : 10),
         child: Row(
           children: [
-            ProgressRing(percent: tidy.percent, size: 46),
-            const SizedBox(width: 12),
+            if (slim)
+              Icon(
+                Icons.build_circle_rounded,
+                size: 24,
+                color: AppTheme.warning(context),
+              )
+            else
+              ProgressRing(percent: tidy.percent, size: 46),
+            SizedBox(width: slim ? 10 : 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,26 +211,34 @@ class TidyCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: slim ? 14 : 15,
                       height: 1.25,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    tidy.first == TidyKind.oldPacksGone
-                        ? 'Does the new price begin now?'
-                        : 'Fix them one by one',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryText(context),
+                  if (!slim) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      tidy.first == TidyKind.oldPacksGone
+                          ? 'Does the new price begin now?'
+                          : 'Fix them one by one',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.primaryText(context),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
+            if (slim)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppTheme.iconMute(context),
+              ),
             IconButton(
               tooltip: 'Not now',
               onPressed: onHide,

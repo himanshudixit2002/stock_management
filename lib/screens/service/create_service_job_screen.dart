@@ -96,7 +96,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
             value: c.id,
             label: c.name,
             subtitle: c.phone,
-            leading: LetterBlock(c.name, size: 36),
+            leading: LetterBlock(c.name, size: 40),
           ),
       ],
     );
@@ -132,7 +132,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
             subtitle: serial.productName,
             leading: ProductAvatar(
               look: ProductLook.named(serial.productName),
-              size: 36,
+              size: 40,
             ),
           ),
       ],
@@ -229,7 +229,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageServiceJobs,
-      featureName: 'Service Jobs',
+      featureName: 'Repairs',
       child: Builder(builder: _buildContent),
     );
   }
@@ -263,15 +263,15 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     final product = EntityPickerField(
       label: 'Product',
       icon: Icons.inventory_2_rounded,
-      leading: ProductAvatar(look: ProductLook.named(_productName), size: 36),
+      leading: ProductAvatar(look: ProductLook.named(_productName), size: 40),
       value: _productName.isEmpty ? null : _productName,
-      placeholder: 'What is being repaired?',
+      placeholder: 'What is broken?',
       onTap: _pickProduct,
     );
     final customer = EntityPickerField(
       label: 'Customer',
       icon: Icons.person_rounded,
-      leading: LetterBlock(_customerName, size: 36),
+      leading: LetterBlock(_customerName, size: 40),
       value: _customerName.isEmpty ? null : _customerName,
       placeholder: 'Whose is it?',
       detail: _customerPhone.isEmpty ? null : _customerPhone,
@@ -307,7 +307,7 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
     );
     final save = [
       ShimmerButton(
-        label: busy ? 'Saving…' : 'Save repair',
+        label: busy ? 'Saving…' : 'Save',
         icon: busy ? null : Icons.check_rounded,
         onPressed: busy ? null : _save,
       ),
@@ -361,49 +361,35 @@ class _CreateServiceJobScreenState extends State<CreateServiceJobScreen> {
                   ),
                 ],
               )
-            : Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Responsive.formMaxWidth(context),
+            : FormColumn(
+                button: save.first,
+                children: [
+                  FormSection(
+                    title: 'What came in',
+                    icon: Icons.move_to_inbox_rounded,
+                    index: 0,
+                    children: [serial, product, customer],
                   ),
-                  // Not a ListView: with the keyboard up that lets go of "What
-                  // is wrong", and an empty one would no longer be noticed when
-                  // saving.
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        FormSection(
-                          title: 'What came in',
-                          icon: Icons.move_to_inbox_rounded,
-                          index: 0,
-                          children: [serial, product, customer],
-                        ),
-                        FormSection(
-                          title: 'What is wrong',
-                          icon: Icons.report_problem_rounded,
-                          index: 1,
-                          children: [fault, ready],
-                        ),
-                        FormSection(
-                          title: 'For your shop',
-                          icon: Icons.handyman_rounded,
-                          index: 2,
-                          children: [
-                            ResponsiveFormRow(
-                              stackedSpacing: 12,
-                              children: [number, technician],
-                            ),
-                            notes,
-                          ],
-                        ),
-                        ...save,
-                      ],
-                    ),
+                  FormSection(
+                    title: 'What is wrong',
+                    icon: Icons.report_problem_rounded,
+                    index: 1,
+                    children: [fault, ready],
                   ),
-                ),
+                  FormSection(
+                    title: 'For your shop',
+                    icon: Icons.handyman_rounded,
+                    index: 2,
+                    children: [
+                      ResponsiveFormRow(
+                        stackedSpacing: 12,
+                        children: [number, technician],
+                      ),
+                      notes,
+                    ],
+                  ),
+                  ...save.skip(2),
+                ],
               ),
       ),
     );

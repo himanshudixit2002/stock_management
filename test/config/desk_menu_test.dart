@@ -31,6 +31,22 @@ void main() {
     expect(DeskMenu.elsewhere.intersection(inGroups.toSet()), isEmpty);
   });
 
+  test('a feature is under the same name on every page', () {
+    for (final (id, title, icon, ids) in DeskMenu.groupIds) {
+      final category = FeatureCategory.values.byName(id);
+      final meta = FeatureMap.categoryMeta[category]!;
+      expect((meta.title, meta.icon), (title, icon));
+      for (final feature in ids) {
+        if (FeatureMap.getById(feature) case final entry?) {
+          expect(entry.category, category, reason: feature);
+        }
+      }
+    }
+    for (final id in DeskMenu.elsewhere) {
+      expect(FeatureMap.getById(id)!.category, FeatureCategory.more);
+    }
+  });
+
   test('every name in a group stands for something', () {
     const own = {'products', 'reports', 'suppliers'};
     for (final id in inGroups) {

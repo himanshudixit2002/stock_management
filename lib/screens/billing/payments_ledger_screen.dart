@@ -465,7 +465,7 @@ class _PaymentsLedgerScreenState extends State<PaymentsLedgerScreen> {
           by: (line) => line.name.toLowerCase(),
           cell: (context, line) => NameCell(
             line.name,
-            picture: LetterBlock(line.name, size: 36),
+            picture: LetterBlock(line.name, size: 40),
             line: [
               if (!Records.roomFor(context, 700)) line.whatFor(symbol),
               if (!Records.roomFor(context, 860)) line.ways,
@@ -615,7 +615,7 @@ class _PaymentRow extends StatelessWidget {
                         Text(
                           what,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.35,
                             color: AppTheme.textSec(context),
                           ),
@@ -625,11 +625,10 @@ class _PaymentRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   RowAmount(
-                    '${line.isIn ? '+' : '-'} '
+                    '${line.isIn ? '+' : '−'}'
                     '${exactMoney(symbol, line.amount.abs())}',
                     style: AppTheme.display(
                       15,
-                      weight: FontWeight.w700,
                       color: line.isIn
                           ? AppTheme.success(context)
                           : AppTheme.warning(context),

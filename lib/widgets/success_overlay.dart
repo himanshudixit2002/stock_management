@@ -180,7 +180,7 @@ class _SuccessOverlayWidgetState extends State<_SuccessOverlayWidget>
                 ),
                 decoration: BoxDecoration(
                   color: AppTheme.surface(context),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusLG),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.1),

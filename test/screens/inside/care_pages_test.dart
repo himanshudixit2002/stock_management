@@ -125,7 +125,7 @@ final _pages = <(Widget, String, void Function(CareShop)?)>[
       take('', items: const []),
     ]),
   ),
-  (const CreateStockTakeScreen(), '3 items to count', null),
+  (const CreateStockTakeScreen(), '3 things to count', null),
   (
     StockTakeCountScreen(stockTake: take(longName, items: _items)),
     'Save what I counted',
@@ -145,7 +145,7 @@ final _pages = <(Widget, String, void Function(CareShop)?)>[
   ),
   (
     const WarehouseZonesScreen(),
-    '2 zones',
+    '2 racks',
     (shop) => shop.store.sendZones([
       zone('Front Shelf', about: 'What people see first.'),
       zone(longName, bin: 'W-A-01-0001', about: longPlace, holds: 2345678),
@@ -367,12 +367,12 @@ void main() {
       await shop.pump(tester, const WarehouseZonesScreen());
       expect(shop.store.zonesAsked, 1, reason: 'the page asks for its list');
       expect(find.byType(ShimmerLoading), findsOneWidget);
-      expect(find.text('No zones yet'), findsNothing);
+      expect(find.text('No racks yet'), findsNothing);
 
       shop.store.breakZones();
       await _settle(tester);
-      expect(find.text('The zones did not load'), findsOneWidget);
-      expect(find.text('Could not load the zones.'), findsOneWidget);
+      expect(find.text('The racks did not load'), findsOneWidget);
+      expect(find.text('Could not load the racks.'), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
       await _settle(tester);
@@ -382,7 +382,7 @@ void main() {
       expect(find.text('Front Shelf'), findsOneWidget);
       expect(find.text('60% full, room for 80 more'), findsOneWidget);
       expect(
-        find.text('120 of 200 pieces. 2 zones in 1 location.'),
+        find.text('120 of 200 pieces. 2 racks in 1 place.'),
         findsOneWidget,
       );
     });
@@ -394,20 +394,20 @@ void main() {
       await shop.pump(tester, const WarehouseZonesScreen());
       shop.store.sendZones([]);
       await _settle(tester);
-      final save = find.widgetWithText(ShimmerButton, 'Add zone').last;
+      final save = find.widgetWithText(ShimmerButton, 'New rack').last;
       Future<void> rackA() async {
-        await tester.tap(find.text('Add zone'));
+        await tester.tap(find.text('New rack'));
         await tester.pumpAndSettle();
         await tester.tap(save);
         await _settle(tester);
-        expect(_seen('Select a location'), findsOneWidget);
-        expect(_seen('Enter zone name'), findsOneWidget);
-        await tester.tap(find.text('Tap to choose'));
+        expect(_seen('Choose a place'), findsOneWidget);
+        expect(_seen('Write the name of the rack'), findsOneWidget);
+        await tester.tap(find.text('Choose'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Main Store').last);
         await tester.pumpAndSettle();
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Zone name *'),
+          find.widgetWithText(TextFormField, 'Name of the rack'),
           'Rack A',
         );
         await tester.tap(save);
@@ -416,11 +416,11 @@ void main() {
 
       shop.store.refuses = StateError('no');
       await rackA();
-      expect(_seen('Could not add the zone.'), findsOneWidget);
+      expect(_seen('Could not add the rack.'), findsOneWidget);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      expect(find.text('The zones did not load'), findsNothing);
-      expect(find.text('No zones yet'), findsOneWidget);
+      expect(find.text('The racks did not load'), findsNothing);
+      expect(find.text('No racks yet'), findsOneWidget);
 
       shop.store.refuses = null;
       await rackA();
@@ -428,7 +428,7 @@ void main() {
       expect(shop.store.savedZones.single.locationName, 'Main Store');
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Select a location'), findsNothing, reason: 'closed');
+      expect(find.text('Choose a place'), findsNothing, reason: 'closed');
     });
 
     testWidgets('deleting asks first, and tells when it did not work', (
@@ -452,7 +452,7 @@ void main() {
 
       shop.store.refuses = StateError('no');
       await delete();
-      expect(_seen('Could not delete the zone.'), findsOneWidget);
+      expect(_seen('Could not delete the rack.'), findsOneWidget);
       expect(find.text('Front Shelf'), findsOneWidget);
       shop.store.refuses = null;
       await delete();
@@ -517,7 +517,7 @@ void main() {
         ];
       }
 
-      expect(await under('Expired'), ['-3', '-1', '0', 'marked']);
+      expect(await under('Expired'), ['0', '-1', '-3', 'marked']);
       expect(find.text('Expired').evaluate().length, 1 + 4);
       expect(await under('Expires soon'), ['1', '5', '6', '30']);
       expect(find.text('Expires soon').evaluate().length, 1 + 4);
@@ -550,14 +550,14 @@ void main() {
         size: const Size(390, 1200),
       );
       Finder field(String label) => find.widgetWithText(TextFormField, label);
-      final save = find.text('Save batch');
+      final save = find.text('Save');
 
       await tester.tap(save);
       await _settle(tester);
       expect(find.text('Required'), findsNWidgets(2));
 
-      await tester.enterText(field('Batch number *'), 'SP-2406');
-      await tester.enterText(field('Quantity *'), '15');
+      await tester.enterText(field('Batch number'), 'SP-2406');
+      await tester.enterText(field('Quantity'), '15');
       await tester.tap(save);
       await _settle(tester);
       expect(_seen('Choose the product first.'), findsOneWidget);
@@ -567,7 +567,7 @@ void main() {
       await tester.tap(find.text('Salted Peanuts 200g'));
       await _settle(tester);
       expect(find.text('24 pcs in stock'), findsOneWidget);
-      await tester.tap(find.text('Expiry date *'));
+      await tester.tap(find.text('Expiry date'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
@@ -620,11 +620,11 @@ void main() {
         ];
       await shop.pump(tester, const CreateStockTakeScreen());
       // The first place is chosen already, and gives the count its name.
-      expect(find.text('1 item to count'), findsOneWidget);
+      expect(find.text('1 thing to count'), findsOneWidget);
       expect(find.textContaining('Main Store, '), findsOneWidget);
       await tester.tap(find.text('$longPlace 2'));
       await tester.pumpAndSettle();
-      expect(find.text('2 items to count'), findsOneWidget);
+      expect(find.text('2 things to count'), findsOneWidget);
       expect(find.textContaining('$longPlace, '), findsOneWidget);
       await tester.tap(find.text('Main Store 1'));
       await tester.pumpAndSettle();
@@ -648,7 +648,7 @@ void main() {
           product('mixer', 'Mixer Grinder 500W', at: {}, kind: 'Kitchen'),
         ];
       await shop.pump(tester, const CreateStockTakeScreen());
-      expect(find.text('2 items to count'), findsOneWidget);
+      expect(find.text('2 things to count'), findsOneWidget);
       // A name of their own stays, whatever is chosen after it.
       await tester.tap(find.text('Kitchen 1'));
       await tester.pumpAndSettle();
@@ -958,12 +958,12 @@ void main() {
     ) async {
       final shop = CareShop()..serials = [serial('MG5-26-0118')];
       await shop.pump(tester, const SerialRegisterScreen());
-      await tester.tap(find.text('Add units'));
+      await tester.tap(find.text('Add serial numbers'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'A1\na1, B2');
       await tester.pumpAndSettle();
       expect(find.text('2 different numbers ready'), findsOneWidget);
-      await tester.tap(find.text('Add 2 units'));
+      await tester.tap(find.text('Add 2 serial numbers'));
       await _settle(tester);
       expect(_seen('Choose a product first.'), findsOneWidget);
       expect(shop.serialList.saved, isEmpty);
@@ -973,13 +973,13 @@ void main() {
       await tester.tap(find.text('Mixer Grinder 500W').last);
       await tester.pumpAndSettle();
       expect(find.text('Choose a product first.'), findsNothing);
-      await tester.tap(find.text('Add 2 units'));
+      await tester.tap(find.text('Add 2 serial numbers'));
       await tester.pumpAndSettle();
       expect(
         [for (final s in shop.serialList.saved) (s.serialNumber, s.productId)],
         [('A1', 'mixer'), ('B2', 'mixer')],
       );
-      expect(_seen('2 units added.'), findsOneWidget);
+      expect(_seen('2 pieces added.'), findsOneWidget);
     });
 
     testWidgets('open, and are marked with a note', (tester) async {
@@ -1029,10 +1029,11 @@ void main() {
       await _settle(tester);
       // The mixer and the gift box; there are enough peanuts.
       expect(find.text('Print 2 labels'), findsOneWidget);
-      await tester.tap(find.byTooltip('One more').first);
+      await tester.tap(find.byTooltip(RegExp('^One more ')).first);
       await _settle(tester);
       expect(find.text('3 labels on 1 page'), findsOneWidget);
-      await tester.tap(find.byTooltip('One fewer').last);
+      // The last label of a product: the minus is a bin.
+      await tester.tap(find.byTooltip(RegExp('^Remove ')).last);
       await _settle(tester);
       expect(find.text(longName), findsNothing);
       expect(find.text('Print 2 labels'), findsOneWidget);

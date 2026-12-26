@@ -12,6 +12,7 @@ import 'package:stock_management/screens/products/widgets/quick_stock_sheet.dart
 import 'package:stock_management/widgets/barcode_view.dart';
 
 import '../../helpers/firebase_test_setup.dart';
+import 'package:stock_management/widgets/animations.dart';
 import 'product_test_app.dart';
 
 ProductModel _of(ProductTestApp app, String id) =>
@@ -92,7 +93,7 @@ void main() {
     testWidgets('what is kept aside cannot be taken', (tester) async {
       await _sheet(tester, 'held', mode: QuickStockMode.went);
       expect(
-        tester.widget<FilledButton>(_field('quick-stock-save')).onPressed,
+        tester.widget<ShimmerButton>(_field('quick-stock-save')).onPressed,
         isNull,
       );
     });

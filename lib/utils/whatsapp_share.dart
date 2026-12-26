@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,6 +8,8 @@ import '../models/purchase_order_model.dart';
 import '../models/quotation_model.dart';
 import 'bill_foot.dart';
 import 'currency.dart';
+import 'date_formats.dart';
+import 'paper_code.dart';
 import 'upi_payment_helper.dart';
 
 /// English or Hinglish copy for a WhatsApp share.
@@ -20,7 +21,7 @@ enum WhatsAppShareLanguage { english, hinglish }
 class WhatsAppShare {
   WhatsAppShare._();
 
-  static final _dateFmt = DateFormat('dd MMM yyyy');
+  static final _dateFmt = AppDates.day;
   static final _nonDigits = RegExp(r'\D');
 
   static const String englishFooter =
@@ -94,11 +95,8 @@ class WhatsAppShare {
     required String message,
   }) => buildUri(phone: phone, message: message).toString();
 
-  static String purchaseOrderNumber(PurchaseOrderModel order) {
-    final id = order.id;
-    final short = id.length >= 6 ? id.substring(0, 6) : id;
-    return 'PO-${short.toUpperCase()}';
-  }
+  static String purchaseOrderNumber(PurchaseOrderModel order) =>
+      paperCode('PO', order.id, order.number);
 
   static String _keyItems(Iterable<String> labels, {int max = 3}) {
     final items = labels.where((s) => s.trim().isNotEmpty).toList();

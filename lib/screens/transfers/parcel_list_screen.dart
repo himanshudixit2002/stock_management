@@ -175,6 +175,7 @@ class _ParcelListScreenState extends State<ParcelListScreen> {
                     records: shown,
                     columns: _columns,
                     idOf: (p) => p.id,
+                    opensFirst: true,
                     onOpen: _open,
                     top: 4,
                     groupOf: _only == null ? (p) => p.statusLabel : null,

@@ -177,10 +177,9 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+          ShimmerButton.inDialog(
+            label: 'Make new',
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Make new'),
           ),
         ],
       ),
@@ -519,7 +518,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final code = permanentCode?.trim();
     final hasCode = code != null && code.isNotEmpty;
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -536,7 +535,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             children: [
               Row(
                 children: [
-                  LetterBlock(name, size: 48),
+                  LetterBlock(name, size: 56),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -549,7 +548,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                           style: TextStyle(
                             fontSize: 17,
                             height: 1.25,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -617,7 +616,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
                             Text(
                               code,
                               style: AppTheme.display(
-                                22,
+                                20,
                                 height: 1.25,
                                 color: AppTheme.textPri(context),
                               ).copyWith(letterSpacing: 2),
@@ -711,11 +710,7 @@ class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-          onPressed: _submit,
-          child: const Text('Open'),
-        ),
+        ShimmerButton.inDialog(label: 'Open', onPressed: _submit),
       ],
     );
   }
@@ -757,7 +752,7 @@ class _JoinCompanyDialogState extends State<_JoinCompanyDialog> {
             'Ask the owner of that shop for a code. It has 6 letters and '
             'numbers.',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               color: AppTheme.textSec(context),
             ),
@@ -784,11 +779,7 @@ class _JoinCompanyDialogState extends State<_JoinCompanyDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-          onPressed: _submit,
-          child: const Text('Join'),
-        ),
+        ShimmerButton.inDialog(label: 'Join', onPressed: _submit),
       ],
     );
   }

@@ -84,7 +84,7 @@ class BillPaper extends StatelessWidget {
                     ? 'All of it $went back'
                     : '$back ${item.unit} $went back',
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: KhataPaint.cross,
                 ),
@@ -142,7 +142,7 @@ class BillPaper extends StatelessWidget {
                     child: Text(
                       fact,
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.35,
                         color: KhataPaint.quiet,
                       ),
@@ -164,7 +164,7 @@ class BillPaper extends StatelessWidget {
                       bill.invoiceNumber,
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: KhataPaint.ink,
                       ),
                     ),
@@ -173,7 +173,7 @@ class BillPaper extends StatelessWidget {
                   AppDates.day.format(bill.invoiceDate),
                   textAlign: TextAlign.end,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.35,
                     color: KhataPaint.quiet,
                   ),
@@ -183,7 +183,7 @@ class BillPaper extends StatelessWidget {
                     'until ${AppDates.shortDay.format(until)}',
                     textAlign: TextAlign.end,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.35,
                       fontWeight: FontWeight.w600,
                       color: KhataPaint.ink,
@@ -219,7 +219,7 @@ class BillPaper extends StatelessWidget {
             child: Text(
               _money(bill.grandTotal),
               style: AppTheme.display(
-                32,
+                28,
                 color: bill.isCancelled ? KhataPaint.quiet : KhataPaint.pen,
               ),
             ),
@@ -317,13 +317,13 @@ class BillPaper extends StatelessWidget {
       if (bill.totalDiscount > 0 || bill.totalTax > 0)
         LeafSum(label: 'Goods', amount: _money(bill.subtotal)),
       if (bill.invoiceDiscount > 0 && lines > 0.005) ...[
-        LeafSum(label: 'Off on the goods', amount: '- ${_money(lines)}'),
+        LeafSum(label: 'Off on the goods', amount: '−${_money(lines)}'),
         LeafSum(
           label: 'Off on the bill',
-          amount: '- ${_money(bill.invoiceDiscount)}',
+          amount: '−${_money(bill.invoiceDiscount)}',
         ),
       ] else if (bill.totalDiscount > 0)
-        LeafSum(label: 'Off', amount: '- ${_money(bill.totalDiscount)}'),
+        LeafSum(label: 'Off', amount: '−${_money(bill.totalDiscount)}'),
       if (bill.totalTax > 0)
         for (final (label, amount) in [
           if (bill.igstTotal > 0)
@@ -342,7 +342,7 @@ class BillPaper extends StatelessWidget {
         LeafSum(
           label: 'To the full rupee',
           amount:
-              '${bill.roundOff > 0 ? '+' : '-'} ${_money(bill.roundOff.abs())}',
+              '${bill.roundOff > 0 ? '+' : '−'}${_money(bill.roundOff.abs())}',
         ),
       LeafSum(label: 'Total', amount: _money(bill.grandTotal), strong: true),
     ];
@@ -364,11 +364,11 @@ class BillPaper extends StatelessWidget {
         if (other >= 0.01)
           LeafSum(
             label: 'Taken off',
-            amount: '- ${_money(other)}',
+            amount: '−${_money(other)}',
             ink: KhataPaint.cross,
           ),
         if (bill.letGoAmount > 0)
-          LeafSum(label: 'Let go', amount: '- ${_money(bill.letGoAmount)}'),
+          LeafSum(label: 'Let go', amount: '−${_money(bill.letGoAmount)}'),
         if (!bill.isCancelled && bill.outstanding > 0) ...[
           const SizedBox(height: 4),
           LeafSum(
@@ -440,7 +440,7 @@ class BillPaper extends StatelessWidget {
               '${paperTitleOf(note)}, '
               '${AppDates.shortDay.format(note.invoiceDate)}, '
               '${note.invoiceNumber}',
-          amount: '- ${_money(note.grandTotal)}',
+          amount: '−${_money(note.grandTotal)}',
           ink: KhataPaint.cross,
         ),
         if (paid != null)
@@ -477,7 +477,7 @@ class BillPaper extends StatelessWidget {
             if (bill.collectedBy.isNotEmpty) 'Taken by ${bill.collectedBy}',
           ].join('. '),
           style: const TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
             color: KhataPaint.quiet,
           ),

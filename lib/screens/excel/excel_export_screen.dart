@@ -29,6 +29,7 @@ import '../../utils/stock_places.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/khata/khata_data.dart';
 import '../../widgets/page_scaffold.dart';
@@ -384,7 +385,7 @@ class _TakeOutState extends State<_TakeOut> {
       note: 'As a file, to change it in Excel, to print it, or for your CA.',
     );
     return PageScaffold(
-      maxWidth: _deskWidth,
+      maxWidth: PageWidths.form,
       appBar: AppBar(
         title: const AppBarTitleRow(
           icon: Icons.file_download_rounded,
@@ -394,7 +395,7 @@ class _TakeOutState extends State<_TakeOut> {
       ),
       body: wide
           ? FormSides(
-              maxWidth: _deskWidth,
+              maxWidth: PageWidths.form,
               main: [question, const SizedBox(height: 16), list],
               side: [
                 Text(
@@ -417,28 +418,14 @@ class _TakeOutState extends State<_TakeOut> {
               ],
               side: const [],
             ),
-      bottomNavigationBar: wide
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  Responsive.horizontalPadding(context),
-                  10,
-                  Responsive.horizontalPadding(context),
-                  12,
-                ),
-                child: _buttons(),
-              ),
-            ),
+      bottomNavigationBar: wide ? null : BottomActionBar(child: _buttons()),
     );
   }
-
-  static const double _deskWidth = 1040;
 
   Widget _quiet(String words) => Text(
     words,
     style: TextStyle(
-      fontSize: 15.5,
+      fontSize: 15,
       height: 1.45,
       color: AppTheme.textSec(context),
     ),
@@ -513,8 +500,7 @@ class _TakeOutState extends State<_TakeOut> {
                       _monthName(_month),
                       textAlign: TextAlign.center,
                       style: AppTheme.display(
-                        18,
-                        weight: FontWeight.w700,
+                        17,
                         color: AppTheme.textPri(context),
                       ),
                     ),
@@ -526,7 +512,7 @@ class _TakeOutState extends State<_TakeOut> {
                           _ => '$bills bills',
                         },
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           color: AppTheme.textSec(context),
                         ),
                       ),
@@ -686,14 +672,14 @@ class _YellowColumn extends StatelessWidget {
           style: const TextStyle(
             fontSize: 12,
             color: Colors.white,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
     );
     return ExcludeSemantics(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         child: Table(
           columnWidths: const {
             0: FlexColumnWidth(2.3),
@@ -730,7 +716,7 @@ class _YellowColumn extends StatelessWidget {
                     child: i == 1
                         ? const Icon(
                             Icons.edit_rounded,
-                            size: 16,
+                            size: 18,
                             color: Color(0xFFB45309),
                           )
                         : null,

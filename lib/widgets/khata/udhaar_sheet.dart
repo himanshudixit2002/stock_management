@@ -92,7 +92,7 @@ class _UdhaarSheetState extends State<_UdhaarSheet> {
         .defaultPaymentTermDays;
     TextStyle head() => TextStyle(
       fontSize: 14,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
       color: AppTheme.textPri(context),
     );
     void choose({int days = 0, int payDay = 0}) {

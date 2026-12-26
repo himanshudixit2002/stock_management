@@ -79,6 +79,28 @@ RoundTurn turnOf(KhataModel? khata, {DateTime? now}) {
       : RoundTurn.ask;
 }
 
+/// What customers paid on [day] for old bills, by the slips of the shop.
+double cameInOn(DateTime day, Iterable<ReceiptModel> slips) => fromPaise(
+  slips
+      .where(
+        (r) =>
+            r.stands &&
+            r.side == KhataSide.customer &&
+            r.kind == ReceiptKind.taken &&
+            AppDates.daysUntil(r.date, now: day) == 0,
+      )
+      .fold(0, (sum, r) => sum + toPaise(r.amount)),
+);
+
+/// "₹5,033 came in today. 6 more to ask.": said when money was taken. The next one
+/// is easier to ask when the last one paid.
+String cameInWords(String amount, int toAsk) =>
+    '$amount came in today. ${switch (toAsk) {
+      0 => 'Nobody else is left to ask.',
+      1 => '1 more to ask.',
+      final n => '$n more to ask.',
+    }}';
+
 /// How long money has been out.
 enum DebtAge {
   month('Up to 1 month'),

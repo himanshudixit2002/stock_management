@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/paper_code.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/place_names.dart';
 
@@ -143,6 +144,10 @@ class POItem {
 
 class PurchaseOrderModel {
   final String id;
+
+  /// Which one it is, counted by the shop: 8 is `SO-0008`. 0 for a paper from
+  /// before they were counted. See `paperCode`.
+  final int number;
   final String vendorId;
   final String vendorName;
   final POStatus status;
@@ -176,6 +181,7 @@ class PurchaseOrderModel {
 
   PurchaseOrderModel({
     required this.id,
+    this.number = 0,
     required this.vendorId,
     this.vendorName = '',
     this.status = POStatus.draft,
@@ -237,6 +243,7 @@ class PurchaseOrderModel {
     final items = safeMaps(map['items']).map(POItem.fromMap).toList();
     return PurchaseOrderModel(
       id: docId,
+      number: PaperNumbers.see(docId, map['number']),
       vendorId: safeString(map['vendorId']),
       vendorName: safeString(map['vendorName']),
       status: _statusFromString(safeString(map['status'], 'draft')),
@@ -263,6 +270,7 @@ class PurchaseOrderModel {
   }
 
   Map<String, dynamic> toMap() => {
+    if (number > 0) 'number': number,
     'vendorId': vendorId,
     'vendorName': vendorName,
     'status': _statusToString(status),
@@ -284,6 +292,7 @@ class PurchaseOrderModel {
 
   PurchaseOrderModel copyWith({
     String? id,
+    int? number,
     String? vendorId,
     String? vendorName,
     POStatus? status,
@@ -305,6 +314,7 @@ class PurchaseOrderModel {
   }) {
     return PurchaseOrderModel(
       id: id ?? this.id,
+      number: number ?? this.number,
       vendorId: vendorId ?? this.vendorId,
       vendorName: vendorName ?? this.vendorName,
       status: status ?? this.status,

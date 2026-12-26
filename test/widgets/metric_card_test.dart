@@ -40,8 +40,8 @@ void main() {
   });
 
   testWidgets('preserves negative values and whole integers', (tester) async {
-    await pumpMetric(tester, '-₹42');
-    expect(find.text('-₹42'), findsOneWidget);
+    await pumpMetric(tester, '−₹42');
+    expect(find.text('−₹42'), findsOneWidget);
   });
 
   testWidgets('preserves Indian comma grouping and leaves non-metrics intact', (
@@ -66,7 +66,7 @@ void main() {
                 ),
                 MetricCard(
                   label: 'Loss',
-                  value: '-₹1,234.50',
+                  value: '−₹1,234.50',
                   icon: Icons.payments_rounded,
                 ),
                 MetricCard(
@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₹1,23,456.50'), findsOneWidget);
     expect(find.text('₹1,23,45,678.50'), findsOneWidget);
-    expect(find.text('-₹1,234.50'), findsOneWidget);
+    expect(find.text('−₹1,234.50'), findsOneWidget);
     expect(find.text('SKU-42'), findsOneWidget);
     expect(find.text('0042'), findsOneWidget);
     expect(find.text('2026-04-01'), findsOneWidget);

@@ -197,7 +197,7 @@ class _PriceField extends StatelessWidget {
             line.pricePer(box: !line.perBox);
             form.changed();
           },
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppTheme.radiusXS),
           child: Tooltip(
             message: line.perBox
                 ? 'Write the price of a single one'
@@ -213,7 +213,7 @@ class _PriceField extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.primaryText(context),
                       ),
@@ -221,7 +221,7 @@ class _PriceField extends StatelessWidget {
                   ),
                   Icon(
                     Icons.swap_vert_rounded,
-                    size: 14,
+                    size: 18,
                     color: AppTheme.primaryText(context),
                   ),
                 ],
@@ -272,7 +272,7 @@ class BillShortNote extends StatelessWidget {
           Text(
             short.words(line.wordsOf, severalPlaces: severalPlaces),
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.35,
               fontWeight: FontWeight.w600,
               color: color,
@@ -281,7 +281,7 @@ class BillShortNote extends StatelessWidget {
           for (final fix in short.fixes)
             OutlinedButton(
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 foregroundColor: onPaper ? AppTheme.primaryColor : null,
                 side: onPaper

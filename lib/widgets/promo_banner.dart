@@ -86,13 +86,13 @@ class _FullBanner extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   color: AppTheme.onGradient.withValues(alpha: 0.20),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   promo.isFull ? Icons.verified_rounded : Icons.sell_rounded,
                   color: AppTheme.onGradient,
-                  size: 17,
+                  size: 18,
                 ),
               ),
               const SizedBox(width: 10),
@@ -103,7 +103,7 @@ class _FullBanner extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: AppTheme.onGradient,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -141,8 +141,8 @@ class _FullBanner extends StatelessWidget {
               '  ·  ${promo.remaining} left',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppTheme.onGradientMuted,
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
               ),
             ),
           ],
@@ -173,7 +173,7 @@ class _CompactBanner extends StatelessWidget {
         children: [
           Icon(
             Icons.sell_rounded,
-            size: 17,
+            size: 18,
             color: AppTheme.isDark(context)
                 ? AppTheme.marigold
                 : AppTheme.warning(context),
@@ -185,7 +185,7 @@ class _CompactBanner extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 fontSize: 13,
                 color: AppTheme.textPri(context),
               ),

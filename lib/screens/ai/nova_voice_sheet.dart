@@ -16,6 +16,7 @@ import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 import '../../services/rag_api_service.dart';
 import '../../services/voice/voice_piece.dart';
+import '../../widgets/animations.dart';
 import 'actions/nova_action_launcher.dart';
 import 'actions/nova_actions.dart';
 import 'actions/nova_open.dart';
@@ -857,7 +858,7 @@ class _NovaVoiceSheetState extends State<NovaVoiceSheet> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -1188,13 +1189,13 @@ class _YesNo extends StatelessWidget {
       spacing: 10,
       runSpacing: 8,
       children: [
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+        ShimmerButton(
+          label: hindi ? 'Haan, karo' : 'Yes please',
+          fullWidth: false,
           onPressed: () => onSaid(hindi ? 'haan' : 'yes'),
-          child: Text(hindi ? 'Haan, karo' : 'Yes please'),
         ),
         TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(96, 48)),
+          style: TextButton.styleFrom(minimumSize: const Size(96, 44)),
           onPressed: () => onSaid(hindi ? 'nahi' : 'no'),
           child: Text(hindi ? 'Abhi nahi' : 'Not now'),
         ),
@@ -1218,7 +1219,7 @@ class _EarToggle extends StatelessWidget {
           'Mic: ${ear == NovaEar.hindi ? 'Hindi and Hinglish' : 'English'}',
       child: TextButton(
         style: TextButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 44),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           foregroundColor: AppTheme.primaryText(context),
         ),
@@ -1230,11 +1231,11 @@ class _EarToggle extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.mic_none_rounded, size: 16),
+            const Icon(Icons.mic_none_rounded, size: 18),
             const SizedBox(width: 4),
             Text(
               ear.badge,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -1353,7 +1354,7 @@ class _DockIconButton extends StatelessWidget {
                         : AppTheme.dividerC(context),
                   ),
                 ),
-                child: Icon(icon, color: fg, size: 22),
+                child: Icon(icon, color: fg, size: 24),
               ),
               const SizedBox(height: 4),
               Text(

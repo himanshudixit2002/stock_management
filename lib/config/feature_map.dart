@@ -7,16 +7,20 @@ import 'permissions.dart';
 import 'routes.dart';
 import 'theme.dart';
 
-/// High-level grouping a feature belongs to. Drives the categorized Home grid
-/// and the section headers / subtitles across the app.
-enum FeatureCategory { dailyOps, orders, inventory, billing, reports, admin }
+/// What somebody wants to do: the headings over the features, everywhere in the
+/// app.
+///
+/// The groups are the ones of the menu of a computer, `DeskMenu.groupIds`, so that
+/// a page is under the same name wherever somebody looks for it. [more] holds what
+/// that menu keeps outside of them.
+enum FeatureCategory { sell, stock, move, buy, money, reports, more }
 
 /// Where a feature's primary entry point lives. This is the single source of
 /// truth so a feature is surfaced in exactly one canonical place (avoiding the
 /// previous duplicate entry points), while remaining reachable everywhere via
 /// the catalog queries below.
 enum FeaturePlacement {
-  /// Surfaced in the raised "Quick Actions" sheet (daily, high-frequency).
+  /// Surfaced in the raised "Quick actions" sheet (daily, high-frequency).
   homePrimary,
 
   /// Surfaced in the categorized Home grid, grouped by [FeatureCategory].
@@ -109,35 +113,40 @@ class FeatureMap {
   FeatureMap._();
 
   static const Map<FeatureCategory, FeatureCategoryMeta> categoryMeta = {
-    FeatureCategory.dailyOps: FeatureCategoryMeta(
-      title: 'Daily work',
-      subtitle: 'Move stock, keep it aside, put wrong numbers right',
-      icon: Icons.bolt_rounded,
-    ),
-    FeatureCategory.orders: FeatureCategoryMeta(
-      title: 'Orders & Customers',
-      subtitle: 'Purchases, sales, returns and contacts',
-      icon: Icons.receipt_long_rounded,
-    ),
-    FeatureCategory.inventory: FeatureCategoryMeta(
-      title: 'Smart Stock',
-      subtitle: 'Batches, counting, buying again, how long stock lasts',
-      icon: Icons.layers_rounded,
-    ),
-    FeatureCategory.billing: FeatureCategoryMeta(
-      title: 'Billing',
-      subtitle: 'Invoices, payments and point of sale',
+    FeatureCategory.sell: FeatureCategoryMeta(
+      title: 'Sell',
+      subtitle: 'The counter, bills, customers and orders',
       icon: Icons.point_of_sale_rounded,
+    ),
+    FeatureCategory.stock: FeatureCategoryMeta(
+      title: 'Stock',
+      subtitle: 'What you have, counting it, and what runs low',
+      icon: Icons.inventory_2_rounded,
+    ),
+    FeatureCategory.move: FeatureCategoryMeta(
+      title: 'Move stock',
+      subtitle: 'What comes in, goes out or is kept for somebody',
+      icon: Icons.swap_horiz_rounded,
+    ),
+    FeatureCategory.buy: FeatureCategoryMeta(
+      title: 'Buy',
+      subtitle: 'What to buy, and from whom',
+      icon: Icons.shopping_cart_rounded,
+    ),
+    FeatureCategory.money: FeatureCategoryMeta(
+      title: 'Money',
+      subtitle: 'What came in, what was spent and who owes',
+      icon: Icons.account_balance_wallet_rounded,
     ),
     FeatureCategory.reports: FeatureCategoryMeta(
       title: 'Reports',
-      subtitle: 'Dashboards and old records',
+      subtitle: 'How the shop is doing, and what happened before',
       icon: Icons.analytics_rounded,
     ),
-    FeatureCategory.admin: FeatureCategoryMeta(
-      title: 'Admin & Tools',
-      subtitle: 'Data, zones and team management',
-      icon: Icons.admin_panel_settings_rounded,
+    FeatureCategory.more: FeatureCategoryMeta(
+      title: 'More',
+      subtitle: 'Nova, your lists and the people of the shop',
+      icon: Icons.apps_rounded,
     ),
   };
 
@@ -151,7 +160,7 @@ class FeatureMap {
       subtitle: 'Ask about your stock and your sales',
       icon: Icons.forum_rounded,
       route: AppRoutes.home,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.homeSecondary,
       sortOrder: -1,
     ),
@@ -161,7 +170,7 @@ class FeatureMap {
       subtitle: 'What a supplier brought, one thing or a whole van',
       icon: Icons.local_shipping_rounded,
       route: AppRoutes.goodsIn,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.stockIn,
       orPermissions: goodsInRights,
@@ -169,11 +178,11 @@ class FeatureMap {
     ),
     FeatureEntry(
       id: 'goodsCame',
-      label: 'Goods that came',
+      label: 'Old deliveries',
       subtitle: 'Earlier deliveries, their prices and what was wrong',
       icon: Icons.fact_check_rounded,
       route: AppRoutes.goodsCame,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.stockIn,
       orPermissions: goodsInRights,
@@ -185,7 +194,7 @@ class FeatureMap {
       subtitle: 'Sold without a bill, used in the shop, given back',
       icon: Icons.remove_circle_rounded,
       route: AppRoutes.stockOut,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.stockOut,
       sortOrder: 1,
@@ -196,7 +205,7 @@ class FeatureMap {
       subtitle: 'From the godown to the shop, or to your second shop',
       icon: Icons.outbox_rounded,
       route: AppRoutes.stockTransfer,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.transfer,
       orPermissions: [AppPermissions.createTransferOrders],
@@ -208,7 +217,7 @@ class FeatureMap {
       subtitle: 'Broken, spoiled or lost goods',
       icon: Icons.broken_image_rounded,
       route: AppRoutes.damageReport,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.damage,
       sortOrder: 3,
@@ -219,7 +228,7 @@ class FeatureMap {
       subtitle: 'The shelf has more or less than the app says',
       icon: Icons.tune_rounded,
       route: AppRoutes.stockAdjustment,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.adjustStock,
       sortOrder: 4,
@@ -230,7 +239,7 @@ class FeatureMap {
       subtitle: 'Tie it up with their name, until they come for it',
       icon: Icons.loyalty_rounded,
       route: AppRoutes.stockHold,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.holdStock,
       sortOrder: 5,
@@ -243,7 +252,7 @@ class FeatureMap {
       subtitle: 'Nobody came for it? Back on the shelf',
       icon: Icons.undo_rounded,
       route: AppRoutes.stockRelease,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.releaseStock,
       sortOrder: 6,
@@ -254,7 +263,7 @@ class FeatureMap {
       subtitle: 'Make a bill while the customer waits',
       icon: Icons.point_of_sale_rounded,
       route: AppRoutes.fastPos,
-      category: FeatureCategory.dailyOps,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homePrimary,
       permissionKey: AppPermissions.useFastPos,
       featureGates: [HomeActionFeatureGate.billing],
@@ -268,7 +277,7 @@ class FeatureMap {
       subtitle: 'A list for each supplier. Send it, and see what is on the way',
       icon: Icons.shopping_cart_rounded,
       route: AppRoutes.purchaseOrders,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.buy,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewPurchaseOrders,
       orPermissions: [AppPermissions.viewReorderSuggestions],
@@ -280,7 +289,7 @@ class FeatureMap {
       subtitle: 'What customers asked for, and what is still to send',
       icon: Icons.local_shipping,
       route: AppRoutes.salesOrders,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewSalesOrders,
       sortOrder: 1,
@@ -291,7 +300,7 @@ class FeatureMap {
       subtitle: 'What customers bring back, and what goes back to suppliers',
       icon: Icons.assignment_return,
       route: AppRoutes.returns,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewReturns,
       sortOrder: 2,
@@ -302,7 +311,7 @@ class FeatureMap {
       subtitle: 'Who buys from you, and what they owe',
       icon: Icons.people,
       route: AppRoutes.customers,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewCustomers,
       sortOrder: 3,
@@ -315,7 +324,7 @@ class FeatureMap {
       subtitle: 'Make a bill, or find any old one',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.invoices,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewInvoices,
       featureGates: [HomeActionFeatureGate.billing],
@@ -327,7 +336,7 @@ class FeatureMap {
       subtitle: 'What was billed, paid and is still to come',
       icon: Icons.bar_chart_rounded,
       route: AppRoutes.billingReports,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.reports,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewInvoices,
       featureGates: [HomeActionFeatureGate.billing],
@@ -341,7 +350,7 @@ class FeatureMap {
       subtitle: 'Make a video of your shelves and say the prices',
       icon: Icons.videocam_rounded,
       route: AppRoutes.shopScan,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.addProducts,
       sortOrder: -1,
@@ -352,7 +361,7 @@ class FeatureMap {
       subtitle: 'Point the camera at a code, see the product',
       icon: Icons.qr_code_scanner,
       route: AppRoutes.barcodeScanner,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       featureGates: [HomeActionFeatureGate.barcode],
       sortOrder: 0,
@@ -363,7 +372,7 @@ class FeatureMap {
       subtitle: 'Batches, and when they expire',
       icon: Icons.layers,
       route: AppRoutes.batches,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.manageBatches,
       sortOrder: 1,
@@ -374,7 +383,7 @@ class FeatureMap {
       subtitle: 'When each thing will be finished (stock forecast)',
       icon: Icons.trending_up,
       route: AppRoutes.stockForecast,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.buy,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewStockForecast,
       sortOrder: 3,
@@ -385,7 +394,7 @@ class FeatureMap {
       subtitle: 'Count the shelf and fix the numbers (stock take)',
       icon: Icons.fact_check,
       route: AppRoutes.stockTakes,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.manageStockTakes,
       sortOrder: 4,
@@ -396,7 +405,7 @@ class FeatureMap {
       subtitle: 'Whose goods are tied up, and till when',
       icon: Icons.sell_rounded,
       route: AppRoutes.stockHolds,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewStockHolds,
       sortOrder: 5,
@@ -409,7 +418,7 @@ class FeatureMap {
       subtitle: 'What is running out',
       icon: Icons.warning_amber_rounded,
       route: AppRoutes.lowStock,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.viewProducts,
       sortOrder: 0,
@@ -420,7 +429,7 @@ class FeatureMap {
       subtitle: 'Categories, companies and places, and what stands on them',
       icon: Icons.shelves,
       route: AppRoutes.categories,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.manageCategories,
       sortOrder: 1,
@@ -431,7 +440,7 @@ class FeatureMap {
       subtitle: 'The place and the rack of a product',
       icon: Icons.pin_drop_rounded,
       route: AppRoutes.whereIsIt,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.viewProducts,
       sortOrder: 1,
@@ -442,7 +451,7 @@ class FeatureMap {
       subtitle: 'Batches that will expire soon',
       icon: Icons.timer_rounded,
       route: AppRoutes.expiryAlerts,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.viewExpiryAlerts,
       sortOrder: 2,
@@ -455,7 +464,7 @@ class FeatureMap {
           'New prices for one company, one kind, or all, and the way back',
       icon: Icons.sell_rounded,
       route: AppRoutes.changePrices,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.editProducts,
       featureGates: [HomeActionFeatureGate.pricing],
@@ -467,7 +476,7 @@ class FeatureMap {
       subtitle: 'Missing prices and categories, one at a time',
       icon: Icons.task_alt_rounded,
       route: AppRoutes.productTidy,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.editProducts,
       sortOrder: 3,
@@ -476,7 +485,7 @@ class FeatureMap {
     // ---------------- Reports tab shortcuts ----------------
     FeatureEntry(
       id: 'dashboard',
-      label: 'My shelves',
+      label: 'Stock today',
       subtitle: 'How much is there, what moves and what runs low',
       icon: Icons.dashboard_rounded,
       route: AppRoutes.dashboard,
@@ -526,7 +535,7 @@ class FeatureMap {
       subtitle: 'What you kept after goods, damage and shop expenses',
       icon: Icons.account_balance_wallet_rounded,
       route: AppRoutes.profitLoss,
-      category: FeatureCategory.reports,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewReports,
       aboutCosts: true,
@@ -561,7 +570,7 @@ class FeatureMap {
       subtitle: 'Who has to pay you, whom to ask today, and what you owe',
       icon: Icons.hourglass_bottom_rounded,
       route: AppRoutes.aging,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewCreditControl,
       // The reports say what is still to collect, and from whom.
@@ -576,7 +585,7 @@ class FeatureMap {
       icon: Icons.payments_rounded,
       route: AppRoutes.paymentsLedger,
       partOf: 'dayBook',
-      category: FeatureCategory.billing,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.viewInvoices,
       featureGates: [HomeActionFeatureGate.billing],
@@ -635,7 +644,7 @@ class FeatureMap {
       subtitle: 'Finds stock and bills where the numbers do not match',
       icon: Icons.health_and_safety_rounded,
       route: AppRoutes.dataHealth,
-      category: FeatureCategory.admin,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.settingsOnly,
       permissionKey: AppPermissions.manageCompanySettings,
       sortOrder: 90,
@@ -646,7 +655,7 @@ class FeatureMap {
       subtitle: 'From Excel, Tally, Vyapar, WhatsApp or a notebook',
       icon: Icons.upload_file_rounded,
       route: AppRoutes.excelImport,
-      category: FeatureCategory.admin,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.settingsOnly,
       permissionKey: AppPermissions.importData,
       sortOrder: 0,
@@ -657,7 +666,7 @@ class FeatureMap {
       subtitle: 'Products, customers or bills as an Excel file',
       icon: Icons.download_rounded,
       route: AppRoutes.excelExport,
-      category: FeatureCategory.admin,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.settingsOnly,
       permissionKey: AppPermissions.exportData,
       sortOrder: 2,
@@ -668,7 +677,7 @@ class FeatureMap {
       subtitle: 'Who works here, and what each may do',
       icon: Icons.people_rounded,
       route: AppRoutes.userManagement,
-      category: FeatureCategory.admin,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.settingsOnly,
       permissionKey: AppPermissions.manageUsers,
       sortOrder: 4,
@@ -679,7 +688,7 @@ class FeatureMap {
       subtitle: 'Each job opens the same rooms for everybody who has it',
       icon: Icons.badge_rounded,
       route: AppRoutes.roles,
-      category: FeatureCategory.admin,
+      category: FeatureCategory.more,
       placement: FeaturePlacement.settingsOnly,
       permissionKey: AppPermissions.manageRoles,
       sortOrder: 5,
@@ -692,7 +701,7 @@ class FeatureMap {
       subtitle: 'Make finished goods from parts (bill of materials)',
       icon: Icons.account_tree_rounded,
       route: AppRoutes.boms,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewBoms,
       sortOrder: 6,
@@ -703,7 +712,7 @@ class FeatureMap {
       subtitle: 'Follow each unit for warranty and returns',
       icon: Icons.qr_code_2_rounded,
       route: AppRoutes.serials,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewSerials,
       sortOrder: 7,
@@ -714,7 +723,7 @@ class FeatureMap {
       subtitle: 'Parcels between your places. Count and open what came',
       icon: Icons.local_shipping_rounded,
       route: AppRoutes.transferOrders,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.move,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewTransferOrders,
       orPermissions: [
@@ -729,7 +738,7 @@ class FeatureMap {
       subtitle: 'Barcodes and prices to stick on your goods',
       icon: Icons.local_offer_rounded,
       route: AppRoutes.labelPrint,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.tabShortcut,
       permissionKey: AppPermissions.printLabels,
       featureGates: [HomeActionFeatureGate.barcode],
@@ -743,7 +752,7 @@ class FeatureMap {
       subtitle: 'Helpers ask, you say yes, then it is bought',
       icon: Icons.assignment_rounded,
       route: AppRoutes.requisitions,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.buy,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewRequisitions,
       sortOrder: 4,
@@ -754,7 +763,7 @@ class FeatureMap {
       subtitle: 'Share freight and duty out over the goods',
       icon: Icons.local_shipping_outlined,
       route: AppRoutes.landedCosts,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.buy,
       placement: FeaturePlacement.searchOnly,
       permissionKey: AppPermissions.viewLandedCosts,
       featureGates: [HomeActionFeatureGate.pricing],
@@ -769,7 +778,7 @@ class FeatureMap {
           'Make the same invoice again every month, without typing it again',
       icon: Icons.event_repeat_rounded,
       route: AppRoutes.recurringInvoices,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewRecurringInvoices,
       featureGates: [HomeActionFeatureGate.billing],
@@ -781,7 +790,7 @@ class FeatureMap {
       subtitle: 'Give some customers their own prices and discounts',
       icon: Icons.sell_rounded,
       route: AppRoutes.priceLists,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewPriceLists,
       featureGates: [HomeActionFeatureGate.pricing],
@@ -795,7 +804,7 @@ class FeatureMap {
       subtitle: 'Tax you collected and paid, by rate',
       icon: Icons.receipt_long_rounded,
       route: AppRoutes.taxSummary,
-      category: FeatureCategory.reports,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewTaxReports,
       featureGates: [HomeActionFeatureGate.billing],
@@ -821,7 +830,7 @@ class FeatureMap {
           'Send a price offer. When the customer says yes, turn it into an order',
       icon: Icons.request_quote_rounded,
       route: AppRoutes.quotations,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewQuotations,
       sortOrder: 6,
@@ -832,7 +841,7 @@ class FeatureMap {
       subtitle: 'Pick the goods, pack them, send them off',
       icon: Icons.inventory_rounded,
       route: AppRoutes.shipments,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewShipments,
       sortOrder: 7,
@@ -843,7 +852,7 @@ class FeatureMap {
       subtitle: 'Take things in, fit parts, give them back',
       icon: Icons.build_circle_rounded,
       route: AppRoutes.serviceJobs,
-      category: FeatureCategory.orders,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewServiceJobs,
       sortOrder: 8,
@@ -856,7 +865,7 @@ class FeatureMap {
       subtitle: 'Rent, wages and everything else that is not stock',
       icon: Icons.account_balance_wallet_rounded,
       route: AppRoutes.expenses,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewExpenses,
       sortOrder: 4,
@@ -869,7 +878,7 @@ class FeatureMap {
       icon: Icons.savings_rounded,
       route: AppRoutes.registerSessions,
       partOf: 'dayBook',
-      category: FeatureCategory.billing,
+      category: FeatureCategory.sell,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewRegisterSessions,
       featureGates: [HomeActionFeatureGate.billing],
@@ -881,7 +890,7 @@ class FeatureMap {
       subtitle: 'Count the cash and pull the shutter',
       icon: Icons.nights_stay_rounded,
       route: AppRoutes.closeDay,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.manageRegisterSessions,
       featureGates: [HomeActionFeatureGate.billing],
@@ -895,7 +904,7 @@ class FeatureMap {
       subtitle: 'Send material outside for work and get finished goods back',
       icon: Icons.handyman_rounded,
       route: AppRoutes.jobWork,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewJobWork,
       sortOrder: 9,
@@ -920,7 +929,7 @@ class FeatureMap {
       subtitle: 'What each salesperson earned, from the invoices',
       icon: Icons.workspace_premium_rounded,
       route: AppRoutes.commissionStatement,
-      category: FeatureCategory.reports,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewCommissions,
       sortOrder: 12,
@@ -931,7 +940,7 @@ class FeatureMap {
       subtitle: 'What you planned to earn and spend, against what happened',
       icon: Icons.donut_small_rounded,
       route: AppRoutes.budgets,
-      category: FeatureCategory.reports,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewBudgets,
       sortOrder: 13,
@@ -942,7 +951,7 @@ class FeatureMap {
       subtitle: 'What every day sold, the money in and out, the cash count',
       icon: Icons.menu_book_rounded,
       route: AppRoutes.dayBook,
-      category: FeatureCategory.reports,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewReports,
       featureGates: [HomeActionFeatureGate.billing],
@@ -954,7 +963,7 @@ class FeatureMap {
       subtitle: 'Add many sizes and colours at once',
       icon: Icons.grid_view_rounded,
       route: AppRoutes.variantGenerator,
-      category: FeatureCategory.inventory,
+      category: FeatureCategory.stock,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.addProducts,
       sortOrder: 10,
@@ -1086,40 +1095,6 @@ class FeatureMap {
     return list;
   }
 
-  /// Ordered categories that have at least one visible [homeSecondary] entry,
-  /// used to build the categorized Home grid.
-  static List<FeatureCategory> homeGridCategories(
-    Map<String, bool> permissions, {
-    bool billingEnabled = false,
-    bool barcodeEnabled = true,
-    bool vendorsEnabled = true,
-    bool pricingEnabled = true,
-    CompanyPlan? plan,
-    Set<String> hiddenFeatures = const {},
-  }) {
-    const order = [
-      FeatureCategory.orders,
-      FeatureCategory.billing,
-      FeatureCategory.inventory,
-      FeatureCategory.reports,
-    ];
-    return order
-        .where(
-          (c) => entriesByCategory(
-            c,
-            permissions,
-            placement: FeaturePlacement.homeSecondary,
-            billingEnabled: billingEnabled,
-            barcodeEnabled: barcodeEnabled,
-            vendorsEnabled: vendorsEnabled,
-            pricingEnabled: pricingEnabled,
-            plan: plan,
-            hiddenFeatures: hiddenFeatures,
-          ).isNotEmpty,
-        )
-        .toList();
-  }
-
   /// Features an admin may switch off for the whole workspace.
   ///
   /// Everything a member reaches from Home, the Quick Actions sheet or a tab's
@@ -1176,7 +1151,7 @@ class FeatureMap {
       subtitle: 'How much each customer may owe, and who gets no more',
       icon: Icons.credit_score_rounded,
       route: AppRoutes.creditControl,
-      category: FeatureCategory.billing,
+      category: FeatureCategory.money,
       placement: FeaturePlacement.homeSecondary,
       permissionKey: AppPermissions.viewCreditControl,
       orPermissions: [AppPermissions.manageCreditLimits],
@@ -1213,21 +1188,15 @@ class FeatureMap {
   static bool isInPlan(String id, CompanyPlan plan) =>
       partsOf(id).any(plan.allowsFeature);
 
-  /// Convenience accent color for a category (theme-aware [AppTheme] tokens).
-  static Color categoryColor(FeatureCategory category, BuildContext context) {
-    switch (category) {
-      case FeatureCategory.dailyOps:
-        return AppTheme.primary(context);
-      case FeatureCategory.orders:
-        return AppTheme.indigo(context);
-      case FeatureCategory.inventory:
-        return AppTheme.success(context);
-      case FeatureCategory.billing:
-        return AppTheme.info(context);
-      case FeatureCategory.reports:
-        return AppTheme.warning(context);
-      case FeatureCategory.admin:
-        return AppTheme.violet(context);
-    }
-  }
+  /// The colour of a group, on every page that shows it.
+  static Color categoryColor(FeatureCategory category, BuildContext context) =>
+      switch (category) {
+        FeatureCategory.sell => AppTheme.primary(context),
+        FeatureCategory.stock => AppTheme.success(context),
+        FeatureCategory.move => AppTheme.indigo(context),
+        FeatureCategory.buy => AppTheme.info(context),
+        FeatureCategory.money => AppTheme.violet(context),
+        FeatureCategory.reports => AppTheme.warning(context),
+        FeatureCategory.more => AppTheme.textSec(context),
+      };
 }

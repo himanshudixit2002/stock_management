@@ -25,12 +25,10 @@ typedef NovaHoldLauncher = void Function(NovaHoldSession session);
 class NovaBotButton extends StatefulWidget {
   const NovaBotButton({
     super.key,
-    required this.isWide,
     required this.onTapChat,
     required this.onHoldVoice,
   });
 
-  final bool isWide;
   final VoidCallback onTapChat;
   final NovaHoldLauncher onHoldVoice;
 
@@ -52,9 +50,7 @@ class _NovaBotButtonState extends State<NovaBotButton> {
   Widget build(BuildContext context) {
     final reduce = reduceMotion(context);
     final dark = AppTheme.isDark(context);
-    final isWide = widget.isWide;
     final primary = AppTheme.primary(context);
-    final radius = BorderRadius.circular(isWide ? 24 : 28);
     final onDanger = dark ? const Color(0xFF0B0F14) : Colors.white;
 
     final button = Semantics(
@@ -102,33 +98,21 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                   clipBehavior: Clip.none,
                   children: [
                     Container(
-                      constraints: BoxConstraints(
-                        minWidth: isWide ? 46 : 62,
-                        minHeight: isWide ? 46 : 62,
+                      constraints: const BoxConstraints(
+                        minWidth: 62,
+                        minHeight: 62,
                       ),
-                      padding: isWide
-                          ? const EdgeInsets.fromLTRB(8, 6, 14, 6)
-                          : const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         gradient: AppTheme.heroGrad(context),
-                        shape: isWide ? BoxShape.rectangle : BoxShape.circle,
-                        borderRadius: isWide ? radius : null,
+                        shape: BoxShape.circle,
                         border: Border.all(
                           // In the bar it has a rim of the bar's own colour,
                           // which lifts it off.
-                          color: _focused
-                              ? primary
-                              : isWide
-                              ? Colors.white.withValues(alpha: 0.22)
-                              : AppTheme.card(context),
-                          width: !isWide
-                              ? 4
-                              : _focused
-                              ? 2.5
-                              : 1,
+                          color: _focused ? primary : AppTheme.card(context),
+                          width: 4,
                         ),
                         boxShadow: [
-                          if (isWide) ...AppTheme.coloredShadow(primary),
                           if (holding)
                             BoxShadow(
                               color: AppTheme.violet(
@@ -139,74 +123,35 @@ class _NovaBotButtonState extends State<NovaBotButton> {
                             ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          NovaOrb(
-                            size: isWide ? 30 : 46,
-                            mood: holding ? NovaMood.listening : NovaMood.idle,
-                            showAura: false,
-                          ),
-                          if (isWide) ...[
-                            const SizedBox(width: 9),
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Ask Nova',
-                                  style: TextStyle(
-                                    color: AppTheme.onPrimary(context),
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
-                                    height: 1.1,
-                                  ),
-                                ),
-                                Text(
-                                  'Hold to talk',
-                                  style: TextStyle(
-                                    color: AppTheme.onGradientMuted,
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 10.5,
-                                    height: 1.15,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.mic_rounded,
-                              size: 16,
-                              color: AppTheme.onGradientMuted,
-                            ),
-                          ],
-                        ],
+                      child: NovaOrb(
+                        size: 46,
+                        mood: holding ? NovaMood.listening : NovaMood.idle,
+                        showAura: false,
                       ),
                     ),
-                    if (!isWide)
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: holding
-                                ? AppTheme.danger(context)
-                                : AppTheme.card(context),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: primary.withValues(alpha: 0.55),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.mic_rounded,
-                            size: 12,
-                            color: holding ? onDanger : primary,
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: holding
+                              ? AppTheme.danger(context)
+                              : AppTheme.card(context),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: primary.withValues(alpha: 0.55),
+                            width: 1.5,
                           ),
                         ),
+                        child: Icon(
+                          Icons.mic_rounded,
+                          size: 12,
+                          color: holding ? onDanger : primary,
+                        ),
                       ),
+                    ),
                   ],
                 ),
               ),

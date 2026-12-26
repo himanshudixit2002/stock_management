@@ -80,9 +80,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Print format'), findsOneWidget);
-    expect(find.text('A4 Invoice'), findsOneWidget);
-    expect(find.text('58mm Thermal'), findsOneWidget);
-    expect(find.text('80mm Thermal'), findsOneWidget);
+    expect(find.text('A4 bill'), findsOneWidget);
+    expect(find.text('Small roll, 58 mm'), findsOneWidget);
+    expect(find.text('Roll, 80 mm'), findsOneWidget);
     expect(find.byKey(const Key('print-format-a4')), findsOneWidget);
     expect(find.byKey(const Key('print-format-thermal58')), findsOneWidget);
     expect(find.byKey(const Key('print-format-thermal80')), findsOneWidget);

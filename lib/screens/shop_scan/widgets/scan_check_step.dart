@@ -817,7 +817,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
               Text(
                 _w.progressOf(done, all),
                 style: TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: AppTheme.tabular,
                   color: AppTheme.textSec(context),
                 ),
@@ -926,7 +926,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: GlassPanel(
                       useContentVariant: true,
-                      borderRadius: AppTheme.radiusXL,
+                      borderRadius: AppTheme.radiusLG,
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1011,7 +1011,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
           textInputAction: TextInputAction.done,
           onTap: () => _tapped(() {}, more: true),
           onSubmitted: (_) => _tapped(_primary),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             suffixIcon: IconButton(
               tooltip: _w.speak,
@@ -1037,12 +1037,10 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                   item.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 21,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
+                  style: AppTheme.display(
+                    20,
                     color: AppTheme.textPri(context),
+                    height: 1.2,
                   ),
                 ),
                 if (item.brand.isNotEmpty || item.category.isNotEmpty)
@@ -1061,7 +1059,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
           IconButton(
             tooltip: _w.details,
             onPressed: () => _details(item),
-            icon: const Icon(Icons.edit_rounded, size: 21),
+            icon: const Icon(Icons.edit_rounded, size: 20),
           ),
         ],
       ),
@@ -1084,8 +1082,8 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
   }
 
   TextStyle _questionStyle(BuildContext context) => TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w700,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
     color: AppTheme.textPri(context),
   );
 
@@ -1199,9 +1197,9 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 18,
+              fontSize: 17,
               height: 1.2,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -1209,7 +1207,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
         IconButton(
           tooltip: _w.details,
           onPressed: () => _details(item),
-          icon: const Icon(Icons.edit_rounded, size: 21),
+          icon: const Icon(Icons.edit_rounded, size: 20),
         ),
       ],
     ),
@@ -1310,7 +1308,7 @@ class _ScanCheckStepState extends State<ScanCheckStep> {
                   onPressed: picks[n].$2,
                   materialTapTargetSize: MaterialTapTargetSize.padded,
                   labelStyle: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.primaryText(context),
                   ),
                 ),
@@ -1421,7 +1419,7 @@ class _ButtonText extends StatelessWidget {
         if (icon != null) ...[Icon(icon, size: 24), const SizedBox(width: 6)],
         Text(
           text,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
       ],
     ),
@@ -1482,7 +1480,7 @@ class _Tile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textSec(context),
                   ),
@@ -1491,13 +1489,10 @@ class _Tile extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     typed.isEmpty ? value : typed,
-                    style: TextStyle(
-                      fontFamily: AppTheme.displayFamily,
-                      fontSize: 24,
-                      height: 1.3,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: AppTheme.tabular,
+                    style: AppTheme.display(
+                      24,
                       color: AppTheme.textPri(context),
+                      height: 1.3,
                     ),
                   ),
                 ),
@@ -1546,7 +1541,7 @@ class _Notice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: tone),
+            Icon(icon, size: 20, color: tone),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -1579,13 +1574,13 @@ class _MicButton extends StatelessWidget {
     child: FilledButton.icon(
       onPressed: onTap,
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 46),
+        minimumSize: const Size(0, 50),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: const StadiumBorder(),
         backgroundColor: isOn ? const Color(0xFFDC2626) : null,
         foregroundColor: isOn ? Colors.white : null,
       ),
-      icon: Icon(isOn ? Icons.graphic_eq_rounded : Icons.mic_rounded, size: 21),
+      icon: Icon(isOn ? Icons.graphic_eq_rounded : Icons.mic_rounded, size: 20),
       label: Text(label),
     ),
   );
@@ -1690,7 +1685,7 @@ class _SideList extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Icon(icon, size: 21, color: colour),
+                      Icon(icon, size: 20, color: colour),
                     ],
                   ),
                 ),

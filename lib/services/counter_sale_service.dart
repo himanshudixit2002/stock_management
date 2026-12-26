@@ -28,6 +28,7 @@ import 'cost_at_sale.dart';
 import 'counter_stock_planner.dart';
 import 'give_back_service.dart' show PileInHand;
 import 'khata_service.dart' show KeptMoney;
+import 'next_paper_number.dart';
 
 /// A sale the counter could not save, in words for the person at the till.
 class CounterSaleException implements UserFacingException {
@@ -219,9 +220,18 @@ class CounterSaleService {
 
       final needsCompany =
           plan.limitFor(PlanLimitKeys.invoices) != null ||
-          plan.limitFor(PlanLimitKeys.salesOrders) != null;
+          plan.limitFor(PlanLimitKeys.salesOrders) != null ||
+          // It counts every new order, so one made on another device in this moment
+          // is noticed, and this takes the number after it.
+          createSalesOrder;
       final company = needsCompany ? (await txn.get(_company)).data() : null;
       final numbers = await BillNumbers.read(txn, _company, company: company);
+      // Asked while the rest is read, so that nobody at the counter waits for it. And
+      // not before what every new order changes was read: when another till is
+      // quicker, all of this starts again.
+      final nextOrder = createSalesOrder
+          ? nextPaperNumber(_collection('salesOrders'))
+          : null;
 
       final counts = safeMap(company?['counts']);
       // A draft was counted when it was put down.
@@ -401,7 +411,14 @@ class CounterSaleService {
           : billAfter(made, add: [fromKept], now: now);
       txn.set(billRef, {...saved.toMap(), ..._begun(draft)});
       if (orderRef != null) {
-        txn.set(orderRef, _orderFor(saved, orderRef.id, now).toMap());
+        txn.set(
+          orderRef,
+          _orderFor(
+            saved,
+            orderRef.id,
+            now,
+          ).copyWith(number: await nextOrder).toMap(),
+        );
       }
 
       final freed = origin?.freed(saved, moved, keptUsed) ?? const {};

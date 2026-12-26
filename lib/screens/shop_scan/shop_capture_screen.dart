@@ -218,8 +218,8 @@ class _ShopCaptureScreenState extends State<ShopCaptureScreen>
                   '${(_elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                   ),
                 ),
@@ -503,7 +503,7 @@ class _TipsState extends State<_Tips> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 16.5,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
             ),
           ),

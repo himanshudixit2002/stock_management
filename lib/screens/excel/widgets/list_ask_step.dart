@@ -77,7 +77,7 @@ class ListAskStep extends StatelessWidget {
           BigAnswer(
             title: 'People',
             sub: 'Customers or suppliers',
-            picture: const LetterBlock('R', size: 48),
+            picture: const LetterBlock('R', size: 56),
             onTap: () => c.answerKind(ListKind.people),
           ),
         ],
@@ -166,7 +166,7 @@ class ListAskStep extends StatelessWidget {
     // Below nought it is the other way round than the others.
     BigAnswer says(bool theyOwe) => BigAnswer(
       title: theyOwe ? '$name has to pay me $sum' : 'I have to pay $name $sum',
-      picture: LetterBlock(name, size: 48),
+      picture: LetterBlock(name, size: 56),
       onTap: () => controller.answerSide(
         usual: (theyOwe != line.isSupplier) != row.minus,
       ),
@@ -202,7 +202,7 @@ class ListAskStep extends StatelessWidget {
         for (final vendor in sorted.take(5))
           BigAnswer(
             title: vendor.name,
-            picture: LetterBlock(vendor.name, size: 48),
+            picture: LetterBlock(vendor.name, size: 56),
             onTap: () => controller.answerSender((
               id: vendor.id,
               name: vendor.name,
@@ -215,7 +215,7 @@ class ListAskStep extends StatelessWidget {
             picture: const ToyBlock(
               icon: Icons.person_add_alt_1_rounded,
               color: AppTheme.primaryColor,
-              size: 48,
+              size: 56,
             ),
             onTap: open,
           ),
@@ -407,7 +407,7 @@ class _Toy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ProductAvatar(look: ProductLook(null, id, '', 0), size: 52);
+      ProductAvatar(look: ProductLook(null, id, '', 0), size: 56);
 }
 
 class _Question extends StatelessWidget {
@@ -440,7 +440,7 @@ class _Question extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 16),
             child: Row(
               children: [
-                ProductAvatar(look: look, size: 60),
+                ProductAvatar(look: look, size: 56),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -448,8 +448,7 @@ class _Question extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.display(
-                      19,
-                      weight: FontWeight.w700,
+                      20,
                       height: 1.2,
                       color: AppTheme.textPri(context),
                     ),
@@ -543,20 +542,13 @@ Future<({int? column})?> askColumn(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  showDragHandle: true,
-  builder: (context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      SheetInMiddle.isHere(context) ? 24 : 4,
-      20,
-      24,
-    ),
+  builder: (context) => SheetBody(
+    title: columnQuestions[field],
+    below: name,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        BigQuestion(columnQuestions[field]!, note: name),
-        const SizedBox(height: 18),
         ColumnTags(
           list: list,
           row: row,

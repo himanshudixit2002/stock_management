@@ -60,7 +60,7 @@ class KhataSlip extends StatelessWidget {
             child: Text(
               words,
               style: TextStyle(
-                fontSize: strong ? 15 : 13.5,
+                fontSize: strong ? 15 : 14,
                 height: 1.3,
                 fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
                 color: strong ? KhataPaint.ink : KhataPaint.quiet,
@@ -115,7 +115,7 @@ class KhataSlip extends StatelessWidget {
             child: Text(
               '${r.partyName}, ${AppDates.of('d MMM y, h:mm a').format(r.date)}',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, color: KhataPaint.quiet),
+              style: const TextStyle(fontSize: 13, color: KhataPaint.quiet),
             ),
           ),
           const _Perforation(),
@@ -151,7 +151,7 @@ class KhataSlip extends StatelessWidget {
                 if (r.takenByName.isNotEmpty) 'By ${r.takenByName}',
                 if (r.note.isNotEmpty) r.note,
               ].join('. '),
-              style: const TextStyle(fontSize: 12.5, color: KhataPaint.quiet),
+              style: const TextStyle(fontSize: 13, color: KhataPaint.quiet),
             ),
           ],
           if (struck) ...[
@@ -176,7 +176,7 @@ class KhataSlip extends StatelessWidget {
             const SizedBox(height: 10),
             const Text(
               'No internet. This is safe on this phone and is sent by itself.',
-              style: TextStyle(fontSize: 12.5, color: KhataPaint.quiet),
+              style: TextStyle(fontSize: 13, color: KhataPaint.quiet),
             ),
           ],
           // Room for the stamp. It lay across the amount.

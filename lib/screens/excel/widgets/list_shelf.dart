@@ -64,7 +64,7 @@ class ListShelf {
     final last = i == _rows.length - 1;
     if (sign.isNotEmpty) return _sign(sign, goods.length, first: i == 0);
     // Whole pixels, or a line of the page shows between two boards.
-    final tag = (_scaler.scale(12.5) * 2.5 + _scaler.scale(15) * 1.3 + 14)
+    final tag = (_scaler.scale(13) * 2.5 + _scaler.scale(15) * 1.3 + 14)
         .ceilToDouble();
     return ClipRRect(
       borderRadius: BorderRadius.vertical(
@@ -126,7 +126,7 @@ class ListShelf {
         padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
         decoration: BoxDecoration(
           color: AppTheme.cream,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         ),
         child: Text.rich(
           TextSpan(
@@ -140,12 +140,7 @@ class ListShelf {
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTheme.display(
-            15,
-            weight: FontWeight.w700,
-            height: 1.25,
-            color: AppTheme.toyInk,
-          ),
+          style: AppTheme.display(15, height: 1.25, color: AppTheme.toyInk),
         ),
       ),
     ),
@@ -287,7 +282,7 @@ class _Tag extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(7, 5, 7, 4),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -298,7 +293,7 @@ class _Tag extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.18,
               fontWeight: FontWeight.w600,
               color: AppTheme.toyInk,
@@ -316,7 +311,6 @@ class _Tag extends StatelessWidget {
                   price,
                   style: AppTheme.display(
                     15,
-                    weight: FontWeight.w700,
                     height: 1.25,
                     color: noPrice ? AppTheme.dangerColor : AppTheme.toyInk,
                   ),
@@ -333,7 +327,7 @@ class _Tag extends StatelessWidget {
                   count,
                   style: const TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                     color: AppTheme.textTertiary,
                   ),
                 ),

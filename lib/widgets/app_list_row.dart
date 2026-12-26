@@ -455,7 +455,6 @@ class _AppSwitchRowState extends State<AppSwitchRow> {
                             )
                           : Switch(
                               value: widget.value,
-                              activeTrackColor: color,
                               onChanged: interactive ? _toggle : null,
                             ),
                     ),

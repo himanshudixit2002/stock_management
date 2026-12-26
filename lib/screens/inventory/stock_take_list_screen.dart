@@ -73,10 +73,10 @@ class StockTakeListScreen extends StatelessWidget {
         ),
         floatingActionButton: stockTakes.isEmpty && !provider.isLoading
             ? null
-            : FloatingActionButton(
+            : FloatingActionButton.extended(
                 onPressed: add,
-                tooltip: 'Start a count',
-                child: const Icon(Icons.add_rounded),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Start a count'),
               ),
         body: provider.isLoading
             ? Padding(
@@ -165,7 +165,7 @@ List<RecordColumn<StockTakeModel>> _columns(List<StockTakeModel> counts) => [
       final (icon, _, color) = _stateOf(context, st);
       return NameCell(
         st.name.trim().isEmpty ? 'No name' : st.name,
-        picture: ToyBlock(icon: icon, color: color, size: 36),
+        picture: ToyBlock(icon: icon, color: color, size: 40),
         line: [
           if (!Records.roomFor(context, 860)) st.locationFilter,
           if (!Records.roomFor(context, 1040)) st.categoryFilter,
@@ -273,7 +273,7 @@ class _StockTakeCard extends StatelessWidget {
         330;
 
     return RecordCard(
-      leading: ToyBlock(icon: icon, color: color, size: 44),
+      leading: ToyBlock(icon: icon, color: color, size: 40),
       title: st.name,
       // The place last: it can be long, and is the first to be cut off.
       subtitle: [
@@ -304,7 +304,7 @@ class _StockTakeCard extends StatelessWidget {
           : LinearProgressIndicator(
               value: st.countedItems / math.max(1, st.items.length),
               minHeight: 6,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppTheme.radiusXS),
               backgroundColor: AppTheme.well(context),
             ),
       onTap: onTap,

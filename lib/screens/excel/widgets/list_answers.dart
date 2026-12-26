@@ -19,7 +19,7 @@ class BigQuestion extends StatelessWidget {
         child: Text(
           text,
           style: AppTheme.display(
-            25,
+            24,
             height: 1.15,
             color: AppTheme.textPri(context),
           ),
@@ -31,7 +31,7 @@ class BigQuestion extends StatelessWidget {
           child: Text(
             note,
             style: TextStyle(
-              fontSize: 15.5,
+              fontSize: 15,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -91,7 +91,7 @@ class BigAnswer extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 17,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
                       ),
@@ -101,7 +101,7 @@ class BigAnswer extends StatelessWidget {
                           child: Text(
                             sub,
                             style: TextStyle(
-                              fontSize: 14.5,
+                              fontSize: 15,
                               height: 1.35,
                               color: AppTheme.textSec(context),
                             ),
@@ -119,7 +119,7 @@ class BigAnswer extends StatelessWidget {
                       child: Text(
                         result,
                         style: AppTheme.display(
-                          30,
+                          28,
                           color: AppTheme.primary(context),
                         ),
                       ),
@@ -165,7 +165,7 @@ class ValueTag extends StatelessWidget {
     child: Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         side: BorderSide(
           color: chosen ? AppTheme.leaf : AppTheme.dividerStrong,
           width: chosen ? 3 : 1.5,
@@ -208,7 +208,7 @@ class ValueTag extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: AppTheme.textTertiary,
                           ),
                         ),

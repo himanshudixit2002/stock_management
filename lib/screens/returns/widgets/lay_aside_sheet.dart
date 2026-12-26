@@ -22,6 +22,7 @@ import '../../../utils/give_back.dart';
 import '../../../utils/back_rights.dart';
 import '../../../utils/give_back_ui.dart';
 import '../../../utils/needs_internet.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/product_picker.dart';
 import '../../../widgets/product_visuals.dart';
@@ -241,7 +242,7 @@ class _LayAsideState extends State<_LayAside> {
           PickerItem(
             value: v.id,
             label: v.name,
-            leading: LetterBlock(v.name, size: 36),
+            leading: LetterBlock(v.name, size: 40),
           ),
       ],
     );
@@ -269,11 +270,11 @@ class _LayAsideState extends State<_LayAside> {
               PosNotice(problem, tone: PosTone.danger),
               const SizedBox(height: 12),
             ],
-            FilledButton(
+            ShimmerButton(
               key: const Key('lay-aside'),
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+              label: _saving ? 'Saving…' : 'Take it off the shelf',
+              fullWidth: false,
               onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Take it off the shelf'),
             ),
           ],
         ),
@@ -282,7 +283,7 @@ class _LayAsideState extends State<_LayAside> {
           children: [
             Row(
               children: [
-                ProductAvatar.of(product, size: 48),
+                ProductAvatar.of(product, size: 56),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

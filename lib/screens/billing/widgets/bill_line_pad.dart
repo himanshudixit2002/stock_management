@@ -146,7 +146,6 @@ class BillLinePad extends StatelessWidget {
                   child: ShimmerButton(
                     key: const Key('bill-pad-next'),
                     label: nextLabel,
-                    height: low ? 48 : 54,
                     onPressed: onNext,
                   ),
                 ),
@@ -172,7 +171,7 @@ class BillLinePad extends StatelessWidget {
         : '${line.wordsOf(product.availableQuantity)} left';
     return Row(
       children: [
-        ProductAvatar(look: ProductLook.named(line.name), size: 46),
+        ProductAvatar(look: ProductLook.named(line.name), size: 40),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -437,8 +436,8 @@ class BillLinePad extends StatelessWidget {
       child: Text(
         facts.join(', '),
         style: TextStyle(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
           color: AppTheme.textSec(context),
         ),
       ),
@@ -499,7 +498,7 @@ class PadBox extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: active
                         ? AppTheme.primaryText(context)
@@ -513,7 +512,7 @@ class PadBox extends StatelessWidget {
                   child: Text(
                     empty ? hint : said,
                     style: AppTheme.display(
-                      21,
+                      20,
                       height: 1.2,
                       color: empty
                           ? AppTheme.textMute(context)

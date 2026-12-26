@@ -111,40 +111,7 @@ void showManageListSheet(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 10),
-                      Center(child: const SheetHandle(width: 40)),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.headlineSmall,
-                                  ),
-                                  Text(
-                                    _countOf(addLabel, items.length),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.textSec(context),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Close',
-                              onPressed: () => Navigator.pop(sheetCtx),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
-                        ),
-                      ),
+                      SheetHead(title, below: _countOf(addLabel, items.length)),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
                         child: Row(
@@ -338,74 +305,45 @@ class _RenameItemSheetState extends State<_RenameItemSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface(context),
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppTheme.radiusXL),
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.surface(context),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusXL),
         ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(child: const SheetHandle(width: 40)),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Change the name',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: _isLoading
-                          ? null
-                          : () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SheetBody(
+          title: 'Change the name',
+          below:
+              'It changes everywhere, also on your products and in the '
+              'stock history.',
+          canClose: !_isLoading,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                enabled: !_isLoading,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                scrollPadding: const EdgeInsets.only(bottom: 100),
+                decoration: InputDecoration(
+                  labelText: 'Name',
+                  hintText: widget.currentName,
+                  errorText: _errorText,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'It changes everywhere, also on your products and in the '
-                  'stock history.',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _nameCtrl,
-                  enabled: !_isLoading,
-                  autofocus: true,
-                  textInputAction: TextInputAction.done,
-                  scrollPadding: const EdgeInsets.only(bottom: 100),
-                  decoration: InputDecoration(
-                    labelText: 'Name',
-                    hintText: widget.currentName,
-                    errorText: _errorText,
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                  onSubmitted: (_) => _submit(),
-                ),
-                const SizedBox(height: 20),
-                ShimmerButton(
-                  label: _isLoading ? 'Saving…' : 'Save',
-                  onPressed: _isLoading ? null : _submit,
-                ),
-              ],
-            ),
+                textCapitalization: TextCapitalization.words,
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 20),
+              ShimmerButton(
+                label: _isLoading ? 'Saving…' : 'Save',
+                onPressed: _isLoading ? null : _submit,
+              ),
+            ],
           ),
         ),
       ),
@@ -421,53 +359,34 @@ Future<bool> _showRemoveConfirmation(
         context: context,
         constraints: Responsive.sheetConstraints(context),
         backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+        builder: (ctx) => DecoratedBox(
           decoration: BoxDecoration(
             color: AppTheme.surface(context),
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(AppTheme.radiusXL),
             ),
           ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: SheetBody(
+            title: 'Remove "$itemName"?',
+            below: 'Products that already have it will not change.',
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Row(
               children: [
-                Text(
-                  'Remove "$itemName"?',
-                  style: Theme.of(ctx).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Products that already have it will not change.',
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: AppTheme.textSec(context),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Keep it'),
                   ),
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Keep it'),
-                      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.danger(ctx),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.danger(ctx),
-                        ),
-                        child: const Text('Remove'),
-                      ),
-                    ),
-                  ],
+                    child: const Text('Remove'),
+                  ),
                 ),
               ],
             ),
@@ -494,7 +413,7 @@ class _ManageListItem extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          LetterBlock(name, size: 36),
+          LetterBlock(name, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

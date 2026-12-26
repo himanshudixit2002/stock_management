@@ -6,6 +6,7 @@ import '../models/product_model.dart';
 import '../models/quotation_model.dart';
 import '../models/stock_transaction_model.dart';
 import '../utils/error_helpers.dart';
+import '../utils/paper_code.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/unit_conversion.dart';
 import 'unit_conversion_planner.dart';
@@ -92,8 +93,10 @@ class UnitConversionService {
       collection,
     ).where('status', whereIn: statuses).get()).docs;
 
-    String shortId(String prefix, String id) =>
-        '$prefix-${id.substring(0, id.length < 6 ? id.length : 6).toUpperCase()}';
+    String codeOf(
+      String kind,
+      QueryDocumentSnapshot<Map<String, dynamic>> doc,
+    ) => paperCode(kind, doc.id, safeInt(doc.data()['number']));
 
     void blockLines(
       Map<String, dynamic> data,
@@ -116,10 +119,10 @@ class UnitConversionService {
       'sent',
       'partial',
     ])) {
-      blockLines(doc.data(), 'items', shortId('PO', doc.id));
+      blockLines(doc.data(), 'items', codeOf('PO', doc));
     }
     for (final doc in await open('salesOrders', ['draft', 'confirmed'])) {
-      blockLines(doc.data(), 'items', shortId('SO', doc.id));
+      blockLines(doc.data(), 'items', codeOf('SO', doc));
     }
     for (final doc in await open('quotations', [
       'draft',
@@ -175,7 +178,7 @@ class UnitConversionService {
       );
     }
     for (final doc in await open('returns', ['pending', 'approved'])) {
-      blockLines(doc.data(), 'items', shortId('RET', doc.id));
+      blockLines(doc.data(), 'items', codeOf('RET', doc));
     }
     // A draft invoice moves stock when it is issued. Issued ones that never
     // moved stock (raised against a dispatched order) never will.

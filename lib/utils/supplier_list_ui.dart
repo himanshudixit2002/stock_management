@@ -21,7 +21,6 @@ import '../providers/vendor_provider.dart';
 import '../services/buy_lists.dart';
 import '../services/demand.dart';
 import '../widgets/show_sheet.dart';
-import 'desk.dart';
 import 'dialogs.dart';
 import 'shop_plan.dart';
 import 'stock_rights.dart';
@@ -292,7 +291,7 @@ Future<void> _rememberLanguage(ListLanguage language) async {
 Future<ListLanguage?> _chooseLanguage(BuildContext context, BuyList list) =>
     showSheet<ListLanguage>(
       context: context,
-      showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) => LanguageChoice(
         textIn: (language) => textOfList(context, list, language: language),
       ),
@@ -306,35 +305,26 @@ class LanguageChoice extends StatelessWidget {
   final String Function(ListLanguage language) textIn;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      // On a computer it is a window without a handle at its top.
-      padding: EdgeInsets.fromLTRB(16, Desk.of(context) ? 20 : 4, 16, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Text(
-              'How do you write to them?',
-              style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) => SheetBody(
+    title: 'How do you write to them?',
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final language in ListLanguage.values)
+          ListTile(
+            title: Text(language.label),
+            subtitle: Text(
+              textIn(language).split('\n').first,
+              style: TextStyle(color: AppTheme.textSec(context)),
             ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+            ),
+            onTap: () => Navigator.pop(context, language),
           ),
-          for (final language in ListLanguage.values)
-            ListTile(
-              title: Text(language.label),
-              subtitle: Text(
-                textIn(language).split('\n').first,
-                style: TextStyle(color: AppTheme.textSec(context)),
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-              ),
-              onTap: () => Navigator.pop(context, language),
-            ),
-        ],
-      ),
+      ],
     ),
   );
 }

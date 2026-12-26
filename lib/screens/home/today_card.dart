@@ -15,8 +15,10 @@ import '../../providers/billing_provider.dart';
 import '../../providers/billing_settings_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/shop_day_provider.dart';
+import '../../services/big_day.dart';
 import '../../services/day_end.dart';
 import '../../services/day_sales.dart';
+import '../../services/first_day.dart';
 import '../../services/shop_report.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
@@ -30,6 +32,7 @@ import '../day/widgets/shop_front.dart';
 import '../reports/report_data.dart';
 import '../reports/widgets/report_kit.dart' show HideAmountsButton, reportMoney;
 import '../reports/widgets/share_day_sheet.dart';
+import 'first_product_card.dart';
 
 /// Today's sale, on top of Home.
 ///
@@ -75,12 +78,44 @@ class TodayCard extends StatelessWidget {
         : vis.has(AppPermissions.createInvoices)
         ? AppRoutes.createInvoice
         : null;
-    final words = _words(context, day, symbol, report, own: me != null);
+    final words = _words(
+      context,
+      day,
+      symbol,
+      report,
+      own: me != null,
+      joy: me != null
+          ? day.isBestOfWeek
+                ? 'Best day of the week!'
+                : null
+          : joyOf(
+              day,
+              bills,
+              now: ShopClock.now(),
+              symbol: symbol,
+              money: (amount) => reportMoney(symbol, amount),
+            ),
+    );
     final all = me == null ? day : DaySales.of(bills, now: ShopClock.now());
+    // Seven empty days say nothing to a shop on its first one.
+    final firstDay = me != null
+        ? null
+        : FirstDay.of(
+            hasProducts: hasProducts,
+            bills: bills,
+            everClosed:
+                context.watch<ShopDayProvider?>()?.closings.any(
+                  (c) => c.isClosed,
+                ) ??
+                false,
+            now: ShopClock.now(),
+          );
     final scene = _Street(
       // The shutter goes up with the first sale of the shop, whoever makes it.
       isMorning: all.bills == 0 && all.everSold,
-      day: _DayScene(day: day, symbol: symbol),
+      day: firstDay != null
+          ? FirstDayScene(firstDay)
+          : _DayScene(day: day, symbol: symbol),
     );
     final button = _button(context, day, sell, hasProducts, seesReports);
     return _Panel(
@@ -97,7 +132,8 @@ class TodayCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                  // The first line is as high as its eye must be for a finger.
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: words,
                 ),
                 SizedBox(height: 124, child: scene),
@@ -112,40 +148,49 @@ class TodayCard extends StatelessWidget {
               ],
             );
           }
-          return SizedBox(
-            height: 228,
-            child: Stack(
-              children: [
-                // The floor goes on under the words.
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: _floorHeight,
-                  child: ColoredBox(color: AppTheme.sceneFloor),
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 12, 18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            words,
-                            const Spacer(),
-                            if (button != null)
-                              SizedBox(width: 230, child: button),
-                          ],
+          // As high as its words need. With one more line of them, or with big
+          // letters, the button ran out of a card of 228.
+          return Stack(
+            children: [
+              // The floor goes on under the words.
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: _floorHeight,
+                child: ColoredBox(color: AppTheme.sceneFloor),
+              ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: _sceneWidth,
+                child: scene,
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 236),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    24,
+                    4,
+                    _sceneWidth + 12,
+                    18,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      words,
+                      if (button != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: SizedBox(width: 230, child: button),
                         ),
-                      ),
-                    ),
-                    SizedBox(width: 380, child: scene),
-                  ],
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
@@ -165,7 +210,6 @@ class TodayCard extends StatelessWidget {
         ShopClock.now().hour >= nightEnds) {
       return ShimmerButton(
         key: const Key('today-sell'),
-        height: 50,
         onPressed: () => Navigator.pushNamed(context, sell),
         icon: Icons.point_of_sale_rounded,
         label: day.everSold ? 'Make a bill' : 'Make your first bill',
@@ -179,7 +223,7 @@ class TodayCard extends StatelessWidget {
         FilledButton.icon(
           key: key,
           style: FilledButton.styleFrom(
-            minimumSize: const Size(double.infinity, 46),
+            minimumSize: const Size(double.infinity, 50),
             backgroundColor: AppTheme.peacockDeep,
             foregroundColor: Colors.white,
           ),
@@ -209,7 +253,6 @@ class TodayCard extends StatelessWidget {
           ? null
           : ShimmerButton(
               key: const Key('today-close'),
-              height: 50,
               onPressed: close,
               icon: Icons.nights_stay_rounded,
               label: 'Close the day',
@@ -232,6 +275,7 @@ class TodayCard extends StatelessWidget {
     String symbol,
     ShopReport? report, {
     required bool own,
+    required String? joy,
   }) {
     const quiet = TextStyle(
       fontSize: 14,
@@ -261,7 +305,7 @@ class TodayCard extends StatelessWidget {
             ),
             const SizedBox(width: 2),
             SizedBox(
-              height: 28,
+              height: 44,
               child: Theme(
                 // The eye takes its colour from the page, and this one stands
                 // on teal in both themes.
@@ -309,12 +353,13 @@ class TodayCard extends StatelessWidget {
                   : const Color(0xFF9BE8C4),
             ),
           ),
-        if (day.isBestOfWeek)
+        if (joy != null)
           Text(
-            'Best day of the week so far',
+            joy,
             style: quiet.copyWith(
               fontWeight: FontWeight.w600,
-              color: AppTheme.marigold,
+              // Marigold is a shade too dark for small words on teal.
+              color: const Color(0xFFFFBE55),
             ),
           ),
       ],
@@ -322,7 +367,10 @@ class TodayCard extends StatelessWidget {
   }
 }
 
-const double _floorHeight = 34;
+const double _floorHeight = FirstDayScene.floor;
+
+/// Beside the words on a wide card.
+const double _sceneWidth = 380;
 
 /// The shop before the first sale of the day, with its shutter half down, and the
 /// week once there is one.
@@ -404,7 +452,7 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) => RepaintBoundary(
     child: Material(
       color: AppTheme.peacock,
-      borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: child),
     ),
@@ -474,10 +522,10 @@ class _DayScene extends StatelessWidget {
                                 _letters[(today.weekday - 1 - (6 - i) + 7) % 7],
                                 textScaler: TextScaler.noScaling,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   fontWeight: i == 6
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                   color: i == 6
                                       ? Colors.white
                                       : AppTheme.sceneQuiet,
@@ -608,7 +656,7 @@ class _Loading extends StatelessWidget {
                 height: 34,
                 decoration: BoxDecoration(
                   color: AppTheme.sceneFloor,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 ),
               ),
             ),

@@ -59,8 +59,7 @@ class BillWhoLine extends StatelessWidget {
                                 color: KhataPaint.quiet,
                               )
                             : AppTheme.display(
-                                18,
-                                weight: FontWeight.w700,
+                                17,
                                 color: KhataPaint.pen,
                                 height: 1.2,
                               ),
@@ -82,7 +81,7 @@ class BillWhoLine extends StatelessWidget {
                 if (onTap != null)
                   const Icon(
                     Icons.expand_more_rounded,
-                    size: 22,
+                    size: 24,
                     color: KhataPaint.quiet,
                   ),
               ],

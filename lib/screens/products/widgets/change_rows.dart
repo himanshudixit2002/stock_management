@@ -173,26 +173,7 @@ class _ChangeSheetState extends State<_ChangeSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 8, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.sees.titleOf(widget.change),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
+          SheetHead(widget.sees.titleOf(widget.change)),
           Flexible(
             child: FutureBuilder(
               future: _rows,
@@ -246,7 +227,7 @@ class _ChangeSheetState extends State<_ChangeSheet> {
                     widget.change.isReturn
                         ? Icons.redo_rounded
                         : Icons.undo_rounded,
-                    size: 19,
+                    size: 20,
                   ),
                   label: Text(
                     widget.change.isReturn
@@ -282,7 +263,7 @@ class _Row extends StatelessWidget {
               !ChangeBook.sameValue(now[f.key], f.value.$1),
         );
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textTer(context),
     );
@@ -291,8 +272,8 @@ class _Row extends StatelessWidget {
       child: Row(
         children: [
           product == null
-              ? ProductAvatar(look: ProductLook.named(row.name), size: 38)
-              : ProductAvatar.of(product, size: 38),
+              ? ProductAvatar(look: ProductLook.named(row.name), size: 40)
+              : ProductAvatar.of(product, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -313,7 +294,7 @@ class _Row extends StatelessWidget {
                   Text(
                     words,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.4,
                       fontFeatures: AppTheme.tabular,
                       color: AppTheme.textSec(context),
@@ -348,7 +329,7 @@ class PercentMoved extends StatelessWidget {
     if (percent == null) {
       return Text(
         'First price',
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
       );
     }
     final up = change.newValue > change.oldValue;
@@ -360,13 +341,13 @@ class PercentMoved extends StatelessWidget {
       children: [
         Icon(
           up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
-          size: 14,
+          size: 18,
           color: color,
         ),
         Text(
           '${percent.abs().round()}%',
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: color,
           ),
@@ -405,7 +386,7 @@ class PriceMoved extends StatelessWidget {
               look: product == null
                   ? ProductLook.named(name)
                   : ProductLook.of(product!),
-              size: 38,
+              size: 40,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -431,7 +412,7 @@ class PriceMoved extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       height: 1.4,
                       color: AppTheme.textSec(context),
                     ),

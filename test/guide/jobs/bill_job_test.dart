@@ -43,7 +43,7 @@ void main() {
               'Who buys?': onPhone
                   ? Newcomer.onWords(
                       tester,
-                      known ? 'Asha Stores' : 'Just came in',
+                      known ? 'Asha Stores' : 'Walk-in customer',
                     )
                   : Newcomer.types(tester, known ? 'Asha' : '', enter: true),
               'or type its name': Newcomer.types(tester, 'chai'),
@@ -116,7 +116,7 @@ void main() {
         'createInvoice',
         does: {
           'Who buys?': onPhone
-              ? Newcomer.onWords(tester, 'Just came in')
+              ? Newcomer.onWords(tester, 'Walk-in customer')
               : Newcomer.types(tester, '', enter: true),
           'or type its name': Newcomer.types(tester, 'chai'),
           'Type its name': Newcomer.types(tester, 'chai', enter: !onPhone),
@@ -146,7 +146,7 @@ void main() {
         'createInvoice',
         does: {
           'Who buys?': onPhone
-              ? Newcomer.onWords(tester, 'Just came in')
+              ? Newcomer.onWords(tester, 'Walk-in customer')
               : Newcomer.types(tester, '', enter: true),
           'Type its name': Newcomer.types(tester, 'Rin', enter: !onPhone),
           'What does one cost?': onPhone

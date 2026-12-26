@@ -56,6 +56,7 @@ import 'notification_engine.dart';
 import 'supplier_order_service.dart';
 import 'unit_conversion_service.dart' show UnitConversionException;
 import '../utils/unit_conversion.dart' show sameLabel;
+import 'next_paper_number.dart';
 
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
@@ -258,6 +259,36 @@ class DatabaseService {
     txn.set(_companyDoc, {
       'counts': {key: FieldValue.increment(1)},
     }, SetOptions(merge: true));
+  }
+
+  /// Saves the new order [ref] with the next number of its kind, and counts it
+  /// under [key]. [also] is changed with it.
+  ///
+  /// Every new order changes the shop's own record, and this reads that first. So
+  /// when two devices make one in the same moment the second starts again, and then
+  /// sees the number of the first.
+  ///
+  /// Without internet nobody can be asked. The order waits on this device as before,
+  /// and is called by its letters.
+  Future<void> _addNumbered(
+    DocumentReference<Map<String, dynamic>> ref,
+    Map<String, dynamic> Function(int? number) order, {
+    required String key,
+    (DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)? also,
+  }) async {
+    if (await nextPaperNumber(ref.parent) != null) {
+      await _firestore.runTransaction((txn) async {
+        await txn.get(_companyDoc);
+        txn.set(ref, order(await nextPaperNumber(ref.parent)));
+        if (also case (final other, final change)) txn.update(other, change);
+        _incrementUsageOnTxn(txn, key);
+      });
+      return;
+    }
+    final batch = _firestore.batch()..set(ref, order(null));
+    if (also case (final other, final change)) batch.update(other, change);
+    _incrementUsageOnBatch(batch, key);
+    await batch.commit();
   }
 
   void _ensureCompanyId() {
@@ -2607,10 +2638,11 @@ class DatabaseService {
   Future<String> addPurchaseOrder(PurchaseOrderModel po) async {
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
     final ref = _purchaseOrders.doc();
-    final batch = _firestore.batch();
-    batch.set(ref, po.toMap());
-    _incrementUsageOnBatch(batch, PlanLimitKeys.purchaseOrders);
-    await batch.commit();
+    await _addNumbered(
+      ref,
+      (number) => po.copyWith(number: number).toMap(),
+      key: PlanLimitKeys.purchaseOrders,
+    );
     return ref.id;
   }
 
@@ -2887,10 +2919,11 @@ class DatabaseService {
     await _enforcePlanLimit(PlanLimitKeys.salesOrders, 'salesOrders');
     final snapshotted = await _salesOrderForWrite(so, isCreate: true);
     final ref = _salesOrders.doc();
-    final batch = _firestore.batch();
-    batch.set(ref, snapshotted.toMap());
-    _incrementUsageOnBatch(batch, PlanLimitKeys.salesOrders);
-    await batch.commit();
+    await _addNumbered(
+      ref,
+      (number) => snapshotted.copyWith(number: number).toMap(),
+      key: PlanLimitKeys.salesOrders,
+    );
     return ref.id;
   }
 
@@ -2925,7 +2958,8 @@ class DatabaseService {
   }
 
   Future<String> addReturn(ReturnModel r) async {
-    final ref = await _returns.add(r.toMap());
+    final number = await nextPaperNumber(_returns);
+    final ref = await _returns.add(r.copyWith(number: number).toMap());
     return ref.id;
   }
 
@@ -3430,21 +3464,27 @@ class DatabaseService {
   }) async {
     _ensureCompanyId();
     await _enforcePlanLimit(PlanLimitKeys.purchaseOrders, 'purchaseOrders');
-    final batch = _firestore.batch();
     final poRef = _purchaseOrders.doc();
     final now = DateTime.now();
-    final po = orderWithoutDocId.copyWith(
-      id: poRef.id,
-      invoiceId: invoiceId,
-      updatedAt: now,
+    await _addNumbered(
+      poRef,
+      (number) => orderWithoutDocId
+          .copyWith(
+            id: poRef.id,
+            number: number,
+            invoiceId: invoiceId,
+            updatedAt: now,
+          )
+          .toMap(),
+      key: PlanLimitKeys.purchaseOrders,
+      also: (
+        _invoices.doc(invoiceId),
+        {
+          'linkedPurchaseOrderId': poRef.id,
+          'updatedAt': Timestamp.fromDate(now),
+        },
+      ),
     );
-    batch.set(poRef, po.toMap());
-    batch.update(_invoices.doc(invoiceId), {
-      'linkedPurchaseOrderId': poRef.id,
-      'updatedAt': Timestamp.fromDate(now),
-    });
-    _incrementUsageOnBatch(batch, PlanLimitKeys.purchaseOrders);
-    await batch.commit();
     return poRef.id;
   }
 
@@ -4165,8 +4205,11 @@ class DatabaseService {
       if (!current.canConvert) {
         throw Exception('This stock request has already been ordered.');
       }
+      // See [_addNumbered].
+      await txn.get(_companyDoc);
+      final number = await nextPaperNumber(_purchaseOrders);
 
-      txn.set(poRef, order.toMap());
+      txn.set(poRef, order.copyWith(number: number).toMap());
       _incrementUsageOnTxn(txn, PlanLimitKeys.purchaseOrders);
       txn.update(reqRef, {
         'status': RequisitionModel.statusToString(RequisitionStatus.converted),
@@ -4317,7 +4360,7 @@ class DatabaseService {
     bool reverse = false,
   }) async {
     if (!reverse && !sheet.canApply) {
-      throw Exception('This landed cost sheet is not ready to apply.');
+      throw Exception('This freight bill is not ready yet.');
     }
     if (reverse && !sheet.canReverse) {
       throw Exception('You can undo only a sheet that is already applied.');
@@ -4585,8 +4628,11 @@ class DatabaseService {
             : null;
       }
 
+      // See [_addNumbered].
+      await txn.get(_companyDoc);
       final order = SalesOrderModel(
         id: orderRef.id,
+        number: await nextPaperNumber(_salesOrders) ?? 0,
         customerId: current.customerId,
         customerName: current.customerName,
         status: SOStatus.draft,

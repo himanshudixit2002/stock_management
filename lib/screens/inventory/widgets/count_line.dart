@@ -141,9 +141,9 @@ class CountLine extends StatelessWidget {
                   product == null
                       ? ProductAvatar(
                           look: ProductLook.named(item.productName),
-                          size: 42,
+                          size: 40,
                         )
-                      : ProductAvatar.of(product!, size: 42),
+                      : ProductAvatar.of(product!, size: 40),
                   const SizedBox(width: 12),
                   Expanded(child: words),
                   const SizedBox(width: 8),
@@ -219,10 +219,7 @@ class _Counted extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '$count',
-            style: AppTheme.display(20, weight: FontWeight.w700, color: color),
-          ),
+          Text('$count', style: AppTheme.display(20, color: color)),
           if (right) ...[
             const SizedBox(width: 4),
             Icon(Icons.check_rounded, size: 20, color: color),
@@ -250,7 +247,7 @@ class _RightButton extends StatelessWidget {
     excludeSemantics: true,
     child: OutlinedButton(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(56, 46),
+        minimumSize: const Size(56, 50),
         padding: EdgeInsets.zero,
       ),
       onPressed: onTap,
@@ -353,17 +350,12 @@ class _FieldsState extends State<_Fields> {
     onEditingComplete: () {},
     onSubmitted: (_) => _done(scan, text, next),
     onChanged: (_) => _typed(),
-    style: AppTheme.display(
-      22,
-      weight: FontWeight.w700,
-      color: AppTheme.textPri(context),
-    ),
+    style: AppTheme.display(20, color: AppTheme.textPri(context)),
     decoration: InputDecoration(
       isDense: true,
       labelText: label,
       floatingLabelBehavior: FloatingLabelBehavior.always,
       suffixText: unit,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     ),
   );
 
@@ -372,7 +364,7 @@ class _FieldsState extends State<_Fields> {
     final product = widget.product;
     final parts = _parts;
     final small = TextButton.styleFrom(
-      minimumSize: const Size(0, 46),
+      minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
     );
     return Column(
@@ -438,7 +430,7 @@ class _FieldsState extends State<_Fields> {
             ),
             const SizedBox(width: 8),
             FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(84, 46)),
+              style: FilledButton.styleFrom(minimumSize: const Size(84, 50)),
               onPressed: widget.onNext,
               child: const Text('Next', maxLines: 1),
             ),

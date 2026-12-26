@@ -52,33 +52,10 @@ class _DocumentSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 10),
-          const SheetHandle(width: 40),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppTheme.textSec(context)),
-                        ),
-                    ],
-                  ),
-                ),
-                _CopyIdButton(id: data['id']?.toString() ?? ''),
-              ],
-            ),
+          SheetHead(
+            title,
+            below: subtitle,
+            trailing: _CopyIdButton(id: data['id']?.toString() ?? ''),
           ),
           Divider(height: 1, color: AppTheme.dividerC(context)),
           Flexible(
@@ -152,7 +129,7 @@ class _FieldRow extends StatelessWidget {
             Text(
               label,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.textSec(context),
               ),
             ),

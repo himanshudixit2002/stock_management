@@ -35,6 +35,7 @@ import '../../config/routes.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/gst_helpers.dart';
 import '../../utils/khata_words.dart';
 import '../../utils/pay_day.dart';
@@ -304,9 +305,9 @@ class _AboutCard extends StatelessWidget {
                       child: Text(
                         c.name,
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                           color: AppTheme.textPri(context),
                         ),
@@ -447,7 +448,7 @@ String _whatIn(SalesOrderModel order) {
       if (item.productName.trim().isNotEmpty) item.productName.trim(),
   ];
   final count = order.items.length;
-  if (names.isEmpty) return count == 1 ? '1 item' : '$count items';
+  if (names.isEmpty) return thingsOf(count);
   return count == 1 ? names.first : '${names.first} and ${count - 1} more';
 }
 
@@ -488,7 +489,7 @@ class _OrdersTable extends StatelessWidget {
                   by: (o) => _whatIn(o).toLowerCase(),
                   cell: (context, o) => NameCell(
                     _whatIn(o),
-                    picture: ProductAvatar(look: _lookOf(context, o), size: 34),
+                    picture: ProductAvatar(look: _lookOf(context, o), size: 32),
                   ),
                 ),
                 RecordColumn(
@@ -598,7 +599,7 @@ class _Line extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.3,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
@@ -608,7 +609,7 @@ class _Line extends StatelessWidget {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -627,7 +628,6 @@ class _Line extends StatelessWidget {
                       amount,
                       style: AppTheme.display(
                         15,
-                        weight: FontWeight.w700,
                         height: 1.3,
                         color: AppTheme.textPri(context),
                       ),

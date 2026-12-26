@@ -106,7 +106,7 @@ void main() {
   test('a moving picture is only shown for the page it is about', () {
     for (final topic in GuideBook.all) {
       final id = topic.needId;
-      // "Billing" and "New Bill" are both about making one.
+      // "Billing" and "New bill" are both about making one.
       if (id == null || topic.id == 'createInvoice' || topic.on != null) {
         continue;
       }

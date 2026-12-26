@@ -93,7 +93,7 @@ class _LandingScreenState extends State<LandingScreen> {
             child: Text(
               'You sell.\nWe keep count.',
               style: AppTheme.display(
-                AuthFrame.isWide(context) ? 46 : 32,
+                AuthFrame.isWide(context) ? 44 : 28,
                 color: AppTheme.textPri(context),
               ),
             ),
@@ -102,7 +102,7 @@ class _LandingScreenState extends State<LandingScreen> {
           Text(
             'Bills, stock and profit, done while you sell.',
             style: TextStyle(
-              fontSize: 16.5,
+              fontSize: 17,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -198,7 +198,7 @@ class _SmallLink extends StatelessWidget {
       textStyle: const TextStyle(
         fontFamily: AppTheme.fontFamily,
         fontSize: 13,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w400,
       ),
     ),
     child: Text(label),

@@ -13,6 +13,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/stock_take_provider.dart';
 import '../../providers/transfer_order_provider.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/place_in_use.dart';
 import '../../utils/same_name.dart';
 import '../../widgets/animations.dart';
@@ -92,7 +93,7 @@ Future<bool?> askGoodsBack(BuildContext context, String place, String now) =>
 Widget _said(BuildContext context, String words) => Text(
   words,
   style: TextStyle(
-    fontSize: 14.5,
+    fontSize: 15,
     height: 1.35,
     color: AppTheme.textSec(context),
   ),
@@ -105,7 +106,7 @@ Widget _why(BuildContext context, String? why) => why == null
         child: Text(
           why,
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             height: 1.35,
             color: AppTheme.danger(context),
           ),

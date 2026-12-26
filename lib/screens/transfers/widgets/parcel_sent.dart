@@ -134,7 +134,7 @@ class _ParcelSentState extends State<ParcelSent> {
                   if (_parcel.carrier.isNotEmpty) 'with ${_parcel.carrier}',
                 ].join(', '),
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   height: 1.4,
                   color: AppTheme.textSec(context),
                 ),
@@ -223,7 +223,7 @@ class _Stamp extends StatelessWidget {
           child: Text(
             code,
             style: AppTheme.display(
-              34,
+              44,
               height: 1.1,
               color: AppTheme.textPri(context),
             ).copyWith(letterSpacing: 2),
@@ -235,7 +235,7 @@ class _Stamp extends StatelessWidget {
             'Write this number on it. Somebody in $to counts it and opens it in '
             'the app, under "On the way".',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),

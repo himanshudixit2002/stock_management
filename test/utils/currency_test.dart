@@ -34,8 +34,8 @@ void main() {
     });
 
     test('puts the sign before the symbol for negatives', () {
-      expect(Money.withSymbol(r'$', -5), r'-$5.00');
-      expect(Money.withSymbol('₹', -328381.2), '-₹3,28,381.20');
+      expect(Money.withSymbol(r'$', -5), r'−$5.00');
+      expect(Money.withSymbol('₹', -328381.2), '−₹3,28,381.20');
     });
   });
 
@@ -97,8 +97,8 @@ void main() {
     });
 
     test('abbreviates negatives by magnitude, keeping the sign', () {
-      expect(Money.compactWithSymbol(r'$', -340000), r'-$3.4L');
-      expect(Money.compactWithSymbol(r'$', -12), r'-$12.00');
+      expect(Money.compactWithSymbol(r'$', -340000), r'−$3.4L');
+      expect(Money.compactWithSymbol(r'$', -12), r'−$12.00');
     });
 
     test('boundaries land on the larger unit', () {

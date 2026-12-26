@@ -29,6 +29,7 @@ import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_sides.dart';
@@ -532,7 +533,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
                       Text(
                         '${_sheet.counted} of ${_items.length} counted',
                         style: AppTheme.display(
-                          22,
+                          20,
                           color: AppTheme.textPri(context),
                         ),
                       ),
@@ -545,7 +546,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
                       Text(
                         [_whatHappens, if (place.isNotEmpty) place].join('\n'),
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.45,
                           color: AppTheme.textSec(context),
                         ),
@@ -601,7 +602,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: AppTheme.textPri(context),
                       ),
                     ),
@@ -774,7 +775,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
                         'Tap the tick when the number is right. If not, tap the '
                         'product and write how many are there.',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.4,
                           color: AppTheme.textSec(context),
                         ),
@@ -977,7 +978,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
               below,
               style: const TextStyle(
                 fontFamily: AppTheme.fontFamily,
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.25,
                 fontWeight: FontWeight.w600,
               ),
@@ -1000,7 +1001,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
 
   Widget _laterButton() => OutlinedButton(
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 54),
+      minimumSize: const Size(0, 50),
       padding: const EdgeInsets.symmetric(horizontal: 10),
     ),
     onPressed: _saving
@@ -1017,33 +1018,30 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
     child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Go on later')),
   );
 
-  Widget _bar(double side) => SafeArea(
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(side, 10, side, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _whatHappens,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSec(context),
-            ),
+  Widget _bar() => BottomActionBar(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _whatHappens,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSec(context),
           ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 2, child: _laterButton()),
-              const SizedBox(width: 10),
-              Expanded(flex: 4, child: _saveButton()),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 2, child: _laterButton()),
+            const SizedBox(width: 10),
+            Expanded(flex: 4, child: _saveButton()),
+          ],
+        ),
+      ],
     ),
   );
 
@@ -1052,10 +1050,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
     final take = _sheet.take;
     final done = take.isDone;
     final desk = FormSides.fitsIn(context);
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - 760) / 2,
-    );
+    final side = Responsive.horizontalPadding(context);
     final late = _sheet.tooLate.length;
     final user = context.watch<AuthProvider>().currentUser;
 
@@ -1077,9 +1072,7 @@ class _StockTakeCountScreenState extends State<StockTakeCountScreen>
                   : '${_sheet.counted} of ${_items.length} counted',
             ),
           ),
-          bottomNavigationBar: done || desk || _items.isEmpty
-              ? null
-              : _bar(side),
+          bottomNavigationBar: done || desk || _items.isEmpty ? null : _bar(),
           body: _items.isEmpty
               ? const EmptyStateWidget(
                   icon: Icons.inventory_2_rounded,
@@ -1165,7 +1158,7 @@ class _Other extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
     child: Row(
       children: [
-        ProductAvatar.of(product, size: 38),
+        ProductAvatar.of(product, size: 40),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -1173,7 +1166,7 @@ class _Other extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               height: 1.25,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),

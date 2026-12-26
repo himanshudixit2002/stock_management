@@ -22,6 +22,7 @@ import '../../../utils/back_rights.dart';
 import '../../../utils/give_back_ui.dart';
 import '../../../utils/needs_internet.dart';
 import '../../../utils/product_look.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/khata/khata_data.dart' show openShiftOf;
 import '../../../widgets/product_visuals.dart';
 import '../../pos/widgets/pos_ui.dart';
@@ -165,10 +166,10 @@ class _VisitSheetState extends State<_VisitSheet> {
       child: PosPanel(
         title: '${visit.vendorName} took ${pileThings(visit.items)}',
         footer: open && answer != null
-            ? FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+            ? ShimmerButton(
+                label: _saving ? 'Saving…' : 'Write it down',
+                fullWidth: false,
                 onPressed: _saving ? null : () => _settle(visit, worth),
-                child: Text(_saving ? 'Saving…' : 'Write it down'),
               )
             : null,
         child: Column(
@@ -188,11 +189,11 @@ class _VisitSheetState extends State<_VisitSheet> {
                 child: Row(
                   children: [
                     if (products.productById(item.productId) case final p?)
-                      ProductAvatar.of(p, size: 36)
+                      ProductAvatar.of(p, size: 40)
                     else
                       ProductAvatar(
                         look: ProductLook.named(item.productName),
-                        size: 36,
+                        size: 40,
                       ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -206,7 +207,7 @@ class _VisitSheetState extends State<_VisitSheet> {
                           Text(
                             item.whyWords(),
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: AppTheme.textSec(context),
                             ),
                           ),
@@ -248,14 +249,12 @@ class _VisitSheetState extends State<_VisitSheet> {
                 runSpacing: 10,
                 children: [
                   if (open && rights.took)
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
+                    ShimmerButton(
+                      label: 'What did they give?',
+                      fullWidth: false,
                       onPressed: () => setState(
                         () => _answer = GaveAnswer.usual(rights, later: false),
                       ),
-                      child: const Text('What did they give?'),
                     ),
                   if (visit.refundAmount > 0 &&
                       visit.isPile &&

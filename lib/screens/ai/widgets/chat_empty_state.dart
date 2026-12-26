@@ -167,7 +167,7 @@ class _Greeting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+    borderRadius: BorderRadius.circular(AppTheme.radiusLG),
     child: ColoredBox(
       color: AppTheme.peacock,
       child: LayoutBuilder(
@@ -211,7 +211,7 @@ class _Greeting extends StatelessWidget {
                         'I am Nova. Ask me about your shop in Hindi, English '
                         'or Hinglish.',
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           height: 1.4,
                           color: AppTheme.sceneQuiet,
                         ),
@@ -220,7 +220,6 @@ class _Greeting extends StatelessWidget {
                         const SizedBox(height: 14),
                         ShimmerButton(
                           key: const Key('nova-talk'),
-                          height: 46,
                           fullWidth: false,
                           icon: Icons.mic_rounded,
                           label: 'Talk to me',

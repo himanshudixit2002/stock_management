@@ -300,8 +300,8 @@ void main() {
       onOpen: onOpen,
     );
     Future<void> type(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('Select product'));
-      await tester.tap(find.text('Select product'));
+      await tester.ensureVisible(find.text('Choose a product'));
+      await tester.tap(find.text('Choose a product'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Oil 1 L').last);
       await tester.pumpAndSettle();
@@ -392,7 +392,7 @@ void main() {
         vendorName: 'Gupta Traders',
       ),
     );
-    await tester.tap(find.text('Select product'));
+    await tester.tap(find.text('Choose a product'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Oil 1 L'));
     await tester.pumpAndSettle();
@@ -442,7 +442,7 @@ void main() {
     await tester.enterText(field('Number on their bill (optional)'), 'gt/881 ');
     await tester.pumpAndSettle();
     expect(
-      find.text('You wrote this bill down on 03 Dec 2026.'),
+      find.text('You wrote this bill down on 3 Dec 2026.'),
       findsOneWidget,
     );
   });

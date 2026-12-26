@@ -4,6 +4,8 @@ import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/pos_cart.dart';
 import '../../../models/pos_slip.dart';
+import '../../../utils/bill_words.dart';
+import '../../../utils/goods_count.dart';
 import '../../../utils/racks.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_elephant.dart';
@@ -233,15 +235,10 @@ class _PosBillPanelState extends State<PosBillPanel> {
                         child: Text(
                           cart.isEmpty
                               ? 'New bill'
-                              : '${cart.unitCount} '
-                                    '${cart.unitCount == 1 ? 'item' : 'items'}',
+                              : piecesSaid(cart.unitCount),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTheme.display(
-                            20,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                          style: AppTheme.display(20, color: Colors.white),
                         ),
                       ),
                     ),
@@ -356,7 +353,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      said.isEmpty ? 'Walk-in customer' : said,
+                      buyerNameOf(said),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -372,7 +369,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                             : '${shortMoney(widget.symbol, -dues)} of '
                                   'theirs is with you',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: dues > 0
                               ? AppTheme.warning(context)
@@ -383,7 +380,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                       Text(
                         cart.customerPhone,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: AppTheme.textTer(context),
                         ),
                       ),
@@ -448,7 +445,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   height: 1.3,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
@@ -460,7 +457,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
               'Put it on',
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.primaryText(context),
               ),
             ),
@@ -494,7 +491,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   height: 1.3,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
@@ -585,7 +582,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
             if (totals.totalDiscount > 0)
               PosAmountRow(
                 label: _discountLabel(cart),
-                value: '- ${fullMoney(symbol, totals.totalDiscount)}',
+                value: '−${fullMoney(symbol, totals.totalDiscount)}',
                 color: AppTheme.success(context),
                 onTap: widget.onDiscount,
               ),
@@ -600,7 +597,7 @@ class _PosBillPanelState extends State<PosBillPanel> {
               PosAmountRow(
                 label: 'Round off',
                 value:
-                    '${totals.roundOff > 0 ? '+' : '-'} '
+                    '${totals.roundOff > 0 ? '+' : '−'}'
                     '${fullMoney(symbol, totals.roundOff.abs())}',
               ),
             if (cart.note.isNotEmpty)
@@ -664,7 +661,6 @@ class PosPayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ShimmerButton.child(
     key: const Key('pos-pay'),
-    height: 60,
     onPressed: onPressed,
     child: Row(
       children: [
@@ -682,7 +678,7 @@ class PosPayButton extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               fullMoney(symbol, amount),
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -776,7 +772,7 @@ class _BillLine extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: AppTheme.textTer(context),
                           ),
                         ),
@@ -784,7 +780,7 @@ class _BillLine extends StatelessWidget {
                           Text(
                             'It was kept for $takenFrom',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.warning(context),
                             ),
@@ -795,7 +791,7 @@ class _BillLine extends StatelessWidget {
                                 ? '${plainNumber(line.discount.value)}% off'
                                 : '${shortMoney(symbol, cut)} off',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.success(context),
                             ),

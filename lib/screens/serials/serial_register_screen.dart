@@ -149,7 +149,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
     final desk = Desk.of(context);
     final side = desk
         ? Responsive.horizontalPadding(context)
-        : Responsive.sideInPage(context, 860);
+        : Responsive.horizontalPadding(context);
     final search = TextField(
       controller: _search,
       textInputAction: TextInputAction.search,
@@ -166,7 +166,6 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
                 onPressed: () => setState(_search.clear),
               ),
         isDense: desk,
-        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
       ),
     );
     final chips = [
@@ -195,9 +194,9 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
       // Only the newest 500 are loaded; the rest are found by their number.
       subtitle: switch (loaded) {
         0 => null,
-        1 => '1 unit',
-        >= 500 => '$loaded+ units',
-        _ => '$loaded units',
+        1 => '1 piece',
+        >= 500 => '$loaded+ pieces',
+        _ => '$loaded pieces',
       },
       iconColor: AppTheme.indigoColor,
       isLoading: provider.isLoading && provider.serials.isEmpty,
@@ -209,7 +208,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
           ? FloatingActionButton.extended(
               onPressed: _register,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add units'),
+              label: const Text('Add serial numbers'),
             )
           : null,
       isEmpty: provider.serials.isEmpty && !provider.isLoading,
@@ -226,7 +225,7 @@ class _SerialRegisterScreenState extends State<SerialRegisterScreen> {
               title: 'No units with serial numbers yet',
               subtitle:
                   'Save each unit with its own number, for warranty, returns and recalls.',
-              buttonText: canManage ? 'Add units' : null,
+              buttonText: canManage ? 'Add serial numbers' : null,
               onButtonPressed: canManage ? _register : null,
             ),
       body: Column(
@@ -296,7 +295,7 @@ List<RecordColumn<SerialModel>> _columns(List<SerialModel> serials) => [
     by: (s) => s.serialKey,
     cell: (context, s) => NameCell(
       s.serialNumber,
-      picture: ProductAvatar(look: ProductLook.named(s.productName), size: 36),
+      picture: ProductAvatar(look: ProductLook.named(s.productName), size: 40),
       line: [
         if (!Records.roomFor(context, 640)) s.productName,
         if (!Records.roomFor(context, 800)) s.location,
@@ -378,7 +377,7 @@ class _NoMatches extends StatelessWidget {
           icon: Icons.search_off_rounded,
           title: 'Not in this list',
           subtitle: 'Older units are not shown here. Look for the full number.',
-          buttonText: 'Look in all units',
+          buttonText: 'Look in all pieces',
           onButtonPressed: onSearchRemote,
         );
 }
@@ -424,7 +423,7 @@ class _SerialCard extends StatelessWidget {
             Text(
               warranty,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSec(context),

@@ -164,7 +164,8 @@ class _PlayfulPressableState extends State<PlayfulPressable> {
   Widget build(BuildContext context) {
     final reduce = reduceMotion(context);
     final interactive = widget.onTap != null;
-    final radius = widget.borderRadius ?? BorderRadius.circular(16);
+    final radius =
+        widget.borderRadius ?? BorderRadius.circular(AppTheme.radiusMD);
 
     final hoverLift =
         widget.enableHoverLift && kIsWeb && _hovered && interactive && !reduce
@@ -235,6 +236,17 @@ class ShimmerButton extends StatefulWidget {
     this.height = 54,
   }) : child = null;
 
+  /// The yes of a question. As high as the word beside it that says no.
+  const ShimmerButton.inDialog({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  }) : child = null,
+       trailingIcon = false,
+       fullWidth = false,
+       height = 48;
+
   /// With something of its own in it: an amount, the name of a key.
   const ShimmerButton.child({
     super.key,
@@ -298,7 +310,7 @@ class _ShimmerButtonState extends State<ShimmerButton>
     final enabled = widget.onPressed != null;
     final off = AppTheme.dividerC(context);
     final offInk = AppTheme.textTer(context);
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(AppTheme.radiusMD);
     final icon = widget.icon == null ? null : Icon(widget.icon, size: 20);
     final foot = _down && enabled ? 1.0 : _foot;
 
@@ -330,11 +342,7 @@ class _ShimmerButtonState extends State<ShimmerButton>
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(borderRadius: radius),
-            textStyle: AppTheme.display(
-              17,
-              weight: FontWeight.w700,
-              height: 1.2,
-            ),
+            textStyle: AppTheme.display(Letters.button, height: 1.2),
           ),
           child:
               widget.child ??
@@ -390,8 +398,7 @@ class SectionHeader extends StatelessWidget {
                 Text(
                   title,
                   style: AppTheme.display(
-                    18,
-                    weight: FontWeight.w700,
+                    17,
                     height: 1.2,
                     color: AppTheme.textPri(context),
                   ),
@@ -401,7 +408,7 @@ class SectionHeader extends StatelessWidget {
                   Text(
                     subtitle!,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -587,63 +594,7 @@ class SlideUpSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 10),
-            const Center(child: SheetHandle()),
-            if (title != null) ...[
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  10,
-                  showCloseButton ? 10 : 20,
-                  subtitle != null ? 4 : 0,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title!,
-                            style: AppTheme.display(
-                              19,
-                              color: AppTheme.textPri(context),
-                            ),
-                          ),
-                          if (subtitle != null && subtitle!.trim().isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                subtitle!,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (showCloseButton)
-                      IconButton(
-                        tooltip: 'Close',
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: AppTheme.textSec(context),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            SheetHead(title, below: subtitle, hasCross: showCloseButton),
             // Its own Material: without one the ripple of a row in the sheet
             // was painted behind the sheet.
             Flexible(

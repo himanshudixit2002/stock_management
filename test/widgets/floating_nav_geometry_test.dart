@@ -94,15 +94,12 @@ void main() {
         late double fabTop;
         await pumpPhone(
           tester,
-          FloatingNavExtras(
-            askAiVisible: true,
-            child: Builder(
-              builder: (context) {
-                contentInset = floatingNavContentInset(context);
-                fabTop = floatingNavTopOffset(context) + kNavCenterRise;
-                return const SizedBox();
-              },
-            ),
+          Builder(
+            builder: (context) {
+              contentInset = floatingNavContentInset(context);
+              fabTop = floatingNavTopOffset(context) + kNavCenterRise;
+              return const SizedBox();
+            },
           ),
           bottomInset: inset,
         );
@@ -112,26 +109,6 @@ void main() {
           reason: 'the last row would sit under Nova',
         );
       }
-    });
-
-    testWidgets('wide layouts with the Ask-AI pill reserve room for it', (
-      tester,
-    ) async {
-      late double contentInset;
-      await pumpPhone(
-        tester,
-        FloatingNavExtras(
-          askAiVisible: true,
-          child: Builder(
-            builder: (context) {
-              contentInset = floatingNavContentInset(context);
-              return const SizedBox();
-            },
-          ),
-        ),
-        size: const Size(1200, 900),
-      );
-      expect(contentInset, greaterThan(16 + 52));
     });
 
     testWidgets('wide layouts reserve nothing (NavigationRail, no pill)', (

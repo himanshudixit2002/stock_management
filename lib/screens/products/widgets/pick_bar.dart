@@ -219,7 +219,7 @@ class _PickButton extends StatelessWidget {
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.15,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
@@ -305,21 +305,21 @@ class PickButtons extends StatelessWidget {
             i == 0
                 ? FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 42),
+                      minimumSize: const Size(0, 44),
                       backgroundColor: AppTheme.marigold,
                       foregroundColor: AppTheme.toyInk,
                     ),
                     onPressed: quiet ? null : () => onRun(action),
-                    icon: Icon(action.icon, size: 19),
+                    icon: Icon(action.icon, size: 20),
                     label: Text(action.label),
                   )
                 : OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 42),
+                      minimumSize: const Size(0, 44),
                       backgroundColor: AppTheme.card(context),
                     ),
                     onPressed: quiet ? null : () => onRun(action),
-                    icon: Icon(action.icon, size: 19),
+                    icon: Icon(action.icon, size: 20),
                     label: Text(action.label),
                   ),
           if (more.isNotEmpty)

@@ -5,8 +5,9 @@ enum PosPayMode {
   upi('UPI'),
   card('Card'),
   bank('Bank'),
-  later('Pay later'),
-  split('Split');
+  cheque('Cheque'),
+  split('Cash and UPI'),
+  later('Later');
 
   const PosPayMode(this.label);
 
@@ -19,7 +20,10 @@ enum PosPayMode {
   };
 
   /// The methods a split can be made of.
-  static const single = [cash, upi, card, bank];
+  static const single = [cash, upi, card, bank, cheque];
+
+  /// How money comes: everything but [later]. In the same order as on "New bill".
+  static const ways = [...single, split];
 }
 
 /// One part of a split payment, as typed.
@@ -40,6 +44,7 @@ class PosPaymentPlan {
     required this.mode,
     this.held = 0,
     this.received,
+    this.given,
     this.reference = '',
     this.parts = const [],
   });
@@ -52,6 +57,10 @@ class PosPaymentPlan {
 
   /// Cash handed over. Null means the exact amount.
   final double? received;
+
+  /// What they give now when it is only a part, in whatever way. Null when they
+  /// pay all of it.
+  final double? given;
   final String reference;
   final List<PosSplitPart> parts;
 
@@ -61,13 +70,20 @@ class PosPaymentPlan {
   /// What is left to pay after that, now or later.
   double get toPay => roundMoney(total - usedHeld);
 
-  double get _entered => mode == PosPayMode.split
-      ? roundMoney(parts.fold(0, (sum, part) => sum + part.amount))
-      : switch (mode) {
-          PosPayMode.later => 0,
-          PosPayMode.cash => received ?? toPay,
-          _ => toPay,
-        };
+  double get _entered => switch (mode) {
+    PosPayMode.later => 0,
+    PosPayMode.split => roundMoney(
+      parts.fold(0, (sum, part) => sum + part.amount),
+    ),
+    _ when given != null => given!,
+    PosPayMode.cash => received ?? toPay,
+    _ => toPay,
+  };
+
+  /// How much of it is notes and coins.
+  double get cash => tenders
+      .where((t) => t.method == PosPayMode.cash.method)
+      .fold(0, (sum, t) => sum + t.amount);
 
   double get _cashInSplit => parts
       .where((part) => part.mode == PosPayMode.cash)
@@ -77,7 +93,7 @@ class PosPaymentPlan {
 
   /// Only cash can be given back.
   double get change => switch (mode) {
-    PosPayMode.cash => _over,
+    PosPayMode.cash => given == null ? _over : 0,
     PosPayMode.split => _over <= _cashInSplit ? _over : 0,
     _ => 0,
   };
@@ -128,6 +144,12 @@ class PosPaymentPlan {
   }) {
     if (total <= 0) {
       return 'This bill is zero. Put a price to finish the sale.';
+    }
+    if (given case final part? when part <= 0 && mode != PosPayMode.later) {
+      return 'Write how much they give now.';
+    }
+    if (_over > 0 && change == 0 && given != null) {
+      return 'That is ${money(_over)} more than the bill.';
     }
     if (_over > 0 && change == 0) {
       return 'That is ${money(_over)} more than the bill. Only cash can be '

@@ -160,14 +160,14 @@ class _ChatComposerState extends State<ChatComposer> {
           // the finger.
           if (widget.onScanBill != null)
             IconButton(
-              tooltip: 'Scan Supplier Bill',
+              tooltip: 'Photo of a supplier bill',
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               onPressed: widget.isGenerating || widget.isHoldRecording
                   ? null
                   : widget.onScanBill,
               icon: Icon(
                 Icons.document_scanner_outlined,
-                size: 21,
+                size: 20,
                 color: AppTheme.textTer(context),
               ),
             ),
@@ -322,7 +322,7 @@ class _HoldMicButton extends StatelessWidget {
                       : active
                       ? Icons.mic_rounded
                       : Icons.mic_none_rounded,
-                  size: active ? 22 : 21,
+                  size: 20,
                   color: fg,
                 ),
               ),

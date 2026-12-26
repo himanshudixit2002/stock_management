@@ -467,7 +467,7 @@ class _SelectedTile extends StatelessWidget {
             ToyBlock(
               icon: action.icon,
               color: action.gradient.colors.first,
-              size: 36,
+              size: 40,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -559,7 +559,7 @@ class _ShortcutTile extends StatelessWidget {
                             child: ToyBlock(
                               icon: action.icon,
                               color: action.gradient.colors.first,
-                              size: 50,
+                              size: 56,
                             ),
                           ),
                           if (chosen)
@@ -573,7 +573,7 @@ class _ShortcutTile extends StatelessWidget {
                                 ),
                                 child: Icon(
                                   Icons.check_circle_rounded,
-                                  size: 22,
+                                  size: 24,
                                   color: AppTheme.success(context),
                                 ),
                               ),

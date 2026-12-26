@@ -105,7 +105,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
               label: widget.title,
               child: InkWell(
                 onTap: widget.onLeadingTap,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minWidth: 44,
@@ -133,7 +133,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
                     widget.title,
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                     maxLines: 1,
@@ -149,13 +149,13 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
                     ),
                     decoration: BoxDecoration(
                       color: badgeColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
                     ),
                     child: Text(
                       widget.badge!,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: badgeColor,
                       ),
                     ),
@@ -165,7 +165,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
             ),
           ),
           ...widget.actions,
-          const GuideFace(margin: EdgeInsets.zero),
+          const GuideFace(room: 0),
           if (widget._canExpand)
             IconButton(
               onPressed: _toggle,
@@ -177,7 +177,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
                     ? Duration.zero
                     : const Duration(milliseconds: 200),
                 child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
+                  Icons.expand_more_rounded,
                   color: AppTheme.iconMute(context),
                 ),
               ),
@@ -198,7 +198,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
               child: Text(
                 widget.subtitle!,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -206,7 +206,7 @@ class _CompactTabHeaderState extends State<CompactTabHeader> {
           if (widget.shortcuts.isNotEmpty)
             SizedBox(
               // Ensures >=44dp chip targets without clipping at 1.4x text scale.
-              height: (MediaQuery.textScalerOf(context).scale(12.5) * 1.3 + 18)
+              height: (MediaQuery.textScalerOf(context).scale(13) * 1.3 + 18)
                   .clamp(44.0, double.infinity),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
@@ -276,12 +276,12 @@ class _ShortcutChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(entry.icon, size: 15, color: AppTheme.primary(context)),
+                  Icon(entry.icon, size: 18, color: AppTheme.primary(context)),
                   const SizedBox(width: 6),
                   Text(
                     entry.label,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),

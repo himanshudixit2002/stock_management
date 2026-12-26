@@ -57,7 +57,7 @@ void main() {
       '',
       'GST: ₹303.36',
       'Total: ₹6,370.56',
-      'These prices hold until 05 Jan 2027.',
+      'These prices hold until 5 Jan 2027.',
       '',
       'With delivery.',
       '',
@@ -76,7 +76,7 @@ void main() {
     expect(text, contains('Namaste Asha, Gupta Kirana se.'));
     expect(text, contains('GST daam mein hai'));
     expect(text, contains('Kul: ₹6,067.20'));
-    expect(text, contains('05 Jan 2027 tak yahi daam.'));
+    expect(text, contains('5 Jan 2027 tak yahi daam.'));
   });
 
   test('a long list still fits into a link, and says what is missing', () {

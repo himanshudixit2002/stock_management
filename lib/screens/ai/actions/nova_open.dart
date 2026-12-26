@@ -48,10 +48,10 @@ class NovaOpen {
       permission: AppPermissions.manageCompanySettings,
     ),
     NovaScreen('profile', 'Profile', AppRoutes.profile),
-    NovaScreen('notifications', 'Notifications', AppRoutes.notifications),
+    NovaScreen('notifications', 'Alerts', AppRoutes.notifications),
     NovaScreen('search', 'Search', AppRoutes.globalSearch),
     NovaScreen('help', 'Help', AppRoutes.help),
-    NovaScreen('companies', 'Switch Company', AppRoutes.companySwitcher),
+    NovaScreen('companies', 'Switch company', AppRoutes.companySwitcher),
     NovaScreen(
       'vendors',
       'Suppliers',
@@ -66,13 +66,13 @@ class NovaOpen {
     ),
     NovaScreen(
       'addProduct',
-      'New Product',
+      'New product',
       AppRoutes.addProduct,
       permission: AppPermissions.addProducts,
     ),
     NovaScreen(
       'createInvoice',
-      'New Bill',
+      'New bill',
       AppRoutes.createInvoice,
       permission: AppPermissions.createInvoices,
     ),
@@ -132,7 +132,9 @@ class NovaOpen {
       'stock history',
     ],
     'activityTimeline': ['activity timeline', 'activity', 'timeline'],
+    // Not "my shelves", as it was called: that opens "Your shelves".
     'dashboard': ['dashboard'],
+    'goodsCame': ['goods that came', 'deliveries', 'earlier deliveries'],
     'profitLoss': ['p and l', 'pnl', 'profit', 'profit and loss'],
     'valuationTrends': [
       'valuation',

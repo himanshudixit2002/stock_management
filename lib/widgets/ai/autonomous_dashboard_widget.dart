@@ -121,7 +121,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
         padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
         decoration: BoxDecoration(
           color: AppTheme.card(context),
-          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           boxShadow: AppTheme.shadowFor(context),
         ),
         child: Column(
@@ -151,7 +151,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                           child: Text(
                             title,
                             style: AppTheme.display(
-                              18,
+                              17,
                               color: AppTheme.textPri(context),
                             ),
                           ),
@@ -162,7 +162,7 @@ class _AutonomousDashboardWidgetState extends State<AutonomousDashboardWidget> {
                             child: Text(
                               line,
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 height: 1.35,
                                 color: AppTheme.textSec(context),
                               ),

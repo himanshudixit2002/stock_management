@@ -281,9 +281,10 @@ class _PagesDialog extends StatelessWidget {
           const SizedBox(height: 14),
           const Text('Can you read it, from the first item to the total?'),
           const SizedBox(height: 14),
-          ElevatedButton(
+          ShimmerButton(
+            label: 'Read this bill',
+            fullWidth: false,
             onPressed: () => Navigator.pop(context, _AfterPhoto.read),
-            child: const Text('Read this bill'),
           ),
           const SizedBox(height: 4),
           TextButton.icon(

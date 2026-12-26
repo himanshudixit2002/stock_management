@@ -14,6 +14,7 @@ import '../../../utils/dialogs.dart';
 import '../../../utils/report_message.dart';
 import '../../../utils/report_range.dart';
 import '../../../utils/whatsapp_share.dart';
+import '../../../widgets/animations.dart';
 import '../../pos/widgets/pos_ui.dart';
 import '../report_data.dart';
 import 'report_kit.dart';
@@ -131,19 +132,21 @@ class _ShareDayState extends State<_ShareDay> {
             ),
           ),
           if (costs)
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text(
                 'Show the profit too',
-                style: TextStyle(fontSize: 14.5),
+                style: TextStyle(fontSize: 15),
               ),
               value: _withProfit,
               onChanged: (v) => setState(() => _withProfit = v),
             ),
           SizedBox(height: costs ? 4 : 12),
-          FilledButton.icon(
+          ShimmerButton(
             key: const Key('share-whatsapp'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+            label: 'Send on WhatsApp',
+            icon: Icons.send_rounded,
+            fullWidth: false,
             onPressed: report.isEmpty
                 ? null
                 : () async {
@@ -158,8 +161,6 @@ class _ShareDayState extends State<_ShareDay> {
                       showErrorSnackBar(context, 'Could not open WhatsApp.');
                     }
                   },
-            icon: const Icon(Icons.send_rounded, size: 20),
-            label: const Text('Send on WhatsApp'),
           ),
           const SizedBox(height: 8),
           Row(
@@ -201,7 +202,7 @@ class _ShareDayState extends State<_ShareDay> {
                 ? 'The PDF and Excel files have every item and the profit.'
                 : 'The PDF and Excel files have every item.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
         ],
       ),
@@ -225,7 +226,7 @@ class _Quiet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 48),
+      minimumSize: const Size(0, 50),
       padding: const EdgeInsets.symmetric(horizontal: 6),
     ),
     onPressed: onTap,

@@ -12,6 +12,8 @@ import '../../utils/supplier_list_ui.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/head_actions.dart';
+import '../../widgets/no_products_yet.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
@@ -46,18 +48,22 @@ class LowStockScreen extends StatelessWidget {
       actions: lowStock.isEmpty
           ? null
           : [
-              IconButton(
-                icon: const Icon(Icons.shopping_cart_rounded),
-                tooltip: 'To buy',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.purchaseOrders),
-              ),
+              HeadActions([
+                HeadAction(
+                  icon: Icons.shopping_cart_rounded,
+                  word: 'To buy',
+                  onTap: () =>
+                      Navigator.pushNamed(context, AppRoutes.purchaseOrders),
+                ),
+              ]),
             ],
-      body: lowStock.isEmpty
+      body: NoProductsYet.isSo(context)
+          ? const NoProductsYet(then: 'What runs low will stand here.')
+          : lowStock.isEmpty
           ? const EmptyStateWidget(
               icon: Icons.check_circle_outline_rounded,
-              title: 'All Stocked Up!',
-              subtitle: 'All products are above their low stock limit.',
+              title: 'There is enough of everything',
+              subtitle: 'No product is below its low stock limit.',
             )
           : RefreshIndicator(
               color: AppTheme.primary(context),
@@ -65,6 +71,7 @@ class LowStockScreen extends StatelessWidget {
               child: Records<ProductModel>(
                 records: lowStock,
                 idOf: (product) => product.id,
+                opensFirst: true,
                 onOpen: (product) => _open(context, product),
                 columns: Desk.of(context)
                     ? _columns(context, lowStock)
@@ -102,6 +109,7 @@ List<RecordColumn<ProductModel>> _columns(
   List<ProductModel> lowStock,
 ) {
   final canAdd = _canAdd(context);
+  final canList = BuyRights.of(context).write;
   // How fast each goes says which of them cannot wait.
   final plan = shopPlan(context);
   return [
@@ -111,7 +119,7 @@ List<RecordColumn<ProductModel>> _columns(
       by: (p) => p.name.toLowerCase(),
       cell: (context, p) => NameCell(
         p.name,
-        picture: ProductAvatar.of(p, size: 36),
+        picture: ProductAvatar.of(p, size: 40),
         line: [
           // Without it a red line that says "48 pcs left" makes no sense.
           if (p.heldQuantity > 0)
@@ -183,56 +191,81 @@ List<RecordColumn<ProductModel>> _columns(
     ),
     RecordColumn(
       '',
-      width: canAdd ? 206 : 40,
+      width: canList
+          ? 206
+          : canAdd
+          ? 162
+          : 40,
       end: true,
       cell: (context, p) => Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          _ToBuyButton(product: p),
-          if (canAdd) ...[const SizedBox(width: 2), _StockInButton(product: p)],
+          if (canList) _ToBuyButton(product: p),
+          if (canAdd) _StockInButton(product: p, words: !canList),
         ],
       ),
     ),
   ];
 }
 
-/// Puts it on the list for whoever sells it.
+const _small = TextStyle(
+  fontFamily: AppTheme.fontFamily,
+  fontSize: 14,
+  fontWeight: FontWeight.w600,
+);
+
+/// Puts it on the list for whoever sells it. That is the next step for what runs
+/// low, so it has the stronger button and the words.
 class _ToBuyButton extends StatelessWidget {
   const _ToBuyButton({required this.product});
 
   final ProductModel product;
 
   @override
-  Widget build(BuildContext context) => BuyRights.of(context).write
-      ? IconButton(
-          tooltip: 'Put on the list to buy',
-          icon: const Icon(Icons.add_shopping_cart_rounded, size: 20),
-          onPressed: () => putOnList(context, [product]),
-        )
-      : const SizedBox.shrink();
+  Widget build(BuildContext context) => FilledButton.tonalIcon(
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      backgroundColor: AppTheme.primaryTint(context),
+      foregroundColor: AppTheme.primaryText(context),
+      textStyle: _small,
+    ),
+    icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+    label: const Text('Put on the list'),
+    onPressed: () => putOnList(context, [product]),
+  );
 }
 
 class _StockInButton extends StatelessWidget {
-  const _StockInButton({required this.product});
+  const _StockInButton({required this.product, this.words = true});
 
   final ProductModel product;
 
+  /// Without them in a table, where the other button has the room.
+  final bool words;
+
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 40),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      textStyle: const TextStyle(
-        fontFamily: AppTheme.fontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    void open() =>
+        Navigator.pushNamed(context, AppRoutes.stockIn, arguments: product);
+    if (!words) {
+      return IconButton(
+        tooltip: 'Goods came in',
+        icon: const Icon(Icons.move_to_inbox_rounded, size: 20),
+        onPressed: open,
+      );
+    }
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: _small,
       ),
-    ),
-    onPressed: () =>
-        Navigator.pushNamed(context, AppRoutes.stockIn, arguments: product),
-    icon: const Icon(Icons.add_rounded, size: 18),
-    label: const Text('Goods came in'),
-  );
+      onPressed: open,
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: const Text('Goods came in'),
+    );
+  }
 }
 
 class _LowStockCard extends StatelessWidget {
@@ -244,6 +277,7 @@ class _LowStockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = product.stockLevel.color(context);
     final canAdd = _canAdd(context);
+    final canList = BuyRights.of(context).write;
     return RecordCard(
       leading: ProductAvatar.of(product),
       title: product.name,
@@ -256,12 +290,19 @@ class _LowStockCard extends StatelessWidget {
       note: 'left, limit ${product.lowStockThreshold}',
       noteColor: color,
       onTap: () => _open(context, product),
-      footer: Row(
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
         children: [
-          Expanded(child: StockMeter.of(product, height: 8)),
-          const SizedBox(width: 4),
-          _ToBuyButton(product: product),
-          if (canAdd) _StockInButton(product: product),
+          StockMeter.of(product, height: 8),
+          if (canList || canAdd)
+            Wrap(
+              spacing: 8,
+              children: [
+                if (canList) _ToBuyButton(product: product),
+                if (canAdd) _StockInButton(product: product),
+              ],
+            ),
         ],
       ),
     );

@@ -12,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -94,17 +95,17 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.landedCostEditor),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New sheet'),
+              label: const Text('New freight bill'),
             )
           : null,
       isEmpty: provider.sheets.isEmpty && !provider.isLoading,
       emptyState: EmptyStateWidget(
         icon: Icons.local_shipping_rounded,
-        title: 'No landed cost sheets yet',
+        title: 'No freight bills yet',
         subtitle:
             'Your cost price has only the supplier price now. Here you can add '
             'transport and duty, so your profit is right.',
-        buttonText: canManage ? 'Create a sheet' : null,
+        buttonText: canManage ? 'New freight bill' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.landedCostEditor)
             : null,
@@ -154,6 +155,7 @@ class _LandedCostListScreenState extends State<LandedCostListScreen> {
             ),
           Expanded(
             child: OrderRecords<LandedCostModel>(
+              opensFirst: false,
               records: sheets,
               columns: _columns(symbol),
               idOf: (s) => s.id,
@@ -323,7 +325,7 @@ class LandedCostCard extends StatelessWidget {
     subtitle: [
       if (numberOf(sheet).isNotEmpty) numberOf(sheet),
       shortDate(sheet.shipmentDate),
-      '${howMany(sheet.lines.length, 'item')} for '
+      '${thingsOf(sheet.lines.length)} for '
           '${Money.short(symbol, sheet.baseValue)}',
     ].join(', '),
     badges: [

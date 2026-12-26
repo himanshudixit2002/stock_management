@@ -234,6 +234,8 @@ class GuideLayerState extends State<GuideLayer>
     _thinkOfHello();
     final place = (_nav.page, _nav.tab), moved = place != _place;
     _place = place;
+    // His door is somewhere else on the next page.
+    if (moved) _hideHere();
     if (runner.at == GuideAt.home) return;
     if (!_nav.inShop || GuideLayer.quietPages.contains(_nav.page)) {
       return runner.stop();
@@ -264,10 +266,7 @@ class GuideLayerState extends State<GuideLayer>
 
   void _onPointer(PointerEvent event) {
     if (event is! PointerDownEvent) return;
-    if (_isHere != null) {
-      _hereFor?.cancel();
-      setState(() => _isHere = null);
-    }
+    _hideHere();
     // Somebody is at work. He waits for a quiet moment.
     if (_helloIn != null) _thinkOfHello();
     if (runner.at == GuideAt.home) return;
@@ -283,6 +282,12 @@ class GuideLayerState extends State<GuideLayer>
         ..play(Move.yes);
     }
     runner.tapped(at);
+  }
+
+  void _hideHere() {
+    if (_isHere == null) return;
+    _hereFor?.cancel();
+    setState(() => _isHere = null);
   }
 
   Rect? _rectOf(GlobalKey key) {
@@ -1184,7 +1189,7 @@ class _Light extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final it = RRect.fromRectAndRadius(
       (ring.value ?? first).inflate(5),
-      const Radius.circular(16),
+      const Radius.circular(AppTheme.radiusMD),
     );
     canvas.drawPath(
       Path()

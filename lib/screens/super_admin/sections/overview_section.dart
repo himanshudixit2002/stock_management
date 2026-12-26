@@ -324,7 +324,7 @@ class _PlatformHero extends StatelessWidget {
                                 total,
                                 formatter: (n) => consoleNumber(n.round()),
                                 style: AppTheme.display(
-                                  42,
+                                  44,
                                   height: 1.15,
                                   color: AppTheme.onGradient,
                                 ),

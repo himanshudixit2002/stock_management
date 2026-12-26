@@ -5,6 +5,7 @@ import '../models/invoice_model.dart';
 import '../models/khata_model.dart';
 import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
+import '../utils/bill_words.dart';
 import '../utils/date_formats.dart';
 import '../utils/gone_without_bill.dart';
 import '../utils/goods_count.dart';
@@ -290,7 +291,7 @@ class ShopReport {
         row(
           'customers',
           bill.customerId,
-          known ? bill.customerName : 'Walk-in customers',
+          known ? bill.customerName : walkInName,
         )._add(line, fair);
         final helper = bill.createdByName.trim();
         row(

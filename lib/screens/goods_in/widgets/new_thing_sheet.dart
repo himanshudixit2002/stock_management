@@ -263,7 +263,6 @@ class _NewThingState extends State<_NewThing> {
       footer: ShimmerButton(
         key: const Key('new-thing-go'),
         label: widget.next,
-        height: 52,
         onPressed: name.isEmpty ? null : _done,
       ),
       child: Column(
@@ -271,7 +270,7 @@ class _NewThingState extends State<_NewThing> {
         children: [
           Row(
             children: [
-              ProductAvatar(look: ProductLook.named(name), size: 48),
+              ProductAvatar(look: ProductLook.named(name), size: 56),
               const SizedBox(width: 12),
               Expanded(
                 child: TextField(
@@ -402,11 +401,7 @@ class _AskNameState extends State<_AskName> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'What is it?',
-    footer: ShimmerButton(
-      label: 'Next, how many came',
-      height: 52,
-      onPressed: _done,
-    ),
+    footer: ShimmerButton(label: 'Next, how many came', onPressed: _done),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -422,7 +417,7 @@ class _AskNameState extends State<_AskName> {
         const SizedBox(height: 10),
         Text(
           'It is not in the list yet. The owner adds it later.',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
       ],
     ),

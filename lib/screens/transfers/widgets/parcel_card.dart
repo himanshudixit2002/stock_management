@@ -70,7 +70,7 @@ class ParcelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badges = parcelBadges(context, parcel, state: showState);
     final small = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -105,7 +105,6 @@ class ParcelCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.display(
                             17,
-                            weight: FontWeight.w700,
                             height: 1.2,
                             color: AppTheme.textPri(context),
                           ),
@@ -170,8 +169,7 @@ class _Number extends StatelessWidget {
         code,
         textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
         style: AppTheme.display(
-          13.5,
-          weight: FontWeight.w700,
+          14,
           height: 1.25,
           color: AppTheme.textSec(context),
         ).copyWith(letterSpacing: 1),

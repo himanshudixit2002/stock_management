@@ -159,7 +159,7 @@ class _TheirNumberState extends State<TheirNumber> {
               controller: _number,
               focusNode: _field,
               decoration: const InputDecoration(
-                labelText: 'Number on their bill',
+                labelText: 'Number on their bill (optional)',
                 isDense: true,
               ),
               onChanged: (text) =>

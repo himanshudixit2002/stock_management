@@ -32,9 +32,11 @@ import '../../services/goods_to_do.dart';
 import '../../services/shop_tips.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/hidden_amounts.dart';
 import '../../utils/khata.dart';
 import '../../utils/old_packs.dart';
 import '../../utils/parcel_words.dart';
+import '../../utils/report_range.dart';
 import '../../utils/shop_bills.dart';
 import '../../utils/shop_bring.dart';
 import '../../utils/shop_clock.dart';
@@ -43,6 +45,8 @@ import '../../utils/slip_money.dart';
 import '../../utils/slip_words.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/glass_panel.dart';
+import '../reports/report_data.dart';
+import '../reports/widgets/report_kit.dart';
 import '../stock/widgets/slips_here.dart';
 import 'day_list_deeds.dart' deferred as deeds;
 
@@ -288,9 +292,43 @@ class _DayListCardState extends State<DayListCard> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([ShopClock.instance, AskedFor.instance]),
+    listenable: Listenable.merge([
+      ShopClock.instance,
+      AskedFor.instance,
+      HiddenAmounts.instance,
+    ]),
     builder: (context, _) => _card(context),
   );
+
+  /// "Yesterday you kept ₹5,835.": the first thing in the morning. Null for whoever
+  /// may not see what is earned, while it is only a guess, and after a day that
+  /// brought nothing: nobody has to begin with that.
+  String? _yesterday(BuildContext context, DateTime now) {
+    final vis = FeatureVisibility.watch(context);
+    if (!vis.has(AppPermissions.viewReports) ||
+        !vis.has(AppPermissions.viewCosts)) {
+      return null;
+    }
+    final report = watchReports(
+      context,
+      range: ReportRange.of(ReportPreset.yesterday, now: now),
+    ).report;
+    if (report.profitIsRough || report.netProfit < 1) return null;
+    return 'Yesterday you kept '
+        '${reportMoney(Money.symbolOf(context), report.netProfit)}.';
+  }
+
+  static String _waits(int many) {
+    const words = [
+      'No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', //
+      'Seven', 'Eight', 'Nine', 'Ten',
+    ];
+    return switch (many) {
+      0 => 'Nothing is waiting. Have a good day.',
+      1 => 'One thing waits.',
+      _ => '${many < words.length ? words[many] : many} things wait.',
+    };
+  }
 
   Widget _card(BuildContext context) {
     final billing = context.watch<BillingProvider>();
@@ -307,6 +345,9 @@ class _DayListCardState extends State<DayListCard> {
       return const SizedBox.shrink();
     }
     final shown = _all ? tasks : tasks.take(_few).toList();
+    final yesterday = day.bills == 0 && day.yesterday > 0
+        ? _yesterday(context, now)
+        : null;
     return Padding(
       padding: EdgeInsets.only(top: widget.topGap, bottom: widget.bottomGap),
       child: GlassPanel(
@@ -323,13 +364,14 @@ class _DayListCardState extends State<DayListCard> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            if (tasks.isEmpty)
+            if (tasks.isEmpty || yesterday != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 6, 6, 8),
                 child: Text(
-                  'Nothing is waiting. Have a good day.',
+                  [?yesterday, _waits(tasks.length)].join(' '),
+                  key: const Key('good-morning'),
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     height: 1.4,
                     color: AppTheme.textSec(context),
                   ),
@@ -417,7 +459,7 @@ class _TaskRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ToyBlock(icon: icon, color: color, size: 38),
+            ToyBlock(icon: icon, color: color, size: 40),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -426,9 +468,9 @@ class _TaskRow extends StatelessWidget {
                   Text(
                     task.text,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.35,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: AppTheme.textPri(context),
                     ),
                   ),

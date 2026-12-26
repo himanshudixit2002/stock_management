@@ -96,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pos-pay')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pay later'));
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(find.textContaining('over the ₹5,000.00 limit'), findsOneWidget);
     expect(find.text('Who takes it?'), findsNothing);
@@ -173,7 +173,7 @@ void main() {
 
     testWidgets('and the rest on credit is what they then owe', (tester) async {
       final app = await pay(tester, 30);
-      await tester.tap(find.text('Pay later'));
+      await tester.tap(find.text('Later'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Sharma ji will owe ₹10.00 for this bill.'),
@@ -202,7 +202,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pos-pay')));
     await tester.pumpAndSettle();
     expect(find.text('Who takes it?'), findsNothing, reason: 'paid now');
-    await tester.tap(find.text('Pay later'));
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(find.text('Who takes it?'), findsOneWidget);
     expect(find.text('Ramu'), findsOneWidget, reason: 'they came before');
@@ -236,7 +236,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pos-pay')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pay later'));
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('You cannot see what they owe. Ask before you give'),

@@ -179,7 +179,7 @@ void main() {
         ),
         (
           () => const RequisitionDetailScreen(requisitionId: 'r1'),
-          ['Very urgent', '1L bottles only', '09:05 AM', 'Reject'],
+          ['Very urgent', '1L bottles only', '9:05 AM', 'Reject'],
           'Approve',
         ),
         (
@@ -204,17 +204,17 @@ void main() {
             'Choose an order',
             'Add another item',
           ],
-          'Save return',
+          'Save',
         ),
         (
           () => QuotationEditorScreen(quotation: quote),
           [longName, longProduct, 'Price of 1 cartons', 'Discount %'],
-          'Save changes',
+          'Save',
         ),
         (
           () => const CreateShipmentScreen(salesOrderId: 's1v9sdaaaa'),
           ['SO-S1V9SD', 'Ordered 30, 400 on the shelf', 'Weight (kg)'],
-          'Create shipment',
+          'Save',
         ),
         (
           () => SendParcelScreen(parcel: shop.transfers[2]),
@@ -223,12 +223,12 @@ void main() {
         ),
         (
           () => CreateRequisitionScreen(requisition: shop.requests[1]),
-          ['How urgent is it?', 'Cost of one, about', 'Save draft'],
+          ['How urgent is it?', 'Cost of one', 'Save draft'],
           'Send for approval',
         ),
         (
           () => LandedCostEditorScreen(sheet: shop.sheets[0]),
-          ['Metro Supplies', 'By price', 'Supplier\'s price of one'],
+          ['Metro Supplies', 'By price', 'Price of one'],
           'Apply to cost prices',
         ),
       ]) {
@@ -255,11 +255,11 @@ void main() {
           ),
           (
             LandedCostEditorScreen(sheet: shop.sheets[0]),
-            ['Amount', 'By price', 'How many', 'Supplier\'s price of one'],
+            ['Amount', 'By price', 'How many', 'Price of one'],
           ),
           (
             CreateRequisitionScreen(requisition: shop.requests[1]),
-            ['How many', 'Cost of one, about'],
+            ['How many', 'Cost of one'],
           ),
           (
             const CreateShipmentScreen(salesOrderId: 's1v9sdaaaa'),
@@ -433,7 +433,7 @@ void main() {
       const SalesOrderDetailScreen(orderId: 's1v9sdaaaa'),
     );
     await tap(tester, find.text('Send'));
-    await tap(tester, find.text('Tap to select'));
+    await tap(tester, find.text('Choose'));
     await tap(tester, find.text('Warehouse'));
     // Two boxes and a half are filled in; two of the six packs of salt wait.
     expect(find.text('2 box 6 pcs left to send'), findsOne);
@@ -503,7 +503,7 @@ void main() {
     );
     await tap(tester, find.text('Cancel order'));
     expect(
-      find.textContaining('The 3 units you already sent do not come back'),
+      find.textContaining('The 3 pieces you already sent do not come back'),
       findsOne,
     );
   });
@@ -529,7 +529,7 @@ void main() {
     await tap(tester, find.text('Choose a product'));
     await tap(tester, find.text('Tata Salt 1kg'));
     await tester.enterText(field('How many'), '2');
-    await tap(tester, find.text('Save return'));
+    await tap(tester, find.text('Save'));
     final saved = shop.done.single! as ReturnModel;
     expect((saved.customerId, saved.relatedOrderId), ('asha', 's1v9sdaaaa'));
     // Saved in the old words, which old returns have too.
@@ -575,7 +575,7 @@ void main() {
 
     await tap(tester, find.text('Valid until'));
     await tap(tester, find.text('OK'));
-    await tap(tester, find.text('Save changes'));
+    await tap(tester, find.text('Save'));
     final saved = shop.done.single! as QuotationModel;
     expect(saved.lines.single.unitPrice, 35);
     // The offer stands until its last day is over.
@@ -630,7 +630,10 @@ void main() {
     shop.sheets = [sheet(status: LandedCostStatus.applied)];
     await shop.show(tester, LandedCostEditorScreen(sheet: sheet()));
     await tap(tester, find.text('Save draft'));
-    expect(find.textContaining('This sheet is already applied'), findsOne);
+    expect(
+      find.textContaining('This freight bill is applied already'),
+      findsOne,
+    );
     expect(shop.done, isEmpty);
   });
 

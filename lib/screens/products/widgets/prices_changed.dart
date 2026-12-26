@@ -71,7 +71,7 @@ class PricesChangedView extends StatelessWidget {
     final gone = done.outcome.gone;
     final symbol = Money.symbolOf(context);
     final small = OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 46),
+      minimumSize: const Size(0, 50),
       padding: const EdgeInsets.symmetric(horizontal: 16),
     );
     String? waits(ProductModel p) => switch (done.later[p.id]) {
@@ -113,7 +113,7 @@ class PricesChangedView extends StatelessWidget {
               'You find it in What was changed, and can put it back any day.',
             ].join(' '),
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               color: AppTheme.textSec(context),
             ),
@@ -127,7 +127,7 @@ class PricesChangedView extends StatelessWidget {
                 OutlinedButton.icon(
                   style: small,
                   onPressed: busy ? null : onLabels,
-                  icon: const Icon(Icons.local_offer_rounded, size: 19),
+                  icon: const Icon(Icons.local_offer_rounded, size: 20),
                   label: Text(
                     now == 1 ? 'Print the new label' : 'Print $now new labels',
                   ),
@@ -137,7 +137,7 @@ class PricesChangedView extends StatelessWidget {
                   key: const Key('prices-back'),
                   style: small,
                   onPressed: busy ? null : onPutBack,
-                  icon: const Icon(Icons.undo_rounded, size: 19),
+                  icon: const Icon(Icons.undo_rounded, size: 20),
                   label: Text(busy ? 'One moment...' : 'Put back'),
                 ),
             ],
@@ -218,11 +218,7 @@ class _Moved extends StatelessWidget {
         symbol,
         (value - after).abs() < 0.005 ? after : value.roundToDouble(),
       ),
-      style: AppTheme.display(
-        size,
-        weight: FontWeight.w700,
-        color: AppTheme.primaryText(context),
-      ),
+      style: AppTheme.display(size, color: AppTheme.primaryText(context)),
     ),
   );
 }

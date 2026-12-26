@@ -22,6 +22,11 @@ import '../../widgets/permission_gate.dart';
 import '../../widgets/records.dart';
 import 'widgets/report_kit.dart';
 
+String _bills(int count) => count == 1 ? '1 bill' : '$count bills';
+
+String _debitNotes(int count) =>
+    count == 1 ? '1 debit note' : '$count debit notes';
+
 /// Period tax position, built from the invoices already on file.
 class TaxSummaryScreen extends StatefulWidget {
   const TaxSummaryScreen({super.key});
@@ -95,8 +100,6 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
     return AppScreenScaffold(
       icon: Icons.receipt_long_rounded,
       title: 'Tax summary',
-      // On a computer it stands right under the title already.
-      subtitle: desk ? null : _period.label,
       iconColor: AppTheme.infoColor,
       maxWidth: desk
           ? ReportPage.widest + 2 * Responsive.horizontalPadding(context)
@@ -151,7 +154,12 @@ class _TaxSummaryScreenState extends State<TaxSummaryScreen> {
               ],
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                Responsive.horizontalPadding(context),
+                8,
+                Responsive.horizontalPadding(context),
+                32,
+              ),
               children: [
                 _Totals(summary: summary, symbol: symbol),
                 const SizedBox(height: 16),
@@ -232,10 +240,7 @@ class _Sides extends StatelessWidget {
       child: side.slabs.isEmpty
           ? Text(
               'No documents in this period.',
-              style: TextStyle(
-                fontSize: 13.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             )
           : FigureTable(
               heads: const ['Rate', 'Bills', 'Value', 'Tax'],
@@ -287,13 +292,13 @@ class _Sides extends StatelessWidget {
         words: 'Collected, less returns and less what you paid',
         lines: [
           AnswerLine(
-            'Collected, on ${summary.output.documentCount} bills',
+            'Collected, on ${_bills(summary.output.documentCount)}',
             money(summary.netOutputTax),
             color: AppTheme.success(context),
           ),
           AnswerLine(
-            'Paid to suppliers, on ${summary.input.documentCount} bills'
-            '${summary.debits.documentCount > 0 ? ' and ${summary.debits.documentCount} debit notes' : ''}',
+            'Paid to suppliers, on ${_bills(summary.input.documentCount)}'
+            '${summary.debits.documentCount > 0 ? ' and ${_debitNotes(summary.debits.documentCount)}' : ''}',
             money(summary.netInputTax),
             color: AppTheme.indigo(context),
           ),
@@ -371,7 +376,7 @@ class _PeriodLine extends StatelessWidget {
             period.label,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -388,27 +393,33 @@ class _PeriodLine extends StatelessWidget {
   );
 }
 
+const _kinds = [
+  TaxPeriodKind.month,
+  TaxPeriodKind.quarter,
+  TaxPeriodKind.financialYear,
+];
+
+String _nameOf(TaxPeriodKind kind) => switch (kind) {
+  TaxPeriodKind.month => 'Month',
+  TaxPeriodKind.quarter => 'Quarter',
+  TaxPeriodKind.financialYear => 'Year (April to March)',
+  TaxPeriodKind.custom => 'Custom',
+};
+
 List<Widget> _kindChips(
   TaxPeriod period,
   ValueChanged<TaxPeriodKind> onChanged,
 ) => [
-  for (final kind in const [
-    TaxPeriodKind.month,
-    TaxPeriodKind.quarter,
-    TaxPeriodKind.financialYear,
-  ])
+  for (final kind in _kinds)
     ChoiceChip(
-      label: Text(switch (kind) {
-        TaxPeriodKind.month => 'Month',
-        TaxPeriodKind.quarter => 'Quarter',
-        TaxPeriodKind.financialYear => 'Year (April to March)',
-        TaxPeriodKind.custom => 'Custom',
-      }),
+      label: Text(_nameOf(kind)),
       selected: period.kind == kind,
       onSelected: (_) => onChanged(kind),
     ),
 ];
 
+/// One line that stays on top on a phone. With the kinds as chips below it, it took
+/// almost a third of the page.
 class _PeriodBar extends StatelessWidget {
   const _PeriodBar({
     required this.period,
@@ -421,39 +432,55 @@ class _PeriodBar extends StatelessWidget {
   final ValueChanged<int> onShift;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            IconButton(
-              onPressed: () => onShift(-1),
-              icon: const Icon(Icons.chevron_left_rounded),
-              tooltip: 'Previous period',
-            ),
-            Expanded(
-              child: Text(
-                period.label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: () => onShift(1),
-              icon: const Icon(Icons.chevron_right_rounded),
-              tooltip: 'Next period',
-            ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      IconButton(
+        onPressed: () => onShift(-1),
+        icon: const Icon(Icons.chevron_left_rounded),
+        tooltip: 'Previous period',
+      ),
+      Expanded(
+        child: PopupMenuButton<TaxPeriodKind>(
+          tooltip: 'Month, quarter or year',
+          initialValue: period.kind,
+          onSelected: onKindChanged,
+          itemBuilder: (_) => [
+            for (final kind in _kinds)
+              PopupMenuItem(value: kind, child: Text(_nameOf(kind))),
           ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 4,
+              children: [
+                Flexible(
+                  child: Text(
+                    period.label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: AppTheme.iconMute(context),
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 4),
-        Wrap(spacing: 8, children: _kindChips(period, onKindChanged)),
-      ],
-    );
-  }
+      ),
+      IconButton(
+        onPressed: () => onShift(1),
+        icon: const Icon(Icons.chevron_right_rounded),
+        tooltip: 'Next period',
+      ),
+    ],
+  );
 }
 
 class _Totals extends StatelessWidget {
@@ -476,7 +503,7 @@ class _Totals extends StatelessWidget {
                 value: _money(symbol, summary.netOutputTax),
                 icon: Icons.trending_up_rounded,
                 color: AppTheme.success(context),
-                caption: 'On ${summary.output.documentCount} bills',
+                caption: 'On ${_bills(summary.output.documentCount)}',
                 index: 0,
               ),
             ),
@@ -488,8 +515,8 @@ class _Totals extends StatelessWidget {
                 icon: Icons.trending_down_rounded,
                 color: AppTheme.indigo(context),
                 caption:
-                    'On ${summary.input.documentCount} bills'
-                    '${summary.debits.documentCount > 0 ? ' · ${summary.debits.documentCount} debit notes' : ''}',
+                    'On ${_bills(summary.input.documentCount)}'
+                    '${summary.debits.documentCount > 0 ? ' · ${_debitNotes(summary.debits.documentCount)}' : ''}',
                 index: 1,
               ),
             ),
@@ -584,7 +611,7 @@ class _SlabTable extends StatelessWidget {
                         title,
                         style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
@@ -688,7 +715,7 @@ class _SlabTable extends StatelessWidget {
                     _money(symbol, side.taxAmount),
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: accent,
                     ),
                   ),
@@ -729,10 +756,7 @@ class _ExcludedNote extends StatelessWidget {
             child: Text(
               '$count document${count == 1 ? '' : 's'} in these days ${count == 1 ? 'was' : 'were'} left out. Drafts and cancelled '
               'invoices have no tax.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ),
         ],
@@ -753,12 +777,12 @@ class _SplitMini extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -773,7 +797,7 @@ class _Disclaimer extends StatelessWidget {
     return Text(
       'These numbers come from your invoices. This is not a filed '
       'return. Check with your accountant before you file.',
-      style: TextStyle(fontSize: 11.5, color: AppTheme.textSec(context)),
+      style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
     );
   }
 }

@@ -58,7 +58,7 @@ class BillMoreRow extends StatelessWidget {
             children: [
               Icon(
                 Icons.tune_rounded,
-                size: 19,
+                size: 20,
                 color: AppTheme.iconMute(context),
               ),
               const SizedBox(width: 10),
@@ -69,14 +69,14 @@ class BillMoreRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                     color: AppTheme.textSec(context),
                   ),
                 ),
               ),
               Icon(
                 isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.iconMute(context),
               ),
             ],
@@ -342,7 +342,7 @@ class BillDay extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -352,7 +352,7 @@ class BillDay extends StatelessWidget {
                 child: Text(
                   words ?? AppDates.day.format(day),
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: words == null
                         ? AppTheme.textPri(context)

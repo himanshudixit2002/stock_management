@@ -195,7 +195,7 @@ class _RateOthersStepState extends State<RateOthersStep> {
                   Text(
                     'None of them is called like this.',
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -309,7 +309,7 @@ class _OtherRowState extends State<_OtherRow> {
                 other.goods.name,
                 category: other.goods.category,
               ),
-              size: 42,
+              size: 40,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -321,9 +321,9 @@ class _OtherRowState extends State<_OtherRow> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -335,7 +335,7 @@ class _OtherRowState extends State<_OtherRow> {
                       if (widget.kind.isNotEmpty) widget.kind,
                     ].join(', '),
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.4,
                       color: AppTheme.textSec(context),
                     ),
@@ -360,7 +360,7 @@ class _OtherRowState extends State<_OtherRow> {
                           },
                           decoration: InputDecoration(
                             isDense: true,
-                            labelText: 'You sell it for',
+                            labelText: 'Your price',
                             prefixText: '${widget.symbol} ',
                           ),
                         ),

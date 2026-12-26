@@ -348,7 +348,7 @@ class _CashOutState extends State<_CashOut> {
             child: Text(
               'Or paid without a bill',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSec(context),
               ),
@@ -362,7 +362,7 @@ class _CashOutState extends State<_CashOut> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: amountInput,
           textInputAction: TextInputAction.done,
-          style: AppTheme.display(32, color: AppTheme.textPri(context)),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
           decoration: InputDecoration(
             labelText: 'How much',
             prefixText: '$symbol ',
@@ -409,7 +409,7 @@ class _CashOutState extends State<_CashOut> {
               'Up to ${Money.short(symbol, most)} can be written here. '
               '${context.watch<AuthProvider>().askOwner} for more.',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.4,
                 color: AppTheme.warning(context),
               ),
@@ -486,21 +486,17 @@ class _Block extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ToyBlock(icon: icon, color: color, size: 48),
+            ToyBlock(icon: icon, color: color, size: 56),
             const SizedBox(height: 10),
             Text(
               name,
-              style: AppTheme.display(
-                17,
-                weight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(17, color: AppTheme.textPri(context)),
             ),
             const SizedBox(height: 2),
             Text(
               line,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.3,
                 color: AppTheme.textSec(context),
               ),
@@ -542,7 +538,7 @@ class _BillRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -550,7 +546,7 @@ class _BillRow extends StatelessWidget {
                   Text(
                     '${bill.invoiceNumber}, ${bill.ageWords()}',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -560,11 +556,7 @@ class _BillRow extends StatelessWidget {
             const SizedBox(width: 10),
             RowAmount(
               Money.short(symbol, bill.outstanding),
-              style: AppTheme.display(
-                16,
-                weight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(16, color: AppTheme.textPri(context)),
             ),
             Icon(
               Icons.chevron_right_rounded,

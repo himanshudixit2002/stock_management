@@ -86,7 +86,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
     final desk = ReportPage.onDesk(context);
     final asked = Text(
       'Not sold for more than',
-      style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+      style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
     );
     final choices = [
       for (final e in _choices.entries)
@@ -96,7 +96,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           onTap: () => setState(() => _days = e.key),
         ),
     ];
-    final many = stuck.length == 1 ? '1 item' : '${stuck.length} items';
+    final many = thingsOf(stuck.length);
     const help = 'Sell them cheaper, put them in front, or give them back.';
     final advice = !costs
         ? help
@@ -181,21 +181,23 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
                     color: AppTheme.textSec(context),
                   ),
                 ),
-                Text(
-                  amount,
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 34,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTheme.tabular,
-                    color: AppTheme.textPri(context),
+                // A long amount gets smaller letters. It broke into two lines.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    amount,
+                    style: AppTheme.display(
+                      44,
+                      color: AppTheme.textPri(context),
+                      height: 1.25,
+                    ),
                   ),
                 ),
                 Text(
                   advice,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.45,
                     color: AppTheme.textSec(context),
                   ),
@@ -323,7 +325,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
           by: (e) => e.product.name.toLowerCase(),
           cell: (_, e) => NameCell(
             e.product.name,
-            picture: ProductAvatar(look: ProductLook.of(e.product), size: 36),
+            picture: ProductAvatar(look: ProductLook.of(e.product), size: 40),
             line: e.product.kindLabel,
           ),
         ),
@@ -379,7 +381,7 @@ class _DeadStockScreenState extends State<DeadStockScreen> {
             cell: (context, e) => big
                 ? IconButton(
                     tooltip: 'Change price',
-                    icon: const Icon(Icons.sell_rounded, size: 21),
+                    icon: const Icon(Icons.sell_rounded, size: 20),
                     color: AppTheme.primaryText(context),
                     onPressed: () => showPriceSheet(context, e.product),
                   )
@@ -428,7 +430,7 @@ class _LastSold extends StatelessWidget {
               : AppDates.day.format(last),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
         ),
       ],
     );
@@ -486,7 +488,7 @@ class _Item extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -500,7 +502,7 @@ class _Item extends StatelessWidget {
                         : 'Not sold since '
                               '${AppDates.day.format(knownFrom!)}, or longer',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: entry.band == MovementBand.slowing
                           ? AppTheme.textSec(context)
                           : AppTheme.warning(context),
@@ -513,7 +515,7 @@ class _Item extends StatelessWidget {
                         reportMoney(symbol, entry.valueAtRest),
                     ].join(', '),
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -525,7 +527,7 @@ class _Item extends StatelessWidget {
                       MediaQuery.textScalerOf(context).scale(1) > 1.2
                   ? IconButton(
                       tooltip: 'Change price',
-                      icon: const Icon(Icons.sell_rounded, size: 21),
+                      icon: const Icon(Icons.sell_rounded, size: 20),
                       color: AppTheme.primaryText(context),
                       onPressed: () => showPriceSheet(context, p),
                     )

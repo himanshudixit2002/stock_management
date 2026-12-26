@@ -150,7 +150,7 @@ class _GiveKeyScreenState extends State<GiveKeyScreen> {
     header: true,
     child: Text(
       words,
-      style: AppTheme.display(22, color: AppTheme.textPri(context)),
+      style: AppTheme.display(20, color: AppTheme.textPri(context)),
     ),
   );
 

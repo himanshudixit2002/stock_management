@@ -56,7 +56,7 @@ class RateDoneStep extends StatelessWidget {
             'The prices of ${rates.supplier} are in your shop',
             textAlign: TextAlign.center,
             style: AppTheme.display(
-              26,
+              28,
               height: 1.18,
               color: AppTheme.textPri(context),
             ),
@@ -106,7 +106,7 @@ class RateDoneStep extends StatelessWidget {
                 : '$old price tags on the shelf are old. Print new ones?',
             textAlign: TextAlign.center,
             style: quiet.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -156,7 +156,7 @@ class _Tags extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: AppTheme.peacock,
-          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         ),
         child: Column(
           children: [
@@ -255,15 +255,14 @@ class _TurningTagState extends State<_TurningTag>
             padding: const EdgeInsets.fromLTRB(10, 7, 12, 6),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 isNew ? widget.tag.after : widget.tag.before,
                 style: AppTheme.display(
-                  18,
-                  weight: FontWeight.w700,
+                  17,
                   color: isNew ? AppTheme.toyInk : AppTheme.textTertiary,
                 ),
               ),

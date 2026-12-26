@@ -123,10 +123,11 @@ class RecordCard extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           subtitle,
-          maxLines: 2,
+          // With big letters two lines are not enough for the same words.
+          maxLines: MediaQuery.textScalerOf(context).scale(10) > 12 ? 3 : 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.35,
             color: AppTheme.textSec(context),
           ),
@@ -156,7 +157,6 @@ class RecordCard extends StatelessWidget {
             amount,
             style: AppTheme.display(
               16,
-              weight: FontWeight.w700,
               height: 1.25,
               color: amountColor ?? AppTheme.textPri(context),
             ),
@@ -169,7 +169,7 @@ class RecordCard extends StatelessWidget {
           textAlign: start ? TextAlign.start : TextAlign.end,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.3,
             fontWeight: FontWeight.w600,
             color: noteColor ?? AppTheme.textSec(context),
@@ -190,12 +190,14 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = AppTheme.adaptiveAccent(context, color);
+    final paint = AppTheme.adaptiveAccent(context, color);
+    // On its own tint the paint alone is a shade too weak for letters of 12.
+    final ink = Color.lerp(paint, AppTheme.textPri(context), .15)!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: AppTheme.tint(context, ink),
-        borderRadius: BorderRadius.circular(8),
+        color: AppTheme.tint(context, paint),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
       ),
       child: Text(
         label,

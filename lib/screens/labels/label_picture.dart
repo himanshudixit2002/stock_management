@@ -67,7 +67,7 @@ class LabelPicture extends StatelessWidget {
             style: TextStyle(
               fontSize: size * pt,
               height: 1.25,
-              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
               color: Colors.black,
             ),
           );

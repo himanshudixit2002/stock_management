@@ -13,6 +13,7 @@ import '../../providers/shipment_provider.dart';
 import '../../services/database_service.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -127,7 +128,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Send this parcel?',
       message:
-          'Stock for ${howMany(shipment.totalPacked, 'unit')} goes out from '
+          'Stock for ${piecesSaid(shipment.totalPacked)} goes out from '
           '${shipment.location}, and the customer order changes. You cannot undo '
           'this here.',
       confirmLabel: 'Send',
@@ -210,7 +211,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       context,
       title: 'Cancel this shipment?',
       message:
-          'These units go back to the customer order, so another shipment can '
+          'These pieces go back to the customer order, so another shipment can '
           'take them.',
       confirmLabel: 'Cancel shipment',
     );
@@ -274,7 +275,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
       title: 'Shipment',
       number: shipment.shipmentNumber,
       head: OrderHead(
-        picture: LetterBlock(ShipmentCard.nameOf(shipment), size: 52),
+        picture: LetterBlock(ShipmentCard.nameOf(shipment), size: 56),
         title: ShipmentCard.nameOf(shipment),
         line: [
           if (shipment.location.isNotEmpty) 'From ${shipment.location}',

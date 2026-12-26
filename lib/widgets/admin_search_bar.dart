@@ -112,19 +112,19 @@ class _AdminSearchBarState<F, S> extends State<AdminSearchBar<F, S>> {
                   filled: true,
                   fillColor: AppTheme.inputFill(context),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                     borderSide: BorderSide(
                       color: AppTheme.inputBorder(context),
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                     borderSide: BorderSide(
                       color: AppTheme.inputBorder(context),
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                     borderSide: BorderSide(
                       color: AppTheme.primary(context),
                       width: 1.5,
@@ -149,7 +149,7 @@ class _AdminSearchBarState<F, S> extends State<AdminSearchBar<F, S>> {
                             sort.value == widget.selectedSort
                                 ? Icons.radio_button_checked_rounded
                                 : Icons.radio_button_unchecked_rounded,
-                            size: 16,
+                            size: 18,
                             color: AppTheme.primary(context),
                           ),
                           const SizedBox(width: 8),

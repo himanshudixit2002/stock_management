@@ -366,6 +366,7 @@ class BillForm extends ChangeNotifier {
     final line = BillLine.of(product);
     line.tax.text = _rate(gstRateOf(product, shop()));
     if (pieces ?? (scanned ? 1 : null) case final many?) line.pieces = many;
+    _begun ??= DateTime.now();
     lines.add(line);
     _offer(line);
     notifyListeners();
@@ -377,10 +378,20 @@ class BillForm extends ChangeNotifier {
     final line = BillLine(productId: '', name: name.trim())
       ..offer(price)
       ..tax.text = _rate(gstRateOf(null, shop()));
+    _begun ??= DateTime.now();
     lines.add(line);
     notifyListeners();
     return line;
   }
+
+  DateTime? _begun;
+
+  /// From the first thing on the bill until now. Null for a bill that was begun
+  /// somewhere else: from an order, or another day.
+  Duration? get timeSoFar => switch (_begun) {
+    final at? => DateTime.now().difference(at),
+    null => null,
+  };
 
   /// How many of [line] was typed. A price list can ask less for more.
   void manyChanged(BillLine line) {

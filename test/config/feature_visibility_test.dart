@@ -93,7 +93,7 @@ void main() {
     final vis = _vis(hidden: {'labelPrint'});
     final inventory = vis
         .entriesIn(
-          FeatureCategory.inventory,
+          FeatureCategory.stock,
           placement: FeaturePlacement.tabShortcut,
         )
         .map((e) => e.id);
@@ -101,7 +101,7 @@ void main() {
 
     final noBarcode = _vis(barcode: false)
         .entriesIn(
-          FeatureCategory.inventory,
+          FeatureCategory.stock,
           placement: FeaturePlacement.tabShortcut,
         )
         .map((e) => e.id);

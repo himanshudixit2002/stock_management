@@ -9,6 +9,7 @@ import 'package:stock_management/providers/product_provider.dart';
 import 'package:stock_management/screens/billing/create_invoice_screen.dart';
 import 'package:stock_management/services/slip_service.dart';
 import 'package:stock_management/utils/stock_rights.dart';
+import 'package:stock_management/widgets/sale_joy.dart';
 
 import '../../helpers/firebase_test_setup.dart';
 import 'bill_shop.dart';
@@ -110,7 +111,11 @@ void main() {
       expect(find.text('Save, ₹1,392 in cash'), findsOneWidget);
       await tap(tester, key('bill-save'));
 
-      expect(find.text('The bill is made'), findsOneWidget);
+      // The same end as at the counter: the elephant, the seconds and the day.
+      expect(find.text('Your first bill!'), findsOneWidget);
+      expect(find.byType(SoldScene), findsOneWidget);
+      expect(find.textContaining('Bill made in'), findsOneWidget);
+      expect(find.text('Today so far ₹1,392, 1 bill'), findsOneWidget);
       expect(find.text('INV-0001'), findsOneWidget);
       expect(find.text('PAID'), findsOneWidget);
       final bill = (await tester.runAsync(shop.bills))!.single;
@@ -703,7 +708,7 @@ void main() {
       await tap(tester, key('bill-paid-later'));
       expect(find.text('NOT PAID'), findsOneWidget);
       await tap(tester, key('bill-save'));
-      expect(find.text('The bill is made'), findsOneWidget);
+      expect(find.text('Your first bill!'), findsOneWidget);
       final bill = (await tester.runAsync(shop.bills))!.single;
       expect((bill.customerId, bill.outstanding), ('mehta', 700));
     });

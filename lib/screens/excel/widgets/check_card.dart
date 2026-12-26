@@ -30,8 +30,7 @@ class CheckTitle extends StatelessWidget {
           child: Text(
             text,
             style: AppTheme.display(
-              19,
-              weight: FontWeight.w700,
+              20,
               height: 1.2,
               color: AppTheme.textPri(context),
             ),
@@ -87,7 +86,7 @@ class CheckCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            picture ?? ProductAvatar.of(product!, size: 46),
+            picture ?? ProductAvatar.of(product!, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -100,7 +99,7 @@ class CheckCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 16,
                       height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -149,7 +148,7 @@ class YourOwn extends StatelessWidget {
     padding: const EdgeInsets.only(top: 10),
     child: Material(
       color: AppTheme.well(context),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -185,13 +184,30 @@ class YourOwn extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              style: smallAnswer,
-              onPressed: onSame,
-              child: const Text('The same'),
-            ),
+            SameButton(onSame),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+/// "The same": they are one, and not two. With big letters it may not push away
+/// what it is about.
+class SameButton extends StatelessWidget {
+  const SameButton(this.onPressed, {super.key});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 132),
+    child: FilledButton(
+      style: smallAnswer,
+      onPressed: onPressed,
+      child: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('The same', maxLines: 1),
       ),
     ),
   );

@@ -153,7 +153,7 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
           AnswerCard(
             label: 'You paid for it',
             value: reportMoney(symbol, sums.cost),
-            words: '${sums.items} items, ${sums.pieces} pieces',
+            words: '${thingsOf(sums.items)}, ${piecesSaid(sums.pieces)}',
             lines: [
               AnswerLine('It will sell for', reportMoney(symbol, sums.selling)),
               AnswerLine(
@@ -205,7 +205,7 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
                 icon: Icons.shopping_bag_rounded,
                 label: 'You paid for it',
                 value: reportMoney(symbol, sums.cost),
-                hint: '${sums.items} items, ${sums.pieces} pieces',
+                hint: '${thingsOf(sums.items)}, ${piecesSaid(sums.pieces)}',
               ),
               FigureTile(
                 icon: Icons.sell_rounded,
@@ -281,7 +281,7 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         isDense: true,
-        hintText: 'Search $count items',
+        hintText: 'Search $count products',
         prefixIcon: const Icon(Icons.search_rounded, size: 20),
         suffixIcon: _search.text.isEmpty
             ? null
@@ -366,7 +366,7 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
           by: (p) => p.name.toLowerCase(),
           cell: (_, p) => NameCell(
             p.name,
-            picture: ProductAvatar(look: ProductLook.of(p), size: 36),
+            picture: ProductAvatar(look: ProductLook.of(p), size: 40),
             line: p.kindLabel,
           ),
         ),

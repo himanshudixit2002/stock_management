@@ -53,7 +53,6 @@ class _PasteListState extends State<_PasteList> {
     title: 'Paste a list',
     footer: ShimmerButton(
       label: 'Read it',
-      height: 50,
       onPressed: _text.text.trim().isEmpty
           ? null
           : () => Navigator.pop(context, _text.text),

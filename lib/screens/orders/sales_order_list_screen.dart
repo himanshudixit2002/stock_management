@@ -17,8 +17,11 @@ import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/routes.dart';
+import '../../utils/bill_words.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
+import '../../utils/paper_code.dart';
 import 'widgets/order_kit.dart';
 
 class SalesOrderListScreen extends StatefulWidget {
@@ -51,7 +54,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
             (o) =>
                 o.customerName.toLowerCase().contains(q) ||
                 o.id.toLowerCase().contains(q) ||
-                orderNumber('SO', o.id).toLowerCase().contains(q) ||
+                isPaperCode(orderNumber('SO', o.id), q) ||
                 o.notes.toLowerCase().contains(q),
           )
           .toList();
@@ -137,7 +140,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                               'down here. The stock is kept aside for them.'
                         : 'Try other words, or tap All.',
                     buttonText: allOrders.isEmpty && canCreate
-                        ? 'Create order'
+                        ? 'New customer order'
                         : null,
                     onButtonPressed: allOrders.isEmpty && canCreate
                         ? () => Navigator.pushNamed(
@@ -161,6 +164,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
                       records: filtered,
                       columns: _columns(symbol, holdCountByOrder),
                       idOf: (order) => order.id,
+                      opensFirst: true,
                       onOpen: _open,
                       top: 4,
                       card: (_, order) => SalesOrderCard(
@@ -202,7 +206,7 @@ class _SalesOrderListScreenState extends State<SalesOrderListScreen> {
       by: (o) => SalesOrderCard.nameOf(o).toLowerCase(),
       cell: (context, o) => NameCell(
         SalesOrderCard.nameOf(o),
-        picture: LetterBlock(SalesOrderCard.nameOf(o), size: 36),
+        picture: LetterBlock(SalesOrderCard.nameOf(o), size: 40),
         line: [
           if (!Records.roomFor(context, 740)) orderNumber('SO', o.id),
           if (!Records.roomFor(context, 840) && o.isPartiallyDispatched)
@@ -324,11 +328,11 @@ class SalesOrderCard extends StatelessWidget {
       };
 
   static String nameOf(SalesOrderModel order) =>
-      order.customerName.isNotEmpty ? order.customerName : 'Walk-in customer';
+      buyerNameOf(order.customerName);
 
   /// "2 items, 23 Dec".
   static String lineOf(SalesOrderModel order) =>
-      '${howMany(order.items.length, 'item')}, ${shortDate(order.createdAt)}';
+      '${thingsOf(order.items.length)}, ${shortDate(order.createdAt)}';
 
   /// Its state, and what is kept aside for it: on its own page too.
   static List<Widget> badgesOf(
@@ -349,7 +353,7 @@ class SalesOrderCard extends StatelessWidget {
     subtitle: [
       orderNumber('SO', order.id),
       shortDate(order.createdAt),
-      howMany(order.items.length, 'item'),
+      thingsOf(order.items.length),
     ].join(', '),
     badges: badgesOf(context, order, keptAside),
     amount: Money.short(symbol, order.totalAmount),
@@ -360,7 +364,7 @@ class SalesOrderCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.35,
               color: AppTheme.textSec(context),
             ),

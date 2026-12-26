@@ -12,7 +12,7 @@ Future<ProductModel?> showProductPicker({
   required BuildContext context,
   required List<ProductModel> products,
   String? selectedProductId,
-  String title = 'Select Product',
+  String title = 'Choose a product',
   String Function(ProductModel product)? note,
 }) async {
   PickerItem line(ProductModel p) => PickerItem(
@@ -24,7 +24,7 @@ Future<ProductModel?> showProductPicker({
       p.formatQuantity(p.quantity),
       if (p.company.isNotEmpty) p.company,
     ].join(' · '),
-    leading: ProductAvatar.of(p, size: 36),
+    leading: ProductAvatar.of(p, size: 40),
   );
   final selectedId = await showSearchablePicker(
     context: context,

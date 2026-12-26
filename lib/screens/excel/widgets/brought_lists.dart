@@ -63,7 +63,7 @@ class BroughtLists extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
                       ),
@@ -110,17 +110,12 @@ Future<BundleWish?> openBundle(BuildContext context, BroughtList list) =>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
       builder: (context) {
         final known = list.count - list.fresh;
         final state = stateOf(list);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            SheetInMiddle.isHere(context) ? 28 : 4,
-            24,
-            24,
-          ),
+        return SheetBody(
+          title: null,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,7 +126,7 @@ Future<BundleWish?> openBundle(BuildContext context, BroughtList list) =>
                 list.title,
                 textAlign: TextAlign.center,
                 style: AppTheme.display(
-                  22,
+                  20,
                   height: 1.2,
                   color: AppTheme.textPri(context),
                 ),
@@ -141,7 +136,7 @@ Future<BundleWish?> openBundle(BuildContext context, BroughtList list) =>
                 slipOf(list),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: 15,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -152,7 +147,7 @@ Future<BundleWish?> openBundle(BuildContext context, BroughtList list) =>
                     state,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -169,7 +164,7 @@ Future<BundleWish?> openBundle(BuildContext context, BroughtList list) =>
                       : _what(list.fresh, known),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     height: 1.45,
                     color: AppTheme.textSec(context),
                   ),

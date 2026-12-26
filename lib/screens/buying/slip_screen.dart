@@ -333,7 +333,7 @@ class _SlipScreenState extends State<SlipScreen> {
     return AppScreenScaffold(
       icon: Icons.shopping_cart_rounded,
       title: 'To buy',
-      maxWidth: twoSides ? FormSides.widest : 760,
+      maxWidth: twoSides ? FormSides.widest : PageWidths.one,
       actions: [
         if (supplier != null && rights.seesSuppliers)
           IconButton(
@@ -390,7 +390,7 @@ class _SlipScreenState extends State<SlipScreen> {
                           children: [
                             Icon(
                               Icons.add_rounded,
-                              size: 22,
+                              size: 24,
                               color: SlipPaint.pen,
                             ),
                             SizedBox(width: 8),
@@ -486,11 +486,7 @@ class _SlipScreenState extends State<SlipScreen> {
       ),
       bottomNavigationBar: twoSides || next == null
           ? null
-          : BottomActionBar(
-              maxWidth: 760 - side * 2,
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: next,
-            ),
+          : BottomActionBar(child: next),
     );
   }
 
@@ -557,7 +553,7 @@ class SlipEditLine extends StatelessWidget {
         Text(
           crossed ? 'Not now' : line.why,
           style: const TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.35,
             color: SlipPaint.quiet,
           ),
@@ -585,7 +581,7 @@ class SlipEditLine extends StatelessWidget {
             product.formatQuantity(line.quantity),
             style: const TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: SlipPaint.pen,
             ),
           )
@@ -686,7 +682,7 @@ class _MoreOrLess extends StatelessWidget {
         BuyLists.nextQuantity(line.quantity, pack: unitsPerPack, more: more),
       ),
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      icon: Icon(icon, size: 22, color: SlipPaint.ink),
+      icon: Icon(icon, size: 24, color: SlipPaint.ink),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -711,7 +707,7 @@ class _MoreOrLess extends StatelessWidget {
                     line.product.formatQuantity(line.quantity),
                     style: const TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: SlipPaint.pen,
                     ),
                   ),
@@ -765,7 +761,7 @@ class _HowManyState extends State<_HowMany> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(onPressed: _done, child: const Text('Done')),
+        ShimmerButton.inDialog(label: 'Done', onPressed: _done),
       ],
     );
   }

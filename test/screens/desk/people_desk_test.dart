@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/models/batch_model.dart';
 import 'package:stock_management/models/category_model.dart';
@@ -27,6 +28,7 @@ import 'package:stock_management/screens/vendors/add_edit_vendor_screen.dart';
 import 'package:stock_management/screens/vendors/vendor_detail_screen.dart';
 import 'package:stock_management/screens/vendors/vendor_list_screen.dart';
 import 'package:stock_management/screens/warehouse/warehouse_zones_screen.dart';
+import 'package:stock_management/services/last_opened.dart';
 import 'package:stock_management/utils/desk.dart';
 import 'package:stock_management/widgets/animations.dart';
 import 'package:stock_management/widgets/desk/record_pane.dart';
@@ -149,13 +151,13 @@ final _carePages =
       (
         const AddBatchScreen(),
         [],
-        ['Batch number *', 'Expiry date *', 'Made on', 'Save batch'],
+        ['Batch number', 'Expiry date', 'Made on', 'Save'],
         null,
       ),
       (
         const SerialRegisterScreen(),
         ['Serial number', 'Product', 'State', 'Place', 'Warranty until'],
-        ['Add units', 'All', 'In stock (2)', 'Sold (1)'],
+        ['Add serial numbers', 'All', 'In stock (2)', 'Sold (1)'],
         null,
       ),
       (
@@ -175,7 +177,7 @@ final _carePages =
       (
         const CreateStockTakeScreen(),
         [],
-        ['Where?', 'What?', '3 items to count', 'Start the count'],
+        ['Where?', 'What?', '3 things to count', 'Start the count'],
         null,
       ),
       (
@@ -214,15 +216,15 @@ final _carePages =
       ),
       (
         const WarehouseZonesScreen(),
-        ['Zone', 'Location', 'How full', 'Pieces'],
-        ['Add zone', '2 zones'],
+        ['Rack', 'Place', 'How full', 'Pieces'],
+        ['New rack', '2 racks'],
         (shop) => shop.store.sendZones([
           care.zone('Front Shelf', about: 'What people see first.'),
           care.zone(care.longName, about: care.longPlace, holds: 2345678),
           care.zone('', at: '', bin: '', fits: 0, holds: 0, used: false),
         ]),
       ),
-      (const ShelvesScreen(), ['Snacks', 'Open a shelf'], ['New shelf'], null),
+      (const ShelvesScreen(), ['Snacks'], ['New shelf'], null),
       (const FavoritesScreen(), ['Product', 'State', 'Left'], [], null),
     ];
 
@@ -287,7 +289,7 @@ void main() {
             'Left to pay',
             'Hidden',
             'Only those who bought',
-            'Add Customer',
+            'Add customer',
           ],
         ),
         for (final id in ['c1', 'c2', 'c3'])
@@ -297,7 +299,7 @@ void main() {
           ),
         (
           const AddEditCustomerScreen(),
-          ['Name', 'Phone number', 'Add Customer'],
+          ['Name', 'Phone number', 'Add customer'],
         ),
         (
           const VendorListScreen(),
@@ -305,11 +307,11 @@ void main() {
             'Suppliers (2)',
             'Supplier',
             'Stars',
-            'Comes in',
+            'To bring',
             'Running low',
             'You owe',
             'Any number of stars',
-            'Add Supplier',
+            'Add supplier',
           ],
         ),
         for (final vendor in shop.vendors.list)
@@ -317,7 +319,7 @@ void main() {
             VendorDetailScreen(vendor: vendor),
             ['New bill', 'Choose', 'Supplier'],
           ),
-        (const AddEditVendorScreen(), ['Name *', 'Buying', 'Add Supplier']),
+        (const AddEditVendorScreen(), ['Name', 'Buying', 'Add supplier']),
       ]) {
         for (final (text, dark) in const [(1.0, false), (1.3, true)]) {
           final reason = '${page.runtimeType}, letters x$text';
@@ -347,7 +349,7 @@ void main() {
             'Limit',
             'Sells',
             'Lasts',
-            'Goods came in',
+            'Put on the list',
           ],
         ),
         (
@@ -451,6 +453,65 @@ void main() {
     await tester.tap(find.text('Cafe Aroma'));
     await tester.pumpAndSettle();
     expect(shop.opened.single, (AppRoutes.customerDetail, 'c1'));
+  });
+
+  testWidgets('on a big screen the first record is open beside its list', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await LastOpened.instance.load('c1');
+    final shop = people.PeopleShop();
+    final opened = <Object?>[];
+    Future<void> show(double width) => shop.show(
+      tester,
+      _desk(
+        RecordPaneHost(
+          key: UniqueKey(),
+          routeFor: (settings) {
+            opened.add(settings.arguments);
+            LastOpened.instance.opened(settings.name, settings.arguments);
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => CustomerDetailScreen(
+                customerId: settings.arguments! as String,
+              ),
+            );
+          },
+          wholePage: (_) => false,
+          child: const CustomerListScreen(),
+        ),
+      ),
+      width: width,
+      height: 1300,
+    );
+    // Not on a laptop: there the list has the whole width until one is chosen.
+    await show(1216);
+    expect(find.byType(CustomerDetailScreen), findsNothing);
+
+    await show(2304);
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // Nobody asked for it: it is not what they had open last, and the way back
+    // leaves the page.
+    expect(LastOpened.instance.records, isEmpty);
+    final host = tester.state<RecordPaneHostState>(find.byType(RecordPaneHost));
+    expect(host.takesBack, isFalse);
+
+    // Another one is opened as always, and closed for good.
+    final first = opened.single;
+    final other = shop.customers.list.firstWhere((c) => c.id != first);
+    await tester.tap(find.text(other.name).first);
+    await tester.pumpAndSettle();
+    expect(opened.last, other.id);
+    expect(LastOpened.instance.records.single.id, other.id);
+    expect(host.takesBack, isTrue);
+    await tester.tap(find.byTooltip('Close (Esc)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerDetailScreen), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'a');
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerDetailScreen), findsNothing);
   });
 
   testWidgets('a customer opens beside the list', (tester) async {
@@ -673,21 +734,21 @@ void main() {
     );
     shop.store.sendZones([
       care.zone('Front Shelf', holds: 20),
-      care.zone('Rack', holds: 90, at: 'Warehouse'),
+      care.zone('Tall Rack', holds: 90, at: 'Warehouse'),
     ]);
     await tester.pumpAndSettle();
-    expect(_order(tester, ['Front Shelf', 'Rack']).first, 'Front Shelf');
+    expect(_order(tester, ['Front Shelf', 'Tall Rack']).first, 'Front Shelf');
     await tester.tap(find.text('How full'));
     await tester.pumpAndSettle();
-    expect(_order(tester, ['Front Shelf', 'Rack']).first, 'Rack');
+    expect(_order(tester, ['Front Shelf', 'Tall Rack']).first, 'Tall Rack');
     await tester.tap(find.byTooltip('Show menu').first);
     await tester.pumpAndSettle();
     expect(find.text('Delete'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rack'));
+    await tester.tap(find.text('Tall Rack'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit zone'), findsOneWidget);
+    expect(find.text('Edit rack'), findsOneWidget);
   });
 
   testWidgets('history: the bill behind a change opens, or its product', (

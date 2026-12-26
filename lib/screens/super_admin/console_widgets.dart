@@ -356,7 +356,7 @@ class ConsoleNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final said = Row(
       children: [
-        Icon(icon, size: 22, color: AppTheme.adaptiveAccent(context, color)),
+        Icon(icon, size: 24, color: AppTheme.adaptiveAccent(context, color)),
         const SizedBox(width: 12),
         Expanded(child: Text(words, style: consoleQuiet(context))),
       ],
@@ -488,7 +488,7 @@ class _ConsoleRowState extends State<ConsoleRow> {
                             : _open
                             ? Icons.expand_less_rounded
                             : Icons.expand_more_rounded,
-                        size: 22,
+                        size: 24,
                         color: AppTheme.iconMute(context),
                       ),
                     ],
@@ -523,14 +523,14 @@ class ConsoleNames extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: AppTheme.well(context),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             child: Text(
               name,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.3,
                 color: AppTheme.textPri(context),
               ),
@@ -740,7 +740,7 @@ class _Figure extends StatelessWidget {
               child: Text(
                 name,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.25,
                   fontWeight: FontWeight.w600,
                   color: nameInk ?? AppTheme.textSec(context),
@@ -818,7 +818,7 @@ class ConsoleShares extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = shares.fold<int>(0, (sum, share) => sum + share.count);
-    final radius = BorderRadius.circular(5);
+    final radius = BorderRadius.circular(AppTheme.radiusXS);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -308,9 +308,9 @@ class _ConsoleBarItem extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.fade,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   height: 1.2,
-                  fontWeight: open ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: open ? FontWeight.w600 : FontWeight.w400,
                   color: open
                       ? AppTheme.primaryText(context)
                       : AppTheme.textTer(context),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +17,7 @@ import '../../providers/product_provider.dart';
 import '../../models/price_list_model.dart';
 import '../../services/change_book.dart';
 import '../../utils/currency.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/invoice_barcode_scan.dart';
 import '../../utils/name_order.dart';
@@ -25,6 +25,7 @@ import '../../utils/price_change.dart';
 import '../../utils/responsive.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
@@ -678,7 +679,7 @@ class _ChangePricesScreenState extends State<ChangePricesScreen> {
               : 'Of ${old.length} you still have packs with the old MRP.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.35,
             color: AppTheme.textPri(context),
           ),
@@ -699,18 +700,18 @@ class _ChangePricesScreenState extends State<ChangePricesScreen> {
     );
   }
 
-  Widget _doneBar(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: ShimmerButton(
-            key: const Key('prices-done'),
-            label: 'Done',
-            onPressed: _saving ? null : () => Navigator.of(context).pop(true),
-          ),
+  Widget _doneBar(BuildContext context) => BottomActionBar(
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        // On a computer one word needs no button as wide as the page.
+        constraints: BoxConstraints(
+          maxWidth: Desk.of(context) ? 420 : double.infinity,
+        ),
+        child: ShimmerButton(
+          key: const Key('prices-done'),
+          label: 'Done',
+          onPressed: _saving ? null : () => Navigator.of(context).pop(true),
         ),
       ),
     ),
@@ -718,41 +719,31 @@ class _ChangePricesScreenState extends State<ChangePricesScreen> {
 
   Widget _bar(BuildContext context, List<ProductModel> products) {
     final aMonth = _aMonth(products);
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - 760) / 2,
-    );
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(side, 10, side, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (aMonth.isNotEmpty) ...[
-              Text(
-                aMonth,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSec(context),
-                ),
+    return BottomActionBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (aMonth.isNotEmpty) ...[
+            Text(
+              aMonth,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSec(context),
               ),
-              const SizedBox(height: 8),
-            ],
-            _saveButton(products),
+            ),
+            const SizedBox(height: 8),
           ],
-        ),
+          _saveButton(products),
+        ],
       ),
     );
   }
 
   Widget _onPhone(BuildContext context, List<ProductModel> products) {
-    final side = math.max(
-      Responsive.horizontalPadding(context),
-      (MediaQuery.sizeOf(context).width - 760) / 2,
-    );
+    final side = Responsive.horizontalPadding(context);
     final plan = _plan;
     final costs = _seesCosts;
     final symbol = Money.symbolOf(context);
@@ -781,7 +772,7 @@ class _ChangePricesScreenState extends State<ChangePricesScreen> {
                     child: Text(
                       _summary(products),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.4,
                         color: AppTheme.textSec(context),
                       ),
@@ -833,7 +824,7 @@ class _ChangePricesScreenState extends State<ChangePricesScreen> {
     final plan = _plan;
     final costs = _seesCosts;
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.45,
       color: AppTheme.textSec(context),
     );

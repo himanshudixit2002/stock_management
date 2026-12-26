@@ -103,7 +103,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
         const HideAmountsButton(),
         IconButton(
           tooltip: 'Share these numbers',
-          icon: const Icon(Icons.ios_share_rounded, size: 21),
+          icon: const Icon(Icons.ios_share_rounded, size: 20),
           onPressed: () => showShareDay(context),
         ),
       ],
@@ -169,15 +169,12 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
             child: Text(
               reportMoney(symbol, amount.abs()),
               key: const Key('kept'),
-              style: TextStyle(
-                fontFamily: AppTheme.displayFamily,
-                fontSize: 36,
-                height: 1.25,
-                fontWeight: FontWeight.w700,
-                fontFeatures: AppTheme.tabular,
+              style: AppTheme.display(
+                44,
                 color: amount < 0
                     ? AppTheme.danger(context)
                     : AppTheme.success(context),
+                height: 1.25,
               ),
             ),
           ),
@@ -194,7 +191,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
                     '${report.range.beforeLabel}.',
             ].join(' '),
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               color: AppTheme.textSec(context),
             ),
@@ -363,7 +360,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
                 'Sold for less than it cost',
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.danger(context),
                 ),
               ),
@@ -400,7 +397,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
               'None written down for these days. Rent, wages and the light '
               'bill make this profit true.',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.45,
                 color: AppTheme.textSec(context),
               ),
@@ -439,7 +436,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
                 '${exactMoney(symbol, expenses.unpaidTotal)} of this is not '
                 'paid yet.',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -498,7 +495,7 @@ class _Step extends StatelessWidget {
                     style: TextStyle(
                       fontSize: result ? 15 : 14,
                       height: 1.35,
-                      fontWeight: result ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: result ? FontWeight.w600 : FontWeight.w400,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -506,7 +503,7 @@ class _Step extends StatelessWidget {
                     Text(
                       hint!,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.35,
                         color: AppTheme.textSec(context),
                       ),
@@ -519,11 +516,11 @@ class _Step extends StatelessWidget {
               result
                   ? exactMoney(symbol, amount.abs())
                   : amount < 0
-                  ? '− ${exactMoney(symbol, amount.abs())}'
+                  ? '−${exactMoney(symbol, amount.abs())}'
                   : exactMoney(symbol, amount),
               style: TextStyle(
-                fontSize: result ? 17 : 14.5,
-                fontWeight: result ? FontWeight.w700 : FontWeight.w600,
+                fontSize: result ? 17 : 15,
+                fontWeight: result ? FontWeight.w600 : FontWeight.w400,
                 fontFeatures: AppTheme.tabular,
                 color: color,
               ),

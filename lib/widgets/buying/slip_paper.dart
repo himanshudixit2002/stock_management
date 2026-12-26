@@ -380,14 +380,14 @@ class _SlipStampState extends State<SlipStamp>
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: Border.all(color: widget.color, width: 2.4),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             ),
             child: Padding(
               padding: const EdgeInsets.all(2.5),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: widget.color),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusXS),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(9, 5, 9, 4),
@@ -398,7 +398,7 @@ class _SlipStampState extends State<SlipStamp>
                       if (widget.day.isNotEmpty)
                         Text(
                           widget.day.toUpperCase(),
-                          style: style.copyWith(fontSize: 11.5),
+                          style: style.copyWith(fontSize: 12),
                         ),
                     ],
                   ),

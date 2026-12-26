@@ -62,7 +62,7 @@ class PaperTag extends StatelessWidget {
                 maxLines: big ? 4 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.display(
-                  big ? 26 : 19,
+                  big ? 28 : 20,
                   height: 1.15,
                   color: AppTheme.textPri(context),
                 ),
@@ -110,8 +110,7 @@ class PaperTag extends StatelessWidget {
                     child: Text(
                       code,
                       style: AppTheme.display(
-                        13,
-                        weight: FontWeight.w700,
+                        14,
                         color: AppTheme.textTer(context),
                       ).copyWith(letterSpacing: 1.5),
                     ),
@@ -186,7 +185,7 @@ class SlipTag extends StatelessWidget {
         ? const []
         : [
             for (final id in slip.productIds.take(5))
-              ProductAvatar(look: _lookOf(id), size: 30),
+              ProductAvatar(look: _lookOf(id), size: 32),
           ],
     words: big ? '' : '${slip.goods}: ${sizeOf(slip, productById)}',
     money: slip.moneyWords(
@@ -244,9 +243,9 @@ class _Stamp extends StatelessWidget {
     child: Text(
       words,
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: 13,
         height: 1.25,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: color,
       ),
     ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../models/billing_settings_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/currency.dart';
 import '../utils/upi_payment_helper.dart';
 import 'thermal_receipt_text.dart';
 
@@ -95,5 +96,6 @@ class EscPosReceiptService {
       .replaceAll('₹', 'Rs.')
       .replaceAll('—', '-')
       .replaceAll('–', '-')
+      .replaceAll(Money.minus, '-')
       .replaceAll(RegExp(r'[^\x20-\x7E]'), '?');
 }

@@ -10,7 +10,7 @@ import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
 
 /// How wide a settings page is at most on a computer: two columns of rows.
-const double settingsWidth = 1100;
+const double settingsWidth = PageWidths.form;
 
 /// Keeps what is on a page in its middle, at most [width] wide on a computer
 /// and as wide as a form on a tablet.
@@ -46,9 +46,11 @@ class SettingsPageBody extends StatelessWidget {
     super.key,
     required this.children,
     this.width = settingsWidth,
+    this.controller,
   });
 
   final List<Widget> children;
+  final ScrollController? controller;
 
   /// At most, on a computer. Give the scaffold the same.
   final double width;
@@ -61,6 +63,7 @@ class SettingsPageBody extends StatelessWidget {
       // Not a ListView: that builds only what is near the screen, so a
       // search hit further down the page had nothing to scroll to.
       child: SingleChildScrollView(
+        controller: controller,
         padding: EdgeInsets.fromLTRB(
           horizontal,
           Desk.of(context) ? 4 : AppTheme.spacingMD,
@@ -208,7 +211,7 @@ class SettingsNote extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon ?? Icons.info_outline_rounded, size: 17, color: accent),
+            Icon(icon ?? Icons.info_outline_rounded, size: 18, color: accent),
             const SizedBox(width: AppTheme.spacingSM),
             Expanded(
               child: Text(

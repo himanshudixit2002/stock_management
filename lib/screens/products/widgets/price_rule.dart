@@ -124,7 +124,6 @@ class PriceRule extends StatelessWidget {
                       onSubmitted: (_) => onDone?.call(),
                       style: AppTheme.display(
                         20,
-                        weight: FontWeight.w700,
                         color: AppTheme.textPri(context),
                       ),
                       decoration: const InputDecoration(
@@ -228,7 +227,7 @@ class _Choice<T> extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.primaryText(context),
               ),
             ),
@@ -281,7 +280,7 @@ class _PercentOrMoney extends StatelessWidget {
               onTap: () => onChanged(is_),
               borderRadius: BorderRadius.circular(AppTheme.radiusSM),
               child: Container(
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 38),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
@@ -293,8 +292,8 @@ class _PercentOrMoney extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: percent == is_
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                        ? FontWeight.w600
+                        : FontWeight.w400,
                     color: percent == is_
                         ? AppTheme.primaryText(context)
                         : AppTheme.textSec(context),

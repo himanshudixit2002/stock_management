@@ -47,7 +47,7 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewCommissions,
-      featureName: 'Commission Plans',
+      featureName: 'Commission plans',
       child: Builder(builder: _buildContent),
     );
   }
@@ -62,7 +62,7 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
 
     return AppScreenScaffold(
       icon: Icons.percent_rounded,
-      title: 'Commission Plans',
+      title: 'Commission plans',
       subtitle: '${provider.activePlans.length} active',
       isLoading: provider.isLoading && provider.plans.isEmpty,
       floatingActionButton: canManage && provider.plans.isNotEmpty
@@ -80,7 +80,7 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
         subtitle:
             'Choose what to count, the rate and who gets it. If you choose '
             'nobody, the plan is for everybody.',
-        buttonText: canManage ? 'Create a plan' : null,
+        buttonText: canManage ? 'New commission plan' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.commissionPlanEditor)
             : null,
@@ -88,9 +88,14 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
       body: Desk.of(context)
           ? _table(provider, canManage)
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  8,
+                  Responsive.horizontalPadding(context),
+                  96,
+                ),
                 itemCount: provider.plans.length + 1,
                 itemBuilder: (context, index) {
                   if (index == 0) {
@@ -156,7 +161,7 @@ class _CommissionPlanListScreenState extends State<CommissionPlanListScreen> {
                     color: plan.isActive
                         ? AppTheme.violetColor
                         : AppTheme.iconMuted,
-                    size: 36,
+                    size: 40,
                   ),
                   line: Records.roomFor(context, 860)
                       ? plan.notes
@@ -258,7 +263,7 @@ class _PlanCard extends StatelessWidget {
       leading: ToyBlock(
         icon: Icons.percent_rounded,
         color: plan.isActive ? AppTheme.violetColor : AppTheme.iconMuted,
-        size: 44,
+        size: 40,
       ),
       title: plan.name,
       subtitle: [

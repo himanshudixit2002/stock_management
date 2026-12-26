@@ -165,7 +165,6 @@ print("hidden");
           home: Scaffold(
             body: Center(
               child: NovaBotButton(
-                isWide: false,
                 onTapChat: () => chatTaps++,
                 onHoldVoice: (s) => session = s,
               ),
@@ -206,7 +205,6 @@ print("hidden");
           home: Scaffold(
             body: Center(
               child: NovaBotButton(
-                isWide: true,
                 onTapChat: () {},
                 onHoldVoice: (s) => session = s,
               ),

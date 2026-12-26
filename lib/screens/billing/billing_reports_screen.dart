@@ -45,7 +45,7 @@ class BillingReportsScreen extends StatelessWidget {
         const HideAmountsButton(),
         IconButton(
           tooltip: 'Share these numbers',
-          icon: const Icon(Icons.ios_share_rounded, size: 21),
+          icon: const Icon(Icons.ios_share_rounded, size: 20),
           onPressed: () => showShareDay(context),
         ),
       ],
@@ -400,7 +400,7 @@ class _Who extends StatelessWidget {
           Expanded(
             child: NameCell(
               name.trim().isEmpty ? 'No name' : name,
-              picture: LetterBlock(name, size: 36),
+              picture: LetterBlock(name, size: 40),
             ),
           ),
           const SizedBox(width: 12),
@@ -412,7 +412,7 @@ class _Who extends StatelessWidget {
                 cap: 150,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: AppTheme.tabular,
                   color: AppTheme.textPri(context),
                 ),
@@ -424,7 +424,7 @@ class _Who extends StatelessWidget {
                     ? '1 day late'
                     : '$late days late',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: late > 60
                       ? AppTheme.danger(context)
                       : late > 0
@@ -463,18 +463,12 @@ class _Side extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           value,
-          style: TextStyle(
-            fontFamily: AppTheme.displayFamily,
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            fontFeatures: AppTheme.tabular,
-            color: AppTheme.textPri(context),
-          ),
+          style: AppTheme.display(20, color: AppTheme.textPri(context)),
         ),
       ),
       Text(
         hint,
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
       ),
     ],
   );
@@ -499,7 +493,7 @@ class _Line extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 14,
-              fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -509,7 +503,7 @@ class _Line extends StatelessWidget {
           value,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+            fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
             fontFeatures: AppTheme.tabular,
             color: AppTheme.textPri(context),
           ),

@@ -45,6 +45,7 @@ import '../../utils/category_tree.dart';
 import '../../utils/desk.dart';
 import '../../utils/currency.dart';
 import '../../utils/default_location.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/invoice_print_format.dart';
 import '../../utils/linked_order_policy.dart';
 import '../../utils/pos_invoice_builder.dart';
@@ -55,6 +56,7 @@ import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/brand/toy_elephant.dart';
+import '../../widgets/head_actions.dart';
 import '../../widgets/khata/khata_data.dart';
 import '../../widgets/khata/take_money_sheet.dart';
 import '../../widgets/permission_gate.dart';
@@ -989,10 +991,7 @@ class _CounterState extends State<_Counter> {
     context,
     builder: (_) => PosCameraScan(
       onCode: _scanned,
-      summary: () {
-        final count = _pos.cart.unitCount;
-        return '$count ${count == 1 ? 'item' : 'items'}';
-      },
+      summary: () => piecesSaid(_pos.cart.unitCount),
     ),
   );
 
@@ -1437,44 +1436,48 @@ class _CounterState extends State<_Counter> {
               ),
             ),
           ),
-        if (shiftsOn)
-          IconButton(
-            key: const Key('pos-shift'),
-            tooltip: shift == null
-                ? 'No shift open. Open one'
-                : 'Shift open on ${shift.registerName}',
-            onPressed: shift == null
-                ? _shift
-                : () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.registerSessionDetail,
-                    arguments: shift.id,
-                  ),
-            icon: Icon(
-              shift == null ? Icons.lock_open_rounded : Icons.savings_rounded,
+        HeadActions([
+          if (shiftsOn)
+            HeadAction(
+              key: const Key('pos-shift'),
+              icon: shift == null
+                  ? Icons.lock_open_rounded
+                  : Icons.savings_rounded,
+              word: shift == null ? 'Open shift' : 'Shift',
+              tooltip: shift == null
+                  ? 'No shift open. Open one'
+                  : 'Shift open on ${shift.registerName}',
               color: shift == null ? null : AppTheme.success(context),
+              onTap: shift == null
+                  ? _shift
+                  : () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.registerSessionDetail,
+                      arguments: shift.id,
+                    ),
             ),
+          if (mayWriteCashOut(user))
+            HeadAction(
+              key: const Key('pos-cash-out'),
+              icon: Icons.payments_outlined,
+              word: 'Cash out',
+              onTap: () => showCashOut(context),
+            ),
+          HeadAction(
+            key: const Key('pos-recent'),
+            icon: Icons.history_rounded,
+            word: 'Last bills',
+            onTap: _showRecent,
           ),
-        if (mayWriteCashOut(user))
-          IconButton(
-            key: const Key('pos-cash-out'),
-            tooltip: 'Cash out',
-            onPressed: () => showCashOut(context),
-            icon: const Icon(Icons.payments_outlined),
-          ),
-        IconButton(
-          key: const Key('pos-recent'),
-          tooltip: 'Recent bills',
-          onPressed: _showRecent,
-          icon: const Icon(Icons.history_rounded),
-        ),
-        if (_hasKeyboard)
-          IconButton(
-            tooltip: 'Keyboard shortcuts',
-            onPressed: () =>
-                showPosPanel<void>(context, builder: (_) => const PosHelp()),
-            icon: const Icon(Icons.keyboard_outlined),
-          ),
+          if (_hasKeyboard)
+            HeadAction(
+              icon: Icons.keyboard_outlined,
+              word: 'Keys',
+              tooltip: 'What the keys do',
+              onTap: () =>
+                  showPosPanel<void>(context, builder: (_) => const PosHelp()),
+            ),
+        ]),
         const SizedBox(width: 6),
       ],
     );
@@ -1579,7 +1582,9 @@ class _CounterState extends State<_Counter> {
         ),
         const SizedBox(width: 16),
         SizedBox(
-          width: (width * 0.36).clamp(300, 420),
+          width: PosLayout.isBig(context)
+              ? 500
+              : (width * 0.36).clamp(300, 420),
           child: Material(
             color: AppTheme.card(context),
             clipBehavior: Clip.antiAlias,
@@ -1587,7 +1592,7 @@ class _CounterState extends State<_Counter> {
               borderRadius: BorderRadius.circular(AppTheme.radiusLG),
               side: BorderSide(color: AppTheme.dividerC(context)),
             ),
-            child: _bill(),
+            child: PosLayout.readable(context, _bill()),
           ),
         ),
       ],
@@ -1682,7 +1687,6 @@ class _BillBar extends StatelessWidget {
           key: const Key('pos-scan'),
           label: 'Scan items',
           icon: Icons.qr_code_scanner_rounded,
-          height: 56,
           onPressed: scan,
         ),
       )
@@ -1703,7 +1707,7 @@ class _BillBar extends StatelessWidget {
         child: OutlinedButton.icon(
           key: const Key('pos-held'),
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 56),
+            minimumSize: const Size(0, 50),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             backgroundColor: Colors.transparent,
             foregroundColor: Colors.white,
@@ -1719,7 +1723,7 @@ class _BillBar extends StatelessWidget {
 
   List<Widget> _open(PosCart cart, VoidCallback? scan) {
     final count = cart.unitCount;
-    final items = '$count ${count == 1 ? 'item' : 'items'}';
+    final items = piecesSaid(count);
     final total = cart.totals(pos.settings()).grandTotal;
     return [
       if (scan != null) ...[
@@ -1759,7 +1763,7 @@ class _BillBar extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       fullMoney(symbol, total),
-                      style: AppTheme.display(21, color: Colors.white),
+                      style: AppTheme.display(20, color: Colors.white),
                     ),
                   ),
                   Row(
@@ -1771,7 +1775,7 @@ class _BillBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.sceneQuiet,
                           ),
@@ -1796,7 +1800,6 @@ class _BillBar extends StatelessWidget {
         child: ShimmerButton(
           key: const Key('pos-bar-pay'),
           label: 'Pay',
-          height: 56,
           onPressed: onPay,
         ),
       ),

@@ -280,13 +280,13 @@ class ChikuHelloState extends State<ChikuHello>
       Text(
         ChikuHello.hello.of(widget.tongue),
         textAlign: TextAlign.center,
-        style: AppTheme.display(29, color: Colors.white),
+        style: AppTheme.display(28, color: Colors.white),
       ),
       Text(
         ChikuHello.help.of(widget.tongue),
         textAlign: TextAlign.center,
         style: const TextStyle(
-          fontSize: 19,
+          fontSize: 20,
           height: 1.35,
           fontWeight: FontWeight.w600,
           color: Colors.white,
@@ -326,7 +326,7 @@ class ChikuHelloState extends State<ChikuHello>
             child: FilledButton(
               autofocus: true,
               style: FilledButton.styleFrom(
-                minimumSize: const Size(190, 52),
+                minimumSize: const Size(190, 50),
                 backgroundColor: AppTheme.marigold,
                 foregroundColor: AppTheme.toyInk,
               ),

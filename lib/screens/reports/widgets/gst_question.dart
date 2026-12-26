@@ -93,7 +93,7 @@ class _GstQuestionState extends State<GstQuestion> {
                       '${Money.short(symbol, example.costPrice)}. Is $tax inside '
                       'that price?',
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               height: 1.45,
               color: AppTheme.textPri(context),
             ),
@@ -105,7 +105,7 @@ class _GstQuestionState extends State<GstQuestion> {
               Expanded(
                 child: FilledButton(
                   key: const Key('gst-inside'),
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
                   onPressed: _saving ? null : () => _answer(true),
                   child: const Text('Yes, inside'),
                 ),
@@ -114,7 +114,7 @@ class _GstQuestionState extends State<GstQuestion> {
                 child: OutlinedButton(
                   key: const Key('gst-outside'),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
+                    minimumSize: const Size(0, 50),
                   ),
                   onPressed: _saving ? null : () => _answer(false),
                   child: const Text('No, added later'),
@@ -127,7 +127,7 @@ class _GstQuestionState extends State<GstQuestion> {
             'If you write the full amount you pay the supplier, it is inside. '
             'You can change this in Settings, Bills and $tax.',
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),

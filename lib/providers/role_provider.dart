@@ -58,7 +58,7 @@ class RoleProvider extends ChangeNotifier {
     // No workspace, no roles collection to watch. _rolesRef would be
     // companies//roles, which throws on an empty document id — and that throw
     // propagated out of app.dart's _initializeProviders into the permanent
-    // "Could Not Load Data" screen, whose Retry re-ran the same failing call.
+    // "Could not load this" screen, whose Retry re-ran the same failing call.
     // Reachable for real: leaveCompany writes companyId '' when you leave your
     // last workspace.
     if (companyId.isEmpty) {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../config/feature_map.dart';
 import '../../config/feature_visibility.dart';
-import '../../utils/desk.dart';
 import '../../utils/responsive.dart';
 import '../app_list_row.dart';
 import '../show_sheet.dart';
@@ -54,7 +53,6 @@ Future<void> showNewNames(BuildContext context) async {
   final pages = pagesWithNewNames(FeatureVisibility.read(context));
   final route = await showSheet<String>(
     context: context,
-    showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: Responsive.sheetConstraints(context),
@@ -75,27 +73,11 @@ class _NewNames extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, Desk.of(context) ? 20 : 4, 20, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                container: true,
-                header: true,
-                child: Text(
-                  'New names',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Everything you did there is still there. '
-                'Search finds the old names too.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
+        const SheetHead(
+          'New names',
+          below:
+              'Everything you did there is still there. '
+              'Search finds the old names too.',
         ),
         Flexible(
           child: ListView(

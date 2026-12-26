@@ -734,6 +734,10 @@ const Map<String, String> morePhrases = {
       'notification nahi aa raha|phone par alert nahi aata|'
       'alerts on my phone|no notifications come|notification chalu karna hai|'
       'नोटिफिकेशन नहीं आ रहा',
+  'notifications.evening':
+      'shaam ko yaad dilao|roz raat ko message bhejo|din band karna bhool jata '
+      'hoon|remind me to close the day|message every evening|'
+      'tell me when it is time to close|शाम को याद दिलाओ',
   'notifications.types':
       'alert band karna hai|bahut alert aate hain|kaunse alert chahiye|'
       'too many alerts|stop the alerts|choose alerts|अलर्ट बंद करना है',

@@ -33,6 +33,7 @@ import '../../utils/shop_barcode.dart';
 import '../../utils/unit_conversion.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/burst.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/form_sides.dart';
@@ -474,7 +475,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Future<void> _save({bool another = false}) async {
     if (_saving) return;
     setState(() => _submitted = true);
-    if (!_formKey.currentState!.validate()) {
+    if (!checkForm(_formKey)) {
       HapticFeedback.heavyImpact();
       final field = _nameFormKey.currentState;
       if (field != null && field.hasError) {
@@ -763,7 +764,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   child: Builder(
                     key: ValueKey(_lookOf(categoryName).icon),
                     builder: (_) =>
-                        ProductAvatar(look: _lookOf(categoryName), size: 52),
+                        ProductAvatar(look: _lookOf(categoryName), size: 56),
                   ),
                 ),
               ),
@@ -932,7 +933,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           onChanged: (_) => setState(() {}),
           style: TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             fontFeatures: AppTheme.tabular,
             color: AppTheme.textPri(context),
           ),
@@ -942,7 +943,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             hintText: '0',
             hintStyle: TextStyle(
               fontWeight: FontWeight.w400,
-              color: AppTheme.textTer(context).withValues(alpha: 0.6),
+              color: AppTheme.textTer(context).withValues(alpha: 0.75),
             ),
             prefixIcon: const Icon(Icons.inventory_2_rounded),
             suffixText: _baseUnit,
@@ -1033,7 +1034,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             controller: _hsn,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
-              labelText: 'HSN code',
+              labelText: 'HSN code (optional)',
               hintText: 'The number for tax bills, like 0902',
               prefixIcon: Icon(Icons.receipt_long_rounded),
             ),
@@ -1042,7 +1043,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             controller: _description,
             maxLines: 2,
             decoration: const InputDecoration(
-              labelText: 'Notes',
+              labelText: 'Notes (optional)',
               hintText: 'Anything you want to remember',
               prefixIcon: Icon(Icons.notes_rounded),
             ),
@@ -1065,7 +1066,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ],
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
-          labelText: 'Barcode',
+          labelText: 'Barcode (optional)',
           hintText: kIsWeb
               ? 'Scan or type the code on the pack'
               : 'The code on the pack',
@@ -1111,6 +1112,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       String? helper,
       required ValueChanged<String>? onChanged,
     }) => DropdownButtonFormField<String>(
+      icon: const Icon(Icons.expand_more_rounded),
       // Keyed on the value: initialValue is read once, and a conversion from
       // Settings changes it from outside.
       key: ValueKey('$name-$value'),
@@ -1150,9 +1152,6 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   name: 'baseUnit',
                   value: _baseUnit,
                   label: 'Counted in',
-                  helper: _baseUnitLocked
-                      ? 'You have stock, so change this in Settings'
-                      : null,
                   onChanged: _baseUnitLocked || locked
                       ? null
                       : (v) => setState(() => _baseUnit = v),
@@ -1178,6 +1177,17 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ),
             ],
           ),
+          if (_baseUnitLocked)
+            _UnitIsLocked(
+              onChange:
+                  context.watch<AuthProvider>().currentUser?.hasPermission(
+                        AppPermissions.manageCompanySettings,
+                      ) ??
+                      false
+                  ? () =>
+                        Navigator.pushNamed(context, AppRoutes.unitConversions)
+                  : null,
+            ),
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1279,7 +1289,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 child: OutlinedButton(
                   key: const Key('form-save-next'),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 52),
+                    minimumSize: const Size(0, 50),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   onPressed: _saving ? null : () => _save(another: true),
@@ -1292,33 +1302,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           );
   }
 
-  Widget _bottomBar(BuildContext context) {
-    return Material(
-      color: AppTheme.surface(context),
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppTheme.dividerC(context))),
-        ),
-        // Up with the keyboard, so saving is never behind it.
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SafeArea(
-          top: false,
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: _buttons(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _bottomBar(BuildContext context) => Padding(
+    // Up with the keyboard, so saving is never behind it.
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: BottomActionBar(child: _buttons()),
+  );
 }
 
 /// Counts worth a small cheer.
@@ -1419,7 +1407,7 @@ class _MoreSwitch extends StatelessWidget {
                     open ? 'Fewer details' : 'More details',
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.primaryText(context),
                     ),
                   ),
@@ -1477,7 +1465,7 @@ class _AlreadyThere extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 children: [
-                  ProductAvatar.of(p, size: 28),
+                  ProductAvatar.of(p, size: 32),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -1505,6 +1493,55 @@ class _AlreadyThere extends StatelessWidget {
             ),
           ),
       ],
+    ),
+  );
+}
+
+/// Why the unit cannot be changed here, and the way to where it can. It stood
+/// under half a row and ended in "change this in Se…".
+class _UnitIsLocked extends StatelessWidget {
+  const _UnitIsLocked({required this.onChange});
+
+  /// Null for who may not change it.
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    key: const Key('unit-is-locked'),
+    onTap: onChange,
+    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 18,
+            color: AppTheme.iconMute(context),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              onChange == null
+                  ? 'You have stock of this, so only the owner can change how it is counted.'
+                  : 'You have stock of this. Change how it is counted in Settings.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: onChange == null
+                    ? AppTheme.textSec(context)
+                    : AppTheme.primaryText(context),
+              ),
+            ),
+          ),
+          if (onChange != null)
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: AppTheme.iconMute(context),
+            ),
+        ],
+      ),
     ),
   );
 }
@@ -1552,7 +1589,7 @@ class _ConversionRuleTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
         color: AppTheme.violet(context).withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         border: Border.all(
           color: AppTheme.violet(context).withValues(alpha: 0.25),
         ),
@@ -1579,10 +1616,7 @@ class _ConversionRuleTile extends StatelessWidget {
                 ),
                 if (applies && useRule && fit == UnitChangeKind.convertStock)
                   TextButton(
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                    ),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
                     onPressed: onOpenSettings,
                     child: const Text('Open Unit conversions'),
                   ),

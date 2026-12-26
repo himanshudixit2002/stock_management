@@ -161,6 +161,9 @@ class _KeptAsideScreenState extends State<KeptAsideScreen> {
                     records: shown,
                     columns: _columns(context),
                     idOf: (s) => s.id,
+                    opensFirst: true,
+                    // An order opens as a page of its own.
+                    offers: (s) => !s.isOrder,
                     onOpen: _open,
                     top: 4,
                     rowHeight: 56,
@@ -299,7 +302,7 @@ class _KeptAsideScreenState extends State<KeptAsideScreen> {
         by: (s) => s.name.toLowerCase(),
         cell: (_, s) => NameCell(
           s.name,
-          picture: ProductAvatar(look: lookOfSlip(s, byId), size: 36),
+          picture: ProductAvatar(look: lookOfSlip(s, byId), size: 40),
           line: '${s.goods}: ${SlipTag.sizeOf(s, byId)}',
         ),
       ),

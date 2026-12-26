@@ -31,6 +31,7 @@ import '../../utils/shop_plan.dart';
 import '../../utils/stock_levels.dart';
 import '../../utils/stock_places.dart';
 import '../../utils/supplier_list_ui.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/finished_button.dart';
 import '../../widgets/barcode_view.dart';
 import '../../widgets/floating_nav_padding.dart';
@@ -339,9 +340,9 @@ class _StockCard extends StatelessWidget {
                       child: Text(
                         p.name,
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                           color: AppTheme.textPri(context),
                         ),
@@ -353,7 +354,7 @@ class _StockCard extends StatelessWidget {
                         child: Text(
                           about,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             color: AppTheme.textTer(context),
                           ),
                         ),
@@ -370,14 +371,7 @@ class _StockCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   p.formatQuantity(p.sellableQuantity),
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 32,
-                    height: 1.1,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTheme.tabular,
-                    color: color,
-                  ),
+                  style: AppTheme.display(28, color: color),
                 ),
               ),
               if (elsewhere.isNotEmpty)
@@ -400,7 +394,7 @@ class _StockCard extends StatelessWidget {
           Text(
             _sentence,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -480,7 +474,7 @@ class _StockCard extends StatelessWidget {
     const text = TextStyle(
       fontFamily: AppTheme.fontFamily,
       fontSize: 15,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
     );
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -489,25 +483,18 @@ class _StockCard extends StatelessWidget {
         children: [
           if (came)
             Expanded(
-              child: FilledButton.icon(
+              child: ShimmerButton(
                 key: const Key('page-stock-in'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 50),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  textStyle: text,
-                ),
+                // Without a picture: with one there was room for small letters
+                // only, on the button that matters most.
+                label: 'Add stock',
                 onPressed: () =>
                     showQuickStock(context, product, mode: QuickStockMode.came),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('Add stock', maxLines: 1),
-                ),
               ),
             ),
           if (went)
             Expanded(
-              child: OutlinedButton.icon(
+              child: OutlinedButton(
                 key: const Key('page-stock-out'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 50),
@@ -516,8 +503,7 @@ class _StockCard extends StatelessWidget {
                 ),
                 onPressed: () =>
                     showQuickStock(context, product, mode: QuickStockMode.went),
-                icon: const Icon(Icons.remove_rounded, size: 20),
-                label: const FittedBox(
+                child: const FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text('Take out', maxLines: 1),
                 ),
@@ -704,7 +690,7 @@ class _NextPriceState extends State<_NextPrice> {
                         '${p.formatQuantity(packs.left)} with '
                         '${Money.short(symbol, p.mrp)} are left.',
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.4,
                 color: AppTheme.textPri(context),
               ),
@@ -735,7 +721,7 @@ class _Figure extends StatelessWidget {
     children: [
       Text(
         label,
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+        style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
       ),
       const SizedBox(height: 2),
       FittedBox(
@@ -744,8 +730,8 @@ class _Figure extends StatelessWidget {
         child: Text(
           value,
           style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
             letterSpacing: -0.3,
             fontFeatures: AppTheme.tabular,
             color: color ?? AppTheme.textPri(context),
@@ -881,7 +867,7 @@ class _Said extends StatelessWidget {
     children: [
       Text(
         label,
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+        style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
       ),
       const SizedBox(height: 2),
       Text(
@@ -963,7 +949,7 @@ class _PlacesCard extends StatelessWidget {
   /// The place, and the rack there. A tap says it, or says another one.
   Widget _place(BuildContext context, String place) {
     final rack = product.rackAt(place);
-    final name = TextStyle(fontSize: 14.5, color: AppTheme.textPri(context));
+    final name = TextStyle(fontSize: 15, color: AppTheme.textPri(context));
     if (!isShelf(place) ||
         !mayPutOnRack(context.watch<AuthProvider>().currentUser)) {
       return Text(placeAndRack(placeWords(place), rack), style: name);
@@ -975,9 +961,8 @@ class _PlacesCard extends StatelessWidget {
         TextButton(
           key: Key('rack-in-$place'),
           style: TextButton.styleFrom(
-            minimumSize: const Size(44, 36),
+            minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           onPressed: () =>
               sayRackOfProduct(context, product: product, place: place),
@@ -1013,7 +998,7 @@ class _PlacesCard extends StatelessWidget {
                           '${p.formatQuantity(p.heldLocationQuantities[place]!)}'
                           ' kept aside',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: AppTheme.textTer(context),
                           ),
                         ),
@@ -1021,8 +1006,8 @@ class _PlacesCard extends StatelessWidget {
                     Text(
                       p.formatQuantity(count),
                       style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: AppTheme.tabular,
                         color: AppTheme.textPri(context),
                       ),
@@ -1082,7 +1067,7 @@ class _DetailsCard extends StatelessWidget {
       if (p.hsnCode.isNotEmpty) ('HSN code', p.hsnCode),
     ];
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.5,
       color: AppTheme.textTer(context),
     );
@@ -1385,7 +1370,7 @@ class _HistoryRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: AppTheme.textTer(context),
                   ),
                 ),
@@ -1400,8 +1385,8 @@ class _HistoryRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 2,
               style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
                 fontFeatures: AppTheme.tabular,
                 color: color,
               ),

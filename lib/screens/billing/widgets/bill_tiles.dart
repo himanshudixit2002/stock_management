@@ -59,7 +59,7 @@ class BillTiles extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
         child: Column(
           children: [
-            ToyBlock(icon: tile.icon, color: tile.color, size: 46),
+            ToyBlock(icon: tile.icon, color: tile.color, size: 40),
             const SizedBox(height: 7),
             Text(
               tile.words,

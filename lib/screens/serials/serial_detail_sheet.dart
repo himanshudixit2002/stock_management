@@ -226,7 +226,7 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
               Text(
                 'Nothing written down yet.',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   color: AppTheme.textSec(context),
                 ),
               )
@@ -266,7 +266,7 @@ class _SerialDetailSheetState extends State<SerialDetailSheet> {
                                 if (event.note.isNotEmpty) event.note,
                               ].join(', '),
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 13,
                                 height: 1.4,
                                 color: AppTheme.textSec(context),
                               ),
@@ -320,7 +320,7 @@ extension _SerialServiceSection on _SerialDetailSheetState {
         if (jobs.isEmpty)
           Text(
             'This unit has never been back.',
-            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           )
         else
           for (final job in jobs)
@@ -394,7 +394,7 @@ class _NoteDialogState extends State<_NoteDialog> {
       scrollPadding: const EdgeInsets.only(bottom: 100),
       onSubmitted: (_) => _save(),
       decoration: const InputDecoration(
-        labelText: 'Note',
+        labelText: 'Note (optional)',
         hintText: 'Why, or a bill number (optional)',
       ),
     ),
@@ -403,11 +403,7 @@ class _NoteDialogState extends State<_NoteDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      ElevatedButton(
-        style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
-        onPressed: _save,
-        child: const Text('Save'),
-      ),
+      ShimmerButton.inDialog(label: 'Save', onPressed: _save),
     ],
   );
 }
@@ -463,7 +459,7 @@ class _Facts extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           color: AppTheme.textSec(context),
                         ),
                       ),

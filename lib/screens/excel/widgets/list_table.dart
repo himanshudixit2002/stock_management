@@ -39,7 +39,7 @@ class ListTable extends StatelessWidget {
     by: (l) => l.asProduct.name.toLowerCase(),
     cell: (context, l) => NameCell(
       _sized(l),
-      picture: ProductAvatar.of(l.asProduct, size: 36),
+      picture: ProductAvatar.of(l.asProduct, size: 40),
       line: [
         l.asProduct.categoryName,
         l.asProduct.company,
@@ -139,7 +139,7 @@ class ListTable extends StatelessWidget {
               TextSpan(
                 text: c.after,
                 style: TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),

@@ -15,6 +15,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/permission_gate.dart';
@@ -163,8 +164,8 @@ class _BomListScreenState extends State<BomListScreen> {
                       ),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: Responsive.horizontalPadding(context),
                         vertical: 8,
                       ),
                       child: Row(spacing: 8, children: _chips()),
@@ -173,7 +174,12 @@ class _BomListScreenState extends State<BomListScreen> {
                       child: boms.isEmpty
                           ? _noneHere
                           : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                              padding: EdgeInsets.fromLTRB(
+                                Responsive.horizontalPadding(context),
+                                4,
+                                Responsive.horizontalPadding(context),
+                                96,
+                              ),
                               itemCount: boms.length,
                               itemBuilder: (context, i) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
@@ -286,9 +292,9 @@ class _BomListScreenState extends State<BomListScreen> {
                                         ? bom.name
                                         : bom.outputProductName,
                                   ),
-                                  size: 36,
+                                  size: 40,
                                 )
-                              : ProductAvatar.of(output, size: 36),
+                              : ProductAvatar.of(output, size: 40),
                           line: Records.roomFor(context, 1000)
                               ? 'Makes ${bom.outputQuantity} '
                                         '${bom.outputProductName}'
@@ -352,7 +358,7 @@ class _BomListScreenState extends State<BomListScreen> {
                             if (canBuild && bom.isBuildable)
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(72, 36),
+                                  minimumSize: const Size(72, 44),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                   ),
@@ -523,7 +529,7 @@ class _BomCard extends StatelessWidget {
                             // A draft, or somebody else makes it.
                             : 'Enough parts for ${bom.outputFor(maxRuns)}',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: maxRuns > 0
                               ? AppTheme.success(context)
@@ -533,13 +539,10 @@ class _BomCard extends StatelessWidget {
                     ),
                     if (canMake) ...[
                       const SizedBox(width: 10),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(96, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                        ),
+                      ShimmerButton(
+                        label: 'Make',
+                        fullWidth: false,
                         onPressed: maxRuns > 0 ? onBuild : null,
-                        child: const Text('Make'),
                       ),
                     ],
                   ],

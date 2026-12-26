@@ -276,10 +276,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nor This'), findsNothing);
     await tap(tester, 'Never Sold This Before');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'You sell it for'),
-      '28',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Your price'), '28');
     await tester.pumpAndSettle();
     await tap(tester, 'Take this one, and go on');
     expect(find.text('Save 4 new prices and 1 new product'), findsOneWidget);

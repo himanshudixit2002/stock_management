@@ -39,7 +39,7 @@ void main() {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Product *'),
+          const Text('Product'),
           const SizedBox(height: 8),
           InkWell(onTap: () {}, child: const SizedBox(width: 200, height: 48)),
           const SizedBox(height: 120),

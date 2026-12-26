@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/person_key.dart';
 import '../../utils/whatsapp_share.dart';
+import '../../widgets/animations.dart';
 
 /// Makes a code for one more person and shows it. It is for somebody who has an
 /// account already, and brings along what they will do. [ownPassword] is asked for
@@ -68,7 +69,7 @@ class _InviteCodeDialog extends StatelessWidget {
             'For one person who has an account already. They tap the link you '
             'send, or type this code under "Your shops". It works for 7 days.',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               color: AppTheme.textSec(context),
             ),
@@ -119,13 +120,12 @@ class _InviteCodeDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Done'),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+        ShimmerButton.inDialog(
+          label: 'Send on WhatsApp',
           onPressed: () => WhatsAppShare.shareText(
             phone: '',
             message: inviteText(code: code, shop: shop),
           ),
-          child: const Text('Send on WhatsApp'),
         ),
       ],
     );

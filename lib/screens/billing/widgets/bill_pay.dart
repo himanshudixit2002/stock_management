@@ -9,6 +9,7 @@ import '../../../utils/date_formats.dart';
 import '../../../utils/gst_helpers.dart';
 import '../../../utils/money_input.dart';
 import '../../../utils/upi_payment_helper.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/upi_qr_view.dart';
 import '../../pos/widgets/pos_ui.dart';
 import '../bill_form.dart';
@@ -58,32 +59,10 @@ class BillPay extends StatelessWidget {
           GuideMark(
             part: GuidePart.isItPaid,
             when: paid == null,
-            child: Row(
-              spacing: 8,
-              children: [
-                for (final one in BillPaid.values)
-                  Expanded(
-                    child: GuideMark(
-                      part: GuidePart.payLater,
-                      when: one == BillPaid.later && paid != one,
-                      child: PayBlock(
-                        key: Key('bill-paid-${one.name}'),
-                        words: switch (one) {
-                          BillPaid.full => 'Paid',
-                          BillPaid.later => 'Later',
-                          BillPaid.part => 'A part',
-                        },
-                        icon: switch (one) {
-                          BillPaid.full => Icons.payments_rounded,
-                          BillPaid.later => Icons.menu_book_rounded,
-                          BillPaid.part => Icons.pie_chart_rounded,
-                        },
-                        isChosen: paid == one,
-                        onTap: () => form.setPaid(one),
-                      ),
-                    ),
-                  ),
-              ],
+            child: PayBlocks(
+              paid: paid,
+              onPaid: form.setPaid,
+              keyOf: (one) => Key('bill-paid-${one.name}'),
             ),
           ),
           if (!form.saidPaid && paid != null && form.habits.last != null)
@@ -119,8 +98,8 @@ class BillPay extends StatelessWidget {
                 onChanged: (_) => form.changed(),
                 decoration: InputDecoration(
                   labelText: form.way == BillWay.cheque
-                      ? 'Number on the cheque'
-                      : 'Number of the payment, if you want',
+                      ? 'Number on the cheque (optional)'
+                      : 'Number of the payment (optional)',
                   counterText: '',
                   isDense: true,
                 ),
@@ -129,11 +108,7 @@ class BillPay extends StatelessWidget {
           ],
           if (form.cash >= BillForm.mostCash) ...[
             const SizedBox(height: 12),
-            const PosNotice(
-              'The law does not allow 2 lakh or more in cash from one person in '
-              'a day. Take a part of it by UPI or through the bank.',
-              tone: PosTone.warning,
-            ),
+            const TooMuchCash(),
           ],
           if (paid != null && form.due > 0) ...[
             const SizedBox(height: 14),
@@ -240,7 +215,7 @@ class BillPay extends StatelessWidget {
     if (customer == null) {
       return OutlinedButton.icon(
         key: const Key('bill-who-owes'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
         onPressed: onChooseCustomer,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: Text('Who owes ${_money(form.due)}?'),
@@ -346,10 +321,10 @@ class _NameSheetState extends State<_NameSheet> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'Who takes it?',
-    footer: FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+    footer: ShimmerButton(
+      label: 'Write it on the bill',
+      fullWidth: false,
       onPressed: _done,
-      child: const Text('Write it on the bill'),
     ),
     child: TextField(
       key: const Key('bill-took-name'),
@@ -364,6 +339,62 @@ class _NameSheetState extends State<_NameSheet> {
         counterText: '',
       ),
     ),
+  );
+}
+
+/// "Is it paid?": the three answers, the same at the counter and on "New bill".
+class PayBlocks extends StatelessWidget {
+  const PayBlocks({
+    super.key,
+    required this.paid,
+    required this.onPaid,
+    required this.keyOf,
+  });
+
+  /// Null before somebody said it.
+  final BillPaid? paid;
+  final ValueChanged<BillPaid> onPaid;
+  final Key Function(BillPaid) keyOf;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      for (final one in BillPaid.values)
+        Expanded(
+          child: GuideMark(
+            part: GuidePart.payLater,
+            when: one == BillPaid.later && paid != one,
+            child: PayBlock(
+              key: keyOf(one),
+              words: switch (one) {
+                BillPaid.full => 'Paid',
+                BillPaid.later => 'Later',
+                BillPaid.part => 'A part',
+              },
+              icon: switch (one) {
+                BillPaid.full => Icons.payments_rounded,
+                BillPaid.later => Icons.menu_book_rounded,
+                BillPaid.part => Icons.pie_chart_rounded,
+              },
+              isChosen: paid == one,
+              onTap: () => onPaid(one),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Section 269ST. The one who takes the cash pays the fine.
+class TooMuchCash extends StatelessWidget {
+  const TooMuchCash({super.key});
+
+  @override
+  Widget build(BuildContext context) => const PosNotice(
+    'The law does not allow 2 lakh or more in cash from one person in a day. '
+    'Take a part of it by UPI or through the bank.',
+    tone: PosTone.warning,
   );
 }
 
@@ -453,7 +484,7 @@ class BillBuyer extends StatelessWidget {
           'From ${Money.short(symbol, BillForm.bigBill)} on, a GST bill has to '
           'say who buys and where they live.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),
@@ -481,6 +512,7 @@ class BillBuyer extends StatelessWidget {
         ],
         if (asksState)
           DropdownButtonFormField<String>(
+            icon: const Icon(Icons.expand_more_rounded),
             key: const Key('bill-buyer-state'),
             initialValue: states.containsKey(known) ? known : null,
             isExpanded: true,

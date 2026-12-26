@@ -411,10 +411,7 @@ class _AskChikuState extends State<AskChiku> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
             ),
           ),
         _answer(context),
@@ -560,7 +557,7 @@ class _Tongues extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: AppTheme.well(context),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 3),
     child: Row(
@@ -574,7 +571,7 @@ class _Tongues extends StatelessWidget {
             button: true,
             selected: layer.tongue.value == tongue,
             child: InkWell(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
               onTap: () => layer.speak(tongue),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -584,15 +581,15 @@ class _Tongues extends StatelessWidget {
                   color: layer.tongue.value == tongue
                       ? AppTheme.card(context)
                       : null,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 ),
                 child: Text(
                   name,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: layer.tongue.value == tongue
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                        ? FontWeight.w600
+                        : FontWeight.w400,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -635,7 +632,7 @@ class _Said extends StatelessWidget {
                     if (i > 0)
                       TextSpan(
                         text: it,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     TextSpan(text: part),
                   ],
@@ -680,7 +677,7 @@ class _Tile extends StatelessWidget {
           style: TextStyle(
             fontSize: 15,
             height: 1.25,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w400,
             color: AppTheme.textPri(context),
           ),
         ),
@@ -718,7 +715,7 @@ class _Card extends StatelessWidget {
                 topic.called(language),
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),
@@ -765,7 +762,7 @@ class _Link extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+    style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
     onPressed: onTap,
     child: Text(text),
   );
