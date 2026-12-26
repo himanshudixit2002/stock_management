@@ -15,7 +15,7 @@ void main() {
     subtitle: 'Does a thing',
     icon: FeatureMap.all.first.icon,
     route: '/test',
-    category: FeatureCategory.dailyOps,
+    category: FeatureCategory.sell,
     placement: FeaturePlacement.searchOnly,
     permissionKey: permissionKey,
     featureGates: gates,
@@ -89,13 +89,19 @@ void main() {
         gates: [HomeActionFeatureGate.billing, HomeActionFeatureGate.pricing],
       );
       expect(
-        resolveFeatureAccess(entry, const {},
-            const FeatureGateState(billing: true, pricing: false)),
+        resolveFeatureAccess(
+          entry,
+          const {},
+          const FeatureGateState(billing: true, pricing: false),
+        ),
         FeatureAccess.featureOff,
       );
       expect(
-        resolveFeatureAccess(entry, const {},
-            const FeatureGateState(billing: true, pricing: true)),
+        resolveFeatureAccess(
+          entry,
+          const {},
+          const FeatureGateState(billing: true, pricing: true),
+        ),
         FeatureAccess.available,
       );
     });
@@ -104,11 +110,15 @@ void main() {
   group('FeatureGateState', () {
     test('names every gate that is blocking a feature', () {
       final blocked = const FeatureGateState(billing: false, pricing: false)
-          .blockedGatesFor(entryWith(gates: [
-            HomeActionFeatureGate.billing,
-            HomeActionFeatureGate.pricing,
-            HomeActionFeatureGate.barcode,
-          ]))
+          .blockedGatesFor(
+            entryWith(
+              gates: [
+                HomeActionFeatureGate.billing,
+                HomeActionFeatureGate.pricing,
+                HomeActionFeatureGate.barcode,
+              ],
+            ),
+          )
           .map(FeatureGateState.labelOf)
           .toList();
       // barcode defaults on, so it must not be blamed.
@@ -117,9 +127,9 @@ void main() {
 
     test('reports nothing blocked when every switch is on', () {
       expect(
-        const FeatureGateState(billing: true).blockedGatesFor(
-          entryWith(gates: [HomeActionFeatureGate.billing]),
-        ),
+        const FeatureGateState(
+          billing: true,
+        ).blockedGatesFor(entryWith(gates: [HomeActionFeatureGate.billing])),
         isEmpty,
       );
     });

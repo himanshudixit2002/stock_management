@@ -10,9 +10,9 @@ import '../../providers/settings_provider.dart';
 import '../../services/place_service.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/place_names.dart';
 import 'place_sheets.dart';
-import 'places_street.dart';
 
 /// Another name for a place, closing it, and opening it again: what the page
 /// says about each, and the way back.

@@ -7,6 +7,25 @@ import '../widgets/show_sheet.dart';
 
 enum ScreenType { mobile, tablet, desktop }
 
+/// How wide a page is at most, with the room at its sides.
+///
+/// There are three on a computer, and a page takes one of them. When each had a
+/// width of its own there were twenty, and the title stood somewhere else after
+/// every click in the menu.
+abstract final class PageWidths {
+  /// One thing: a question, an answer, something to read.
+  static const double one = 760;
+
+  /// What is filled in, with what it comes to beside it. And one record.
+  static const double form = 1240;
+
+  /// Lists and reports.
+  static const double list = 1600;
+
+  /// Every page of a tablet, so that the arrow back stays where it is.
+  static const double tablet = 900;
+}
+
 class Responsive {
   static const double mobileBreakpoint = 560;
   static const double tabletBreakpoint = 1024;
@@ -44,15 +63,8 @@ class Responsive {
   static double contentMaxWidth(BuildContext context) {
     // Beside the menu of a computer, with Nova open too, a page can be as narrow
     // as a tablet. It needs all of that and no more empty room at its sides.
-    if (Desk.hasMenu(context)) return 1600;
-    switch (screenType(context)) {
-      case ScreenType.mobile:
-        return double.infinity;
-      case ScreenType.tablet:
-        return 900;
-      case ScreenType.desktop:
-        return 1600;
-    }
+    if (Desk.of(context)) return PageWidths.list;
+    return isMobile(context) ? double.infinity : PageWidths.tablet;
   }
 
   /// Room left and right of what is at most [width] wide, in the middle of a
@@ -106,16 +118,10 @@ class Responsive {
     return EdgeInsets.symmetric(horizontal: h, vertical: h * 0.75);
   }
 
-  static double formMaxWidth(BuildContext context) {
-    switch (screenType(context)) {
-      case ScreenType.mobile:
-        return double.infinity;
-      case ScreenType.tablet:
-        return 600;
-      case ScreenType.desktop:
-        return 900;
-    }
-  }
+  /// For a page that is one column. On a tablet it is as wide as the lists are:
+  /// narrower, its title and the arrow back stood beside it.
+  static double formMaxWidth(BuildContext context) =>
+      Desk.of(context) ? PageWidths.one : contentMaxWidth(context);
 
   static int gridColumns(BuildContext context) {
     switch (screenType(context)) {

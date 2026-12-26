@@ -9,6 +9,7 @@ import '../../providers/product_provider.dart';
 import '../../services/stock_plan.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../utils/shop_plan.dart';
 import '../../widgets/animations.dart';
@@ -91,8 +92,8 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
     final summary = gone.length + week.length == 0
         ? 'Nothing will finish this week'
         : gone.isEmpty
-        ? '${week.length == 1 ? '1 item' : '${week.length} items'} will finish this week'
-        : '${gone.length == 1 ? '1 item that sells is' : '${gone.length} items that sell are'} finished'
+        ? '${thingsOf(week.length)} will finish this week'
+        : '${gone.length == 1 ? '1 thing that sells is' : '${gone.length} things that sell are'} finished'
               '${week.isEmpty ? '' : ', and ${week.length} will be this week'}';
     final buyAgain = vis.allowsId('reorder') && plan.toBuy.isNotEmpty;
     // Not when it is ordered already, or can still wait.
@@ -157,7 +158,6 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
                   ShimmerButton(
                     label: 'To buy',
                     fullWidth: false,
-                    height: 50,
                     onPressed: () => Navigator.pushNamed(
                       context,
                       AppRoutes.reorderSuggestions,
@@ -172,7 +172,7 @@ class _StockForecastScreenState extends State<StockForecastScreen> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: 'Search ${all.length} items',
+                hintText: 'Search ${all.length} products',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
               ),
             ),
@@ -224,7 +224,6 @@ extension on _StockForecastScreenState {
           ? ShimmerButton(
               label: 'To buy',
               fullWidth: false,
-              height: 42,
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.reorderSuggestions),
             )
@@ -240,9 +239,8 @@ extension on _StockForecastScreenState {
                 onChanged: (_) => _choose(_group),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: 'Search $count items',
+                  hintText: 'Search $count products',
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
               chips: [
@@ -291,6 +289,7 @@ extension on _StockForecastScreenState {
                       records: shown.keys.toList(),
                       idOf: (row) => row.product.id,
                       groupOf: (row) => shown[row]!,
+                      opensFirst: true,
                       onOpen: (row) => openRecord(
                         context,
                         AppRoutes.productDetail,
@@ -314,7 +313,7 @@ extension on _StockForecastScreenState {
       by: (row) => row.product.name.toLowerCase(),
       cell: (context, row) => NameCell(
         row.product.name,
-        picture: ProductAvatar.of(row.product, size: 36),
+        picture: ProductAvatar.of(row.product, size: 40),
         line: Records.roomFor(context, 1000)
             ? null
             : row.product.preferredVendorName,
@@ -480,7 +479,7 @@ class _Row extends StatelessWidget {
                   Text(
                     how,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -496,7 +495,6 @@ class _Row extends StatelessWidget {
                   row.lasts,
                   style: AppTheme.display(
                     15,
-                    weight: FontWeight.w700,
                     height: 1.3,
                     color: days == null
                         ? AppTheme.textTer(context)
@@ -508,7 +506,7 @@ class _Row extends StatelessWidget {
                     most: 0.3,
                     'until ${AppDates.of('d MMM').format(until)}',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),

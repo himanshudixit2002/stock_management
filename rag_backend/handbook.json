@@ -5,14 +5,14 @@
    "name": "Goods came in",
    "what": "What a supplier brought, one thing or a whole van",
    "where": "Home, then All features, then Goods came in",
-   "also": "stock in bulk stock in receive delivery van tempo supplier bill photo maal aaya maal utaro माल आया"
+   "also": "stock in bulk stock in receive delivery van tempo supplier bill photo maal aaya maal utaro माल आया opening stock add stock purchase entry"
   },
   {
    "id": "goodsCame",
-   "name": "Goods that came",
+   "name": "Old deliveries",
    "what": "Earlier deliveries, their prices and what was wrong",
-   "where": "Home, then All features, then Goods that came",
-   "also": "deliveries received history write prices taken back maal aaya"
+   "where": "Home, then All features, then Old deliveries",
+   "also": "goods that came deliveries received history write prices taken back maal aaya"
   },
   {
    "id": "stockOut",
@@ -59,7 +59,8 @@
    "id": "fastPos",
    "name": "Fast POS",
    "what": "Make a bill while the customer waits",
-   "where": "Home, then All features, then Fast POS"
+   "where": "Home, then All features, then Fast POS",
+   "also": "counter cash counter counter billing quick bill sell sale bechna बेचना"
   },
   {
    "id": "purchaseOrders",
@@ -83,19 +84,21 @@
    "name": "Returns",
    "what": "What customers bring back, and what goes back to suppliers",
    "where": "Home, then All features, then Returns",
-   "also": "to give back give back broken goods old goods wrong goods wait for supplier van debit note goods came back refund maal wapas wapas karna toota maal माल वापस टूटा माल"
+   "also": "to give back give back broken goods old goods wrong goods wait for supplier van debit note goods came back refund maal wapas wapas karna toota maal माल वापस टूटा माल credit note sales return"
   },
   {
    "id": "customers",
    "name": "Customers",
    "what": "Who buys from you, and what they owe",
-   "where": "Home, then All features, then Customers"
+   "where": "Home, then All features, then Customers",
+   "also": "customer list party parties buyer client grahak khata ग्राहक खाता"
   },
   {
    "id": "invoices",
    "name": "Billing",
    "what": "Make a bill, or find any old one",
-   "where": "Home, then All features, then Billing"
+   "where": "Home, then All features, then Billing",
+   "also": "invoice invoices bill bills bill book gst bill tax invoice old bill cash memo cancel a bill delete a bill unfinished bill draft credit note rasid parchi pakka bill बिल रसीद"
   },
   {
    "id": "billingReports",
@@ -137,7 +140,7 @@
    "name": "Count stock",
    "what": "Count the shelf and fix the numbers (stock take)",
    "where": "Home, then All features, then Count stock",
-   "also": "stock takes stock taking stock counts physical count stock audit ginti ginna गिनती"
+   "also": "stock takes stock taking stock counts physical count stock audit ginti ginna गिनती count"
   },
   {
    "id": "stockHolds",
@@ -150,7 +153,8 @@
    "id": "lowStock",
    "name": "Low stock",
    "what": "What is running out",
-   "where": "Products, then the three dots, then Low stock"
+   "where": "Products, then the three dots, then Low stock",
+   "also": "running out khatam hone wala kam stock कम स्टॉक"
   },
   {
    "id": "categories",
@@ -189,10 +193,10 @@
   },
   {
    "id": "dashboard",
-   "name": "My shelves",
+   "name": "Stock today",
    "what": "How much is there, what moves and what runs low",
-   "where": "Reports, then My shelves",
-   "also": "dashboard overview my stock mera stock"
+   "where": "Reports, then Stock today",
+   "also": "my shelves dashboard overview my stock mera stock"
   },
   {
    "id": "transactionHistory",
@@ -211,7 +215,8 @@
    "id": "salesBy",
    "name": "Sales by item",
    "what": "Also by customer, helper, company, bill and hour",
-   "where": "Reports, then Sales by item"
+   "where": "Reports, then Sales by item",
+   "also": "sales by product sale report kitna bika bikri aaj ki bikri बिक्री"
   },
   {
    "id": "profitLoss",
@@ -239,13 +244,14 @@
    "name": "Who owes",
    "what": "Who has to pay you, whom to ask today, and what you owe",
    "where": "Reports, then Who owes",
-   "also": "late payments credit control credit limit ageing aging report receivables payables overdue outstanding udhaar limit baaki khata kiska kitna baaki उधार बाकी"
+   "also": "late payments credit control credit limit ageing aging report receivables payables overdue outstanding udhaar limit baaki khata kiska kitna baaki उधार बाकी khata pay a supplier supplier payment supplier khata खाता"
   },
   {
    "id": "paymentsLedger",
    "name": "Payments",
    "what": "Every payment received and paid out",
-   "where": "Reports, then Day book, then Payments"
+   "where": "Reports, then Day book, then Payments",
+   "also": "money received money paid upi cheque cash"
   },
   {
    "id": "stockLedger",
@@ -286,7 +292,7 @@
    "name": "Bring your list",
    "what": "From Excel, Tally, Vyapar, WhatsApp or a notebook",
    "where": "Settings, then Bring your list",
-   "also": "import from excel update from excel spreadsheet csv tally vyapar khatabook whatsapp paste a list rate list bulk upload suchi laao list daalo सूची लाओ एक्सेल"
+   "also": "import from excel update from excel spreadsheet csv tally vyapar khatabook whatsapp paste a list rate list bulk upload suchi laao list daalo सूची लाओ एक्सेल opening stock"
   },
   {
    "id": "excelExport",
@@ -334,7 +340,7 @@
    "name": "Print labels",
    "what": "Barcodes and prices to stick on your goods",
    "where": "Products, then the three dots, then Print labels",
-   "also": "label printing barcode labels stickers"
+   "also": "label printing barcode labels stickers barcode print print barcode price tag printer"
   },
   {
    "id": "requisitions",
@@ -361,14 +367,15 @@
    "id": "priceLists",
    "name": "Price lists",
    "what": "Give some customers their own prices and discounts",
-   "where": "Home, then All features, then Price lists"
+   "where": "Home, then All features, then Price lists",
+   "also": "discount wholesale rate special price"
   },
   {
    "id": "taxSummary",
    "name": "Tax summary",
    "what": "Tax you collected and paid, by rate",
    "where": "Reports, then Tax summary",
-   "also": "gst summary gst report"
+   "also": "gst summary gst report gst return gstr hsn"
   },
   {
    "id": "deadStock",
@@ -381,14 +388,15 @@
    "id": "quotations",
    "name": "Quotations",
    "what": "Send a price offer. When the customer says yes, turn it into an order",
-   "where": "Home, then All features, then Quotations"
+   "where": "Home, then All features, then Quotations",
+   "also": "estimate quote proforma price offer"
   },
   {
    "id": "shipments",
    "name": "Pack and send",
    "what": "Pick the goods, pack them, send them off",
    "where": "Home, then All features, then Pack and send",
-   "also": "pick pack & ship pick, pack & ship shipments dispatch"
+   "also": "pick pack & ship pick, pack & ship shipments dispatch delivery challan challan courier send to customer"
   },
   {
    "id": "serviceJobs",
@@ -402,13 +410,14 @@
    "name": "Expenses",
    "what": "Rent, wages and everything else that is not stock",
    "where": "Reports, then Expenses",
-   "also": "kharcha"
+   "also": "kharcha rent wages salary salaries electricity bill petty cash shop expense tankha tankhwah pagaar bijli kiraya खर्चा तनख्वाह किराया"
   },
   {
    "id": "registerSessions",
    "name": "Shifts",
    "what": "Start the day with cash in the drawer, and count it at the end",
-   "where": "Reports, then Day book, then Shifts"
+   "where": "Reports, then Day book, then Shifts",
+   "also": "register shift cashier cash drawer open the counter"
   },
   {
    "id": "closeDay",
@@ -474,7 +483,7 @@
   },
   {
    "id": "notifications",
-   "name": "Notifications"
+   "name": "Alerts"
   },
   {
    "id": "search",
@@ -486,7 +495,7 @@
   },
   {
    "id": "companies",
-   "name": "Switch Company"
+   "name": "Switch company"
   },
   {
    "id": "vendors",
@@ -498,11 +507,11 @@
   },
   {
    "id": "addProduct",
-   "name": "New Product"
+   "name": "New product"
   },
   {
    "id": "createInvoice",
-   "name": "New Bill"
+   "name": "New bill"
   },
   {
    "id": "createPurchaseOrder",
@@ -824,6 +833,11 @@
    "in": "Alerts",
    "name": "Show alerts in the notification tray",
    "what": "System notifications on this device"
+  },
+  {
+   "in": "Alerts",
+   "name": "Message in the evening",
+   "what": "What came in today, and \"Close the day?\""
   },
   {
    "in": "Alerts",

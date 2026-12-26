@@ -82,7 +82,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         : SupplierFacts(vendor: vendor);
 
     return PageScaffold(
-      maxWidth: wide ? FormSides.widest : 760,
+      maxWidth: wide ? FormSides.widest : PageWidths.one,
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: const Text('Supplier'),

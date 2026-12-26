@@ -20,6 +20,7 @@ import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/give_back.dart';
 import '../../utils/give_back_ui.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../utils/shop_plan.dart';
 import '../../utils/supplier_list_ui.dart';
@@ -31,6 +32,7 @@ import '../../widgets/buying/slip_paper.dart';
 import '../../widgets/buying/supplier_slip.dart';
 import '../../widgets/desk/record_pane.dart';
 import '../../widgets/empty_state_widget.dart';
+import '../../widgets/no_products_yet.dart';
 import '../../widgets/permission_gate.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../widgets/record_card.dart';
@@ -169,7 +171,11 @@ class _ToBuyScreenState extends State<ToBuyScreen> {
                           ),
                 ),
             ];
-            final empty = nothing
+            final empty = nothing && NoProductsYet.isSo(context)
+                ? const NoProductsYet(
+                    then: 'What runs low will stand here, with who sells it.',
+                  )
+                : nothing
                 ? EmptyStateWidget(
                     icon: Icons.shopping_basket_rounded,
                     title: 'Nothing to buy now',
@@ -264,8 +270,8 @@ class _Heading extends StatelessWidget {
   );
 }
 
-/// The slips side by side, as many as there is room for, each under the
-/// shortest column. On a phone they hang under each other.
+/// The slips side by side, as many as there is room for, and each row of them begins
+/// on one line. On a phone they hang under each other.
 class _Board extends StatelessWidget {
   const _Board({required this.children});
 
@@ -276,34 +282,33 @@ class _Board extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final count = math.min(
+      final across = math.min(
         children.length,
         math.max(1, (box.maxWidth + _gap) ~/ (300 + _gap)),
       );
-      if (count <= 1) return _column(children);
-      final columns = [for (var i = 0; i < count; i++) <_Slip>[]];
-      final heights = List.filled(count, 0);
-      for (final slip in children) {
-        final at = heights.indexOf(heights.reduce(math.min));
-        columns[at].add(slip);
-        heights[at] += slip.rows + 5;
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: _gap - 6,
         children: [
-          for (final (i, column) in columns.indexed) ...[
-            if (i > 0) const SizedBox(width: _gap),
-            Expanded(child: _column(column)),
-          ],
+          if (across <= 1)
+            ...children
+          else
+            for (var at = 0; at < children.length; at += across)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: _gap,
+                children: [
+                  for (var i = at; i < at + across; i++)
+                    Expanded(
+                      child: i < children.length
+                          ? children[i]
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
         ],
       );
     },
-  );
-
-  static Widget _column(List<Widget> slips) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: _gap - 6,
-    children: slips,
   );
 }
 
@@ -321,8 +326,6 @@ class _Slip extends StatelessWidget {
   final AskedNow? asked;
   final BuyRights rights;
   final bool next;
-
-  int get rows => math.min(list.lines.length, 6);
 
   @override
   Widget build(BuildContext context) {
@@ -468,7 +471,6 @@ class DidYouSendIt extends StatelessWidget {
             Expanded(
               child: ShimmerButton(
                 label: 'Yes, sent',
-                height: 48,
                 onPressed: () {
                   orders.reallySent(supplier);
                   AppNews.done('The list is sent');

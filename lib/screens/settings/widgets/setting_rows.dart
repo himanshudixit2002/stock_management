@@ -61,7 +61,9 @@ class SettingCard extends StatelessWidget {
         duration: reduceMotion(context)
             ? Duration.zero
             : const Duration(milliseconds: 240),
-        decoration: BoxDecoration(
+        // Drawn over the card. Around it, all of these cards began two pixels
+        // further in than those of the other pages.
+        foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           border: Border.all(
             width: 2,
@@ -143,7 +145,7 @@ class SettingRow extends StatelessWidget {
                       Text(
                         title,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
@@ -153,7 +155,7 @@ class SettingRow extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.4,
                           fontWeight: missing && !calm
                               ? FontWeight.w600
@@ -167,7 +169,7 @@ class SettingRow extends StatelessWidget {
                         Text(
                           subtitle!,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.4,
                             color: AppTheme.textTer(context),
                           ),
@@ -176,7 +178,7 @@ class SettingRow extends StatelessWidget {
                         Text(
                           warning!,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.4,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.danger(context),
@@ -188,7 +190,7 @@ class SettingRow extends StatelessWidget {
                 if (onTap != null)
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 22,
+                    size: 24,
                     color: AppTheme.textTer(context),
                   ),
               ],
@@ -247,7 +249,7 @@ class SettingSwitch extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
                       ),
@@ -445,7 +447,7 @@ class _FieldsState extends State<_Fields> {
           Text(
             widget.help!,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               color: AppTheme.textSec(context),
             ),
@@ -594,7 +596,7 @@ class _ChoicesState<T> extends State<_Choices<T>> {
             child: Text(
               widget.help!,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.45,
                 color: AppTheme.textSec(context),
               ),
@@ -606,10 +608,10 @@ class _ChoicesState<T> extends State<_Choices<T>> {
             title: Text(
               e.value,
               style: TextStyle(
-                fontSize: 15.5,
+                fontSize: 15,
                 fontWeight: e.key == widget.selected
-                    ? FontWeight.w700
-                    : FontWeight.w500,
+                    ? FontWeight.w600
+                    : FontWeight.w400,
               ),
             ),
             selected: e.key == widget.selected,
@@ -629,7 +631,7 @@ class _ChoicesState<T> extends State<_Choices<T>> {
             title: Text(
               widget.other!,
               style: TextStyle(
-                fontSize: 15.5,
+                fontSize: 15,
                 color: AppTheme.primaryText(context),
               ),
             ),
@@ -657,10 +659,10 @@ class _ChoicesState<T> extends State<_Choices<T>> {
                     ),
                   ),
                 ),
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                ShimmerButton(
+                  label: 'Save',
+                  fullWidth: false,
                   onPressed: _useOther,
-                  child: const Text('Save'),
                 ),
               ],
             ),

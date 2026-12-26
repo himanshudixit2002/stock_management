@@ -103,7 +103,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
   }
 
   Future<void> _saveOrder({required bool asDraft}) async {
-    if (!_formKey.currentState!.validate()) {
+    if (!checkForm(_formKey)) {
       // In a table a field turns red, and has no room to say why.
       if (FormSides.fitsIn(context)) {
         showErrorSnackBar(
@@ -248,8 +248,8 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       PickerItem(
         value: c.id,
         label: c.name,
-        subtitle: c.email.isNotEmpty ? c.email : null,
-        leading: LetterBlock(c.name, size: 36),
+        subtitle: c.phone.isNotEmpty ? c.phone : null,
+        leading: LetterBlock(c.name, size: 40),
       ),
   ];
 
@@ -259,7 +259,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
           context: context,
           title: 'Customer',
           selectedValue: _selectedCustomerId,
-          addNewLabel: 'Create new customer',
+          addNewLabel: 'Add a customer',
           addNewValue: _addCustomer,
           items: _choices(customers),
         ),
@@ -305,7 +305,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       ),
     );
     final confirm = ShimmerButton(
-      label: _isLoading ? 'Confirming…' : 'Confirm',
+      label: _isLoading ? 'Saving…' : 'Save',
       icon: Icons.check_rounded,
       onPressed: _isLoading ? null : () => _saveOrder(asDraft: false),
     );
@@ -327,7 +327,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
             OrderPanel(
               children: [
                 OrderFindField(
-                  label: 'Customer *',
+                  label: 'Customer',
                   icon: Icons.person_rounded,
                   hint: 'Type a name',
                   selected: _selectedCustomerId,
@@ -343,7 +343,7 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                     ..._choices(customers),
                     const PickerItem(
                       value: _addCustomer,
-                      label: 'Create new customer',
+                      label: 'Add a customer',
                       isAction: true,
                     ),
                   ],
@@ -371,13 +371,14 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
             ),
           ]),
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: confirm,
           narrow: [
             FormSection(
               title: 'Order details',
               icon: Icons.receipt_long_rounded,
               children: [
                 OrderPickField(
-                  label: 'Customer *',
+                  label: 'Customer',
                   icon: Icons.person_rounded,
                   name: _selectedCustomerName,
                   hint: 'Choose a customer',
@@ -410,8 +411,6 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
               ],
             ),
             total,
-            const SizedBox(height: 20),
-            confirm,
             const SizedBox(height: 12),
             draft,
           ],

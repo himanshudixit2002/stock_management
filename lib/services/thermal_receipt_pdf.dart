@@ -156,7 +156,7 @@ class ThermalReceiptPdf {
             if (invoice.totalDiscount > 0)
               _amountRow(
                 'Discount',
-                '- ${_fmt(invoice.totalDiscount, sym)}',
+                '${Money.minus}${_fmt(invoice.totalDiscount, sym)}',
                 bodySize,
               ),
             ..._taxRows(invoice, bs, sym, bodySize),
@@ -195,7 +195,9 @@ class ThermalReceiptPdf {
               for (final (label, amount) in takenOff(invoice))
                 _amountRow(
                   label,
-                  amount < 0 ? '-${_fmt(-amount, sym)}' : _fmt(amount, sym),
+                  amount < 0
+                      ? '${Money.minus}${_fmt(-amount, sym)}'
+                      : _fmt(amount, sym),
                   bodySize,
                 ),
               if (invoice.letGoAmount >= 0.005)

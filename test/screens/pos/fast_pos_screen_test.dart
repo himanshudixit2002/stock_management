@@ -11,6 +11,7 @@ import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/screens/pos/widgets/bill_panel.dart';
 
 import '../../helpers/firebase_test_setup.dart';
+import '../../helpers/readable.dart';
 import 'pos_test_app.dart';
 
 const _phone = Size(390, 844);
@@ -76,7 +77,7 @@ void main() {
     await tester.tap(_tile('Assam Tea').first);
     await tester.tap(_tile('Assam Tea').first);
     await tester.pumpAndSettle();
-    expect(find.text('2 items'), findsOneWidget);
+    expect(find.text('2 pieces'), findsOneWidget);
     expect(find.text('18 pcs left'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('pos-pay')));
@@ -101,6 +102,40 @@ void main() {
     expect(app.products.items.first.quantity, 18);
   });
 
+  // "3 pcs left" was written in the pale letters of the night on a white tag.
+  for (final theme in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('price tags can be read, ${theme.name}', (tester) async {
+      final app = PosTestApp();
+      final first = app.products.items.first;
+      app.products.items = [
+        ...app.products.items,
+        for (final (id, left) in [('few', 3), ('none', 0), ('many', 400)])
+          first.copyWith(
+            id: id,
+            name: 'Tag $id',
+            barcode: 'tag$id',
+            quantity: left,
+            locationQuantities: {first.locationQuantities.keys.first: left},
+          ),
+      ];
+      await app.pump(tester, theme: theme);
+      for (final name in ['Tag few', 'Tag none', 'Tag many']) {
+        final tag = find
+            .ancestor(
+              of: find.text(name),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration! as BoxDecoration).color == Colors.white,
+              ),
+            )
+            .first;
+        expectReadable(tester, tag, Colors.white);
+      }
+    });
+  }
+
   testWidgets('two taps on Finish make one sale', (tester) async {
     final app = PosTestApp();
     await app.pump(tester);
@@ -120,12 +155,12 @@ void main() {
     await app.pump(tester, size: _phone);
     await _scan(tester, '8901000000011');
     await _scan(tester, '8901000000011');
-    expect(find.text('2 items, see bill'), findsOneWidget);
+    expect(find.text('2 pieces, see bill'), findsOneWidget);
     // One that is set up without an Enter at the end.
     await _scan(tester, '8901000000011', enter: false);
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
-    expect(find.text('3 items, see bill'), findsOneWidget);
+    expect(find.text('3 pieces, see bill'), findsOneWidget);
   });
 
   testWidgets('an unknown code says so, and the next scan replaces it', (
@@ -137,7 +172,7 @@ void main() {
     expect(find.text('No product has the code 8909999999999'), findsOneWidget);
     expect(find.text('Add as a new product'), findsOneWidget);
     await _scan(tester, '8901000000011');
-    expect(find.text('1 item, see bill'), findsOneWidget);
+    expect(find.text('1 piece, see bill'), findsOneWidget);
   });
 
   testWidgets('the whole sale works from the keyboard', (tester) async {
@@ -146,21 +181,21 @@ void main() {
     await tester.enterText(find.byKey(const Key('pos-search')), '3*neem');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('3 pieces'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd, character: '+');
     await tester.pumpAndSettle();
-    expect(find.text('4 items'), findsOneWidget);
+    expect(find.text('4 pieces'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     await tester.pumpAndSettle();
     expect(find.text('New bill'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.text('4 items'), findsOneWidget);
+    expect(find.text('4 pieces'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.f9);
     await tester.pumpAndSettle();
-    expect(find.text('Payment'), findsOneWidget);
+    expect(find.text('Is it paid?'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.f9);
     await tester.pumpAndSettle();
     expect(find.text('Sale saved'), findsOneWidget);
@@ -255,7 +290,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pos-pay')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pay later'));
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pos-finish')));
     await tester.pumpAndSettle();
@@ -274,6 +309,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('over the ₹30.00 limit'), findsWidgets);
     expect(await app.stored('invoices'), isEmpty);
+  });
+
+  testWidgets('a part of the money now, and the rest is owed', (tester) async {
+    final now = DateTime(2026);
+    final app = PosTestApp(
+      customers: [
+        CustomerModel(
+          id: 'asha',
+          name: 'Asha Stores',
+          phone: '9811100001',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    await app.pump(tester);
+    await tester.tap(_tile('Assam Tea').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-pay')));
+    await tester.pumpAndSettle();
+    // The same three answers as on "New bill".
+    expect(find.text('Is it paid?'), findsOneWidget);
+    for (final answer in ['Paid', 'Later', 'A part']) {
+      expect(find.text(answer), findsOneWidget, reason: answer);
+    }
+    await tester.tap(find.text('A part'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-finish')));
+    await tester.pumpAndSettle();
+    expect(find.text('Write how much they give now.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('pos-part')), '20');
+    await tester.tap(find.byKey(const Key('pos-mode-upi')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-due-customer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Asha Stores'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pos-finish')));
+    await tester.pumpAndSettle();
+    final bill = (await app.stored('invoices')).single;
+    final payments = bill['payments'] as List;
+    expect(payments.single['method'], 'upi');
+    expect(payments.single['amount'], 20);
+    expect(bill['customerId'], 'asha');
   });
 
   testWidgets('special prices that did not come are not kept quiet', (
@@ -330,7 +409,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Assam Tea'));
     await tester.pumpAndSettle();
-    expect(find.text('1 item'), findsOneWidget);
+    expect(find.text('1 piece'), findsOneWidget);
   });
 
   testWidgets('on a phone the next customer starts at the shelf', (
@@ -564,6 +643,24 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('goods and words are bigger on a big screen', (tester) async {
+    Future<(Size, double)> at(Size size) async {
+      await PosTestApp().pump(tester, size: size);
+      final place = find.byKey(const Key('pos-other-item'));
+      final name = tester.widget<Text>(find.text('Mustard Oil 1L').first);
+      return (tester.getSize(place), name.style!.fontSize!);
+    }
+
+    final (small, letters) = await at(const Size(1440, 900));
+    expect(small.width, inInclusiveRange(124, 150));
+    expect(letters, 13);
+    for (final size in const [Size(1920, 1080), Size(2560, 1440)]) {
+      final (big, words) = await at(size);
+      expect(big.width, inInclusiveRange(180, 220), reason: '$size');
+      expect(words, 16);
+    }
+  });
+
   group('layout', () {
     const sizes = {
       'small phone': Size(320, 640),
@@ -573,6 +670,7 @@ void main() {
       'tablet': Size(820, 1180),
       'tablet on its side': Size(1180, 820),
       'desktop': Size(1440, 900),
+      'big screen': Size(2560, 1440),
     };
     for (final MapEntry(key: name, value: size) in sizes.entries) {
       for (final scale in const [1.0, 1.4]) {
@@ -604,11 +702,19 @@ void main() {
           }
           await tester.tap(find.byKey(const Key('pos-pay')));
           await tester.pumpAndSettle();
-          for (final mode in const ['upi', 'split', 'later', 'cash']) {
-            await tester.ensureVisible(find.byKey(Key('pos-mode-$mode')));
-            await tester.tap(find.byKey(Key('pos-mode-$mode')));
+          for (final answer in const [
+            'pos-mode-upi',
+            'pos-mode-split',
+            'pos-mode-cheque',
+            'pos-paid-part',
+            'pos-mode-cash',
+            'pos-mode-later',
+            'pos-paid-full',
+          ]) {
+            await tester.ensureVisible(find.byKey(Key(answer)));
+            await tester.tap(find.byKey(Key(answer)));
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: mode);
+            expect(tester.takeException(), isNull, reason: answer);
           }
         });
       }

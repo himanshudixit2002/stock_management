@@ -63,10 +63,10 @@ void main() {
         tea,
       ]).pump(tester, StockAdjustmentScreen(product: tea), size: size);
       if (size.width < 600) {
-        await tester.tap(find.text('Choose the place'));
+        await tester.tap(find.text('Main Store').last);
         await tester.pumpAndSettle();
         // The shop has two. The road was the third.
-        expect(find.text('2 options'), findsOneWidget);
+        expect(find.byType(ListTile), findsNWidgets(2));
       }
       expect(find.textContaining('Main Store'), findsWidgets);
       noRoadToChoose('count');

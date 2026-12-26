@@ -62,7 +62,7 @@ class _StatementScreenState extends State<StatementScreen> {
   static const double _peopleFrom = 900;
 
   bool get _customer => widget.side == KhataSide.customer;
-  String get _title => _customer ? 'Customer Statement' : 'Supplier Statement';
+  String get _title => _customer ? 'Customer statement' : 'Supplier statement';
 
   void _choose(String id) => setState(() {
     _chosen = id;
@@ -84,7 +84,7 @@ class _StatementScreenState extends State<StatementScreen> {
             value: p.id,
             label: p.name,
             subtitle: p.phone,
-            leading: LetterBlock(p.name, size: 36),
+            leading: LetterBlock(p.name, size: 40),
           ),
       ],
       selectedValue: _chosen,
@@ -360,7 +360,7 @@ class _StatementScreenState extends State<StatementScreen> {
           words.balanceLabel(days.left),
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: AppTheme.textPri(context),
           ),
         ),
@@ -553,7 +553,7 @@ class _PeopleState extends State<_People> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
                   ),
@@ -564,7 +564,7 @@ class _PeopleState extends State<_People> {
                 Text(
                   Money.short(widget.symbol, party.owes),
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                     color: party.owes > 0

@@ -83,6 +83,21 @@ function normalisePlan(id, d) {
   };
 }
 
+/* What the app filled in by itself in earlier versions. An offer that was switched
+   on then still has these words and nobody wrote them, so they are said as the app
+   says them now (lib/models/promo_config_model.dart). */
+const FULL = 'You still get the full MAX plan if you sign up now, while it lasts.';
+const NOW = new Map([
+  ['Founding member offer', 'The first 1,000 shops get everything, free'],
+  ['Offer for the first members', 'The first 1,000 shops get everything, free'],
+  ['The first 1000 workspaces get the full MAX plan — every feature, no limits — free.', 'That is the full MAX plan: every feature, no limits.'],
+  ['The first 1000 businesses get the full MAX plan free. Every feature, no limits.', 'That is the full MAX plan: every feature, no limits.'],
+  ['The founding cohort is full', 'All the first 1,000 places are taken'],
+  ['All the first 1000 places are taken', 'All the first 1,000 places are taken'],
+  ['Signing up still gets you the full MAX plan while it lasts.', FULL],
+]);
+const said = (words) => NOW.get(words) ?? words;
+
 /** The founding-member offer from publicConfig/promo, or null when it is off. */
 function normalisePromo(d) {
   if (!d || d.enabled !== true) return null;
@@ -91,8 +106,8 @@ function normalisePromo(d) {
   const full = cap > 0 && claimed >= cap;
   return {
     // The console owns this copy; the site must not rewrite it.
-    headline: full ? d.fullHeadline : d.headline,
-    subtext: full ? d.fullSubtext : d.subtext,
+    headline: said(full ? d.fullHeadline : d.headline),
+    subtext: said(full ? d.fullSubtext : d.subtext),
     capCount: cap,
     // Advisory only. PromoConfig is explicit that nothing counts signups
     // atomically, so the site must never present this as a live countdown or
@@ -117,6 +132,10 @@ async function getJson(url, ms = 12000) {
 
 function loadCachedPlans() {
   const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+  if (cached.promo) {
+    cached.promo.headline = said(cached.promo.headline);
+    cached.promo.subtext = said(cached.promo.subtext);
+  }
   // The getter is lost through JSON, so put it back.
   cached.plans = cached.plans.map((p) => normalisePlan(p.id, {
     label: p.label, description: p.description, nominalPrice: p.listPrice,

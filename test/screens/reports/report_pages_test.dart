@@ -493,7 +493,7 @@ void main() {
             if (b.items.every((i) => i.productId == 'a')) b,
         ];
       await shop.pump(tester, const AbcAnalysisScreen());
-      expect(find.text('1 item brings most of your money'), findsOneWidget);
+      expect(find.text('1 thing brings most of your money'), findsOneWidget);
       expect(
         find.textContaining('one of your stars, and it is running low.'),
         warned ? findsOneWidget : findsNothing,
@@ -567,7 +567,7 @@ void main() {
       size: const Size(390, 2000),
     );
     expect(
-      find.text('1 item that sells is finished, and 2 will be this week'),
+      find.text('1 thing that sells is finished, and 2 will be this week'),
       findsOneWidget,
     );
     expect(find.text('Going by what you sold lately.'), findsOneWidget);

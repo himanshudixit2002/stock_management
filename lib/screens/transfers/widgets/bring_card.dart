@@ -38,7 +38,7 @@ class BringCard extends StatelessWidget {
               child: Text(
                 list.said,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   height: 1.35,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),

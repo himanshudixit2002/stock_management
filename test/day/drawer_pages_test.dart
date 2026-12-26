@@ -196,8 +196,8 @@ void main() {
     );
     for (final (name, amount) in const [
       ('At the start', '₹2,000'),
-      ('Paid in cash', '+ ₹500'),
-      ('Put in or taken out', '− ₹50'),
+      ('Paid in cash', '+₹500'),
+      ('Put in or taken out', '−₹50'),
       ('Paid in other ways', '₹300'),
       ('There should be', '₹2,450'),
     ]) {
@@ -228,7 +228,7 @@ void main() {
       expect(find.text('How was it paid?'), findsNothing);
       await _tap(tester, find.text('Paid'));
       await _tap(tester, find.text('UPI'));
-      await _tap(tester, find.text('Save changes'));
+      await _tap(tester, find.text('Save'));
       final saved = shop.saved.single as ExpenseModel;
       expect(DateUtils.isSameDay(saved.paidAt, monday), isTrue);
       expect(saved.paymentMethod, 'upi');
@@ -252,7 +252,7 @@ void main() {
         find.ancestor(of: find.text('Tax (optional)'), matching: fields),
         '1,800',
       );
-      await _tap(tester, find.text('Save expense'));
+      await _tap(tester, find.text('Save'));
       final saved = shop.saved.single as ExpenseModel;
       expect((saved.amount, saved.taxAmount), (10000, 1800));
       expect(saved.paymentMethod, 'cash');
@@ -283,7 +283,7 @@ void main() {
         final asks = find.text('Taken out of the drawer');
         expect(asks, way == 'Cash' ? findsOneWidget : findsNothing);
         if (switchOff) await _tap(tester, asks);
-        await _tap(tester, find.text('Save expense'));
+        await _tap(tester, find.text('Save'));
         return (shop.saved.single as ExpenseModel).fromDrawer;
       }
 
@@ -311,7 +311,7 @@ void main() {
         ),
         size: const Size(390, 2000),
       );
-      await _tap(tester, find.text('Save changes'));
+      await _tap(tester, find.text('Save'));
       final saved = shop.saved.single as ExpenseModel;
       expect(saved.paymentMethod, 'PhonePe');
       expect(saved.paidAt, day.add(const Duration(days: 2)));

@@ -139,7 +139,7 @@ void main() {
       [
         'Note: Old friend -> none',
         'Limit: Team members: 3 -> none',
-        'Trial until: null -> 05 Jan 2027',
+        'Trial until: null -> 5 Jan 2027',
       ],
     );
     // A line with only one side is about what is there.

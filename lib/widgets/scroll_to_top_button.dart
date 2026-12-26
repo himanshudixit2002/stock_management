@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 
 /// A "back to top" button that fades in once [controller] has scrolled past
-/// [showAfter].
+/// [showAfter], and goes again when the list has stood still for a moment. It
+/// lay over the price of a row for as long as somebody read that row.
 ///
 /// Every long list screen used to carry its own copy of this: a scroll
 /// listener, a `bool _showScrollToTop`, and a `setState` on every threshold
@@ -33,7 +36,10 @@ class ScrollToTopButton extends StatefulWidget {
 }
 
 class _ScrollToTopButtonState extends State<ScrollToTopButton> {
+  static const _stays = Duration(milliseconds: 2500);
+
   bool _visible = false;
+  Timer? _rest;
 
   @override
   void initState() {
@@ -52,13 +58,19 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
 
   @override
   void dispose() {
+    _rest?.cancel();
     widget.controller.removeListener(_onScroll);
     super.dispose();
   }
 
   void _onScroll() {
     if (!widget.controller.hasClients) return;
-    final show = widget.controller.offset > widget.showAfter;
+    _set(widget.controller.offset > widget.showAfter);
+    _rest?.cancel();
+    if (_visible) _rest = Timer(_stays, () => _set(false));
+  }
+
+  void _set(bool show) {
     if (show != _visible && mounted) setState(() => _visible = show);
   }
 
@@ -70,7 +82,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
       curve: Curves.easeOutCubic,
       child: FloatingActionButton.small(
         heroTag: widget.heroTag,
-        tooltip: 'Scroll to top',
+        tooltip: 'Go to the top',
         onPressed: _visible
             ? () => widget.controller.animateTo(
                 0,

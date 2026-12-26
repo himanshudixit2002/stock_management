@@ -73,7 +73,7 @@ class ToyBlock extends StatelessWidget {
 /// blocks. For customers, suppliers, helpers, and products whose name says
 /// nothing.
 class LetterBlock extends StatelessWidget {
-  const LetterBlock(this.name, {super.key, this.size = 44, this.paint});
+  const LetterBlock(this.name, {super.key, this.size = 40, this.paint});
 
   final String name;
   final double size;
@@ -117,8 +117,9 @@ class LetterBlock extends StatelessWidget {
 
   static const _colors = [
     AppTheme.peacock,
-    AppTheme.leaf,
-    AppTheme.rani,
+    // Leaf and rani, a step darker: a cream letter on them was too weak.
+    Color(0xFF17805A),
+    Color(0xFFCC2F53),
     AppTheme.indigoColor,
     AppTheme.marigoldDeep,
     AppTheme.violetColor,

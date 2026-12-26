@@ -158,7 +158,7 @@ class _GapCardState extends State<GapCard> {
   Widget build(BuildContext context) {
     final why = widget.draft.why;
     final text = TextStyle(
-      fontSize: 14.5,
+      fontSize: 15,
       height: 1.4,
       color: AppTheme.textPri(context),
     );

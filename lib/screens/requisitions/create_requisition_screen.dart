@@ -13,6 +13,7 @@ import '../../providers/requisition_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -56,6 +57,25 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
 
   bool get _isEditing => widget.requisition != null;
 
+  /// A number of its own and a department: for a shop that has such things. One with
+  /// two helpers read "Department" and did not know what to write.
+  late bool _more =
+      _reference.text.isNotEmpty ||
+      _department.text.isNotEmpty ||
+      context.read<RequisitionProvider>().requisitions.any(
+        (r) => r.referenceNumber.isNotEmpty || r.department.isNotEmpty,
+      );
+
+  Widget get _moreButton => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      key: const Key('request-more'),
+      onPressed: () => setState(() => _more = true),
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: const Text('Your own number, or a department'),
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -89,7 +109,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
         value: vendor.id,
         label: vendor.name,
         subtitle: vendor.phone,
-        leading: LetterBlock(vendor.name, size: 36),
+        leading: LetterBlock(vendor.name, size: 40),
       ),
   ];
 
@@ -203,7 +223,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
   }
 
   Future<void> _save({required bool submit}) async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     final requisition = _compose();
     if (requisition.lines.isEmpty) {
       showErrorSnackBar(context, 'Add at least one item.');
@@ -258,6 +278,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
     String? titleNeeded(String? value) =>
         (value ?? '').trim().isEmpty ? 'Give the request a title' : null;
     final urgency = DropdownButtonFormField<RequisitionUrgency>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: _urgency,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'How urgent is it?'),
@@ -336,7 +357,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                 TextField(
                   controller: _justification,
                   decoration: const InputDecoration(
-                    hintText: 'What should the approver know?',
+                    hintText: 'What should the owner know?',
                   ),
                   maxLines: 3,
                 ),
@@ -351,10 +372,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                 children: [
                   OrderSum(
                     'In all',
-                    howMany(
-                      _lines.fold(0, (sum, l) => sum + l.quantity),
-                      'unit',
-                    ),
+                    piecesSaid(_lines.fold(0, (sum, l) => sum + l.quantity)),
                   ),
                   if (sees)
                     OrderSum(
@@ -381,23 +399,26 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                   onPicked: _setVendor,
                   onClear: noVendor,
                 ),
-                TextField(
-                  controller: _reference,
-                  decoration: const InputDecoration(
-                    labelText: 'Reference (optional)',
-                    hintText: 'Your own number for it',
+                if (_more) ...[
+                  TextField(
+                    controller: _reference,
+                    decoration: const InputDecoration(
+                      labelText: 'Your own number (optional)',
+                    ),
                   ),
-                ),
-                TextField(
-                  controller: _department,
-                  decoration: const InputDecoration(
-                    labelText: 'Department (optional)',
+                  TextField(
+                    controller: _department,
+                    decoration: const InputDecoration(
+                      labelText: 'Department (optional)',
+                    ),
                   ),
-                ),
+                ] else
+                  _moreButton,
               ],
             ),
           ]),
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: send,
           narrow: [
             FormSection(
               title: 'What is it about?',
@@ -420,21 +441,23 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
                   onTap: _pickVendor,
                   onClear: noVendor,
                 ),
-                ResponsiveFormRow(
-                  // As between the other fields of the section.
-                  stackedSpacing: AppTheme.spacingMD,
-                  children: [
-                    CustomTextField(
-                      controller: _reference,
-                      label: 'Reference (optional)',
-                      hint: 'Your own number for it',
-                    ),
-                    CustomTextField(
-                      controller: _department,
-                      label: 'Department (optional)',
-                    ),
-                  ],
-                ),
+                if (_more)
+                  ResponsiveFormRow(
+                    // As between the other fields of the section.
+                    stackedSpacing: AppTheme.spacingMD,
+                    children: [
+                      CustomTextField(
+                        controller: _reference,
+                        label: 'Your own number (optional)',
+                      ),
+                      CustomTextField(
+                        controller: _department,
+                        label: 'Department (optional)',
+                      ),
+                    ],
+                  )
+                else
+                  _moreButton,
               ],
             ),
             FormSection(
@@ -464,20 +487,17 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
             ),
             FormSection(
               title: 'Why you need it',
-              subtitle: 'What should the approver know?',
+              subtitle: 'What should the owner know?',
               icon: Icons.chat_rounded,
               index: 2,
               children: [
                 CustomTextField(
                   controller: _justification,
-                  label: 'Why this is needed',
+                  label: 'Why this is needed (optional)',
                   maxLines: 3,
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            send,
-            const SizedBox(height: 12),
             draft,
           ],
         ),
@@ -531,7 +551,7 @@ class _CreateRequisitionScreenState extends State<CreateRequisitionScreen> {
           ),
           if (sees) ...[
             OrderNumberCell(
-              label: 'Cost of one, about',
+              label: 'Cost of one',
               value: line.estimatedUnitCost,
               onChanged: (cost) =>
                   _setLine(i, line.copyWith(estimatedUnitCost: cost)),
@@ -651,10 +671,7 @@ class _RequisitionLineEditorState extends State<_RequisitionLineEditor> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
                 ],
-                decoration: slimField(
-                  'Cost of one, about',
-                  before: widget.symbol,
-                ),
+                decoration: slimField('Cost of one', before: widget.symbol),
                 onChanged: (value) => widget.onChanged(
                   widget.line.copyWith(
                     estimatedUnitCost: double.tryParse(value) ?? 0,

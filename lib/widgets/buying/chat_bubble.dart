@@ -29,9 +29,9 @@ class _ChatBubbleState extends State<ChatBubble> {
             color: AppTheme.card(context),
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(4),
-              topRight: Radius.circular(16),
-              bottomLeft: Radius.circular(16),
-              bottomRight: Radius.circular(16),
+              topRight: Radius.circular(AppTheme.radiusMD),
+              bottomLeft: Radius.circular(AppTheme.radiusMD),
+              bottomRight: Radius.circular(AppTheme.radiusMD),
             ),
           ),
           child: Padding(
@@ -45,7 +45,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                   maxLines: _all || !long ? null : widget.lines,
                   overflow: _all || !long ? null : TextOverflow.fade,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.45,
                     color: AppTheme.textPri(context),
                   ),

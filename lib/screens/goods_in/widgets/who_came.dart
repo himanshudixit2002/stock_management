@@ -58,7 +58,7 @@ class WhoCame extends StatelessWidget {
             for (final vendor in suppliers.take(most))
               _Block(
                 onTap: () => onPick(vendor),
-                picture: LetterBlock(vendor.name, size: 34),
+                picture: LetterBlock(vendor.name, size: 32),
                 words: vendor.name,
               ),
             _Block(
@@ -66,7 +66,7 @@ class WhoCame extends StatelessWidget {
               picture: const ToyBlock(
                 icon: Icons.person_add_alt_1_rounded,
                 color: AppTheme.primaryColor,
-                size: 34,
+                size: 32,
               ),
               words: suppliers.isEmpty ? 'Write their name' : 'Somebody else',
             ),
@@ -242,14 +242,14 @@ class _WhoSheetState extends State<_WhoSheet> {
               children: [
                 if (isNew)
                   _row(
-                    leading: LetterBlock(typed, size: 36),
+                    leading: LetterBlock(typed, size: 40),
                     title: 'Add "$typed"',
                     line: 'Their phone number can come later',
                     onTap: () => Navigator.pop(context, typed),
                   ),
                 for (final vendor in found)
                   _row(
-                    leading: LetterBlock(vendor.name, size: 36),
+                    leading: LetterBlock(vendor.name, size: 40),
                     title: vendor.name,
                     line: vendor.phone,
                     chosen: vendor.id == widget.chosenId,
@@ -301,7 +301,7 @@ class _WhoSheetState extends State<_WhoSheet> {
                   Text(
                     line,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textTer(context),
                     ),
                   ),

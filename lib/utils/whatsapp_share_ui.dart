@@ -59,41 +59,28 @@ Future<WhatsAppShareLanguage?> chooseWhatsAppLanguage(
 
   final picked = await showSheet<WhatsAppShareLanguage>(
     context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Share on WhatsApp',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Choose English or Hinglish for this message.',
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(ctx).textTheme.bodySmall?.color,
-              ),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: const Icon(Icons.language_rounded),
-              title: const Text('English'),
-              selected: saved != 'hinglish',
-              onTap: () => Navigator.pop(ctx, WhatsAppShareLanguage.english),
-            ),
-            ListTile(
-              leading: const Icon(Icons.translate_rounded),
-              title: const Text('Hinglish'),
-              selected: saved == 'hinglish',
-              onTap: () => Navigator.pop(ctx, WhatsAppShareLanguage.hinglish),
-            ),
-          ],
-        ),
+    isScrollControlled: true,
+    builder: (ctx) => SheetBody(
+      title: 'Share on WhatsApp',
+      below: 'Choose English or Hinglish for this message.',
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.language_rounded),
+            title: const Text('English'),
+            selected: saved != 'hinglish',
+            onTap: () => Navigator.pop(ctx, WhatsAppShareLanguage.english),
+          ),
+          ListTile(
+            leading: const Icon(Icons.translate_rounded),
+            title: const Text('Hinglish'),
+            selected: saved == 'hinglish',
+            onTap: () => Navigator.pop(ctx, WhatsAppShareLanguage.hinglish),
+          ),
+        ],
       ),
     ),
   );

@@ -57,7 +57,7 @@ class SettingsSearchField extends StatelessWidget {
               ),
               prefixIcon: Icon(
                 Icons.search_rounded,
-                size: 19,
+                size: 20,
                 color: AppTheme.iconMute(context),
               ),
               isDense: true,
@@ -71,10 +71,6 @@ class SettingsSearchField extends StatelessWidget {
                   color: AppTheme.primary(context),
                   width: 1.5,
                 ),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
               ),
               suffixIcon: value.text.isEmpty
                   ? null

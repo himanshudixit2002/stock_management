@@ -206,7 +206,7 @@ class _Fact extends StatelessWidget {
               Text(
                 words,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.3,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textSec(context),
@@ -333,7 +333,7 @@ class _MovedPainter extends CustomPainter {
           fontFamily: AppTheme.fontFamily,
           fontSize: 12,
           height: 1.35,
-          fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+          fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
           color: strong ? ink : quiet,
         ),
       ),

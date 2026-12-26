@@ -224,6 +224,10 @@ const Map<String, (String?, String)> aboutPages = {
     'Alerts also show at the top of your phone.',
     'Alert phone ke upar bhi dikhte hain.',
   ),
+  'notifications.evening': (
+    'One message when the shop closes, so that nobody forgets to count.',
+    'Dukaan band hone par ek message, taaki ginti yaad rahe.',
+  ),
   'notifications.types': (
     'Choose which alerts you want.',
     'Kaunse alert chahiye, chuniye.',
@@ -655,7 +659,9 @@ const Map<String, List<String>> oldNames = {
   'stockTake': ['Stock take', 'Stock takes', 'Stock count'],
   'expiryAlerts': ['Expiry alerts', 'Expiring items', 'Expiry'],
   'whereIsIt': ['Warehouse zones'],
-  'dashboard': ['Dashboard', 'My stock'],
+  'dashboard': ['Dashboard', 'My stock', 'My shelves'],
+  'goodsCame': ['Goods that came', 'Deliveries'],
+  'notifications': ['Notifications', 'Notification'],
   'transactionHistory': ['Full history', 'Transactions', 'History'],
   'activityTimeline': ['Activity timeline', 'Activity'],
   'abcAnalysis': ['ABC analysis'],

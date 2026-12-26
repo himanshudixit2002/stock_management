@@ -12,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/product_look.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -352,7 +353,7 @@ class RequisitionCard extends StatelessWidget {
     title: titleOf(requisition),
     subtitle: [
       if (requisition.referenceNumber.isNotEmpty) requisition.referenceNumber,
-      howMany(requisition.lines.length, 'item'),
+      thingsOf(requisition.lines.length),
       if (requisition.requestedByName.isNotEmpty)
         'asked by ${requisition.requestedByName}',
     ].join(', '),
@@ -361,7 +362,7 @@ class RequisitionCard extends StatelessWidget {
         requisition.estimatedTotal > 0 &&
             (context.watch<AuthProvider>().currentUser?.seesCosts ?? false)
         ? Money.short(symbol, requisition.estimatedTotal)
-        : howMany(requisition.totalQuantity, 'unit'),
+        : piecesSaid(requisition.totalQuantity),
     note: requisition.neededBy == null
         ? null
         : 'needed ${shortDate(requisition.neededBy!)}',

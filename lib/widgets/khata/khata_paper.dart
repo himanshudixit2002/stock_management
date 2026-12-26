@@ -240,7 +240,7 @@ class KhataPaper extends StatelessWidget {
             : const BorderRadius.vertical(bottom: Radius.circular(3)),
         clipBehavior: Clip.antiAlias,
         child: CustomPaint(
-          painter: _PaperPainter(columns.edges),
+          painter: _PaperPainter(columns.stacked ? const [] : columns.edges),
           child: Stack(
             children: [
               Column(
@@ -248,6 +248,7 @@ class KhataPaper extends StatelessWidget {
                 children: [
                   if (withHead) _Head(columns: columns, words: words),
                   _EmptyLines(
+                    edges: columns.stacked ? columns.edges : const [],
                     lineHeight: columns.rowHeight,
                     minHeight: math.max(
                       leastRows * columns.rowHeight,
@@ -361,12 +362,19 @@ class _Columns {
   double get head => headFor(scale);
   static double headFor(double scale) => math.max(30, 24 * scale);
 
-  /// Where the red lines run.
+  /// Where the red lines run. On whole pixels: between two of them a line is
+  /// drawn pale and twice as wide.
   List<double> get edges => [
-    if (!stacked) width - 3 * amount,
-    width - 2 * amount,
-    width - amount,
+    if (!stacked) (width - 3 * amount).roundToDouble(),
+    (width - 2 * amount).roundToDouble(),
+    (width - amount).roundToDouble(),
   ];
+
+  /// [child] with the red lines beside it, where the page itself has none: when
+  /// the amounts are under the words, the lines would go through these.
+  Widget ruled(Widget child) => stacked
+      ? CustomPaint(painter: _PaperPainter(edges), child: child)
+      : child;
 }
 
 class _PaperPainter extends CustomPainter {
@@ -374,20 +382,24 @@ class _PaperPainter extends CustomPainter {
 
   final List<double> edges;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    // The columns of these books are made by folding the paper. Each crease has a
-    // side in the shade and a lit one, and the red pen runs along it.
+  /// The columns of these books are made by folding the paper. Each crease has a
+  /// side in the shade and a lit one, and the red pen runs along it.
+  static void folds(Canvas canvas, Rect page, List<double> edges) {
     final shade = Paint()..color = KhataPaint.fold;
     final lit = Paint()..color = KhataPaint.foldLit;
     final red = Paint()..color = KhataPaint.margin;
-    for (final x in edges) {
+    for (final edge in edges) {
+      final x = page.left + edge;
       canvas
-        ..drawRect(Rect.fromLTWH(x - 2, 0, 2, size.height), shade)
-        ..drawRect(Rect.fromLTWH(x + 1, 0, 1, size.height), lit)
-        ..drawRect(Rect.fromLTWH(x, 0, 1, size.height), red);
+        ..drawRect(Rect.fromLTWH(x - 2, page.top, 2, page.height), shade)
+        ..drawRect(Rect.fromLTWH(x + 1, page.top, 1, page.height), lit)
+        ..drawRect(Rect.fromLTWH(x, page.top, 1, page.height), red);
     }
   }
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      folds(canvas, Offset.zero & size, edges);
 
   @override
   bool shouldRepaint(_PaperPainter old) => !listEquals(old.edges, edges);
@@ -398,25 +410,37 @@ class _EmptyLines extends SingleChildRenderObjectWidget {
   const _EmptyLines({
     required this.lineHeight,
     required this.minHeight,
+    required this.edges,
     required super.child,
   });
 
   final double lineHeight;
   final double minHeight;
 
+  /// The red lines, where the page does not draw them itself.
+  final List<double> edges;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderEmptyLines(lineHeight, minHeight);
+      _RenderEmptyLines(lineHeight, minHeight, edges);
 
   @override
   void updateRenderObject(BuildContext context, _RenderEmptyLines render) =>
       render
         ..lineHeight = lineHeight
-        ..minHeight = minHeight;
+        ..minHeight = minHeight
+        ..edges = edges;
 }
 
 class _RenderEmptyLines extends RenderProxyBox {
-  _RenderEmptyLines(this._lineHeight, this._minHeight);
+  _RenderEmptyLines(this._lineHeight, this._minHeight, this._edges);
+
+  List<double> _edges;
+  set edges(List<double> value) {
+    if (listEquals(value, _edges)) return;
+    _edges = value;
+    markNeedsPaint();
+  }
 
   double _lineHeight;
   set lineHeight(double value) {
@@ -452,6 +476,16 @@ class _RenderEmptyLines extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
+    _PaperPainter.folds(
+      context.canvas,
+      Rect.fromLTRB(
+        offset.dx,
+        offset.dy + child!.size.height,
+        offset.dx + size.width,
+        offset.dy + size.height,
+      ),
+      _edges,
+    );
     final rule = Paint()..color = KhataPaint.rule;
     for (
       var y = child!.size.height + _lineHeight;
@@ -513,10 +547,12 @@ class KhataHead extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
         child: ColoredBox(
           color: KhataPaint.paper,
-          child: CustomPaint(
-            painter: _PaperPainter(columns.edges),
-            child: _Head(columns: columns, words: words),
-          ),
+          child: columns.stacked
+              ? _Head(columns: columns, words: words)
+              : CustomPaint(
+                  painter: _PaperPainter(columns.edges),
+                  child: _Head(columns: columns, words: words),
+                ),
         ),
       );
     },
@@ -541,7 +577,7 @@ class _Head extends StatelessWidget {
           child: Text(
             text,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: KhataPaint.quiet,
             ),
@@ -555,13 +591,15 @@ class _Head extends StatelessWidget {
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: KhataPaint.margin)),
         ),
-        child: Row(
-          children: [
-            if (!columns.stacked) const Spacer(),
-            name(words.gave),
-            name(words.got),
-            name(words.left),
-          ],
+        child: columns.ruled(
+          Row(
+            children: [
+              if (!columns.stacked) const Spacer(),
+              name(words.gave),
+              name(words.got),
+              name(words.left),
+            ],
+          ),
         ),
       ),
     );
@@ -613,7 +651,7 @@ class _Row extends StatelessWidget {
         )
       : style;
 
-  Widget _figure(String text, Color color, {FontWeight? weight}) => SizedBox(
+  Widget _figure(String text, Color color) => SizedBox(
     width: columns.amount,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -626,8 +664,8 @@ class _Row extends StatelessWidget {
                 text,
                 style: _strike(
                   TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: weight ?? FontWeight.w600,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                     color: color,
                   ),
@@ -649,7 +687,7 @@ class _Row extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: _strike(
             TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.25,
               fontWeight: FontWeight.w600,
               color: quiet ? KhataPaint.quiet : KhataPaint.ink,
@@ -674,7 +712,7 @@ class _Row extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.3,
               color: KhataPaint.quiet,
             ),
@@ -691,25 +729,25 @@ class _Row extends StatelessWidget {
             ? '- $left'
             : left,
         below ? KhataPaint.got : KhataPaint.ink,
-        weight: FontWeight.w700,
       ),
     ];
     final row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: columns.rowHeight),
       child: columns.stacked
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+                  child: says,
+                ),
+                columns.ruled(
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: says,
+                    padding: const EdgeInsets.only(top: 3, bottom: 6),
+                    child: Row(children: figures),
                   ),
-                  const SizedBox(height: 2),
-                  Row(children: figures),
-                ],
-              ),
+                ),
+              ],
             )
           : Row(
               children: [
@@ -841,7 +879,7 @@ class ClearStamp extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.3,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: KhataPaint.stamp,
                 ),
               ),

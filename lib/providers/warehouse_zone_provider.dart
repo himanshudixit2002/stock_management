@@ -76,7 +76,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = _loadError = friendlyError(
           error,
-          fallback: 'Could not load the zones.',
+          fallback: 'Could not load the racks.',
         );
         _zonesSubscription = null;
         _isLoading = false;
@@ -96,7 +96,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return zone.copyWith(id: newId);
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not add the zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not add the rack.');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -114,7 +114,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not save the zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not save the rack.');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -132,7 +132,7 @@ class WarehouseZoneProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = friendlyError(e, fallback: 'Could not delete the zone.');
+      _errorMessage = friendlyError(e, fallback: 'Could not delete the rack.');
       _isLoading = false;
       notifyListeners();
       return false;

@@ -129,12 +129,11 @@ class SettingsTeamScreen extends StatelessWidget {
     focusId: focusId,
     icon: Icons.handshake_rounded,
     title: 'Customers and suppliers',
-    subtitle: 'Who you trade with',
     accent: AppTheme.indigo(context),
     emptyMessage: 'Ask the owner if you need to see them.',
     groups: const [
       SettingsLeafGroup(
-        title: 'Customers and suppliers',
+        title: 'Who you trade with',
         leafIds: ['team.vendors', 'team.customers'],
       ),
     ],

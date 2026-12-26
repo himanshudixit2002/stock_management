@@ -108,16 +108,16 @@ class _OldPacksAnswerState extends State<OldPacksAnswer> {
                 LengthLimitingTextInputFormatter(6),
               ],
               onSubmitted: (_) => _take(),
-              style: AppTheme.display(22, color: AppTheme.textPri(context)),
+              style: AppTheme.display(20, color: AppTheme.textPri(context)),
               decoration: const InputDecoration(
                 labelText: 'How many old ones?',
               ),
             ),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(96, 52)),
+          ShimmerButton(
+            label: 'Save',
+            fullWidth: false,
             onPressed: widget.saving ? null : _take,
-            child: const Text('Save'),
           ),
         ],
       );

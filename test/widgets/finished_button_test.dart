@@ -69,8 +69,8 @@ void main() {
     tester,
   ) async {
     final app = await _show(tester);
-    await _tap(tester, 'It is finished');
-    expect(find.text('It is finished'), findsNothing);
+    await _tap(tester, 'Mark as finished');
+    expect(find.text('Mark as finished'), findsNothing);
     expect(
       find.textContaining(
         RegExp(
@@ -93,9 +93,9 @@ void main() {
     tester,
   ) async {
     final app = await _show(tester);
-    await _tap(tester, 'It is finished');
+    await _tap(tester, 'Mark as finished');
     await _tap(tester, 'It is not finished');
-    expect(find.text('It is finished'), findsOne);
+    expect(find.text('Mark as finished'), findsOne);
     final written = await app.stored('coffee');
     expect(
       written.keys,
@@ -145,7 +145,7 @@ void main() {
     await _tap(tester, 'Count it');
     await _tap(tester, 'The app is right: 6 pcs');
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('It is finished'), findsOne);
+    expect(find.text('Mark as finished'), findsOne);
     // Nothing moved, so nothing is in the history.
     expect(app.stock.calls, isEmpty);
     expect((await app.stored('coffee')).keys, isNot(contains('finishedAt')));
@@ -212,10 +212,10 @@ void main() {
   ) async {
     // Somebody has deleted it on another phone.
     await _show(tester, stored: false);
-    await tester.tap(find.text('It is finished'));
+    await tester.tap(find.text('Mark as finished'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('It is finished'), findsOne);
+    expect(find.text('Mark as finished'), findsOne);
     expect(find.byType(SnackBar), findsOne);
     await tester.pumpAndSettle();
   });

@@ -331,7 +331,7 @@ void main() {
     await tap(tester, 'Yes, this is right');
     await tap(tester, 'Dove');
     await tester.enterText(
-      find.widgetWithText(TextField, 'You sell it for'),
+      find.widgetWithText(TextField, 'Your price'),
       '46.50',
     );
     await tap(tester, 'Done');

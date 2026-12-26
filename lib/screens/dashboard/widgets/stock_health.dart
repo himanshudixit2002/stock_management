@@ -104,7 +104,7 @@ class _Bar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = fine + low + out;
-    final radius = BorderRadius.circular(5);
+    final radius = BorderRadius.circular(AppTheme.radiusXS);
     return ExcludeSemantics(
       child: SizedBox(
         height: 16,
@@ -192,7 +192,7 @@ class _Count extends StatelessWidget {
                   height: 28,
                   decoration: BoxDecoration(
                     color: AppTheme.well(context),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                   ),
                 ),
               const SizedBox(height: 2),
@@ -201,7 +201,7 @@ class _Count extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.2,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textSec(context),

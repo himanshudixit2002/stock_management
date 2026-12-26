@@ -30,7 +30,7 @@ class RecentPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DashboardPanel(
-    title: 'Recent Activity',
+    title: 'Recent activity',
     trailing: onAll == null
         ? null
         : TextButton(
@@ -39,7 +39,7 @@ class RecentPanel extends StatelessWidget {
               minimumSize: const Size(44, 44),
             ),
             onPressed: onAll,
-            child: const Text('View All'),
+            child: const Text('See all'),
           ),
     child: changes.isEmpty
         ? DashboardPanel.nothing(

@@ -5,6 +5,8 @@ import '../../../config/theme.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../models/pos_cart.dart';
 import '../../../models/product_model.dart';
+import '../../../utils/goods_count.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/product_tax_rate_field.dart';
 import '../pos_controller.dart';
 import 'line_editor.dart';
@@ -35,14 +37,14 @@ class _PosBillDiscountSheetState extends State<PosBillDiscountSheet> {
         .totals(widget.pos.settings());
     return PosPanel(
       title: 'Discount on the bill',
-      footer: FilledButton(
+      footer: ShimmerButton(
         key: const Key('pos-bill-discount-apply'),
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+        label: 'Done, ${fullMoney(widget.symbol, totals.grandTotal)}',
+        fullWidth: false,
         onPressed: () {
           widget.pos.setDiscount(_discount);
           Navigator.pop(context);
         },
-        child: Text('Done, ${fullMoney(widget.symbol, totals.grandTotal)}'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,13 +87,13 @@ class _PosNoteSheetState extends State<PosNoteSheet> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'Note on the bill',
-    footer: FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+    footer: ShimmerButton(
+      label: 'Save',
+      fullWidth: false,
       onPressed: () {
         widget.pos.setNote(_note.text);
         Navigator.pop(context);
       },
-      child: const Text('Save note'),
     ),
     child: TextField(
       controller: _note,
@@ -163,11 +165,11 @@ class _PosOtherItemSheetState extends State<PosOtherItemSheet> {
     final settings = widget.pos.settings();
     return PosPanel(
       title: 'Other item',
-      footer: FilledButton(
+      footer: ShimmerButton(
         key: const Key('pos-other-add'),
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+        label: 'Add to bill',
+        fullWidth: false,
         onPressed: _add,
-        child: const Text('Add to bill'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -258,6 +260,7 @@ class PosTaxRateField extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = {...gstRates, defaultRate, rate}.toList()..sort();
     return DropdownButtonFormField<double>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: rate,
       isExpanded: true,
       decoration: InputDecoration(labelText: label),
@@ -375,8 +378,7 @@ class PosHeldBillsSheet extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${bill.unitCount} '
-                        '${bill.unitCount == 1 ? 'item' : 'items'}, '
+                        '${piecesSaid(bill.unitCount)}, '
                         '${DateUtils.isSameDay(bill.createdAt, now) ? _time.format(bill.createdAt) : _day.format(bill.createdAt)}',
                       ),
                       trailing: Row(
@@ -416,6 +418,11 @@ class PosHeldBillsSheet extends StatelessWidget {
             child: const Text('Keep it'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              backgroundColor: AppTheme.dangerColor,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -467,11 +474,11 @@ class _PosHoldSheetState extends State<PosHoldSheet> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'Finish later',
-    footer: FilledButton(
+    footer: ShimmerButton(
       key: const Key('pos-hold-confirm'),
-      style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+      label: 'Put it down, next customer',
+      fullWidth: false,
       onPressed: () => Navigator.pop<Object>(context, _label.text),
-      child: const Text('Put it down, next customer'),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -491,7 +498,7 @@ class _PosHoldSheetState extends State<PosHoldSheet> {
           'Only the bill waits, at this counter. Its goods can still be sold to '
           'others.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),
@@ -502,7 +509,7 @@ class _PosHoldSheetState extends State<PosHoldSheet> {
             key: const Key('pos-hold-goods'),
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
             onPressed: () => Navigator.pop<Object>(context, PosWait.goods),
-            icon: const Icon(Icons.sell_rounded, size: 19),
+            icon: const Icon(Icons.sell_rounded, size: 20),
             label: const Text('Keep the goods for them'),
           ),
         ],

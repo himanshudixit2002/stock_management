@@ -47,7 +47,7 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   /// As wide as the other lists.
-  static const double _width = 1600;
+  static const double _width = PageWidths.list;
 
   String? _typeFilter;
   bool _unreadOnly = false;
@@ -197,7 +197,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return AppScreenScaffold(
       icon: Icons.notifications_rounded,
-      title: 'Notifications',
+      title: 'Alerts',
       subtitle: provider.unreadCount > 0
           ? '${provider.unreadCount} not read yet'
           : null,
@@ -218,7 +218,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
       actions: [
         IconButton(
-          tooltip: 'Notification settings',
+          tooltip: 'Settings for alerts',
           icon: const Icon(Icons.tune_rounded, size: 20),
           onPressed: () =>
               Navigator.pushNamed(context, AppRoutes.notificationSettings),
@@ -234,7 +234,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             // An icon: the words left the page's own title no room on a phone.
             IconButton(
               tooltip: 'Mark all read',
-              icon: const Icon(Icons.done_all_rounded, size: 22),
+              icon: const Icon(Icons.done_all_rounded, size: 24),
               onPressed: () {
                 HapticFeedback.lightImpact();
                 provider.markAllRead();
@@ -739,7 +739,7 @@ class _AlertRow extends StatelessWidget {
     final isUnread = !notification.isRead;
     final accent = AppTheme.adaptiveAccent(context, color);
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.35,
       color: AppTheme.textSec(context),
     );
@@ -766,9 +766,9 @@ class _AlertRow extends StatelessWidget {
                   Text(
                     notification.title,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.3,
-                      fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: isUnread ? FontWeight.w600 : FontWeight.w400,
                       color: isUnread
                           ? AppTheme.textPri(context)
                           : AppTheme.textSec(context),
@@ -890,10 +890,9 @@ class _ActionButton extends StatelessWidget {
     style: TextButton.styleFrom(
       minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       textStyle: const TextStyle(
         fontFamily: AppTheme.fontFamily,
-        fontSize: 13.5,
+        fontSize: 14,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -949,7 +948,7 @@ class _AlertCell extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.3,
-                  fontWeight: unread ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
                   color: unread
                       ? AppTheme.textPri(context)
                       : AppTheme.textSec(context),
@@ -961,7 +960,7 @@ class _AlertCell extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     height: 1.35,
                     color: AppTheme.textTer(context),
                   ),

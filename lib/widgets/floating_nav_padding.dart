@@ -14,37 +14,9 @@ const double kFloatingNavBarBottomGap = 16;
 /// Extra breathing room so the last scrollable item clears the pill.
 const double kFloatingNavExtraGap = 32;
 
-/// Height of the shell's Ask-AI button in the corner of wide layouts.
-const double kAskAiButtonHeight = 46;
-
 /// On phones the Ask-AI button sits in the middle of the pill, and stands out
 /// this far above it.
 const double kNavCenterRise = 16;
-
-/// Tells the tab bodies whether the shell is showing its Ask-AI button, so that
-/// on wide layouts their bottom inset can clear it.
-///
-/// Without it the button sat on the last row and on the product list's
-/// scroll-to-top button. On phones it is part of the pill.
-class FloatingNavExtras extends InheritedWidget {
-  const FloatingNavExtras({
-    super.key,
-    required this.askAiVisible,
-    required super.child,
-  });
-
-  final bool askAiVisible;
-
-  static bool askAiVisibleOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<FloatingNavExtras>()
-          ?.askAiVisible ??
-      false;
-
-  @override
-  bool updateShouldNotify(FloatingNavExtras oldWidget) =>
-      oldWidget.askAiVisible != askAiVisible;
-}
 
 /// How much bottom inset a scrollable tab body should reserve so its content
 /// can scroll fully into view above the floating pill.
@@ -67,12 +39,7 @@ class FloatingNavExtras extends InheritedWidget {
 /// product list's search — up by ~112px the moment the field took focus, and
 /// dropped it again on blur.
 double floatingNavContentInset(BuildContext context) {
-  final askAi = FloatingNavExtras.askAiVisibleOf(context);
-  if (Responsive.isWide(context)) {
-    // No pill here; clear the wide Ask-Nova pill plus comfortable breathing room.
-    return askAi ? 24 + kAskAiButtonHeight + 20 : 0;
-  }
-  if (floatingNavHidden(context)) return 0;
+  if (Responsive.isWide(context) || floatingNavHidden(context)) return 0;
   return MediaQuery.viewPaddingOf(context).bottom +
       kFloatingNavBarBottomGap +
       kFloatingNavBarHeight +

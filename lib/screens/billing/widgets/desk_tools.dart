@@ -79,7 +79,7 @@ class DeskSums extends StatelessWidget {
         child: Text(
           sum.value,
           style: AppTheme.display(
-            21,
+            20,
             color: sum.color ?? AppTheme.textPri(context),
           ),
         ),
@@ -89,7 +89,7 @@ class DeskSums extends StatelessWidget {
           sum.note,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
         ),
     ],
   );
@@ -135,7 +135,6 @@ class _DeskSearchState extends State<DeskSearch> {
               },
             ),
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
     ),
     onChanged: (words) {
       setState(() {});

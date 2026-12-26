@@ -182,7 +182,7 @@ class _Strip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.3,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: ink,
                   ),
                 ),
@@ -193,7 +193,7 @@ class _Strip extends StatelessWidget {
                       : works
                       ? 'What you change is real.'
                       : 'You can only look.',
-                  style: TextStyle(fontSize: 12.5, height: 1.3, color: ink),
+                  style: TextStyle(fontSize: 13, height: 1.3, color: ink),
                 ),
               ],
             ),

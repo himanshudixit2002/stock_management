@@ -204,9 +204,9 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
-            FilledButton(
+            ShimmerButton.inDialog(
+              label: 'Add',
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Add'),
             ),
           ],
         ),
@@ -263,6 +263,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
+              icon: const Icon(Icons.expand_more_rounded),
               initialValue: locations.contains(location) ? location : null,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Take from'),
@@ -337,9 +338,9 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Cancel'),
               ),
-              FilledButton(
+              ShimmerButton.inDialog(
+                label: 'Finish',
                 onPressed: () => Navigator.pop(ctx, controller.text),
-                child: const Text('Finish'),
               ),
             ],
           ),
@@ -384,7 +385,7 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewServiceJobs,
-      featureName: 'Service Jobs',
+      featureName: 'Repairs',
       child: Builder(builder: _buildContent),
     );
   }
@@ -473,8 +474,8 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
 
     final lead = RecordCard(
       leading: product.isEmpty
-          ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 52)
-          : ProductAvatar(look: ProductLook.named(product), size: 52),
+          ? LetterBlock(customer.isEmpty ? 'Repair' : customer, size: 56)
+          : ProductAvatar(look: ProductLook.named(product), size: 56),
       title: product.isNotEmpty
           ? product
           : customer.isNotEmpty
@@ -638,7 +639,12 @@ class _ServiceJobDetailScreenState extends State<ServiceJobDetailScreen> {
                   maxWidth: Responsive.formMaxWidth(context),
                 ),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    8,
+                    Responsive.horizontalPadding(context),
+                    32,
+                  ),
                   children: [
                     lead,
                     gap,
@@ -808,11 +814,7 @@ class _Amount extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Text(
         text,
-        style: AppTheme.display(
-          16,
-          weight: FontWeight.w700,
-          color: AppTheme.textPri(context),
-        ),
+        style: AppTheme.display(16, color: AppTheme.textPri(context)),
       ),
     ),
   );

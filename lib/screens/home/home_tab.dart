@@ -30,6 +30,7 @@ import '../../widgets/neumorphic.dart';
 import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'day_list_card.dart';
 import 'desk_home.dart';
+import 'first_product_card.dart';
 import 'home_sections.dart';
 import 'platform_notices.dart';
 import 'today_card.dart';
@@ -94,10 +95,15 @@ class HomeTab extends StatelessWidget {
     final isMorning = !context.select<BillingProvider, bool>(
       (b) => b.invoices.any((i) => i.isSales && !i.invoiceDate.isBefore(today)),
     );
+    // Nothing on the shelf: no day to look at, and nothing to count.
+    final empty = FirstProductCard.isNext(context);
     final sections = <(Widget, bool)>[
       // How the day is going: what the owner came to see. Nothing here explains the
       // app. Whoever wants help asks Chiku, in his round door above.
-      if (layout.isSectionVisible(HomeSection.today) && TodayCard.shownTo(vis))
+      if (empty)
+        (const FirstProductCard(), false)
+      else if (layout.isSectionVisible(HomeSection.today) &&
+          TodayCard.shownTo(vis))
         (const TodayCard(), false),
       if (waits && isMorning) (const DayListCard(topGap: gap), true),
       if (actions.isNotEmpty)
@@ -116,7 +122,7 @@ class HomeTab extends StatelessWidget {
           false,
         ),
       if (waits && !isMorning) (const DayListCard(topGap: gap), true),
-      if (layout.isSectionVisible(HomeSection.stats))
+      if (!empty && layout.isSectionVisible(HomeSection.stats))
         (const QuickStats(), false),
       if (showAi) (const AutonomousDashboardWidget(), false),
       if (layout.isSectionVisible(HomeSection.favoritesAndTips))
@@ -127,7 +133,11 @@ class HomeTab extends StatelessWidget {
             vis: vis,
             mostUsed: layout.mostUsedFeatures,
             // A feature already pinned as a quick action is not repeated.
-            quickActionRoutes: {for (final a in actions) a.route},
+            quickActionRoutes: {
+              for (final a in actions) a.route,
+              // It stands on top already, as the first way to begin.
+              if (empty) AppRoutes.shopScan,
+            },
           ),
           false,
         ),
@@ -146,7 +156,7 @@ class HomeTab extends StatelessWidget {
     // in the menu beside the page, and the way to the search and the alerts too.
     final side = Responsive.horizontalPadding(context);
     if (Desk.hasMenu(context)) {
-      return _onDesk(context, user, vis, layout, actions, showAi, side);
+      return _onDesk(context, user, vis, layout, actions, showAi, side, empty);
     }
 
     return SafeArea(
@@ -202,9 +212,10 @@ class HomeTab extends StatelessWidget {
     List<HomeAction> actions,
     bool showAi,
     double side,
+    bool empty,
   ) {
     const gap = SizedBox(height: 16);
-    final glance = layout.isSectionVisible(HomeSection.stats);
+    final glance = !empty && layout.isSectionVisible(HomeSection.stats);
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -220,7 +231,10 @@ class HomeTab extends StatelessWidget {
             const PlatformNotices(),
             DeskHome(
               day: [
-                if (layout.isSectionVisible(HomeSection.today) &&
+                if (empty) ...[
+                  const FirstProductCard(),
+                  gap,
+                ] else if (layout.isSectionVisible(HomeSection.today) &&
                     TodayCard.shownTo(vis)) ...[
                   const TodayCard(),
                   gap,
@@ -320,7 +334,7 @@ class HomeTab extends StatelessWidget {
           initials,
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: AppTheme.onPrimary(context),
           ),
         ),
@@ -338,7 +352,7 @@ class HomeTab extends StatelessWidget {
               child: InkWell(
                 onTap: () =>
                     Navigator.pushNamed(context, AppRoutes.companySwitcher),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -355,7 +369,7 @@ class HomeTab extends StatelessWidget {
                           border: Border.all(color: AppTheme.dividerC(context)),
                         ),
                         child: Icon(
-                          Icons.unfold_more_rounded,
+                          Icons.expand_more_rounded,
                           size: 11,
                           color: AppTheme.textSec(context),
                         ),
@@ -366,8 +380,22 @@ class HomeTab extends StatelessWidget {
               ),
             )
           else
-            avatar,
-          const SizedBox(width: 12),
+            Semantics(
+              button: true,
+              label: 'Your account',
+              excludeSemantics: true,
+              child: InkWell(
+                key: const Key('home-account'),
+                onTap: () => Navigator.pushNamed(context, AppRoutes.profile),
+                customBorder: const CircleBorder(),
+                child: Padding(
+                  // The finger gets 48, and the letters stay on the edge.
+                  padding: const EdgeInsets.only(top: 4, right: 4, bottom: 4),
+                  child: avatar,
+                ),
+              ),
+            ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,7 +417,6 @@ class HomeTab extends StatelessWidget {
                             : 'Hi, $firstName',
                         style: AppTheme.display(
                           20,
-                          weight: FontWeight.w700,
                           height: 1.2,
                           color: AppTheme.textPri(context),
                         ),
@@ -403,7 +430,7 @@ class HomeTab extends StatelessWidget {
                   Text(
                     unnamed ? _greeting() : user.companyName,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       color: AppTheme.textSec(context),
                     ),
                     maxLines: 1,
@@ -419,7 +446,7 @@ class HomeTab extends StatelessWidget {
                 Navigator.pushNamed(context, AppRoutes.globalSearch),
             child: Icon(
               Icons.search_rounded,
-              size: 19,
+              size: 20,
               color: AppTheme.textSec(context),
             ),
           ),
@@ -429,7 +456,7 @@ class HomeTab extends StatelessWidget {
               final unread = notifProvider.unreadCount;
               return NeumorphicCircleButton(
                 size: 38,
-                tooltip: 'Notifications',
+                tooltip: 'Alerts',
                 onPressed: () =>
                     Navigator.pushNamed(context, AppRoutes.notifications),
                 child: Badge(
@@ -437,20 +464,21 @@ class HomeTab extends StatelessWidget {
                   label: Text(
                     unread > 99 ? '99+' : '$unread',
                     style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   child: Icon(
                     Icons.notifications_outlined,
-                    size: 19,
+                    size: 20,
                     color: AppTheme.textSec(context),
                   ),
                 ),
               );
             },
           ),
-          const GuideFace(margin: EdgeInsets.only(left: 4)),
+          const SizedBox(width: 4),
+          const GuideFace(room: 0),
         ],
       ),
     );
@@ -534,9 +562,9 @@ class _YourTools extends StatelessWidget {
                       child: HomeNavTile(
                         icon: e.icon,
                         label: e.label,
-                        // A two-column phone tile has room for the name and
-                        // nothing else; the description only cut it short.
-                        subtitle: cardWidth >= 220 ? e.subtitle : null,
+                        // Only where all of it fits. On a phone and a tablet it was
+                        // cut in the middle of a word.
+                        subtitle: cardWidth >= 320 ? e.subtitle : null,
                         color: FeatureMap.categoryColor(e.category, context),
                         onTap: () => Navigator.pushNamed(context, e.route),
                       ),
@@ -580,7 +608,7 @@ class _QuickActionsSection extends StatelessWidget {
       children: [
         if (titled) ...[
           const SectionHeader(
-            title: 'Quick Actions',
+            title: 'Quick actions',
             padding: EdgeInsets.symmetric(vertical: 4),
           ),
           const SizedBox(height: 8),
@@ -649,7 +677,7 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
               color: Colors.transparent,
               child: InkWell(
                 onTap: _toggle,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
@@ -661,7 +689,7 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
                       Text(
                         _expanded ? 'Hide favorites' : 'Show favorites',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.primaryText(context),
                         ),
@@ -673,7 +701,7 @@ class _HomeMoreSectionState extends State<_HomeMoreSection> {
                             ? Duration.zero
                             : const Duration(milliseconds: 200),
                         child: Icon(
-                          Icons.keyboard_arrow_down_rounded,
+                          Icons.expand_more_rounded,
                           size: 20,
                           color: AppTheme.primaryText(context),
                         ),

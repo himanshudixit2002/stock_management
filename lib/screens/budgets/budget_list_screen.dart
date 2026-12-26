@@ -104,9 +104,14 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                 ),
             })
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  8,
+                  Responsive.horizontalPadding(context),
+                  96,
+                ),
                 itemCount: provider.budgets.length + 1,
                 itemBuilder: (context, index) {
                   if (index == 0) {
@@ -157,6 +162,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
           child: Records<BudgetModel>(
             records: provider.budgets,
             idOf: (budget) => budget.id,
+            opensFirst: true,
             onOpen: (budget) => _BudgetCard.open(context, budget),
             card: (context, budget) =>
                 _BudgetCard(budget: budget, report: of(budget), symbol: symbol),
@@ -171,7 +177,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                   picture: ToyBlock(
                     icon: Icons.savings_rounded,
                     color: _BudgetCard.colorOf(context, of(b)),
-                    size: 36,
+                    size: 40,
                   ),
                   line: [
                     if (!Records.roomFor(context, 780) && b.name.isNotEmpty)
@@ -330,7 +336,7 @@ class _BudgetCard extends StatelessWidget {
 
     return RecordCard(
       onTap: () => open(context, budget),
-      leading: ToyBlock(icon: Icons.savings_rounded, color: color, size: 44),
+      leading: ToyBlock(icon: Icons.savings_rounded, color: color, size: 40),
       title: budget.name.isEmpty ? budget.periodLabel : budget.name,
       subtitle: [
         if (budget.name.isNotEmpty) budget.periodLabel,

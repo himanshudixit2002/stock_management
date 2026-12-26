@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../../config/motion.dart';
 import '../../../config/theme.dart';
 import '../../../models/billing_settings_model.dart';
 import '../../../models/invoice_model.dart';
 import '../../../models/khata_model.dart' show MoneyWay;
+import '../../../providers/billing_provider.dart';
 import '../../../services/billing_pdf_service.dart';
 import '../../../utils/bill_words.dart';
 import '../../../utils/currency.dart';
@@ -18,10 +20,12 @@ import '../../../utils/unit_conversion.dart';
 import '../../../utils/whatsapp_share_ui.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/app_bar_title_row.dart';
+import '../../../widgets/burst.dart';
 import '../../../widgets/invoice_print_format_sheet.dart';
 import '../../../widgets/khata/khata_data.dart' show withOldDues;
 import '../../../widgets/khata/khata_paper.dart' show KhataPaint;
 import '../../../widgets/page_scaffold.dart';
+import '../../../widgets/sale_joy.dart';
 import '../../pos/widgets/pos_ui.dart';
 
 import 'bill_leaf.dart';
@@ -38,6 +42,7 @@ class BillMadeView extends StatefulWidget {
     this.onOpen,
     this.isWaiting = false,
     this.wasThere = false,
+    this.took,
     this.rest,
   });
 
@@ -60,6 +65,9 @@ class BillMadeView extends StatefulWidget {
   /// It had been saved by an earlier press.
   final bool wasThere;
 
+  /// From the first thing on it to the end. Null when nobody knows.
+  final Duration? took;
+
   /// What is left of the name slip it was made of.
   final Widget? rest;
 
@@ -78,7 +86,20 @@ class _BillMadeViewState extends State<BillMadeView> {
   void initState() {
     super.initState();
     unawaited(HapticFeedback.mediumImpact());
+    final shop = context.read<BillingProvider>();
+    // The very first one, and only when it is sure there was none before.
+    _isFirst =
+        bill.isSales &&
+        shop.hasLoaded &&
+        !shop.invoices.any((i) => i.isSales && i.id != bill.id);
+    if (_isFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showBurst(context);
+      });
+    }
   }
+
+  bool _isFirst = false;
 
   @override
   void dispose() {
@@ -139,6 +160,8 @@ class _BillMadeViewState extends State<BillMadeView> {
               ? 'Kept on this device'
               : bill.isNonTaxDocument
               ? '${paperNameOf(bill.invoiceType)} is made'
+              : _isFirst
+              ? 'Your first bill!'
               : 'The bill is made',
         ),
       ),
@@ -153,6 +176,20 @@ class _BillMadeViewState extends State<BillMadeView> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
                     children: [
+                      if (bill.isSales) ...[
+                        SoldScene(
+                          amount: Money.withSymbol(_symbol, bill.grandTotal),
+                          took: widget.took,
+                          goods: [for (final i in bill.items) i.productName],
+                        ),
+                        DaySoFar(
+                          bill: bill,
+                          symbol: _symbol,
+                          isFirstEver: _isFirst,
+                          gap: 12,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       _TornOff(child: _paper()),
                       if (widget.isWaiting) ...[
                         const SizedBox(height: 14),
@@ -258,7 +295,7 @@ class _BillMadeViewState extends State<BillMadeView> {
   Widget _action(Key key, IconData icon, String label, VoidCallback onTap) =>
       OutlinedButton.icon(
         key: key,
-        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
         onPressed: _busy ? null : onTap,
         icon: Icon(icon, size: 20),
         label: Text(label),
@@ -306,7 +343,7 @@ class _BillMadeViewState extends State<BillMadeView> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.display(
-                      19,
+                      20,
                       color: KhataPaint.pen,
                       height: 1.2,
                     ),
@@ -320,8 +357,8 @@ class _BillMadeViewState extends State<BillMadeView> {
                       bill.invoiceNumber,
                       key: const Key('bill-made-number'),
                       style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                         color: KhataPaint.ink,
                       ),
                     ),

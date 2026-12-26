@@ -471,7 +471,7 @@ class _KhataPageViewState extends State<KhataPageView> {
                       _party.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.display(18, color: cream),
+                      style: AppTheme.display(17, color: cream),
                     ),
                     if (_party.phone.trim().isNotEmpty)
                       Text(
@@ -482,8 +482,8 @@ class _KhataPageViewState extends State<KhataPageView> {
                           context,
                         ).clamp(maxScaleFactor: 1.2),
                         style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
                           color: KhataPaint.stitch,
                         ),
                       ),
@@ -529,14 +529,14 @@ class _KhataPageViewState extends State<KhataPageView> {
                   _party.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.display(22, color: AppTheme.cream),
+                  style: AppTheme.display(20, color: AppTheme.cream),
                 ),
               ),
               if (_party.phone.trim().isNotEmpty)
                 Text(
                   _party.phone.trim(),
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     color: KhataPaint.stitch,
                   ),
                 ),
@@ -680,7 +680,7 @@ class _Keys extends StatelessWidget {
             child: OutlinedButton(
               onPressed: onTap,
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 58),
+                minimumSize: const Size(0, 50),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
               ),
               child: Column(
@@ -690,7 +690,7 @@ class _Keys extends StatelessWidget {
                   Icon(icon, size: 20),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(label, style: const TextStyle(fontSize: 13.5)),
+                    child: Text(label, style: const TextStyle(fontSize: 14)),
                   ),
                 ],
               ),
@@ -743,7 +743,7 @@ class _Balance extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppTheme.textSec(context),
         ),

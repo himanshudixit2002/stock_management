@@ -9,6 +9,7 @@ import '../providers/billing_settings_provider.dart';
 import '../providers/settings_provider.dart';
 import 'feature_access.dart';
 import 'feature_map.dart';
+import 'word_match.dart';
 
 /// Everything that decides whether a catalogued feature is shown to the
 /// signed-in user: their permissions, the workspace's switches and hidden
@@ -123,15 +124,31 @@ class FeatureVisibility {
   /// Names an entry used to have, and what people in a shop call it, by feature
   /// id: someone who learned "Ageing" should not have to learn it again.
   ///
-  /// Whenever a page gets a new name, the old one goes in here. Typed letters
-  /// are looked for anywhere in the text, so no word that is also something on
-  /// a shelf: "banana" is Hindi for making, and a fruit.
+  /// Whenever a page gets a new name, the old one goes in here. No word that is
+  /// also something on a shelf: "banana" is Hindi for making, and a fruit, and
+  /// who types "phone" may be selling them.
   static const Map<String, String> _alsoCalled = {
+    'salesBy':
+        'sales by product sale report kitna bika bikri aaj ki bikri बिक्री',
+    'paymentsLedger': 'money received money paid upi cheque cash',
+    'registerSessions': 'register shift cashier cash drawer open the counter',
+    'priceLists': 'discount wholesale rate special price',
+    'quotations': 'estimate quote proforma price offer',
+    'lowStock': 'running out khatam hone wala kam stock कम स्टॉक',
+    'fastPos':
+        'counter cash counter counter billing quick bill sell sale bechna '
+        'बेचना',
+    'customers':
+        'customer list party parties buyer client grahak khata ग्राहक खाता',
+    'invoices':
+        'invoice invoices bill bills bill book gst bill tax invoice old '
+        'bill cash memo cancel a bill delete a bill unfinished bill draft '
+        'credit note rasid parchi pakka bill बिल रसीद',
     'shopScan': 'list my shop film scan shelf bulk add saamaan jodo',
     'excelImport':
         'import from excel update from excel spreadsheet csv tally vyapar '
-        'khatabook whatsapp paste a list rate list bulk upload '
-        'suchi laao list daalo सूची लाओ एक्सेल',
+        'khatabook whatsapp paste a list rate list bulk upload suchi laao '
+        'list daalo सूची लाओ एक्सेल opening stock',
     'excelExport':
         'export to excel download my data csv backup file for my ca '
         'accountant suchi nikalo list bahar सूची निकालो',
@@ -145,10 +162,12 @@ class FeatureVisibility {
         'warehouse zones warehouse zone bin aisle rack number find product '
         'kahan hai kahaan rakha hai कहाँ है रैक',
     'stockIn':
-        'stock in bulk stock in receive delivery van tempo supplier bill photo '
-        'maal aaya maal utaro माल आया',
+        'stock in bulk stock in receive delivery van tempo supplier bill '
+        'photo maal aaya maal utaro माल आया opening stock add stock '
+        'purchase entry',
     'goodsCame':
-        'deliveries received history write prices taken back maal aaya',
+        'goods that came deliveries received history write prices taken back '
+        'maal aaya',
     'stockOut': 'stock out maal gaya nikla issue remove माल गया',
     'adjust':
         'adjust stock adjustment wrong number stock theek karo sahi karo '
@@ -174,16 +193,16 @@ class FeatureVisibility {
         'paste their answer supplier reply finished khatam '
         'maal mangwana maal mangao kharidna माल मंगाओ खरीदना खत्म',
     'returns':
-        'to give back give back broken goods old goods wrong goods wait for '
-        'supplier van debit note goods came back refund '
-        'maal wapas wapas karna toota maal माल वापस टूटा माल',
+        'to give back give back broken goods old goods wrong goods wait '
+        'for supplier van debit note goods came back refund maal wapas '
+        'wapas karna toota maal माल वापस टूटा माल credit note sales return',
     'stockForecast':
         'future sales stock forecast demand prediction runway '
         'how long stock will last kitne din chalega kab khatam hoga '
         'कितने दिन चलेगा कब खत्म होगा',
     'stockTake':
         'stock takes stock taking stock counts physical count stock audit '
-        'ginti ginna गिनती',
+        'ginti ginna गिनती count',
     'batchTracking': 'batch tracking lot number',
     'boms':
         'bills of materials bill of materials bom formula ingredients '
@@ -202,7 +221,7 @@ class FeatureVisibility {
         'cashier shift payments payment list money received paid out',
     'transactionHistory':
         'full history transactions stock history activity timeline',
-    'dashboard': 'dashboard overview my stock mera stock',
+    'dashboard': 'my shelves dashboard overview my stock mera stock',
     'closeDay':
         'end of day day end closing shut shop count cash count drawer till '
         'galla ginti dukaan band karo din ka hisaab गल्ला दुकान बंद',
@@ -210,7 +229,8 @@ class FeatureVisibility {
     'aging':
         'late payments credit control credit limit ageing aging report '
         'receivables payables overdue outstanding udhaar limit baaki khata '
-        'kiska kitna baaki उधार बाकी',
+        'kiska kitna baaki उधार बाकी khata pay a supplier supplier payment '
+        'supplier khata खाता',
     'stockLedger': 'stock ledger movements',
     'dataHealth': 'data health check reconcile mismatch',
     'requisitions': 'requisitions indent',
@@ -223,11 +243,18 @@ class FeatureVisibility {
     'barcodeScanner': 'barcode scanner scan qr camera',
     'expiryAlerts': 'expiry alerts expiry date expired old goods',
     'auditLog': 'audit log history who changed',
-    'labelPrint': 'label printing barcode labels stickers',
-    'shipments': 'pick pack & ship pick, pack & ship shipments dispatch',
+    'labelPrint':
+        'label printing barcode labels stickers barcode print print '
+        'barcode price tag printer',
+    'shipments':
+        'pick pack & ship pick, pack & ship shipments dispatch delivery '
+        'challan challan courier send to customer',
     'serviceJobs': 'service & repairs service jobs repair warranty marammat',
-    'taxSummary': 'gst summary gst report',
-    'expenses': 'kharcha',
+    'taxSummary': 'gst summary gst report gst return gstr hsn',
+    'expenses':
+        'kharcha rent wages salary salaries electricity bill petty cash '
+        'shop expense tankha tankhwah pagaar bijli kiraya खर्चा तनख्वाह '
+        'किराया',
     'userManagement':
         'user management users staff team helper employee invite special '
         'permissions permission access rights password digits key login '
@@ -239,31 +266,28 @@ class FeatureVisibility {
   /// The other names of [featureId], for a page that searches a list of its own.
   static String otherNamesOf(String featureId) => _alsoCalled[featureId] ?? '';
 
-  /// Features whose name or description matches [query], best first: names
-  /// that start with it, then names that contain it, then descriptions and
-  /// other names.
+  /// How well [entry] answers what somebody typed: see [wordScore].
+  int scoreOf(FeatureEntry entry, String typed) => wordScore(
+    typed,
+    name: entry.label,
+    alsoCalled: [otherNamesOf(entry.id)],
+    about: entry.subtitle,
+  );
+
+  /// Features whose name, other names or description match [query], best first.
   ///
   /// Search-only tools such as Payments and Freight and duty are
   /// reached this way and nowhere else, which global search did not use to
   /// cover.
   List<FeatureEntry> searchFeatures(String query, {int limit = 5}) {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return const [];
-    int rank(FeatureEntry e) {
-      final label = e.label.toLowerCase();
-      if (label.startsWith(q)) return 0;
-      if (label.contains(q)) return 1;
-      if (e.subtitle.toLowerCase().contains(q)) return 2;
-      if (otherNamesOf(e.id).contains(q)) return 2;
-      return -1;
-    }
-
     final ranked = [
-      for (final e in FeatureMap.all)
+      for (final (i, e) in FeatureMap.all.indexed)
         // The assistant's entry has no screen of its own to open.
-        if (e.id != 'aiAssistant' && rank(e) >= 0 && lists(e)) (rank(e), e),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    return [for (final (_, e) in ranked.take(limit)) e];
+        if (e.id != 'aiAssistant')
+          if (scoreOf(e, query) case final score when score > 0 && lists(e))
+            (score, i, e),
+    ]..sort((a, b) => a.$1 != b.$1 ? b.$1 - a.$1 : a.$2 - b.$2);
+    return [for (final (_, _, e) in ranked.take(limit)) e];
   }
 
   /// The shown entries of [category], optionally at one [placement].

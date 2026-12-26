@@ -16,7 +16,7 @@ import '../utils/finished.dart';
 import '../utils/shop_plan.dart';
 import '../utils/stock_rights.dart';
 
-/// "It is finished": one tap for whoever stands before the empty shelf. No form,
+/// "Mark as finished": one tap for whoever stands before the empty shelf. No form,
 /// nothing to approve, no prices. The owner finds it on the list to buy, with who
 /// said it.
 ///
@@ -58,7 +58,7 @@ class FinishedButton extends StatelessWidget {
           style: _small,
           onPressed: () => say(true),
           icon: const Icon(Icons.remove_shopping_cart_rounded, size: 18),
-          label: const Text('It is finished'),
+          label: const Text('Mark as finished'),
         ),
       );
     }
@@ -71,7 +71,7 @@ class FinishedButton extends StatelessWidget {
         Text(
           '${saidFinishedWords(now, userId: user.uid)} '
           '${onTheWay > 0 ? '$onTheWay on the way.' : 'It is on the list to buy.'}',
-          style: TextStyle(fontSize: 13.5, height: 1.4, color: color),
+          style: TextStyle(fontSize: 14, height: 1.4, color: color),
         ),
         Wrap(
           spacing: 8,

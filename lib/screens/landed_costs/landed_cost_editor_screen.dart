@@ -15,6 +15,7 @@ import '../../services/landed_cost_allocator.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -139,7 +140,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
         subtitle:
             '${orderNumber('PO', order.id)}, '
             '${PurchaseOrderCard.lineOf(order)}',
-        leading: LetterBlock(PurchaseOrderCard.nameOf(order), size: 36),
+        leading: LetterBlock(PurchaseOrderCard.nameOf(order), size: 40),
       ),
   ];
 
@@ -242,7 +243,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     if (_lines.isEmpty) {
       showErrorSnackBar(context, 'Add at least one product that came.');
       return;
@@ -257,10 +258,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
-      showSuccessSnackBar(
-        context,
-        _isEditing ? 'Sheet saved.' : 'Sheet created.',
-      );
+      showSuccessSnackBar(context, 'Freight bill saved.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
     }
@@ -273,7 +271,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     if (now == null || now.canEdit) return false;
     showErrorSnackBar(
       context,
-      'This sheet is already ${now.statusLabel.toLowerCase()}. Go back and '
+      'This freight bill is ${now.statusLabel.toLowerCase()} already. Go back and '
       'open it again.',
     );
     return true;
@@ -373,7 +371,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
         ShimmerButton(
           onPressed: busy ? null : _save,
           icon: Icons.save_rounded,
-          label: busy ? 'Saving…' : 'Create sheet',
+          label: busy ? 'Saving…' : 'Save',
         )
       else ...[
         ShimmerButton(
@@ -398,7 +396,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
 
     return AppScreenScaffold(
       icon: Icons.local_shipping_rounded,
-      title: _isEditing ? 'Landed cost sheet' : 'New landed cost',
+      title: _isEditing ? 'Freight bill' : 'New freight bill',
       maxWidth: FormSides.widest,
       body: Form(
         key: _formKey,
@@ -411,7 +409,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                   flex: const [5, 3],
                   children: [
                     OrderFindField(
-                      label: 'The list it was asked with (optional)',
+                      label: 'Which list was it? (optional)',
                       icon: Icons.receipt_long_rounded,
                       hint: 'Choose one to fill in its items',
                       items: _choices(
@@ -453,14 +451,14 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                 TextField(
                   controller: _reference,
                   decoration: const InputDecoration(
-                    labelText: 'Reference',
+                    labelText: 'Reference (optional)',
                     hintText: 'Bill of entry, AWB, invoice number',
                   ),
                 ),
                 TextField(
                   controller: _notes,
                   decoration: const InputDecoration(
-                    labelText: 'Notes',
+                    labelText: 'Notes (optional)',
                     alignLabelWithHint: true,
                   ),
                   maxLines: 3,
@@ -469,6 +467,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
             ),
           ],
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: buttons.first,
           narrow: [
             FormSection(
               title: 'What came',
@@ -476,7 +475,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
               index: 0,
               children: [
                 OrderPickField(
-                  label: 'The list it was asked with (optional)',
+                  label: 'Which list was it? (optional)',
                   icon: Icons.receipt_long_rounded,
                   name: supplier,
                   hint: 'Choose one to fill in its items',
@@ -486,7 +485,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
                 date,
                 CustomTextField(
                   controller: _reference,
-                  label: 'Reference',
+                  label: 'Reference (optional)',
                   hint: 'Bill of entry, AWB, invoice number',
                 ),
               ],
@@ -548,14 +547,14 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
               children: [
                 CustomTextField(
                   controller: _notes,
-                  label: 'Notes',
+                  label: 'Notes (optional)',
                   maxLines: 2,
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            ...buttons,
-            const SizedBox(height: 12),
+            // The first one is at the bottom edge.
+            for (final other in buttons.skip(1))
+              Padding(padding: const EdgeInsets.only(bottom: 12), child: other),
             about,
           ],
         ),
@@ -584,6 +583,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
           onDone: () => _cursor.toMany(('amount', i)),
         ),
         DropdownButtonFormField<AllocationBasis>(
+          icon: const Icon(Icons.expand_more_rounded),
           initialValue: charge.basis,
           isDense: true,
           isExpanded: true,
@@ -639,7 +639,7 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
           onDone: _cursor.toGoods,
         ),
         OrderNumberCell(
-          label: 'Supplier\'s price of one',
+          label: 'Price of one',
           value: line.baseUnitCost,
           onChanged: (cost) => _setLine(i, line.copyWith(baseUnitCost: cost)),
           onDone: _cursor.toGoods,
@@ -671,13 +671,13 @@ class _LandedCostEditorScreenState extends State<LandedCostEditorScreen> {
     required bool busy,
   }) => OrderPage(
     icon: Icons.local_shipping_rounded,
-    title: 'Landed cost sheet',
+    title: 'Freight bill',
     number: sheet.referenceNumber,
     head: OrderHead(
       picture: LandedCostCard.pictureOf(sheet, size: 52),
       title: LandedCostCard.titleOf(sheet),
       line:
-          '${howMany(sheet.lines.length, 'item')}, '
+          '${thingsOf(sheet.lines.length)}, '
           'came ${shortDate(sheet.shipmentDate)}',
       amount: '+${Money.withSymbol(symbol, sheet.totalCharges)}',
       badges: [
@@ -893,6 +893,7 @@ class _ChargeEditorState extends State<_ChargeEditor> {
             ),
           ),
           DropdownButtonFormField<AllocationBasis>(
+            icon: const Icon(Icons.expand_more_rounded),
             initialValue: widget.charge.basis,
             isExpanded: true,
             decoration: slimField('Shared'),
@@ -981,10 +982,7 @@ class _LineEditorState extends State<_LineEditor> {
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
             ],
-            decoration: slimField(
-              'Supplier\'s price of one',
-              before: widget.symbol,
-            ),
+            decoration: slimField('Price of one', before: widget.symbol),
             onChanged: (value) => widget.onChanged(
               widget.line.copyWith(baseUnitCost: double.tryParse(value) ?? 0),
             ),

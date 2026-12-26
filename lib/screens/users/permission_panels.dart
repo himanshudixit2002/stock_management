@@ -134,7 +134,7 @@ class PermissionPanels extends StatelessWidget {
                       Text(
                         partWords(allowed, perms.length),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontFeatures: AppTheme.tabular,
                           color: AppTheme.textSec(context),
                         ),
@@ -175,14 +175,14 @@ class PermissionPanels extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.3,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
                         color: AppTheme.textPri(context),
                       ),
                     ),
                     Text(
                       note ?? perm.description,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.35,
                         fontWeight: note == null
                             ? FontWeight.w400

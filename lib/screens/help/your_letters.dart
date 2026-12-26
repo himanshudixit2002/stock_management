@@ -69,7 +69,7 @@ class _Letter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textTer(context),
     );
@@ -100,7 +100,7 @@ class _Letter extends StatelessWidget {
           Text(
             letter.message,
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               height: 1.45,
               color: AppTheme.textPri(context),
             ),
@@ -129,7 +129,7 @@ class _Letter extends StatelessWidget {
                     SelectableText(
                       letter.reply,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.45,
                         color: AppTheme.textPri(context),
                       ),

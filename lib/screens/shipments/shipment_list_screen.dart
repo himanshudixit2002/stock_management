@@ -11,6 +11,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/shipment_provider.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -226,7 +227,7 @@ class _ShipmentListScreenState extends State<ShipmentListScreen> {
       by: (s) => ShipmentCard.nameOf(s).toLowerCase(),
       cell: (context, s) => NameCell(
         ShipmentCard.nameOf(s),
-        picture: LetterBlock(ShipmentCard.nameOf(s), size: 36),
+        picture: LetterBlock(ShipmentCard.nameOf(s), size: 40),
         line: Records.roomFor(context, 740) ? null : s.shipmentNumber,
       ),
     ),
@@ -328,11 +329,10 @@ class ShipmentCard extends StatelessWidget {
   /// "30 of 48 picked" while it is on the bench, "46 units" once it is closed.
   static String countOf(ShipmentModel shipment) => shipment.canEdit
       ? '${shipment.totalPicked} of ${shipment.totalOrdered} picked'
-      : howMany(
+      : piecesSaid(
           shipment.totalPacked > 0
               ? shipment.totalPacked
               : shipment.totalOrdered,
-          'unit',
         );
 
   @override

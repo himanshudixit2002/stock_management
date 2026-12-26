@@ -16,7 +16,6 @@ import '../../utils/gst_helpers.dart';
 import '../../utils/validators.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/success_overlay.dart';
-import '../customers/form_check.dart';
 
 class AddEditVendorScreen extends StatefulWidget {
   final VendorModel? vendor;
@@ -179,13 +178,12 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       permission: _isEditing
           ? AppPermissions.editVendors
           : AppPermissions.addVendors,
-      featureName: _isEditing ? 'Edit Supplier' : 'Add Supplier',
+      featureName: _isEditing ? 'Edit supplier' : 'Add supplier',
       child: Builder(builder: _buildContent),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-    final side = Responsive.horizontalPadding(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -212,38 +210,23 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
           maxWidth: FormSides.widest,
           backgroundColor: AppTheme.bg(context),
           appBar: AppBar(
-            title: Text(_isEditing ? 'Edit Supplier' : 'Add Supplier'),
+            title: Text(_isEditing ? 'Edit supplier' : 'Add supplier'),
           ),
           body: FormSides.fitsIn(context)
               ? _twoHalves()
-              : Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: Responsive.formMaxWidth(context),
-                    ),
-                    child: SingleChildScrollView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(side, 8, side, 32),
-                      child: Form(
-                        key: _formKey,
-                        autovalidateMode: _submitted
-                            ? AutovalidateMode.onUserInteraction
-                            : AutovalidateMode.disabled,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _whoSection(),
-                            _addressSection(),
-                            _buyingSection(),
-                            _moreSection(),
-                            const SizedBox(height: 8),
-                            _saveButton(),
-                          ],
-                        ),
-                      ),
-                    ),
+              : Form(
+                  key: _formKey,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  child: FormColumn(
+                    button: _saveButton(),
+                    children: [
+                      _whoSection(),
+                      _addressSection(),
+                      _buyingSection(),
+                      _moreSection(),
+                    ],
                   ),
                 ),
         ),
@@ -255,8 +238,8 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
     label: _saving
         ? 'Saving…'
         : _isEditing
-        ? 'Save Changes'
-        : 'Add Supplier',
+        ? 'Save'
+        : 'Add supplier',
     icon: _saving ? null : Icons.check_rounded,
     onPressed: _saving ? null : _save,
   );
@@ -289,7 +272,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
           controller: _nameCtrl,
           // On a phone the keyboard would jump up over the page.
           autofocus: !_isEditing && FormSides.fitsIn(context),
-          decoration: const InputDecoration(labelText: 'Name *'),
+          decoration: const InputDecoration(labelText: 'Name'),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
           validator: (v) =>
@@ -297,7 +280,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
         ),
         TextFormField(
           controller: _phoneCtrl,
-          decoration: const InputDecoration(labelText: 'Phone *'),
+          decoration: const InputDecoration(labelText: 'Phone'),
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           validator: validateRequiredPhone,
@@ -306,7 +289,9 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       _row([
         TextFormField(
           controller: _contactNameCtrl,
-          decoration: const InputDecoration(labelText: 'Who you talk to'),
+          decoration: const InputDecoration(
+            labelText: 'Who you talk to (optional)',
+          ),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
         ),
@@ -337,7 +322,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
     children: [
       TextFormField(
         controller: _addressCtrl,
-        decoration: const InputDecoration(labelText: 'Address'),
+        decoration: const InputDecoration(labelText: 'Address (optional)'),
         maxLines: 2,
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
@@ -363,6 +348,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
           },
         ),
         DropdownButtonFormField<String>(
+          icon: const Icon(Icons.expand_more_rounded),
           initialValue: GstHelpers.stateCodes.containsKey(_stateCode)
               ? _stateCode
               : '',
@@ -394,7 +380,9 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
     children: [
       TextFormField(
         controller: _leadTimeCtrl,
-        decoration: const InputDecoration(labelText: 'Days to deliver'),
+        decoration: const InputDecoration(
+          labelText: 'Days to deliver (optional)',
+        ),
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         textInputAction: TextInputAction.next,
@@ -446,7 +434,7 @@ class _AddEditVendorScreenState extends State<AddEditVendorScreen> {
       TextFormField(
         controller: _notesCtrl,
         decoration: const InputDecoration(
-          labelText: 'Anything to remember about them',
+          labelText: 'Anything to remember about them (optional)',
         ),
         maxLines: 2,
         textCapitalization: TextCapitalization.sentences,

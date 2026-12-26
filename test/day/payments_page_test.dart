@@ -112,7 +112,7 @@ void main() {
       final day = shop();
       await day.show(tester, const PaymentsLedgerScreen(), size: tall);
       expect(find.text('Sharma ji'), findsOneWidget);
-      expect(find.text('+ ₹2,250.50'), findsOneWidget);
+      expect(find.text('+₹2,250.50'), findsOneWidget);
       expect(
         find.text('Cash and UPI, Old balance and 3 bills'),
         findsOneWidget,
@@ -141,7 +141,7 @@ void main() {
       await tester.ensureVisible(find.text('Cash'));
       await tester.tap(find.text('Cash'));
       await tester.pumpAndSettle();
-      expect(find.text('+ ₹1,000'), findsOneWidget);
+      expect(find.text('+₹1,000'), findsOneWidget);
       expect(find.text('₹1,099.50 in, ₹150 out'), findsOneWidget);
     },
   );

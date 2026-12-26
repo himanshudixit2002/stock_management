@@ -29,6 +29,7 @@ import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/form_sides.dart';
+import '../../widgets/no_products_yet.dart';
 import '../../widgets/product_visuals.dart';
 import '../../widgets/show_sheet.dart';
 import '../orders/widgets/order_kit.dart';
@@ -88,7 +89,7 @@ class _BringScreenState extends State<BringScreen> {
   Future<void> _chooseLanguage(BringList list, {bool thenSend = false}) async {
     final chosen = await showSheet<ListLanguage>(
       context: context,
-      showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) =>
           LanguageChoice(textIn: (language) => _textOf(list, language)),
     );
@@ -191,7 +192,7 @@ class _BringScreenState extends State<BringScreen> {
       '${list.said}. ${list.lines.length == 1 ? 'The number is' : 'The numbers are'} '
       'for about ${BringList.days} days.',
       style: TextStyle(
-        fontSize: 14.5,
+        fontSize: 15,
         height: 1.4,
         color: AppTheme.textSec(context),
       ),
@@ -231,20 +232,20 @@ class _BringScreenState extends State<BringScreen> {
           TextButton.icon(
             key: const Key('bring-send'),
             onPressed: goods.isEmpty ? null : () => _send(list),
-            icon: const Icon(Icons.chat_rounded, size: 19),
+            icon: const Icon(Icons.chat_rounded, size: 20),
             label: const Text('Send the list'),
           ),
         if (_language case final language?)
           TextButton.icon(
             key: const Key('bring-language'),
             onPressed: () => _chooseLanguage(list),
-            icon: const Icon(Icons.translate_rounded, size: 19),
+            icon: const Icon(Icons.translate_rounded, size: 20),
             label: Text(language.label),
           ),
         TextButton.icon(
           key: const Key('bring-print'),
           onPressed: goods.isEmpty ? null : () => _print(list),
-          icon: const Icon(Icons.print_rounded, size: 19),
+          icon: const Icon(Icons.print_rounded, size: 20),
           label: const Text('Print'),
         ),
       ],
@@ -275,13 +276,7 @@ class _BringScreenState extends State<BringScreen> {
       icon: _icon,
       title: _title,
       maxWidth: FormSides.widest,
-      bottomNavigationBar: wide
-          ? null
-          : BottomActionBar(
-              maxWidth: Responsive.formMaxWidth(context),
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 6),
-              child: buttons,
-            ),
+      bottomNavigationBar: wide ? null : BottomActionBar(child: buttons),
       body: FormSides(
         sideWidth: orderSideWidth(context),
         padding: EdgeInsets.fromLTRB(side, 8, side, 28),
@@ -307,6 +302,10 @@ class _BringScreenState extends State<BringScreen> {
               subtitle:
                   'With a godown or a second shop you see here what to bring '
                   'from there.',
+            )
+          : NoProductsYet.isSo(context)
+          ? const NoProductsYet(
+              then: 'What to bring from another place will stand here.',
             )
           : EmptyStateWidget(
               icon: Icons.check_circle_outline_rounded,
@@ -371,7 +370,7 @@ class _Line extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ProductAvatar.of(p, size: 44),
+                  ProductAvatar.of(p, size: 40),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

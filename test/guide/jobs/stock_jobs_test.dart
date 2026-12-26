@@ -52,8 +52,6 @@ void main() {
         WidgetTester tester,
         String topic, {
         Map<String, Future<void> Function(Rect at)> does = const {},
-        // The other two pages guess the place with the most of it.
-        bool asksWhere = false,
       }) async {
         final app = shop(onePlace: onePlace);
         await app.pump(tester, const SizedBox(), app: page, size: size);
@@ -63,12 +61,6 @@ void main() {
           does: {
             'Tap the right one': Newcomer.onWords(tester, 'Soap 100g'),
             'Type its name': Newcomer.types(tester, 'Soap', enter: true),
-            'Tap the place': (at) => tester.tap(
-              find
-                  .textContaining('Godown', findRichText: true)
-                  .hitTestable()
-                  .first,
-            ),
             'How many? Type it': Newcomer.types(tester, '3'),
             ...does,
           },
@@ -79,11 +71,9 @@ void main() {
           ),
         );
         await somebody.follow();
-        // Nobody is asked what cannot be otherwise.
-        expect(
-          somebody.said.where((s) => s.contains('Where is it?')),
-          asksWhere && !onePlace ? hasLength(1) : isEmpty,
-        );
+        // Nobody is asked what the page knows: the only place, the one with the
+        // most of it, or the one of this device.
+        expect(somebody.said.where((s) => s.contains('Where is it?')), isEmpty);
         await somebody.close();
         return app;
       }
@@ -92,7 +82,6 @@ void main() {
         final app = await job(
           tester,
           'adjust',
-          asksWhere: true,
           does: {'you counted': Newcomer.types(tester, '5')},
         );
         expect('${app.stock.calls.single}', contains('5'));

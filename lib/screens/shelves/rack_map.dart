@@ -63,14 +63,14 @@ class RackMap extends StatelessWidget {
                     racks[i],
                     textScaler: TextScaler.linear(letter),
                     style: AppTheme.display(
-                      18,
+                      17,
                       color: AppTheme.textPri(context),
                     ),
                   ),
                 ),
               ),
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                 child: Column(
                   children: [
                     for (var level = boards; level >= 1; level--)
@@ -143,7 +143,7 @@ class _Board extends StatelessWidget {
                         textScaler: TextScaler.linear(letter),
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: chosen
                               ? AppTheme.toyInk
                               : things.isEmpty

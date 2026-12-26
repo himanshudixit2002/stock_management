@@ -40,7 +40,7 @@ class AppBarTitleRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: AppTheme.fontFamily,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w400,
               color: AppTheme.textSec(context),
             ),

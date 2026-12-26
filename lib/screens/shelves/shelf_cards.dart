@@ -45,7 +45,7 @@ Text _title(BuildContext context, String words) => Text(
   style: TextStyle(
     fontSize: 16,
     height: 1.3,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     color: AppTheme.textPri(context),
   ),
 );
@@ -299,7 +299,7 @@ class KindsCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
                       ),

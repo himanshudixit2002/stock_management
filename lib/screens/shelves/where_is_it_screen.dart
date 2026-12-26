@@ -224,7 +224,7 @@ class _WhereIsItScreenState extends State<WhereIsItScreen> {
         if (!popped) setState(() => _at = null);
       },
       child: PageScaffold(
-        maxWidth: 760,
+        maxWidth: PageWidths.one,
         appBar: AppBar(
           title: AppBarTitleRow(
             icon: Icons.pin_drop_rounded,
@@ -524,7 +524,7 @@ class _Hit extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       height: 1.25,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
@@ -537,7 +537,7 @@ class _Hit extends StatelessWidget {
                               : 'None left'
                         : placeAndRack(at, product.rackAt(at)),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -580,9 +580,9 @@ class _Standing extends StatelessWidget {
                 Text(
                   'You stand at ${placeAndRack(place, rack)}',
                   style: const TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     height: 1.3,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -593,7 +593,7 @@ class _Standing extends StatelessWidget {
                       ? '1 product stands here now'
                       : '$count products stand here now',
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.35,
                     color: AppTheme.sceneQuiet,
                   ),
@@ -707,7 +707,7 @@ class _Often extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   height: 1.2,
                                   color: AppTheme.textPri(context),
                                 ),
@@ -749,7 +749,7 @@ class _Racks extends StatelessWidget {
         if (!isRackCode(rack)) rack,
     ]..sort();
     final line = TextStyle(
-      fontSize: 14.5,
+      fontSize: 15,
       height: 1.4,
       color: AppTheme.textSec(context),
     );

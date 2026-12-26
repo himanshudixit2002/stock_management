@@ -239,7 +239,6 @@ class _SearchState extends State<_Search> {
                         hit.group,
                         style: AppTheme.display(
                           14,
-                          weight: FontWeight.w700,
                           color: AppTheme.textSec(context),
                         ),
                       ),
@@ -301,7 +300,7 @@ class _HitRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
@@ -312,7 +311,7 @@ class _HitRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: AppTheme.textSec(context),
                       ),
                     ),

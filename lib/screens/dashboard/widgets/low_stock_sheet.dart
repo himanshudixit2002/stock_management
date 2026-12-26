@@ -63,45 +63,20 @@ class LowStockList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 10),
-        Center(child: const SheetHandle(width: 40)),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                container: true,
-                header: true,
-                child: Text(
-                  'Low stock',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              ),
-              if (goods.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (finished > 0) '$finished finished',
-                    if (low > 0) '$low running low',
-                  ].join(', '),
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              ],
-            ],
-          ),
+        SheetHead(
+          'Low stock',
+          below: [
+            if (finished > 0) '$finished finished',
+            if (low > 0) '$low running low',
+          ].join(', '),
         ),
         const Divider(),
         Expanded(
           child: goods.isEmpty
               ? const EmptyStateWidget(
                   icon: Icons.check_circle_outline_rounded,
-                  title: 'All Stocked Up',
-                  subtitle: 'There is enough of everything.',
+                  title: 'There is enough of everything',
+                  subtitle: 'No product is below its low stock limit.',
                 )
               : ListView.separated(
                   controller: scroll,

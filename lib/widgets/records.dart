@@ -60,6 +60,8 @@ class Records<T> extends StatefulWidget {
     this.bottom = 96,
     this.rowHeight = 50,
     this.groupOf,
+    this.opensFirst = false,
+    this.offers,
   });
 
   final List<T> records;
@@ -90,6 +92,15 @@ class Records<T> extends StatefulWidget {
   /// A heading between records that belong together: a day, a place. Only while
   /// they stand in their own order.
   final String Function(T record)? groupOf;
+
+  /// Whether the first record stands open beside the list on a big screen. For
+  /// records that are pages to read, and not for forms.
+  final bool opensFirst;
+
+  /// Which record may be the one that [opensFirst]. Not one that opens somewhere
+  /// else than beside the list, such as a bill that is still being written. Without
+  /// it, any.
+  final bool Function(T record)? offers;
 
   /// From this width a table has room for what people look for.
   static const double tableFrom = 560;
@@ -209,9 +220,14 @@ class _RecordsState<T> extends State<Records<T>> {
     final columns = _fitting(width, MediaQuery.textScalerOf(context).scale(1));
     final onOpen = widget.onOpen;
     if (onOpen != null) {
-      context.findAncestorStateOfType<RecordPaneHostState>()?.inOrder([
-        for (final r in records) (widget.idOf(r), () => onOpen(r)),
-      ]);
+      final host = context.findAncestorStateOfType<RecordPaneHostState>()
+        ?..inOrder([
+          for (final r in records) (widget.idOf(r), () => onOpen(r)),
+        ]);
+      if (widget.opensFirst) {
+        final first = records.where(widget.offers ?? (_) => true).firstOrNull;
+        if (first != null) host?.offerFirst(() => onOpen(first));
+      }
     }
     final groupOf = _by == null ? widget.groupOf : null;
     final rows = <(T?, String)>[
@@ -326,11 +342,7 @@ class RecordGroupName extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
     child: Text(
       text,
-      style: AppTheme.display(
-        15,
-        weight: FontWeight.w700,
-        color: AppTheme.textPri(context),
-      ),
+      style: AppTheme.display(15, color: AppTheme.textPri(context)),
     ),
   );
 }
@@ -408,8 +420,8 @@ class _Head<T> extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              fontSize: 13,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
               color: color,
             ),
           ),
@@ -417,7 +429,7 @@ class _Head<T> extends StatelessWidget {
         if (active)
           Icon(
             down ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-            size: 14,
+            size: 18,
             color: color,
           ),
       ],
@@ -434,7 +446,7 @@ class _Head<T> extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: () => onSort(column),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppTheme.radiusXS),
             child: SizedBox(
               height: 36,
               child: Align(
@@ -466,11 +478,7 @@ class _GroupRow extends StatelessWidget {
     ),
     child: Text(
       text,
-      style: AppTheme.display(
-        13.5,
-        weight: FontWeight.w700,
-        color: AppTheme.textPri(context),
-      ),
+      style: AppTheme.display(14, color: AppTheme.textPri(context)),
     ),
   );
 }
@@ -602,7 +610,7 @@ class NameCell extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.3,
                   color: AppTheme.textTer(context),
                 ),
@@ -629,7 +637,7 @@ class TextCell extends StatelessWidget {
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
       fontFeatures: AppTheme.tabular,
       color: text.trim().isEmpty
@@ -659,7 +667,7 @@ class FigureCell extends StatelessWidget {
         maxLines: 1,
         style: TextStyle(
           fontSize: 14,
-          fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+          fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
           fontFeatures: AppTheme.tabular,
           color: color ?? AppTheme.textPri(context),
         ),
@@ -756,7 +764,7 @@ class MenuChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 40),
+    constraints: BoxConstraints(minHeight: Desk.of(context) ? 40 : 44),
     padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
     decoration: BoxDecoration(
       color: AppTheme.card(context),
@@ -776,7 +784,7 @@ class MenuChoice extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
@@ -785,7 +793,7 @@ class MenuChoice extends StatelessWidget {
         const SizedBox(width: 4),
         Icon(
           Icons.expand_more_rounded,
-          size: 19,
+          size: 20,
           color: AppTheme.iconMute(context),
         ),
       ],

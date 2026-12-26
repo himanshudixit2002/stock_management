@@ -67,10 +67,10 @@ MovesApp shop({List<ProductModel>? items}) => MovesApp(
 final pages = <(Widget Function(), List<String>)>[
   (StockOutScreen.new, ['Take it out']),
   (() => StockOutScreen(product: gift), ['Take it out', 'Last changes']),
-  (DamageReportScreen.new, ['Report Damage', 'Water damage']),
-  (() => DamageReportScreen(product: gift), ['Report Damage']),
-  (StockAdjustmentScreen.new, ['Save correction', 'Your count']),
-  (() => StockAdjustmentScreen(product: gift), ['Save correction']),
+  (DamageReportScreen.new, ['Save', 'Water damage']),
+  (() => DamageReportScreen(product: gift), ['Save']),
+  (StockAdjustmentScreen.new, ['Save', 'Your count']),
+  (() => StockAdjustmentScreen(product: gift), ['Save']),
   (LabelPrintScreen.new, ['Add low stock', 'Add product', 'Paper']),
   (
     () => LabelPrintScreen(initialProducts: [gift]),
@@ -270,7 +270,7 @@ void main() {
     await type(tester, '1');
     await enter(tester);
     await type(tester, 'Fell down');
-    await press(tester, 'Report Damage');
+    await press(tester, 'Save');
     await enterKey(tester);
     expect(app.stock.calls, ['damage tea 1 Main Store']);
     expect(searching(), isTrue);

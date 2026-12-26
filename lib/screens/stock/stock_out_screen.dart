@@ -24,7 +24,6 @@ import '../../utils/gone_without_bill.dart';
 import '../../utils/needs_internet.dart';
 import '../../utils/new_names.dart';
 import '../../utils/unit_conversion.dart';
-import '../../utils/responsive.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/empty_state_widget.dart';
@@ -143,7 +142,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   Future<void> _removeStock() async {
     if (_isLoading) return;
     setState(() => _submitted = true);
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     if (_selectedProduct == null) {
       showErrorSnackBar(context, 'Choose the product first.');
       return;
@@ -502,9 +501,9 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       children: [
         if (product == null)
           EntityPickerField(
-            label: 'Product *',
+            label: 'Product',
             icon: Icons.inventory_2_rounded,
-            placeholder: 'Tap to choose a product',
+            placeholder: 'Choose a product',
             errorText: _submitted ? 'Choose the product that goes out' : null,
             onTap: () => _pickProduct(products),
           )
@@ -516,7 +515,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
             trailing: Padding(
               padding: const EdgeInsets.only(right: 10),
               child: Icon(
-                Icons.unfold_more_rounded,
+                Icons.expand_more_rounded,
                 size: 18,
                 color: AppTheme.iconMute(context),
               ),
@@ -623,10 +622,6 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
         );
       },
     );
-    final side = Responsive.horizontalPadding(context);
-    // The page goes on behind the phone's own buttons. The last one of the form
-    // must stand clear of them.
-    final phoneBar = MediaQuery.paddingOf(context).bottom;
 
     return PopScope(
       canPop: false,
@@ -665,40 +660,14 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                   noPlace: noPlace,
                   save: save,
                 )
-              : SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: Responsive.formMaxWidth(context),
-                      ),
-                      child: Form(
-                        key: _formKey,
-                        autovalidateMode: _submitted
-                            ? AutovalidateMode.onUserInteraction
-                            : AutovalidateMode.disabled,
-                        // Side by side the whole job is in view on a laptop.
-                        child: Responsive.isDesktop(context)
-                            ? Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 16,
-                                children: [
-                                  Expanded(
-                                    child: Column(children: [what, where]),
-                                  ),
-                                  Expanded(
-                                    child: Column(children: [howMany, save]),
-                                  ),
-                                ],
-                              )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [what, where, howMany, save],
-                              ),
-                      ),
-                    ),
+              : Form(
+                  key: _formKey,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  child: FormColumn(
+                    button: save,
+                    children: [what, where, howMany],
                   ),
                 ),
         ),
@@ -716,7 +685,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   }) {
     const gap = SizedBox(height: 14);
     final product = _selectedProduct;
-    const label = 'Where from *';
+    const label = 'Where from';
     return Form(
       key: _formKey,
       autovalidateMode: _submitted
@@ -858,7 +827,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
               leading: const ToyBlock(
                 icon: Icons.location_on_rounded,
                 color: AppTheme.infoColor,
-                size: 36,
+                size: 40,
               ),
             );
           }).toList(),
@@ -872,7 +841,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       },
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: 'Place *',
+          labelText: 'Place',
           prefixIcon: const Icon(Icons.location_on_rounded),
           suffixIcon: _selectedLocation.isNotEmpty
               ? IconButton(
@@ -880,7 +849,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => setState(() => _selectedLocation = ''),
                 )
-              : const Icon(Icons.arrow_drop_down),
+              : const Icon(Icons.expand_more_rounded),
           helperText: _selectedLocation.isEmpty
               ? null
               : '${product.formatQuantity(_availableAtLocation)} can leave here',
@@ -1007,7 +976,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                 (v) => PickerItem(
                   value: v.id,
                   label: v.name,
-                  leading: LetterBlock(v.name, size: 36),
+                  leading: LetterBlock(v.name, size: 40),
                 ),
               )
               .toList(),
@@ -1023,7 +992,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: _goesBack
-              ? 'Which supplier? *'
+              ? 'Which supplier?'
               : 'Which supplier? (optional)',
           prefixIcon: chosen
               ? Padding(
@@ -1040,7 +1009,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
                     _selectedVendorName = '';
                   }),
                 )
-              : const Icon(Icons.arrow_drop_down),
+              : const Icon(Icons.expand_more_rounded),
         ),
         child: Text(
           chosen ? _selectedVendorName : 'Choose the supplier',

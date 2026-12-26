@@ -72,9 +72,9 @@ void main() {
     expect(GstComplianceService.suggestsEWayBill(b2bSale), isTrue);
     expect(GstComplianceService.validateForEinvoice(b2bSale, bs), isEmpty);
 
-    final einv = jsonDecode(
-      GstComplianceService.buildEinvoiceJson(b2bSale, bs),
-    ) as Map<String, dynamic>;
+    final einv =
+        jsonDecode(GstComplianceService.buildEinvoiceJson(b2bSale, bs))
+            as Map<String, dynamic>;
     expect(einv['Version'], '1.1');
     expect((einv['DocDtls'] as Map)['No'], 'INV-0001');
     expect((einv['BuyerDtls'] as Map)['Gstin'], '29BBBBB1111B1Z2');
@@ -82,9 +82,9 @@ void main() {
     final bad = b2bSale.copyWith(customerGstin: '');
     expect(GstComplianceService.validateForEinvoice(bad, bs), isNotEmpty);
 
-    final ewb = jsonDecode(
-      GstComplianceService.buildEWayBillJson(b2bSale, bs),
-    ) as Map<String, dynamic>;
+    final ewb =
+        jsonDecode(GstComplianceService.buildEWayBillJson(b2bSale, bs))
+            as Map<String, dynamic>;
     final bill = (ewb['billLists'] as List).single as Map<String, dynamic>;
     expect(bill['docNo'], 'INV-0001');
     expect(bill['toGstin'], '29BBBBB1111B1Z2');
@@ -122,7 +122,9 @@ void main() {
     expect(rzp['amount'], 7080000);
     expect(rzp['reference_id'], 'INV-0001');
 
-    final ship = IntegrationsPayloadService.buildShiprocketOrderPayload(b2bSale);
+    final ship = IntegrationsPayloadService.buildShiprocketOrderPayload(
+      b2bSale,
+    );
     expect(ship['order_id'], 'INV-0001');
     expect((ship['order_items'] as List).single['hsn'], '8471');
 

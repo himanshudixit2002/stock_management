@@ -115,7 +115,7 @@ class PosKeptSheet extends StatelessWidget {
                 key: const Key('kept-ask'),
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
                 onPressed: () => answer(KeptChoice.ask, one),
-                icon: const Icon(Icons.chat_rounded, size: 19),
+                icon: const Icon(Icons.chat_rounded, size: 20),
                 label: const Text('Ask on WhatsApp'),
               ),
             ],
@@ -131,7 +131,7 @@ class PosKeptSheet extends StatelessWidget {
               TextButton(
                 key: Key('kept-sell-${slip.id}'),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 48),
+                  minimumSize: const Size(0, 44),
                   foregroundColor: AppTheme.danger(context),
                 ),
                 onPressed: () => answer(KeptChoice.sellAnyway, slip),
@@ -157,7 +157,7 @@ class PosKeptSheet extends StatelessWidget {
           if (mayBeMore)
             TextButton(
               key: const Key('kept-one-more'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: () => answer(KeptChoice.oneMore),
               child: const Text('There is one more on the shelf'),
             ),
@@ -203,10 +203,11 @@ class PosBundles extends StatelessWidget {
               slip,
               productById: productById,
               symbol: symbol,
-              footer: FilledButton(
+              footer: ShimmerButton(
                 key: Key('pos-bundle-${slip.id}'),
+                label: 'Put it on the bill',
+                fullWidth: false,
                 onPressed: () => onTake(slip),
-                child: const Text('Put it on the bill'),
               ),
             ),
         ],

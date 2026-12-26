@@ -306,6 +306,6 @@ class GoodsBack extends ChangeNotifier {
   /// Whose money it is: "Asha", or "the customer".
   String get who {
     final name = billNameOf(bill);
-    return name == 'Just came in' ? 'the customer' : name;
+    return name == walkInName ? 'the customer' : name;
   }
 }

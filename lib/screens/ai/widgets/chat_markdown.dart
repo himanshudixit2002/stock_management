@@ -210,7 +210,7 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context) {
     h1: t.headlineSmall,
     h2: t.titleLarge,
     h3: t.titleMedium,
-    strong: body.copyWith(fontWeight: FontWeight.w700),
+    strong: body.copyWith(fontWeight: FontWeight.w600),
     em: body.copyWith(fontStyle: FontStyle.italic),
     code: TextStyle(
       color: AppTheme.primaryText(context),
@@ -249,7 +249,7 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context) {
     tableBody: t.bodyMedium!.copyWith(color: AppTheme.textPri(context)),
     tableHead: t.labelMedium!.copyWith(
       color: AppTheme.textSec(context),
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
     ),
     tableColumnWidth: const IntrinsicColumnWidth(),
   );
@@ -303,7 +303,7 @@ class _ChatCopyButtonState extends State<ChatCopyButton> {
 
     return TextButton.icon(
       onPressed: _copy,
-      icon: Icon(icon, size: 16, color: color),
+      icon: Icon(icon, size: 18, color: color),
       label: Text(
         _copied ? 'Copied' : widget.label!,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),

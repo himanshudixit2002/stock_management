@@ -11,7 +11,6 @@ import '../../providers/product_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../utils/responsive.dart';
 import '../../utils/unit_conversion.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/animations.dart';
@@ -49,7 +48,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
   ProductModel? _selectedProduct;
   String? _selectedLocation;
 
-  /// Filled in by the form because there is only one place.
+  /// Filled in by the form: the only place, or the one of this device.
   String? _givenPlace;
 
   /// Where the last one was counted, on a computer. One counts a whole shelf, so
@@ -124,7 +123,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
 
   Future<void> _submit() async {
     if (_saving) return;
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     if (_selectedProduct == null || _selectedLocation == null) return;
     if (_difference == 0) {
       showInfoSnackBar(
@@ -163,7 +162,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     if (success) {
       context.read<ProductProvider>().refreshProducts();
       final counted =
-          'Counted ${_selectedProduct?.formatQuantity(_actualQuantity) ?? '$_actualQuantity units'} '
+          'Counted ${_selectedProduct?.formatQuantity(_actualQuantity) ?? '$_actualQuantity pcs'} '
           'at $_selectedLocation';
       if (widget.product == null && FormSides.fitsIn(context)) {
         // On a computer it is ready for the next product at once.
@@ -190,6 +189,23 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     );
     if (p == null || !mounted) return;
     _take(p);
+  }
+
+  /// The place, when there is no choice to make: the only one, where this phone was
+  /// said to stand, the only one that has the product, or the shop's main place when
+  /// that has it too or nobody has.
+  ///
+  /// Never a place without it while it lies somewhere else. The count of the shelf in
+  /// the godown was then saved for the shop, and the shop had it twice.
+  String? _likelyPlace(SettingsProvider settings) {
+    final only = onlyPlace(settings, _selectedProduct);
+    if (only != null) return only;
+    final has = _selectedProduct?.shelves.keys ?? const <String>[];
+    final start = settings.startPlace;
+    if (has.isEmpty || has.contains(start)) {
+      return settings.locations.contains(start) ? start : null;
+    }
+    return has.singleOrNull;
   }
 
   void _take(ProductModel? p) => setState(() {
@@ -255,7 +271,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     final settings = context.watch<SettingsProvider>();
     final products = productProvider.analyticsProducts;
     final locations = settings.locations;
-    _givenPlace = onlyPlace(settings, _selectedProduct);
+    _givenPlace = _likelyPlace(settings);
     _selectedLocation ??= _givenPlace;
 
     if (_selectedProduct != null) {
@@ -318,9 +334,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
       children: [
         if (product == null)
           EntityPickerField(
-            label: 'Product *',
+            label: 'Product',
             icon: Icons.inventory_2_rounded,
-            placeholder: 'Tap to select a product',
+            placeholder: 'Choose a product',
             onTap: () => _pickProduct(products),
           )
         else
@@ -332,7 +348,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                 ? Padding(
                     padding: const EdgeInsets.only(right: 10),
                     child: Icon(
-                      Icons.unfold_more_rounded,
+                      Icons.expand_more_rounded,
                       size: 18,
                       color: AppTheme.iconMute(context),
                     ),
@@ -393,14 +409,10 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
           ? 'Saving…'
           : _difference == 0 && _hasCount
           ? 'Nothing to change'
-          : 'Save correction',
+          : 'Save',
       icon: Icons.check_rounded,
       onPressed: _saving || _difference == 0 ? null : _submit,
     );
-    final side = Responsive.horizontalPadding(context);
-    // The page goes on behind the phone's own buttons. The last one of the form
-    // must stand clear of them.
-    final phoneBar = MediaQuery.paddingOf(context).bottom;
 
     return PopScope(
       canPop: false,
@@ -428,7 +440,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
         body: products.isEmpty && !productProvider.isLoading
             ? EmptyStateWidget(
                 icon: Icons.inventory_2_outlined,
-                title: 'No Products Yet',
+                title: 'No products yet',
                 subtitle:
                     'Add a product first. Then you can correct its stock.',
                 buttonText: 'Add Product',
@@ -437,38 +449,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
               )
             : FormSides.fitsIn(context)
             ? _buildDesk(context, lastKnown(products), allLocations, save: save)
-            : SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(side, 12, side, 32 + phoneBar),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: Responsive.formMaxWidth(context),
-                    ),
-                    child: Form(
-                      key: _formKey,
-                      // Side by side the whole job is in view on a laptop.
-                      child: Responsive.isDesktop(context)
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 16,
-                              children: [
-                                Expanded(
-                                  child: Column(children: [what, where]),
-                                ),
-                                Expanded(
-                                  child: Column(children: [count, save]),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [what, where, count, save],
-                            ),
-                    ),
-                  ),
-                ),
+            : Form(
+                key: _formKey,
+                child: FormColumn(button: save, children: [what, where, count]),
               ),
       ),
     );
@@ -499,7 +482,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                 onClear: widget.product == null ? _otherProduct : null,
               ),
               StockPlaces(
-                label: 'Where you counted *',
+                label: 'Where you counted',
                 places: places,
                 chosen: _selectedLocation,
                 focusNode: placeFocus,
@@ -518,7 +501,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                 },
                 many: product == null
                     ? const DeskLabel(
-                        'Where you counted *',
+                        'Where you counted',
                         child: Text('Choose the product first.'),
                       )
                     : _buildLocationField(context, product, places),
@@ -589,14 +572,15 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                 leading: const ToyBlock(
                   icon: Icons.location_on_rounded,
                   color: AppTheme.infoColor,
-                  size: 36,
+                  size: 40,
                 ),
               );
             }).toList(),
           );
           if (result != null) {
             setState(() {
-              _selectedLocation = result;
+              // It stays for the next product: one counts a whole shelf.
+              _selectedLocation = _keptPlace = result;
               _actualPackCtrl.clear();
               _actualCountCtrl.clear();
             });
@@ -605,9 +589,9 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
         },
         child: InputDecorator(
           decoration: InputDecoration(
-            labelText: 'Place *',
+            labelText: 'Place',
             prefixIcon: const Icon(Icons.location_on_rounded),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
+            suffixIcon: const Icon(Icons.expand_more_rounded),
             errorText: field.errorText,
           ),
           child: Text(
@@ -643,11 +627,7 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
               child: Text(
                 product.formatQuantity(_currentStock),
                 textAlign: TextAlign.end,
-                style: AppTheme.display(
-                  20,
-                  weight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
+                style: AppTheme.display(20, color: AppTheme.textPri(context)),
               ),
             ),
           ],
@@ -689,7 +669,6 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
                       '${gap > 0 ? 'more' : 'less'} than the app says',
             style: AppTheme.display(
               16,
-              weight: FontWeight.w700,
               height: 1.25,
               color: gap == 0
                   ? AppTheme.textSec(context)
@@ -724,19 +703,14 @@ class _StockAdjustmentScreenState extends State<StockAdjustmentScreen>
     onEditingComplete: FormSides.fitsIn(context) ? () {} : null,
     onFieldSubmitted: FormSides.fitsIn(context) ? (_) => onDone() : null,
     keyboardType: TextInputType.number,
-    style: AppTheme.display(
-      24,
-      weight: FontWeight.w700,
-      color: AppTheme.textPri(context),
-    ),
+    style: AppTheme.display(24, color: AppTheme.textPri(context)),
     decoration: InputDecoration(
       labelText: label,
       floatingLabelBehavior: FloatingLabelBehavior.always,
       hintText: '0',
       hintStyle: AppTheme.display(
         24,
-        weight: FontWeight.w700,
-        color: AppTheme.textMute(context).withValues(alpha: 0.5),
+        color: AppTheme.textMute(context).withValues(alpha: 0.75),
       ),
       suffixText: unit,
       suffixStyle: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),

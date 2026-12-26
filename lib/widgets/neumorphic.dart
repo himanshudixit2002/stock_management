@@ -466,12 +466,12 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
                   style: TextStyle(
                     fontSize: 16,
                     color: AppTheme.textPri(context),
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   decoration: InputDecoration(
                     hintText: widget.hint ?? widget.label,
                     hintStyle: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       color: AppTheme.textTer(context),
                     ),
                     prefixIcon: Icon(
@@ -488,10 +488,6 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
                     focusedBorder: InputBorder.none,
                     errorBorder: InputBorder.none,
                     focusedErrorBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 14,
-                    ),
                   ),
                 ),
               ),
@@ -506,7 +502,7 @@ class _NeumorphicTextFieldState extends State<NeumorphicTextField> {
                     style: TextStyle(
                       color: AppTheme.danger(context),
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),

@@ -133,7 +133,7 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     final lines = _lines.where((l) => l.amount > 0).toList();
     if (lines.isEmpty) {
       showErrorSnackBar(context, 'Write an amount for at least one.');
@@ -297,7 +297,7 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
         'bills of your suppliers, and from lists you sent that have no bill '
         'yet. Expenses come from the expenses you saved.',
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 13,
           height: 1.4,
           color: AppTheme.textSec(context),
         ),
@@ -312,17 +312,13 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
       maxLines: 2,
     );
     final save = ShimmerButton(
-      label: busy
-          ? 'Saving…'
-          : _isEditing
-          ? 'Save changes'
-          : 'Save budget',
+      label: busy ? 'Saving…' : 'Save',
       onPressed: busy ? null : _save,
     );
 
     return AppScreenScaffold(
       icon: Icons.donut_small_rounded,
-      title: _isEditing ? 'Edit Budget' : 'New Budget',
+      title: _isEditing ? 'Edit budget' : 'New budget',
       actions: [
         if (_isEditing)
           IconButton(
@@ -367,30 +363,25 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
                   ),
                 ],
               )
-            : ResponsiveCenter(
-                maxWidth: 720,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    FormSection(
-                      title: 'For which time',
-                      icon: Icons.event_rounded,
-                      index: 0,
-                      gap: 14,
-                      children: [name, periods, start, active],
-                    ),
-                    FormSection(
-                      title: 'Your plan',
-                      subtitle: 'The app compares it with what really happens',
-                      icon: Icons.savings_rounded,
-                      index: 1,
-                      gap: 14,
-                      children: [...lines, notes],
-                    ),
-                    const SizedBox(height: 4),
-                    save,
-                  ],
-                ),
+            : FormColumn(
+                button: save,
+                children: [
+                  FormSection(
+                    title: 'For which time',
+                    icon: Icons.event_rounded,
+                    index: 0,
+                    gap: 14,
+                    children: [name, periods, start, active],
+                  ),
+                  FormSection(
+                    title: 'Your plan',
+                    subtitle: 'The app compares it with what really happens',
+                    icon: Icons.savings_rounded,
+                    index: 1,
+                    gap: 14,
+                    children: [...lines, notes],
+                  ),
+                ],
               ),
       ),
     );
@@ -441,7 +432,7 @@ class _BudgetEditorScreenState extends State<BudgetEditorScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               Money.withSymbol(symbol, sales - spending),
-              style: AppTheme.display(30, color: AppTheme.textPri(context)),
+              style: AppTheme.display(28, color: AppTheme.textPri(context)),
             ),
           ),
           Divider(height: 23, color: AppTheme.dividerC(context)),

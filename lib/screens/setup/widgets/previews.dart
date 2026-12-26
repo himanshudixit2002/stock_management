@@ -69,7 +69,7 @@ class WhereLine extends StatelessWidget {
               Text(
                 lead,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -87,11 +87,11 @@ class WhereLine extends StatelessWidget {
                     Text(
                       step,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.4,
                         fontWeight: i == where.path.length - 1
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                         color: AppTheme.textPri(context),
                       ),
                     ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../services/workspace_setup_applier.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/brand/nova_says.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../products/widgets/add_products_ways.dart';
@@ -54,7 +55,11 @@ class SetupBuildingStep extends StatelessWidget {
             style: TextStyle(color: AppTheme.textSec(context), height: 1.4),
           ),
           const SizedBox(height: AppTheme.spacingLG),
-          ElevatedButton(onPressed: onRetry, child: const Text('Try again')),
+          ShimmerButton(
+            label: 'Try again',
+            fullWidth: false,
+            onPressed: onRetry,
+          ),
           TextButton(
             onPressed: onContinue,
             child: const Text('Continue without it'),
@@ -88,17 +93,17 @@ class _StepLine extends StatelessWidget {
               ),
               SetupStepState.done => Icon(
                 Icons.check_circle_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.success(context),
               ),
               SetupStepState.failed => Icon(
                 Icons.error_outline_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.danger(context),
               ),
               SetupStepState.waiting => Icon(
                 Icons.radio_button_unchecked_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.iconMute(context),
               ),
             },
@@ -176,7 +181,7 @@ class SetupDoneStep extends StatelessWidget {
               ? 'Your Home has what you need now, and nothing more.'
               : 'Home now shows only what you use. The rest is in "All features".',
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             color: AppTheme.textSec(context),
             height: 1.4,
           ),
@@ -188,14 +193,11 @@ class SetupDoneStep extends StatelessWidget {
             text:
                 '$questionsLeft short questions about your bills and stock, '
                 'with pictures. Stop any time and go on later.',
-            action: ElevatedButton(
+            action: ShimmerButton(
               key: const Key('setup-go-on'),
+              label: 'Yes, go on',
+              fullWidth: false,
               onPressed: onGoOn,
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 46),
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-              ),
-              child: const Text('Yes, go on'),
             ),
           ),
         ],
@@ -205,11 +207,7 @@ class SetupDoneStep extends StatelessWidget {
             productCount == 0
                 ? 'Or fill the shelves first'
                 : 'Or add the rest of your products',
-            style: AppTheme.display(
-              18,
-              weight: FontWeight.w700,
-              color: AppTheme.textPri(context),
-            ),
+            style: AppTheme.display(17, color: AppTheme.textPri(context)),
           ),
           const SizedBox(height: AppTheme.spacingSM),
           AddProductsWays(

@@ -134,13 +134,13 @@ class ShopBoard extends StatelessWidget {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: AppTheme.marigold,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
           ),
           child: Container(
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
               border: Border.all(color: AppTheme.cream, width: 2.5),
             ),
             child: FittedBox(
@@ -148,7 +148,7 @@ class ShopBoard extends StatelessWidget {
                 named ? name.trim() : 'SmartShelfKart',
                 maxLines: 1,
                 textScaler: TextScaler.noScaling,
-                style: AppTheme.display(32, color: AppTheme.toyInk),
+                style: AppTheme.display(28, color: AppTheme.toyInk),
               ),
             ),
           ),

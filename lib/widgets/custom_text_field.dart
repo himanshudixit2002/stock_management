@@ -221,9 +221,9 @@ class _CustomTextFieldState extends State<CustomTextField> {
         ? Icon(
             Icons.check_circle_rounded,
             color: AppTheme.success(context),
-            size: 22,
+            size: 24,
           )
-        : Icon(Icons.cancel_rounded, color: AppTheme.danger(context), size: 22);
+        : Icon(Icons.cancel_rounded, color: AppTheme.danger(context), size: 24);
     return AnimatedSwitcher(
       duration: reduceMotion(context)
           ? Duration.zero

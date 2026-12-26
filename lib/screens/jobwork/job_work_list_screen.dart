@@ -91,7 +91,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.createJobWork),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New job'),
+              label: const Text('New job work'),
             )
           : null,
       isEmpty: provider.orders.isEmpty && !provider.isLoading,
@@ -111,7 +111,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
                   'Send material to someone outside, like a tailor or a polish '
                   'shop. It still shows as yours, "With a worker", until it comes '
                   'back.',
-              buttonText: canManage ? 'New job' : null,
+              buttonText: canManage ? 'New job work' : null,
               onButtonPressed: canManage
                   ? () => context.pushAppRoute(AppRoutes.createJobWork)
                   : null,
@@ -133,7 +133,12 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
                         onDismiss: provider.clearError,
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        4,
+                      ),
                       // As high as each other, also when one name takes two lines.
                       child: IntrinsicHeight(
                         child: Row(
@@ -168,8 +173,8 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
                     ),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: Responsive.horizontalPadding(context),
                         vertical: 6,
                       ),
                       child: Row(spacing: 8, children: _chips()),
@@ -178,7 +183,12 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
                       child: orders.isEmpty
                           ? _noneHere
                           : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                              padding: EdgeInsets.fromLTRB(
+                                Responsive.horizontalPadding(context),
+                                4,
+                                Responsive.horizontalPadding(context),
+                                96,
+                              ),
                               itemCount: orders.length,
                               itemBuilder: (context, i) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
@@ -262,6 +272,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
               : Records<JobWorkOrderModel>(
                   records: found,
                   idOf: (o) => o.id,
+                  opensFirst: true,
                   onOpen: _open,
                   top: 4,
                   head: DeskSums([
@@ -295,7 +306,7 @@ class _JobWorkListScreenState extends State<JobWorkListScreen> {
           product.isEmpty ? 'Job work' : product,
           picture: ProductAvatar(
             look: ProductLook.named(product.isEmpty ? 'Job work' : product),
-            size: 36,
+            size: 40,
           ),
           line: [
             if (!Records.roomFor(context, 980)) o.referenceNumber,

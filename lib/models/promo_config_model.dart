@@ -17,11 +17,9 @@ import 'company_plan_model.dart';
 class PromoConfig {
   const PromoConfig({
     this.enabled = false,
-    this.headline = 'Offer for the first members',
-    this.subtext =
-        'The first 1000 businesses get the full MAX plan free. Every '
-        'feature, no limits.',
-    this.fullHeadline = 'All the first 1000 places are taken',
+    this.headline = 'The first 1,000 shops get everything, free',
+    this.subtext = 'That is the full MAX plan: every feature, no limits.',
+    this.fullHeadline = 'All the first 1,000 places are taken',
     this.fullSubtext =
         'You still get the full MAX plan if you sign up now, while it lasts.',
     this.capCount = 1000,
@@ -62,15 +60,35 @@ class PromoConfig {
   String get activeHeadline => isFull ? fullHeadline : headline;
   String get activeSubtext => isFull ? fullSubtext : subtext;
 
+  /// What this app filled in by itself in earlier versions. An offer that was
+  /// switched on then still has these words, with "workspaces" and "cohort" in them,
+  /// and nobody wrote them. `seo/plans.mjs` has the same list for the website.
+  static const _once = {
+    'Founding member offer',
+    'The first 1000 workspaces get the full MAX plan — every feature, no '
+        'limits — free.',
+    'The founding cohort is full',
+    'Signing up still gets you the full MAX plan while it lasts.',
+    'Offer for the first members',
+    'The first 1000 businesses get the full MAX plan free. Every feature, no '
+        'limits.',
+    'All the first 1000 places are taken',
+  };
+
+  static String _words(Object? kept, String now) {
+    final words = safeString(kept, now);
+    return _once.contains(words) ? now : words;
+  }
+
   factory PromoConfig.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const PromoConfig();
     const fallback = PromoConfig();
     return PromoConfig(
       enabled: map['enabled'] == true,
-      headline: safeString(map['headline'], fallback.headline),
-      subtext: safeString(map['subtext'], fallback.subtext),
-      fullHeadline: safeString(map['fullHeadline'], fallback.fullHeadline),
-      fullSubtext: safeString(map['fullSubtext'], fallback.fullSubtext),
+      headline: _words(map['headline'], fallback.headline),
+      subtext: _words(map['subtext'], fallback.subtext),
+      fullHeadline: _words(map['fullHeadline'], fallback.fullHeadline),
+      fullSubtext: _words(map['fullSubtext'], fallback.fullSubtext),
       capCount: _asInt(map['capCount']) ?? fallback.capCount,
       claimedCount: _asInt(map['claimedCount']) ?? 0,
       grantPlanId: safeString(map['grantPlanId'], PlanCatalog.maxId),

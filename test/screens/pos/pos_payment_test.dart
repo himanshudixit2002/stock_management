@@ -23,6 +23,32 @@ void main() {
     expect(p.tenders.single.received, 0);
   });
 
+  test('a part of it now, in any way, and the rest later', () {
+    PosPaymentPlan part(PosPayMode mode, double given) =>
+        PosPaymentPlan(total: 398.67, mode: mode, given: given);
+    for (final mode in PosPayMode.single) {
+      final p = part(mode, 100);
+      expect(p.tenders.single.method, mode.method);
+      expect(p.tenders.single.amount, 100);
+      expect(p.change, 0, reason: 'nothing to give back');
+      expect(p.due, 298.67);
+      expect(p.cash, mode == PosPayMode.cash ? 100 : 0);
+      expect(p.problem(hasCustomer: true, money: money), isNull);
+      expect(
+        p.problem(hasCustomer: false, money: money),
+        contains('Rs 298.67 is still to pay'),
+      );
+    }
+    expect(
+      part(PosPayMode.upi, 0).problem(hasCustomer: true, money: money),
+      'Write how much they give now.',
+    );
+    expect(
+      part(PosPayMode.cash, 500).problem(hasCustomer: true, money: money),
+      'That is Rs 101.33 more than the bill.',
+    );
+  });
+
   test('money of theirs that lies here pays first', () {
     PosPaymentPlan held(
       double held,

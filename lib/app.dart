@@ -75,13 +75,19 @@ import 'screens/company/company_switcher_screen.dart'
     deferred as company_switch;
 import 'config/dev_emulators.dart';
 import 'config/firebase_app_options.dart';
+import 'config/shop_localizations.dart';
+import 'services/day_end.dart';
+import 'services/evening_call.dart';
 import 'services/app_visit.dart';
 import 'services/feature_usage.dart';
 import 'services/firestore_config.dart';
 import 'services/local_notification_service.dart';
+import 'services/today_widget.dart';
+import 'utils/hidden_amounts.dart';
 import 'utils/notification_routing.dart';
 import 'utils/parcel_words.dart';
 import 'utils/html_splash.dart';
+import 'utils/shop_bills.dart';
 import 'utils/web_device.dart';
 import 'widgets/brand/toy_elephant.dart';
 import 'widgets/branded_splash.dart';
@@ -234,6 +240,7 @@ class StockManagementApp extends StatelessWidget {
             DeskNav.instance.observer,
           ],
           title: 'SmartShelfKart',
+          localizationsDelegates: const [ShopLocalizations.delegate],
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: themeProvider.themeMode,
@@ -370,8 +377,83 @@ class _AuthWrapperState extends State<AuthWrapper>
   void _setUpAlerts() {
     final notifications = context.read<NotificationProvider>();
     notifications.onNewAlerts = LocalNotificationService.instance.showAlerts;
-    LocalNotificationService.instance.initialize(onSelect: _openFromTray);
+    LocalNotificationService.instance.initialize(onSelect: _openFromOutside);
+    _endEveningWatch = EveningCall.instance.watch(
+      Listenable.merge([
+        context.read<BillingProvider>(),
+        // Bills made without internet wait on this phone, and are sold all the same.
+        context.read<PosSyncProvider>(),
+        context.read<ShopDayProvider>(),
+        context.read<AuthProvider>(),
+        HiddenAmounts.instance,
+      ]),
+      _eveningFacts,
+    );
+    _endWidgetWatch = TodayWidget.instance.watch(
+      Listenable.merge([
+        context.read<BillingProvider>(),
+        context.read<PosSyncProvider>(),
+        context.read<AuthProvider>(),
+      ]),
+      _widgetFacts,
+      onNewBill: () => _openFromOutside('new_bill|'),
+    );
   }
+
+  VoidCallback? _endEveningWatch;
+  VoidCallback? _endWidgetWatch;
+
+  TodayFacts? _widgetFacts() {
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null ||
+        !context.read<BillingProvider>().hasLoaded ||
+        !FeatureVisibility.read(context).allowsId('invoices')) {
+      return null;
+    }
+    return TodayFacts(
+      bills: readShopBills(context),
+      symbol: Money.symbolOf(context, listen: false),
+      by: user.hasPermission(AppPermissions.viewReports) ? null : user.uid,
+    );
+  }
+
+  /// Opens what somebody tapped outside the app: a message, or the button of the
+  /// widget. The app may only just be starting, or ask who it is first, so this waits
+  /// for half a minute until somebody stands in the shop.
+  void _openFromOutside(String payload, [int tries = 60]) {
+    if (!mounted) return;
+    final isIn =
+        _initialized &&
+        DeskNav.instance.inShop &&
+        context.read<AuthProvider>().currentUser != null &&
+        // Where a new bill is made is known when the shop has loaded. Some people
+        // never load any bills.
+        (payload != 'new_bill|' ||
+            context.read<BillingProvider>().hasLoaded ||
+            tries < 45);
+    if (isIn) return _openFromTray(payload);
+    if (tries > 0) {
+      Timer(
+        const Duration(milliseconds: 500),
+        () => _openFromOutside(payload, tries - 1),
+      );
+    }
+  }
+
+  EveningFacts _eveningFacts() => EveningFacts(
+    bills: readShopBills(context),
+    isClosed:
+        context
+            .read<ShopDayProvider>()
+            .closingOf(dayToClose(DateTime.now()))
+            ?.isClosed ??
+        false,
+    symbol: Money.symbolOf(context, listen: false),
+    mayClose:
+        context.read<AuthProvider>().currentUser != null &&
+        FeatureVisibility.read(context).allowsId('closeDay'),
+    hidesAmounts: HiddenAmounts.instance.value,
+  );
 
   void _openFromTray(String payload) {
     final (entityType, entityId) = NotificationRouting.decodePayload(payload);
@@ -455,7 +537,7 @@ class _AuthWrapperState extends State<AuthWrapper>
   /// JavaScriptCore instead says "undefined is not an object (evaluating
   /// 'firebase_core.getApps')" and SpiderMonkey says "firebase_core is
   /// undefined", so on Safari and Firefox the guard misses and the error is
-  /// rethrown, straight into the "Connection Error" screen. Every V8 browser —
+  /// rethrown, straight into the "No connection" screen. Every V8 browser —
   /// Chrome, Edge, Brave, Opera — matched the string and booted fine, which is
   /// exactly why this looked like a network problem on one browser only.
   ///
@@ -537,6 +619,8 @@ class _AuthWrapperState extends State<AuthWrapper>
 
   @override
   void dispose() {
+    _endEveningWatch?.call();
+    _endWidgetWatch?.call();
     _firstScanTimer?.cancel();
     _backgroundProvidersTimer?.cancel();
     if (!kIsWeb) WidgetsBinding.instance.removeObserver(this);
@@ -1019,7 +1103,7 @@ class _AuthWrapperState extends State<AuthWrapper>
 
     if (_initError != null) {
       return _ProviderInitErrorScreen(
-        title: 'Connection Error',
+        title: 'No connection',
         message: 'Could not connect.\nCheck your internet and try again.',
         // The reason was captured and then thrown away, which made every
         // report of this screen unactionable — "connection error" reads the
@@ -1356,7 +1440,7 @@ class _ProviderInitErrorScreen extends StatelessWidget {
   const _ProviderInitErrorScreen({
     required this.message,
     required this.onRetry,
-    this.title = 'Could Not Load Data',
+    this.title = 'Could not load this',
     this.details,
   });
 
@@ -1378,8 +1462,8 @@ class _ProviderInitErrorScreen extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),

@@ -1225,7 +1225,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
@@ -1436,7 +1436,7 @@ class _VoiceErrorBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.mic_off_rounded, size: 17, color: warning),
+            Icon(Icons.mic_off_rounded, size: 18, color: warning),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

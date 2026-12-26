@@ -122,7 +122,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           header: true,
           child: Text(
             'No new shops now',
-            style: AppTheme.display(30, color: AppTheme.textPri(context)),
+            style: AppTheme.display(28, color: AppTheme.textPri(context)),
           ),
         ),
         const SizedBox(height: 6),
@@ -132,7 +132,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               : 'We take no new shops at the moment. Write to us, and we tell '
                     'you when it goes on.',
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             height: 1.45,
             color: AppTheme.textSec(context),
           ),
@@ -188,7 +188,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 header: true,
                 child: Text(
                   'Open your shop',
-                  style: AppTheme.display(30, color: AppTheme.textPri(context)),
+                  style: AppTheme.display(28, color: AppTheme.textPri(context)),
                 ),
               ),
               if (!short) ...[
@@ -196,7 +196,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Text(
                   'An email and a password. That is all it takes.',
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     color: AppTheme.textSec(context),
                   ),
                 ),

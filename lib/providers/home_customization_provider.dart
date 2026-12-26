@@ -7,6 +7,7 @@ import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
 import '../config/home_actions.dart';
 import '../services/feature_usage.dart';
+import '../services/last_opened.dart';
 
 /// The blocks Home is built from, in display order.
 enum HomeSection {
@@ -116,6 +117,7 @@ class HomeCustomizationProvider extends ChangeNotifier {
     notifyListeners();
 
     await FeatureUsage.instance.load(companyId);
+    await LastOpened.instance.load(companyId);
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(_prefsKey(companyId));
     if (saved != null) {
@@ -185,6 +187,7 @@ class HomeCustomizationProvider extends ChangeNotifier {
     _actionsChosen = false;
     _loaded = false;
     unawaited(FeatureUsage.instance.load(''));
+    unawaited(LastOpened.instance.load(''));
     notifyListeners();
   }
 

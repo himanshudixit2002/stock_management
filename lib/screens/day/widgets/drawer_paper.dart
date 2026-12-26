@@ -56,20 +56,24 @@ class DrawerPaper extends StatelessWidget {
     final gap = counted == null || shouldBe == null
         ? null
         : ((counted! - shouldBe!) * 100).roundToDouble() / 100;
+    // Room for the arrows at the end, only where one of the lines has one. The
+    // sum of the drawer and what is short end where the amounts do.
+    final opens = onLine != null && lines.any((line) => line.moves.isNotEmpty);
     return TornPaper(
-      padding: const EdgeInsets.fromLTRB(18, 14, 12, 26),
+      padding: EdgeInsets.fromLTRB(18, 14, opens ? 12 : 18, 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (start case final start?)
-            _PaperRow(startLabel, Money.short(symbol, start)),
+            _PaperRow(startLabel, Money.short(symbol, start), arrows: opens),
           for (final line in lines)
             _PaperRow(
               line.label,
-              '${line.amount < 0 ? '−' : '+'} '
+              '${line.amount < 0 ? '−' : '+'}'
               '${Money.short(symbol, line.amount.abs())}',
               count: line.count,
               out: line.amount < 0,
+              arrows: opens,
               onTap: onLine == null || line.moves.isEmpty
                   ? null
                   : () => onLine!(line),
@@ -79,20 +83,28 @@ class DrawerPaper extends StatelessWidget {
               'There should be',
               Money.short(symbol, shouldBe),
               sum: true,
+              arrows: opens,
             ),
           if (counted case final counted?)
-            _PaperRow('You counted', Money.short(symbol, counted), sum: true),
+            _PaperRow(
+              'You counted',
+              Money.short(symbol, counted),
+              sum: true,
+              arrows: opens,
+            ),
           if (gap != null) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: isRight(gap)
-                  ? const RightStamp()
-                  : Text(
-                      gapWords(symbol, gap),
-                      textAlign: TextAlign.right,
-                      style: AppTheme.display(22, color: SlipPaint.apart),
-                    ),
+            Padding(
+              padding: EdgeInsets.only(top: 12, right: opens ? 28 : 0),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: isRight(gap)
+                    ? const RightStamp()
+                    : Text(
+                        gapWords(symbol, gap),
+                        textAlign: TextAlign.right,
+                        style: AppTheme.display(20, color: SlipPaint.apart),
+                      ),
+              ),
             ),
           ],
         ],
@@ -109,12 +121,14 @@ class TornPaper extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: const TextStyle(color: SlipPaint.ink),
-    child: ClipPath(
-      clipper: const _TornEdge(),
-      child: Material(
-        color: SlipPaint.paper,
+  Widget build(BuildContext context) => ClipPath(
+    clipper: const _TornEdge(),
+    child: Material(
+      color: SlipPaint.paper,
+      // Inside of the paper: a Material begins with the letters of the theme, and
+      // at night those are pale.
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: SlipPaint.ink),
         child: Padding(padding: padding, child: child),
       ),
     ),
@@ -132,6 +146,7 @@ class _PaperRow extends StatelessWidget {
     this.count = 0,
     this.out = false,
     this.sum = false,
+    this.arrows = false,
     this.onTap,
   });
 
@@ -142,13 +157,16 @@ class _PaperRow extends StatelessWidget {
   final int count;
   final bool out;
   final bool sum;
+
+  /// Whether this paper has lines that can be opened.
+  final bool arrows;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final row = Container(
       constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.fromLTRB(0, 8, 6, 7),
+      padding: EdgeInsets.fromLTRB(0, 8, arrows ? 6 : 0, 7),
       decoration: BoxDecoration(
         border: Border(
           top: sum
@@ -170,7 +188,7 @@ class _PaperRow extends StatelessWidget {
                     TextSpan(
                       text: '  $count times',
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w400,
                         color: SlipPaint.quiet,
                       ),
@@ -178,9 +196,9 @@ class _PaperRow extends StatelessWidget {
                 ],
               ),
               style: TextStyle(
-                fontSize: sum ? 15 : 14.5,
+                fontSize: sum ? 15 : 15,
                 height: 1.3,
-                fontWeight: sum ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: sum ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
           ),
@@ -196,24 +214,24 @@ class _PaperRow extends StatelessWidget {
                 amount,
                 maxLines: 1,
                 style: AppTheme.display(
-                  sum ? 19 : 16.5,
-                  weight: sum ? FontWeight.w800 : FontWeight.w700,
+                  sum ? 20 : 17,
                   height: 1.2,
                   color: sum || out ? SlipPaint.ink : SlipPaint.pen,
                 ),
               ),
             ),
           ),
-          SizedBox(
-            width: 22,
-            child: onTap == null
-                ? null
-                : const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: SlipPaint.quiet,
-                  ),
-          ),
+          if (arrows)
+            SizedBox(
+              width: 22,
+              child: onTap == null
+                  ? null
+                  : const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: SlipPaint.quiet,
+                    ),
+            ),
         ],
       ),
     );
@@ -244,11 +262,11 @@ class RightStamp extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
         decoration: BoxDecoration(
           border: Border.all(color: SlipPaint.right, width: 2.6),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         ),
         child: Text(
           label,
-          style: AppTheme.display(22, color: SlipPaint.right, height: 1.25),
+          style: AppTheme.display(20, color: SlipPaint.right, height: 1.25),
         ),
       ),
     ),
@@ -262,7 +280,7 @@ class _TornEdge extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     const tooth = 9.0, deep = 5.0;
-    const round = Radius.circular(10);
+    const round = Radius.circular(AppTheme.radiusSM);
     final teeth = math.max(1, (size.width / tooth).round());
     final step = size.width / teeth;
     final path = Path()

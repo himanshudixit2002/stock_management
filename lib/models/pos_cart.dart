@@ -429,7 +429,7 @@ class PosTender {
     this.reference = '',
   });
 
-  /// `cash`, `upi`, `card` or `bank`.
+  /// `cash`, `upi`, `card`, `bank` or `cheque`.
   final String method;
 
   /// What counts towards the bill.

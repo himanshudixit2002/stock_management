@@ -84,7 +84,9 @@ class NovaStage extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: AppTheme.bg(context),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(27)),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
+          ),
         ),
         child: SafeArea(
           top: false,

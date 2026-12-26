@@ -1,5 +1,6 @@
 import '../models/expense_model.dart';
 import '../models/invoice_model.dart';
+import '../utils/bill_words.dart';
 import '../utils/currency.dart';
 import '../utils/date_formats.dart';
 import 'cash_drawer.dart';
@@ -171,7 +172,7 @@ List<GapReason> gapReasons({
         b,
   ]..sort((a, b) => b.invoiceDate.compareTo(a.invoiceDate));
   for (final b in open.take(2)) {
-    final who = b.partyName.trim();
+    final who = isWalkIn(b) ? '' : b.partyName.trim();
     out.add(
       tooMuch
           ? GapReason(

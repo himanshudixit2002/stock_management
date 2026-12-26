@@ -172,10 +172,10 @@ class _NewBillPhoneState extends State<NewBillPhone> {
       listenable: form,
       builder: (context, _) => PosPanel(
         title: 'More about this bill',
-        footer: FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        footer: ShimmerButton(
+          label: 'Done',
+          fullWidth: false,
           onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
         ),
         child: BillMore(form: form, settings: page.settings),
       ),
@@ -388,7 +388,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
                         child: Text(
                           'Nothing on it yet.',
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             color: KhataPaint.quiet,
                           ),
                         ),
@@ -415,7 +415,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                       ),
                       onPressed: _askPlace,
-                      icon: const Icon(Icons.place_rounded, size: 19),
+                      icon: const Icon(Icons.place_rounded, size: 20),
                       label: Text('Goods leave from ${form.place}'),
                     ),
                   ),
@@ -579,7 +579,7 @@ class _NewBillPhoneState extends State<NewBillPhone> {
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             hintText: form.lines.isEmpty
-                ? 'What do they take? Type its name'
+                ? 'What do they take?'
                 : 'Something else? Type its name',
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: _words.text.isEmpty
@@ -619,13 +619,11 @@ class _NewBillPhoneState extends State<NewBillPhone> {
               : _isPlainPaper
               ? form.saveWords(page.money)
               : '${page.money(form.total)}, is it paid?',
-          height: 50,
           onPressed: page.saving ? null : _ask,
         )
       : ShimmerButton(
           key: const Key('bill-next'),
           label: page.saving ? 'One moment' : 'Leave it for the owner',
-          height: 50,
           onPressed: page.saving ? null : page.finishLater,
         );
 
@@ -668,14 +666,14 @@ class _NewBillPhoneState extends State<NewBillPhone> {
                                     form.total,
                                   ),
                                   style: AppTheme.display(
-                                    26,
+                                    28,
                                     color: AppTheme.textPri(context),
                                   ),
                                 ),
                                 TextSpan(
                                   text: '  Is it paid?',
                                   style: AppTheme.display(
-                                    18,
+                                    17,
                                     color: AppTheme.textSec(context),
                                   ),
                                 ),
@@ -756,7 +754,7 @@ class _OtherRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
       child: Row(
         children: [
-          ProductAvatar(look: ProductLook.named(name), size: 42),
+          ProductAvatar(look: ProductLook.named(name), size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -862,7 +860,7 @@ List<Widget> billSums(
   final tax = settings.taxLabel.isEmpty ? 'Tax' : settings.taxLabel;
   return [
     if (bill.totalDiscount > 0)
-      LeafSum(label: 'Off', amount: '- ${money(bill.totalDiscount)}'),
+      LeafSum(label: 'Off', amount: '−${money(bill.totalDiscount)}'),
     if (bill.taxEnabled && bill.totalTax > 0)
       LeafSum(
         label: bill.taxInclusive ? '$tax in it' : tax,
@@ -871,8 +869,7 @@ List<Widget> billSums(
     if (bill.roundOff.abs() >= 0.005)
       LeafSum(
         label: 'To the full rupee',
-        amount:
-            '${bill.roundOff > 0 ? '+' : '-'} ${money(bill.roundOff.abs())}',
+        amount: '${bill.roundOff > 0 ? '+' : '−'}${money(bill.roundOff.abs())}',
       ),
     LeafSum(label: 'Total', amount: money(bill.grandTotal), strong: true),
   ];

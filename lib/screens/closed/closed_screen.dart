@@ -73,7 +73,7 @@ class _ClosedScreenState extends State<ClosedScreen> {
                     widget.title,
                     textAlign: TextAlign.center,
                     style: AppTheme.display(
-                      26,
+                      28,
                       color: AppTheme.textPri(context),
                     ),
                   ),

@@ -109,9 +109,9 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
                   builder: (_, value, _) => Text(
                     '${value.round()}',
                     style: TextStyle(
-                      fontSize: 54,
+                      fontSize: 44,
                       height: 1.05,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: AppTheme.tabular,
                       color: AppTheme.primaryText(context),
                     ),
@@ -132,7 +132,7 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
         const SizedBox(height: 14),
         if (reading) ...[
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppTheme.radiusXS),
             child: LinearProgressIndicator(
               value: scan.progress == 0 ? null : scan.progress,
               minHeight: 7,
@@ -179,8 +179,8 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
               child: Text(
                 w.check(scan.waiting.length),
                 style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -204,7 +204,7 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
                 flex: 4,
                 child: GlassPanel(
                   useContentVariant: true,
-                  borderRadius: AppTheme.radiusXL,
+                  borderRadius: AppTheme.radiusLG,
                   padding: const EdgeInsets.all(24),
                   child: news,
                 ),
@@ -238,7 +238,7 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
               duration: const Duration(milliseconds: 160),
               width: 62,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                 border: Border.all(
                   color: photo.id == shown
                       ? AppTheme.primary(context)
@@ -312,7 +312,7 @@ class _ScanReadingStepState extends State<ScanReadingStep> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.primaryText(context),
               ),
@@ -347,7 +347,7 @@ class _Problem extends StatelessWidget {
             text,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 15.5,
+              fontSize: 15,
               height: 1.4,
               color: AppTheme.textPri(context),
             ),

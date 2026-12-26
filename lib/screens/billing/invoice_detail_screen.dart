@@ -96,15 +96,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         ),
         body: _parts(context, bill, billing, settings, actions, next, made),
         bottomNavigationBar: next != null && !FormSides.fitsIn(context)
-            ? BottomActionBar(
-                // As wide as the bill above it, not the whole window.
-                maxWidth: Responsive.formMaxWidth(context),
-                minimum: EdgeInsets.symmetric(
-                  horizontal: Responsive.horizontalPadding(context),
-                  vertical: 8,
-                ),
-                child: next,
-              )
+            ? BottomActionBar(child: next)
             : null,
       ),
     );
@@ -360,7 +352,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
         onPressed: remind,
         icon: const Icon(Icons.chat_rounded, size: 18),
-        label: const Text('WhatsApp Reminder'),
+        label: const Text('Remind on WhatsApp'),
       );
     }
     final upi = settings.upiId.trim();
@@ -401,13 +393,13 @@ class InvoiceDetailScreen extends StatelessWidget {
                     showSuccessSnackBar(context, 'UPI ID copied');
                   }
                 },
-                icon: const Icon(Icons.copy_rounded, size: 16),
+                icon: const Icon(Icons.copy_rounded, size: 18),
                 label: const Text('Copy UPI ID'),
               ),
               TextButton.icon(
                 onPressed: remind,
-                icon: const Icon(Icons.chat_rounded, size: 16),
-                label: const Text('WhatsApp Reminder'),
+                icon: const Icon(Icons.chat_rounded, size: 18),
+                label: const Text('Remind on WhatsApp'),
               ),
             ],
           ),

@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/product_provider.dart';
-import '../providers/stock_provider.dart';
 import '../providers/billing_settings_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/connectivity_provider.dart';
@@ -197,7 +196,7 @@ class HomeScreenState extends State<HomeScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => SlideUpSheet(
-        title: 'Quick Actions',
+        title: 'Quick actions',
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(
@@ -213,7 +212,7 @@ class HomeScreenState extends State<HomeScreen>
                       FeatureMap.categoryMeta[entry.key]?.title ?? '',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         letterSpacing: 0.3,
                         color: AppTheme.textTer(ctx),
                       ),
@@ -307,28 +306,28 @@ class HomeScreenState extends State<HomeScreen>
           child: Row(
             children: [
               if (!hasMenu)
-                _buildNavigationRail(context, tabs, safeIndex, quickActions),
+                _buildNavigationRail(
+                  context,
+                  tabs,
+                  safeIndex,
+                  quickActions,
+                  asksNova: aiAvailable,
+                ),
               Expanded(
                 key: const ValueKey('tabs'),
-                child: FloatingNavExtras(
-                  askAiVisible: aiAvailable && !hasMenu,
-                  child: _tabTransition(
-                    IndexedStack(
-                      index: safeIndex,
-                      children: [
-                        for (final (i, body) in _buildTabBodies(tabs).indexed)
-                          TickerMode(enabled: i == safeIndex, child: body),
-                      ],
-                    ),
+                child: _tabTransition(
+                  IndexedStack(
+                    index: safeIndex,
+                    children: [
+                      for (final (i, body) in _buildTabBodies(tabs).indexed)
+                        TickerMode(enabled: i == safeIndex, child: body),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
         ),
-        floatingActionButton: aiAvailable && !hasMenu
-            ? _buildAskAIFab(context, isWide: true)
-            : null,
       );
     } else {
       scaffold = Scaffold(
@@ -340,23 +339,43 @@ class HomeScreenState extends State<HomeScreen>
           child: Stack(
             children: [
               Positioned.fill(
-                child: FloatingNavExtras(
-                  askAiVisible: aiAvailable,
-                  child: _tabTransition(
-                    IndexedStack(
-                      index: safeIndex,
-                      children: [
-                        for (final (i, body) in _buildTabBodies(tabs).indexed)
-                          TickerMode(enabled: i == safeIndex, child: body),
-                      ],
-                    ),
+                child: _tabTransition(
+                  IndexedStack(
+                    index: safeIndex,
+                    children: [
+                      for (final (i, body) in _buildTabBodies(tabs).indexed)
+                        TickerMode(enabled: i == safeIndex, child: body),
+                    ],
                   ),
                 ),
               ),
               // It sits at a fixed offset from the bottom of the Scaffold body,
               // and the body shrinks away from the keyboard — so with a field
               // focused it was carried up and left floating on top of it.
-              if (!floatingNavHidden(context))
+              if (!floatingNavHidden(context)) ...[
+                // Words of the page stood half behind the bar. They fade out over
+                // it instead.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: floatingNavTopOffset(context) + 28,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0, .45],
+                          colors: [
+                            AppTheme.bg(context).withValues(alpha: 0),
+                            AppTheme.bg(context),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -365,11 +384,10 @@ class HomeScreenState extends State<HomeScreen>
                     currentIndex: safeIndex,
                     tabs: tabs.map((t) => t.toNavTab()).toList(),
                     onTap: switchToTab,
-                    center: aiAvailable
-                        ? _buildAskAIFab(context, isWide: false)
-                        : null,
+                    center: aiAvailable ? _buildAskAIFab(context) : null,
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -470,55 +488,26 @@ class HomeScreenState extends State<HomeScreen>
     BuildContext context,
     List<_ShellTab> tabs,
     int safeIndex,
-    List<FeatureEntry> quickActions,
-  ) {
+    List<FeatureEntry> quickActions, {
+    required bool asksNova,
+  }) {
     final outOfStock = context.select<ProductProvider, int>(
       (p) => p.outOfStockCount,
     );
     final lowStock = context.select<ProductProvider, int>(
       (p) => p.lowStockCount,
     );
-    final todayTxns = context.select<StockProvider, int>((s) {
-      final now = DateTime.now();
-      return s.allTransactions
-          .where(
-            (t) =>
-                t.date.year == now.year &&
-                t.date.month == now.month &&
-                t.date.day == now.day,
-          )
-          .length;
-    });
-
     Widget railIcon(_ShellTab t, IconData icon) {
-      switch (t.kind) {
-        case FloatingNavTabKind.products:
-          if (outOfStock > 0) {
-            return Badge(
-              label: Text(outOfStock > 99 ? '99+' : '$outOfStock'),
-              backgroundColor: AppTheme.danger(context),
-              child: Icon(icon),
-            );
-          }
-          if (lowStock > 0) {
-            return Badge(
-              label: Text(lowStock > 99 ? '99+' : '$lowStock'),
-              backgroundColor: AppTheme.warning(context),
-              child: Icon(icon),
-            );
-          }
-          return Icon(icon);
-        case FloatingNavTabKind.reports:
-          return Badge(
-            isLabelVisible: todayTxns > 0,
-            backgroundColor: AppTheme.info(context),
-            child: Icon(icon),
-          );
-        case FloatingNavTabKind.home:
-        case FloatingNavTabKind.ai:
-        case FloatingNavTabKind.settings:
-          return Icon(icon);
-      }
+      // The same number as on a phone and in the menu of a computer.
+      final many = outOfStock + lowStock;
+      if (t.kind != FloatingNavTabKind.products || many == 0) return Icon(icon);
+      return Badge(
+        label: Text(many > 99 ? '99+' : '$many'),
+        backgroundColor: outOfStock > 0
+            ? AppTheme.danger(context)
+            : AppTheme.warning(context),
+        child: Icon(icon),
+      );
     }
 
     return Container(
@@ -548,7 +537,7 @@ class HomeScreenState extends State<HomeScreen>
         selectedLabelTextStyle: TextStyle(
           fontFamily: AppTheme.fontFamily,
           color: AppTheme.primary(context),
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           fontSize: 13,
         ),
         unselectedLabelTextStyle: TextStyle(
@@ -583,6 +572,12 @@ class HomeScreenState extends State<HomeScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Here she covers nothing. In the corner of the page she lay over
+              // whatever stood there.
+              if (asksNova) ...[
+                _buildAskAIFab(context),
+                const SizedBox(height: 16),
+              ],
               const NeumorphicThemeToggle(width: 54, height: 30),
               if (quickActions.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -612,9 +607,8 @@ class HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildAskAIFab(BuildContext context, {required bool isWide}) {
+  Widget _buildAskAIFab(BuildContext context) {
     return NovaBotButton(
-      isWide: isWide,
       onTapChat: () => openAskAi(context),
       onHoldVoice: (session) =>
           openNovaVoice(context, startListening: true, holdSession: session),
@@ -648,7 +642,7 @@ class _ShellTab {
   );
 }
 
-/// A compact "Quick Actions" button docked at the bottom of the rail.
+/// A compact "Quick actions" button docked at the bottom of the rail.
 class _RailQuickActionsButton extends StatelessWidget {
   final VoidCallback onTap;
 
@@ -665,7 +659,7 @@ class _RailQuickActionsButton extends StatelessWidget {
             HapticFeedback.mediumImpact();
             onTap();
           },
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -680,7 +674,7 @@ class _RailQuickActionsButton extends StatelessWidget {
                 child: Icon(
                   Icons.add_rounded,
                   color: AppTheme.onPrimary(context),
-                  size: 26,
+                  size: 24,
                 ),
               ),
               const SizedBox(height: 6),

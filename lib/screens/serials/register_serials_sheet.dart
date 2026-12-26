@@ -161,7 +161,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
     if (rejected.isEmpty) {
       showSuccessSnackBar(
         context,
-        accepted == 1 ? '1 unit added.' : '$accepted units added.',
+        accepted == 1 ? '1 piece added.' : '$accepted pieces added.',
       );
     } else {
       // Named rather than counted: the operator needs to know which labels to
@@ -180,6 +180,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
     final busy = context.watch<SerialProvider>().isBusy;
     final count = _parsedNumbers.length;
     final location = DropdownButtonFormField<String>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: locations.contains(_location) ? _location : null,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'Place'),
@@ -205,7 +206,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
         330;
 
     return SlideUpSheet(
-      title: 'Add units',
+      title: 'Add serial numbers',
       subtitle: 'Each one with its own serial number',
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -227,7 +228,7 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
               leading: switch (_product) {
                 final product? => Padding(
                   padding: const EdgeInsets.fromLTRB(12, 7, 10, 7),
-                  child: ProductAvatar.of(product, size: 34),
+                  child: ProductAvatar.of(product, size: 32),
                 ),
                 null => const Icon(Icons.inventory_2_outlined),
               },
@@ -285,9 +286,9 @@ class _RegisterSerialsSheetState extends State<RegisterSerialsSheet> {
               label: busy
                   ? 'Saving...'
                   : switch (count) {
-                      0 => 'Add units',
-                      1 => 'Add 1 unit',
-                      _ => 'Add $count units',
+                      0 => 'Add serial numbers',
+                      1 => 'Add 1 serial number',
+                      _ => 'Add $count serial numbers',
                     },
               onPressed: busy || count == 0 ? null : _submit,
             ),

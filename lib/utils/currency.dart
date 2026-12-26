@@ -71,12 +71,17 @@ class Money {
       withSymbol(symbolOf(context, listen: listen), value, decimals: decimals);
 
   /// For callers that already resolved the symbol, or have no [BuildContext]
-  /// (the PDF/Excel services). A minus sign goes first: `-₹1,234.50`.
+  /// (the PDF/Excel services). A [minus] goes first: `−₹1,234.50`.
   static String withSymbol(String symbol, num value, {int decimals = 2}) {
     final sym = symbolOrFallback(symbol);
     final amount = number(value.abs(), symbol: sym, decimals: decimals);
-    return '${value < 0 ? '-' : ''}$sym$amount';
+    return '${value < 0 ? minus : ''}$sym$amount';
   }
+
+  /// Before an amount that goes out or comes off, with no space after it. The
+  /// real sign and not a hyphen: there were four ways to write it, and a hyphen
+  /// beside ₹ is easily missed.
+  static const String minus = '−';
 
   /// `₹1,25,000` or `₹1,25,000.50`: paise only when there are some.
   static String short(String symbol, num value) => withSymbol(
@@ -102,7 +107,7 @@ class Money {
   }) => compactWithSymbol(symbolOf(context, listen: listen), value);
 
   static String compactWithSymbol(String symbol, num value) =>
-      '${value < 0 ? '-' : ''}${symbolOrFallback(symbol)}'
+      '${value < 0 ? minus : ''}${symbolOrFallback(symbol)}'
       '${compactNumber(value.abs())}';
 
   /// Abbreviated magnitude without a currency symbol (chart axis labels).

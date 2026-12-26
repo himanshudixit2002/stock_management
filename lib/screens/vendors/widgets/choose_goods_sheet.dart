@@ -10,6 +10,7 @@ import '../../../providers/product_provider.dart';
 import '../../../utils/dialogs.dart';
 import '../../../utils/product_search.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/show_sheet.dart';
 
@@ -116,15 +117,9 @@ class _ChooseGoodsState extends State<_ChooseGoods> {
         builder: (_, controller) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SheetHead('What do you buy from ${widget.vendor.name}?'),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-              child: Text(
-                'What do you buy from ${widget.vendor.name}?',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
               child: TextField(
                 decoration: const InputDecoration(
                   hintText: 'Search products',
@@ -170,9 +165,10 @@ class _ChooseGoodsState extends State<_ChooseGoods> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: FilledButton(
+                child: ShimmerButton(
+                  label: 'Save (${_chosen.length})',
+                  fullWidth: false,
                   onPressed: _saving ? null : _save,
-                  child: Text('Save (${_chosen.length})'),
                 ),
               ),
             ),

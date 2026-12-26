@@ -86,7 +86,7 @@ class CountDone extends StatelessWidget {
     final (missing, extra) = _money;
     String money(double sum) => Money.of(context, sum);
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.45,
       color: AppTheme.textSec(context),
     );
@@ -163,7 +163,7 @@ class CountDone extends StatelessWidget {
                     OutlinedButton.icon(
                       style: _small,
                       onPressed: onTakeBack,
-                      icon: const Icon(Icons.undo_rounded, size: 19),
+                      icon: const Icon(Icons.undo_rounded, size: 20),
                       label: const Text('Take it back'),
                     ),
                 ],
@@ -253,7 +253,7 @@ class CountDone extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               height: 1.4,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: color,
             ),
           ),

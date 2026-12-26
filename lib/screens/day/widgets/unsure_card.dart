@@ -43,7 +43,7 @@ class UnsureCard extends StatelessWidget {
           Text(
             'Two counters are open, and no counter is written on these.',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -58,7 +58,7 @@ class UnsureCard extends StatelessWidget {
                 if (!move.isDayOnly) AppDates.time.format(move.at),
               ].join(' · '),
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: 15,
                 height: 1.4,
                 color: AppTheme.textPri(context),
               ),

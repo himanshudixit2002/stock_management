@@ -41,7 +41,6 @@ Future<void> showWhoSells(BuildContext context, {List<ProductModel>? only}) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     constraints: Responsive.sheetConstraints(context),
     builder: (_) => _WhoSells(things: things),
   );
@@ -107,14 +106,14 @@ class _WhoSellsState extends State<_WhoSells> {
           ? 'Who sells ${things.single.name}?'
           : 'Who sells these?',
       searchHint: 'Name of the supplier',
-      addNewLabel: mayAdd ? 'Add a new supplier' : null,
+      addNewLabel: mayAdd ? 'Add a supplier' : null,
       addNewValue: mayAdd ? _addSupplier : null,
       items: [
         for (final supplier in suppliers.activeVendors)
           PickerItem(
             value: supplier.id,
             label: supplier.name,
-            leading: LetterBlock(supplier.name, size: 34),
+            leading: LetterBlock(supplier.name, size: 32),
           ),
       ],
     );
@@ -138,19 +137,9 @@ class _WhoSellsState extends State<_WhoSells> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text(
-            things.length == 1 ? 'Who sells this?' : 'Who sells these?',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-          child: Text(
-            'Then it goes on their list by itself, from now on.',
-            style: TextStyle(color: AppTheme.textSec(context)),
-          ),
+        SheetHead(
+          things.length == 1 ? 'Who sells this?' : 'Who sells these?',
+          below: 'Then it goes on their list by itself, from now on.',
         ),
         Flexible(
           child: ListView(

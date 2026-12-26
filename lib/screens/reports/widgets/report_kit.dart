@@ -11,6 +11,7 @@ import '../../../utils/hidden_amounts.dart';
 import '../../../utils/report_range.dart';
 import '../../../utils/responsive.dart';
 import '../../../utils/shop_clock.dart';
+import '../../../widgets/empty_state_widget.dart';
 import '../../../widgets/form_sides.dart';
 import '../../../widgets/glass_panel.dart';
 import '../../../widgets/page_scaffold.dart';
@@ -39,12 +40,6 @@ class ReportScope extends StatelessWidget {
 String reportMoney(String symbol, num value) => HiddenAmounts.instance.value
     ? '$symbol ${HiddenAmounts.dots}'
     : Money.short(symbol, value.round());
-
-/// `₹1.2L`, for a sum that only says how big it is.
-String compactReportMoney(String symbol, num value) =>
-    HiddenAmounts.instance.value
-    ? '$symbol ${HiddenAmounts.dots}'
-    : Money.compactWithSymbol(symbol, value);
 
 /// The same to the paisa, for a page where figures must add up.
 String exactMoney(String symbol, num value) => HiddenAmounts.instance.value
@@ -176,99 +171,48 @@ class _ReportRangeBarState extends State<ReportRangeBar> {
       builder: (context) {
         final days = ReportDays.instance;
         return LayoutBuilder(
-          builder: (context, box) => SizedBox(
-            height: 48,
-            width: box.maxWidth,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.inHead
-                    ? 0
-                    : math.max(side, (box.maxWidth - widget.maxWidth) / 2),
-                vertical: 4,
-              ),
-              child: Row(
-                spacing: 8,
-                children: [
-                  for (final p in ReportPreset.values)
-                    _RangeChip(
-                      key: _keys[p],
-                      label: p == ReportPreset.custom && p == days.preset
-                          ? days.range.dates
-                          : p.label,
-                      icon: p == ReportPreset.custom
-                          ? Icons.edit_calendar_rounded
-                          : null,
-                      selected: p == days.preset,
-                      onTap: () => _pick(p),
-                    ),
-                ],
+          builder: (context, box) => Material(
+            type: MaterialType.transparency,
+            child: SizedBox(
+              height: 48,
+              width: box.maxWidth,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.inHead
+                      ? 0
+                      : math.max(side, (box.maxWidth - widget.maxWidth) / 2),
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    for (final p in ReportPreset.values)
+                      ChoiceChip(
+                        key: _keys[p],
+                        avatar: p == ReportPreset.custom
+                            ? Icon(
+                                Icons.edit_calendar_rounded,
+                                size: 18,
+                                color: p == days.preset
+                                    ? Theme.of(context).colorScheme.onPrimary
+                                    : AppTheme.textPri(context),
+                              )
+                            : null,
+                        label: Text(
+                          p == ReportPreset.custom && p == days.preset
+                              ? days.range.dates
+                              : p.label,
+                        ),
+                        selected: p == days.preset,
+                        onSelected: (_) => _pick(p),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
         );
       },
-    );
-  }
-}
-
-class _RangeChip extends StatelessWidget {
-  const _RangeChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = selected
-        ? (AppTheme.isDark(context) ? const Color(0xFF07222B) : Colors.white)
-        : AppTheme.textSec(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppTheme.primary(context) : AppTheme.card(context),
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected
-                ? AppTheme.primary(context)
-                : AppTheme.dividerC(context),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 40,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  if (icon != null) Icon(icon, size: 16, color: ink),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: ink,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -295,7 +239,7 @@ class ReportPage extends StatelessWidget {
 
   /// For a page with a [table], or with cards beside each other. Wider, a name
   /// and its figure stand too far apart to be read together.
-  static const double widest = 1376;
+  static const double widest = PageWidths.list - 2 * 32;
 
   /// Whether a page may use [tools], [table] and [side]. Not on a phone, and not
   /// in the narrow half beside a list.
@@ -327,18 +271,25 @@ class ReportPage extends StatelessWidget {
   Widget build(BuildContext context) =>
       Desk.of(context) ? _onDesk(context) : _onPhone(context);
 
-  Widget _onPhone(BuildContext context) => Scaffold(
-    backgroundColor: AppTheme.bg(context),
+  /// A phone and a tablet. There every page is as wide as the others.
+  Widget _onPhone(BuildContext context) => PageScaffold(
     floatingActionButton: floating,
     appBar: AppBar(
-      title: Text(title),
-      actions: [...actions, const SizedBox(width: 4)],
+      backgroundColor: Colors.transparent,
+      // Beside three buttons "Bills and payments" lost its end on a phone.
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(title),
+      ),
+      actions: actions,
       bottom: showDays
           ? PreferredSize(
               preferredSize: const Size.fromHeight(52),
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: ReportRangeBar(maxWidth: maxWidth),
+                // On a tablet the head stands in line with the page already.
+                child: ReportRangeBar(inHead: Responsive.isWide(context)),
               ),
             )
           : null,
@@ -360,7 +311,9 @@ class ReportPage extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(room, top, room, 40),
         child: Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
+            constraints: BoxConstraints(
+              maxWidth: Desk.of(context) ? maxWidth : double.infinity,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: gap,
@@ -534,8 +487,7 @@ class AnswerCard extends StatelessWidget {
           child: Text(
             value,
             style: AppTheme.display(
-              34,
-              weight: FontWeight.w700,
+              44,
               height: 1.25,
               color: color ?? AppTheme.textPri(context),
             ),
@@ -545,7 +497,7 @@ class AnswerCard extends StatelessWidget {
           Text(
             words,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.45,
               fontWeight: wordsColor == null
                   ? FontWeight.w400
@@ -589,7 +541,7 @@ class AnswerLine extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               height: 1.35,
-              fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -600,7 +552,7 @@ class AnswerLine extends StatelessWidget {
           cap: 170,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+            fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
             fontFeatures: AppTheme.tabular,
             color: color ?? AppTheme.textPri(context),
           ),
@@ -711,7 +663,7 @@ class FigureTable extends StatelessWidget {
         row(
           heads,
           TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: AppTheme.textTer(context),
           ),
@@ -721,7 +673,7 @@ class FigureTable extends StatelessWidget {
         if (total case final total?)
           row(
             total,
-            plain.copyWith(fontWeight: FontWeight.w700, color: totalColor),
+            plain.copyWith(fontWeight: FontWeight.w600, color: totalColor),
           ),
       ],
     );
@@ -767,8 +719,8 @@ class ReportCard extends StatelessWidget {
                         child: Text(
                           title!,
                           style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -777,7 +729,7 @@ class ReportCard extends StatelessWidget {
                         Text(
                           hint!,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.4,
                             color: AppTheme.textSec(context),
                           ),
@@ -852,7 +804,7 @@ class ChangeLine extends StatelessWidget {
                   text: flat
                       ? 'About the same '
                       : '$shown ${up ? 'more' : 'less'} ',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: color),
+                  style: TextStyle(fontWeight: FontWeight.w600, color: color),
                 ),
                 TextSpan(
                   text: flat ? than.replaceFirst('than', 'as') : than,
@@ -896,7 +848,7 @@ class FigureTile extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 17, color: color ?? AppTheme.primary(context)),
+            Icon(icon, size: 18, color: color ?? AppTheme.primary(context)),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -924,11 +876,8 @@ class FigureTile extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             value,
-            style: TextStyle(
-              fontFamily: AppTheme.displayFamily,
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              fontFeatures: AppTheme.tabular,
+            style: AppTheme.display(
+              20,
               color: color ?? AppTheme.textPri(context),
             ),
           ),
@@ -939,7 +888,7 @@ class FigureTile extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.35,
               color: AppTheme.textSec(context),
             ),
@@ -1081,8 +1030,8 @@ class _BarStripState extends State<BarStrip> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: touched == null
-                        ? FontWeight.w500
-                        : FontWeight.w700,
+                        ? FontWeight.w400
+                        : FontWeight.w600,
                     color: touched == null
                         ? AppTheme.textSec(context)
                         : AppTheme.textPri(context),
@@ -1091,7 +1040,7 @@ class _BarStripState extends State<BarStrip> {
               ),
               if (at != null && widget.onOpen != null && bars[at].value != 0)
                 InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusXS),
                   onTap: () => widget.onOpen!(at),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1099,7 +1048,7 @@ class _BarStripState extends State<BarStrip> {
                       'Open',
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.primaryText(context),
                       ),
                     ),
@@ -1192,10 +1141,10 @@ class _BarStripState extends State<BarStrip> {
                                         maxLines: 1,
                                         softWrap: false,
                                         style: TextStyle(
-                                          fontSize: 11.5,
+                                          fontSize: 12,
                                           fontWeight: i == at
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
                                           color: i == at
                                               ? AppTheme.textPri(context)
                                               : AppTheme.textTer(context),
@@ -1234,7 +1183,7 @@ class SplitBar extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(AppTheme.radiusXS),
             child: SizedBox(
               height: 14,
               child: Row(
@@ -1273,7 +1222,7 @@ class SplitBar extends StatelessWidget {
                   Text(
                     '${(p.value / total * 100).round()}%',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -1349,7 +1298,6 @@ class HideAmountsButton extends StatelessWidget {
       key: const Key('hide-amounts'),
       tooltip: hidden ? 'Show amounts' : 'Hide amounts',
       iconSize: size,
-      visualDensity: VisualDensity.compact,
       color: AppTheme.textSec(context),
       icon: Icon(
         hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded,
@@ -1382,8 +1330,8 @@ class NothingHere extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 20),
     child: Column(
       children: [
-        Icon(icon, size: 36, color: AppTheme.textTer(context)),
-        const SizedBox(height: 10),
+        EmptyElephant(icon: icon, width: 112),
+        const SizedBox(height: 12),
         Text(
           text,
           textAlign: TextAlign.center,
@@ -1394,8 +1342,8 @@ class NothingHere extends StatelessWidget {
           ),
         ),
         if (actionLabel != null) ...[
-          const SizedBox(height: 10),
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          const SizedBox(height: 14),
+          OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
         ],
       ],
     ),

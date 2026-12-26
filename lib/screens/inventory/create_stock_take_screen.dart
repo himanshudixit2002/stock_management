@@ -26,10 +26,13 @@ import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/name_order.dart';
 import '../../utils/product_look.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/searchable_picker.dart';
+import '../../widgets/form_sides.dart';
 
 class CreateStockTakeScreen extends StatefulWidget {
   const CreateStockTakeScreen({super.key});
@@ -40,7 +43,6 @@ class CreateStockTakeScreen extends StatefulWidget {
 
 class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   /// Three fields and a button: wider than this they are only longer.
-  static const double _deskWidth = 784;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -142,7 +144,7 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
             },
             leading: ProductAvatar(
               look: ProductLook.named(cat.name, category: cat.name),
-              size: 36,
+              size: 40,
             ),
           ),
       ],
@@ -152,7 +154,7 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
   }
 
   Future<void> _create() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     setState(() => _isSaving = true);
 
     final auth = context.read<AuthProvider>();
@@ -264,7 +266,7 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
       child: PageScaffold(
-        maxWidth: _deskWidth,
+        maxWidth: PageWidths.one,
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const AppBarTitleRow(
@@ -274,31 +276,11 @@ class _CreateStockTakeScreenState extends State<CreateStockTakeScreen> {
           ),
         ),
         // Everything is chosen already, so the way on is in view.
-        bottomNavigationBar: desk
-            ? null
-            : SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    Responsive.horizontalPadding(context),
-                    10,
-                    Responsive.horizontalPadding(context),
-                    14,
-                  ),
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: Responsive.formMaxWidth(context),
-                      ),
-                      child: button,
-                    ),
-                  ),
-                ),
-              ),
+        bottomNavigationBar: desk ? null : BottomActionBar(child: button),
         body: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: desk ? _deskWidth : Responsive.formMaxWidth(context),
+              maxWidth: Responsive.formMaxWidth(context),
             ),
             child: Form(
               key: _formKey,
@@ -448,8 +430,7 @@ class _ToCount extends StatelessWidget {
         Text(switch (products.length) {
           0 when loading => 'One moment...',
           0 => 'Nothing to count here',
-          1 => '1 item to count',
-          final n => '$n items to count',
+          final n => '${thingsOf(n)} to count',
         }, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(
@@ -485,7 +466,6 @@ class _ToCount extends StatelessWidget {
                           '+${products.length - shown}',
                           style: AppTheme.display(
                             15,
-                            weight: FontWeight.w700,
                             color: AppTheme.textSec(context),
                           ),
                         ),

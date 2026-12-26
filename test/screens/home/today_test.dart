@@ -225,7 +225,7 @@ void main() {
       expect(find.text('₹1,240'), findsOneWidget);
       expect(find.text('2 bills · ₹40 on credit'), findsOneWidget);
       expect(find.text('You earned ₹210'), findsOneWidget);
-      expect(find.text('Best day of the week so far'), findsOneWidget);
+      expect(find.text('Best day of the week!'), findsOneWidget);
       expect(find.byKey(const Key('today-sell')), findsNothing);
     });
 

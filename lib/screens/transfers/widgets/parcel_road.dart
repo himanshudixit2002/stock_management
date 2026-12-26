@@ -139,7 +139,7 @@ class ParcelRoad extends StatelessWidget {
             tooltip: 'The other way round',
             onPressed: onTurn,
             color: AppTheme.cream,
-            icon: const Icon(Icons.swap_horiz_rounded, size: 26),
+            icon: const Icon(Icons.swap_horiz_rounded, size: 24),
           ),
         Expanded(child: _Address('To', to, onTap: onTo, end: true)),
       ],
@@ -208,7 +208,6 @@ class _Address extends StatelessWidget {
                 textAlign: end ? TextAlign.end : TextAlign.start,
                 style: AppTheme.display(
                   16,
-                  weight: FontWeight.w700,
                   height: 1.15,
                   color: named ? AppTheme.cream : AppTheme.marigold,
                 ),

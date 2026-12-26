@@ -3,4 +3,11 @@
     <!-- Launcher label. Overridden per brand in src/<flavor>/res/values/strings.xml;
          this is the default flavor's (smartshelf) value. -->
     <string name="app_name">SmartShelfKart</string>
+
+    <!-- The widget for the home screen of the phone. -->
+    <string name="today_widget_label">Sold today</string>
+    <string name="today_widget_description">What you sold today, and a button for a new bill</string>
+    <string name="today_widget_title">Sold today</string>
+    <string name="today_widget_open">Open to see</string>
+    <string name="today_widget_new_bill">New bill</string>
 </resources>

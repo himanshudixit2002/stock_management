@@ -1,19 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../config/motion.dart';
 import '../../config/theme.dart';
 import '../../utils/place_names.dart';
 import '../../widgets/brand/toy_elephant.dart';
 import '../../widgets/brand/toy_house.dart';
-
-final _grouped = NumberFormat.decimalPattern('en_IN');
-
-/// "1 piece", "1,414 pieces".
-String piecesSaid(int count) =>
-    count == 1 ? '1 piece' : '${_grouped.format(count)} pieces';
 
 /// The shop's places as painted houses along a road.
 ///
@@ -119,7 +112,7 @@ class _PlacesStreetState extends State<PlacesStreet> {
                       color: AppTheme.isDark(context)
                           ? AppTheme.peacockLit
                           : AppTheme.creamShade,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusXS),
                     ),
                   ),
                 ),
@@ -245,7 +238,7 @@ class _Stop extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.2,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: chosen
                         ? Theme.of(context).colorScheme.onPrimary
                         : AppTheme.textPri(context),
@@ -258,7 +251,7 @@ class _Stop extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: AppTheme.textSec(context),
                   ),
                 ),

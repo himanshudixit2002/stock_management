@@ -207,7 +207,7 @@ class BillActions {
                 PickerItem(
                   value: product.id,
                   label: product.name,
-                  leading: ProductAvatar.of(product, size: 36),
+                  leading: ProductAvatar.of(product, size: 40),
                 ),
             ],
           );
@@ -485,7 +485,9 @@ class BillActions {
       isScrollControlled: true,
       constraints: Responsive.sheetConstraints(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusLG),
+        ),
       ),
       builder: (sheetCtx) => SheetFields(
         controllers: [
@@ -513,7 +515,7 @@ class BillActions {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'E-Invoice & E-Way Bill',
+                  'E-invoice and e-way bill',
                   style: Theme.of(sheetCtx).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 4),
@@ -536,7 +538,9 @@ class BillActions {
                     Expanded(
                       child: TextField(
                         controller: ackNoCtrl,
-                        decoration: const InputDecoration(labelText: 'Ack No'),
+                        decoration: const InputDecoration(
+                          labelText: 'Ack number',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -544,7 +548,7 @@ class BillActions {
                       child: TextField(
                         controller: ackDateCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Ack Date',
+                          labelText: 'Ack date',
                         ),
                       ),
                     ),
@@ -554,7 +558,7 @@ class BillActions {
                 TextField(
                   controller: qrCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Signed QR String',
+                    labelText: 'Signed QR text',
                   ),
                   maxLines: 2,
                 ),
@@ -565,7 +569,7 @@ class BillActions {
                       child: TextField(
                         controller: ewbNoCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'E-Way Bill No',
+                          labelText: 'E-way bill number',
                         ),
                       ),
                     ),
@@ -574,7 +578,7 @@ class BillActions {
                       child: TextField(
                         controller: ewbDateCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'EWB Date',
+                          labelText: 'E-way bill date',
                         ),
                       ),
                     ),
@@ -587,7 +591,7 @@ class BillActions {
                       child: TextField(
                         controller: vehicleCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Vehicle No',
+                          labelText: 'Vehicle number',
                         ),
                       ),
                     ),
@@ -610,7 +614,7 @@ class BillActions {
                       child: TextField(
                         controller: transpNameCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Transporter Name',
+                          labelText: 'Transporter',
                         ),
                       ),
                     ),
@@ -632,13 +636,13 @@ class BillActions {
                   children: [
                     OutlinedButton.icon(
                       onPressed: () => Navigator.pop(sheetCtx, 'einvoice_json'),
-                      icon: const Icon(Icons.download_rounded, size: 16),
+                      icon: const Icon(Icons.download_rounded, size: 18),
                       label: const Text('E-Invoice JSON'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.pop(sheetCtx, 'ewb_json'),
-                      icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                      label: const Text('E-Way Bill JSON'),
+                      icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                      label: const Text('E-way bill JSON'),
                     ),
                   ],
                 ),
@@ -703,7 +707,7 @@ class BillActions {
         utf8.encode(json),
       );
       if (context.mounted) {
-        showSuccessSnackBar(context, 'E-Way Bill JSON exported');
+        showSuccessSnackBar(context, 'E-way bill JSON exported');
       }
     }
   }

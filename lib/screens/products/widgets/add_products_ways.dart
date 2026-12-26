@@ -122,43 +122,16 @@ Future<void> showAddProductsSheet(BuildContext context) async {
   await showSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
     constraints: Responsive.sheetConstraints(context),
-    builder: (sheet) => SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppTheme.spacingMD,
-          // Where a phone has the handle.
-          SheetInMiddle.isHere(sheet) ? AppTheme.spacingLG : 0,
-          AppTheme.spacingMD,
-          AppTheme.spacingLG,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppTheme.spacingLG,
-                0,
-                AppTheme.spacingLG,
-                AppTheme.spacingMD,
-              ),
-              child: Semantics(
-                container: true,
-                header: true,
-                child: Text(
-                  'How do you want to add products?',
-                  style: Theme.of(
-                    sheet,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            AddProductsWays.of(sheet, before: () => Navigator.pop(sheet)),
-          ],
-        ),
+    builder: (sheet) => SheetBody(
+      title: 'How do you want to add products?',
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spacingMD,
+        4,
+        AppTheme.spacingMD,
+        AppTheme.spacingLG,
       ),
+      child: AddProductsWays.of(sheet, before: () => Navigator.pop(sheet)),
     ),
   );
 }

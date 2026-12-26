@@ -202,8 +202,8 @@ void main() {
       ),
       (
         QuotationListScreen(),
-        'New quote',
-        ['Not sent yet', 'Said no', 'Taken', 'Open quotes', 'Said yes'],
+        'New quotation',
+        ['Not sent yet', 'Said no', 'Taken', 'Open quotations', 'Said yes'],
       ),
       (
         ShipmentListScreen(),
@@ -215,7 +215,11 @@ void main() {
         'Send something',
         ['On the way', 'Packed', 'Arrived'],
       ),
-      (LandedCostListScreen(), 'New sheet', ['Charges added', 'Still a draft']),
+      (
+        LandedCostListScreen(),
+        'New freight bill',
+        ['Charges added', 'Still a draft'],
+      ),
     ]) {
       await show(tester, shop, page, width: 1696);
       final create = find.widgetWithText(FloatingActionButton, button);
@@ -454,20 +458,20 @@ void main() {
     for (final (page, words, button) in [
       (
         const CreateSalesOrderScreen(),
-        ['Customer *', 'Notes (optional)', 'Save draft'],
-        'Confirm',
+        ['Customer', 'Notes (optional)', 'Save draft'],
+        'Save',
       ),
       (
         QuotationEditorScreen(quotation: shop.quotes[1]),
         [
           'Customer',
           'Valid until',
-          'Quote number (optional)',
-          'Notes',
-          'Terms shown on the quote',
+          'Quotation number (optional)',
+          'Notes (optional)',
+          'Terms shown on the quotation (optional)',
           'Before tax',
         ],
-        'Save changes',
+        'Save',
       ),
       (
         const CreateReturnScreen(),
@@ -476,7 +480,7 @@ void main() {
           'Order it came from (optional)',
           'Notes (optional)',
         ],
-        'Save return',
+        'Save',
       ),
       (
         const CreateShipmentScreen(salesOrderId: 's1v9sdaaaa'),
@@ -489,9 +493,9 @@ void main() {
           'Carrier (optional)',
           'Tracking number (optional)',
           'Shipment number (optional)',
-          'Notes',
+          'Notes (optional)',
         ],
-        'Create shipment',
+        'Save',
       ),
       (
         SendParcelScreen(parcel: shop.transfers[2]),
@@ -500,7 +504,7 @@ void main() {
           'To',
           'It goes now',
           'It is there already',
-          'Who takes it?',
+          'Who takes it? (optional)',
           'Not in your products now',
         ],
         'Send it to Main Store',
@@ -512,7 +516,7 @@ void main() {
           'How urgent is it?',
           'Needed by',
           'Supplier (optional)',
-          'Reference (optional)',
+          'Your own number (optional)',
           'Department (optional)',
           'Why you need it',
           'Save draft',
@@ -522,11 +526,11 @@ void main() {
       (
         LandedCostEditorScreen(sheet: shop.sheets[0]),
         [
-          'The list it was asked with (optional)',
+          'Which list was it? (optional)',
           'Came on',
           'Add another charge',
-          'Reference',
-          'Notes',
+          'Reference (optional)',
+          'Notes (optional)',
           'Full cost',
           'Save draft',
         ],
@@ -589,8 +593,12 @@ void main() {
   testWidgets('a customer order is written without the mouse', (tester) async {
     final shop = OrdersShop();
     await show(tester, shop, const CreateSalesOrderScreen());
-    // The cursor stands in the customer, and the list is open.
-    expect(find.text('Create new customer'), findsOne);
+    // The cursor stands in the customer. The list lay over a page that nobody had
+    // looked at yet, so it waits for a letter or the arrow down.
+    expect(find.text('Add a customer'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(find.text('Add a customer'), findsOne);
     await type(tester, 'ash');
     expect(find.text(longName), findsNothing);
     await enter(tester);
@@ -615,7 +623,7 @@ void main() {
     // More than there is: the line says so, and it is not saved.
     await type(tester, '700');
     expect(find.textContaining('Only 480'), findsOne);
-    await tap(tester, find.text('Confirm'));
+    await tap(tester, find.text('Save'));
     expect(find.textContaining('Check how many'), findsOne);
   });
 
@@ -664,7 +672,7 @@ void main() {
     await tester.enterText(find.widgetWithText(GoodsField, '6'), '15');
     await tester.pumpAndSettle();
     expect(find.widgetWithText(GoodsField, '15'), findsOne);
-    await tap(tester, find.text('Save changes'));
+    await tap(tester, find.text('Save'));
     final saved = (shop.done.single! as QuotationModel).lines.single;
     expect(
       (saved.quantity, saved.unitPrice, saved.discountPercent),
@@ -719,7 +727,7 @@ void main() {
     expect(find.text('Good, goes back to stock'), findsOne);
     await tap(tester, find.text('Damaged').last);
     expect(tester.takeException(), isNull);
-    await tap(tester, find.text('Save return'));
+    await tap(tester, find.text('Save'));
     final saved = shop.done.single! as ReturnModel;
     expect((saved.customerId, saved.relatedOrderId), ('asha', 's1v9sdaaaa'));
     final item = saved.items.single;
@@ -742,7 +750,7 @@ void main() {
     await enter(tester);
     await type(tester, '5');
     expect(find.text('23 of 36'), findsOne);
-    await tap(tester, find.text('Create shipment'));
+    await tap(tester, find.text('Save'));
     final saved = shop.done.single! as ShipmentModel;
     expect(saved.lines.map((l) => l.pickedQuantity), [18, 5]);
     expect(saved.location, 'Main Store');
@@ -769,7 +777,7 @@ void main() {
     await type(tester, '10');
     // Ten at 22.40.
     expect(find.text('₹224.00'), findsNWidgets(2));
-    expect(find.text('10 units'), findsOne);
+    expect(find.text('10 pieces'), findsOne);
   });
 
   testWidgets('a landed cost shows the full cost as it is typed', (

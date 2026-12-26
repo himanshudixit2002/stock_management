@@ -212,6 +212,12 @@ abstract final class GuideBook {
 
   static final Map<String, Topic> _byId = {for (final t in all) t.id: t};
 
+  /// "Take money" and the others that share a page with something else.
+  static final List<Topic> jobs = [
+    for (final topic in all)
+      if (topic.on != null) topic,
+  ];
+
   static Topic? byId(String id) => _byId[FeatureMap.nowCalled(id)];
 
   /// Rows in Settings that open a page which is a feature too.
@@ -303,14 +309,14 @@ abstract final class GuideBook {
     for (final (id, name, route, permission, partOf) in const [
       (
         'addProduct',
-        'New Product',
+        'New product',
         AppRoutes.addProduct,
         AppPermissions.addProducts,
         null,
       ),
       (
         'createInvoice',
-        'New Bill',
+        'New bill',
         AppRoutes.createInvoice,
         AppPermissions.createInvoices,
         'invoices',
@@ -329,7 +335,7 @@ abstract final class GuideBook {
         AppPermissions.manageCompanySettings,
         null,
       ),
-      ('notifications', 'Notifications', AppRoutes.notifications, null, null),
+      ('notifications', 'Alerts', AppRoutes.notifications, null, null),
       ('search', 'Search', AppRoutes.globalSearch, null, null),
       ('allFeatures', 'All features', AppRoutes.allFeatures, null, null),
       (

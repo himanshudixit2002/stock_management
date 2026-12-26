@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../config/theme.dart';
 import '../../../utils/currency.dart';
+import '../../../widgets/count_stepper.dart';
+import '../../../widgets/show_sheet.dart';
 
 /// Widths the counter changes shape at. Measured on the space it is given, not
 /// on the screen, so a split window gets the layout that fits it.
@@ -13,6 +15,26 @@ class PosLayout {
 
   /// From here the categories get a column of their own.
   static const double withRail = 1100;
+
+  /// From a window this wide on, goods and words are bigger. Measured on the
+  /// window: such a screen stands further away.
+  static const double big = 1920;
+
+  static bool isBig(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= big;
+
+  /// Everything in [child] in letters that can be read from further away, on a
+  /// big screen.
+  static Widget readable(BuildContext context, Widget child) {
+    if (!isBig(context)) return child;
+    final set = MediaQuery.textScalerOf(context).scale(100) / 100;
+    return MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(set * 1.15)),
+      child: child,
+    );
+  }
 }
 
 /// Money as the counter shows it: whole rupees without the empty decimals.
@@ -30,7 +52,7 @@ String plainNumber(double value) {
 /// A tall number that never changes width as its digits change.
 const posFigures = TextStyle(
   fontFeatures: AppTheme.tabular,
-  fontWeight: FontWeight.w700,
+  fontWeight: FontWeight.w600,
 );
 
 /// Holds hints back for a moment. A cashier passes over these buttons all day,
@@ -73,13 +95,15 @@ Future<T?> showPosPanel<T>(
   }
   return showDialog<T>(
     context: context,
-    builder: (context) => Dialog(
-      backgroundColor: AppTheme.surface(context),
-      insetPadding: const EdgeInsets.all(20),
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: PosCalmHints(child: Builder(builder: builder)),
+    builder: (context) => SheetInMiddle(
+      child: Dialog(
+        backgroundColor: AppTheme.surface(context),
+        insetPadding: const EdgeInsets.all(20),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: PosCalmHints(child: Builder(builder: builder)),
+        ),
       ),
     ),
   );
@@ -113,31 +137,7 @@ class PosPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-              ),
-              ?trailing,
-              IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ],
-          ),
-        ),
+        SheetHead(title, trailing: trailing),
         Flexible(
           child: scrolls
               ? SingleChildScrollView(padding: padding, child: child)
@@ -216,7 +216,7 @@ class PosNotice extends StatelessWidget {
                   Text(
                     message,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.4,
                       color: AppTheme.textPri(context),
                     ),
@@ -225,7 +225,7 @@ class PosNotice extends StatelessWidget {
                     TextButton(
                       style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 40),
+                        minimumSize: const Size(0, 44),
                         foregroundColor: color,
                       ),
                       onPressed: onAction,
@@ -241,7 +241,7 @@ class PosNotice extends StatelessWidget {
   }
 }
 
-/// Minus, count, plus. Each button is a full 44 px target.
+/// Minus, count, plus, and a bin for the last one.
 class PosStepper extends StatelessWidget {
   const PosStepper({
     super.key,
@@ -260,66 +260,13 @@ class PosStepper extends StatelessWidget {
   final VoidCallback? onTapCount;
 
   @override
-  Widget build(BuildContext context) {
-    final last = quantity <= 1;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.primaryTint(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _button(
-            context,
-            icon: last ? Icons.delete_outline_rounded : Icons.remove_rounded,
-            tooltip: last ? 'Remove $itemName' : 'One less $itemName',
-            onPressed: () => onChange(-1),
-          ),
-          Semantics(
-            button: onTapCount != null,
-            label: '$label of $itemName',
-            excludeSemantics: true,
-            child: InkWell(
-              onTap: onTapCount,
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 44),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: posFigures.copyWith(
-                    fontSize: 15,
-                    color: AppTheme.textPri(context),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          _button(
-            context,
-            icon: Icons.add_rounded,
-            tooltip: 'One more $itemName',
-            onPressed: () => onChange(1),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _button(
-    BuildContext context, {
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-  }) => SizedBox.square(
-    dimension: 44,
-    child: IconButton(
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 20, color: AppTheme.primaryText(context)),
-    ),
+  Widget build(BuildContext context) => CountStepper(
+    label: label,
+    name: itemName,
+    takesOut: quantity <= 1,
+    onLess: () => onChange(-1),
+    onMore: () => onChange(1),
+    onType: onTapCount,
   );
 }
 
@@ -339,58 +286,20 @@ class PosChoice extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) {
-    final ink = selected
-        ? Theme.of(context).colorScheme.onPrimary
-        : AppTheme.textPri(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppTheme.primary(context) : AppTheme.card(context),
-        shape: StadiumBorder(
-          side: BorderSide(
+  Widget build(BuildContext context) => ChoiceChip(
+    avatar: icon == null
+        ? null
+        : Icon(
+            icon,
+            size: 18,
             color: selected
-                ? AppTheme.primary(context)
-                : AppTheme.dividerC(context),
+                ? Theme.of(context).colorScheme.onPrimary
+                : AppTheme.textPri(context),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 18, color: ink),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    selected: selected,
+    onSelected: (_) => onTap(),
+  );
 }
 
 /// A label on the left and a figure on the right.
@@ -420,8 +329,8 @@ class PosAmountRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: strong ? 15 : 13.5,
-                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+                fontSize: strong ? 15 : 14,
+                fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
                 color:
                     color ??
                     (strong
@@ -434,8 +343,8 @@ class PosAmountRow extends StatelessWidget {
           Text(
             value,
             style: posFigures.copyWith(
-              fontSize: strong ? 17 : 13.5,
-              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+              fontSize: strong ? 17 : 14,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
               color: color ?? AppTheme.textPri(context),
             ),
           ),
@@ -445,7 +354,7 @@ class PosAmountRow extends StatelessWidget {
     if (onTap == null) return row;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(AppTheme.radiusXS),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),
         child: Center(child: row),

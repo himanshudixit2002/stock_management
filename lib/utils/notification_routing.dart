@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/routes.dart';
+import '../config/feature_visibility.dart';
 import '../models/product_model.dart';
 import '../providers/product_provider.dart';
 import '../services/database_service.dart';
+import '../widgets/desk/desk_nav.dart';
 
 /// Where a notification goes when it is tapped.
 ///
@@ -52,6 +54,7 @@ class NotificationRouting {
     'purchase_order_list' => AppRoutes.purchaseOrders,
     'batch' => AppRoutes.expiryAlerts,
     'notification_list' => AppRoutes.notifications,
+    'close_day' => AppRoutes.closeDay,
     _ => null,
   };
 
@@ -66,6 +69,17 @@ class NotificationRouting {
     required String entityType,
     required String entityId,
   }) async {
+    // The button of the widget: to the counter, where the shop has one.
+    if (entityType == 'new_bill') {
+      return _go(
+        context,
+        FeatureVisibility.read(context).allowsId('fastPos')
+            ? AppRoutes.fastPos
+            : AppRoutes.createInvoice,
+      );
+    }
+    if (entityType == 'close_day') return _go(context, AppRoutes.closeDay);
+
     final idRoute = _idRoute(entityType);
     if (idRoute != null && entityId.isNotEmpty) {
       Navigator.pushNamed(context, idRoute, arguments: entityId);
@@ -87,6 +101,22 @@ class NotificationRouting {
     if (listRoute != null) {
       Navigator.pushNamed(context, listRoute);
     }
+  }
+
+  /// Goes to a page somebody works on, the way the menu does: not a second time when
+  /// it is open already, and what is half typed on another page is asked about first.
+  ///
+  /// A second counter over the first had a list of its own of the bills that were put
+  /// aside, and the lower one wrote the old list over it.
+  static Future<void> _go(BuildContext context, String route) async {
+    final nav = DeskNav.instance;
+    if (nav.observer.navigator == null) {
+      await Navigator.pushNamed(context, route);
+      return;
+    }
+    // The first one only closes a question or a list that lies over the page.
+    if (nav.cover != null) await nav.go(route: route);
+    await nav.go(route: route);
   }
 
   static Future<ProductModel?> _resolveProduct(

@@ -481,14 +481,14 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusXL),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.qr_code_scanner_rounded,
-                        size: 16,
+                        size: 18,
                         color: AppTheme.primaryLight,
                       ),
                       const SizedBox(width: 8),
@@ -531,12 +531,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
             ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final side = math.max(
-            Responsive.horizontalPadding(context),
-            (box.maxWidth - 760) / 2,
-          );
+      body: Builder(
+        builder: (context) {
+          final side = Responsive.horizontalPadding(context);
           return ListView(
             padding: EdgeInsets.fromLTRB(
               side,
@@ -586,9 +583,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                       onSubmitted: (_) => _lookup(),
                     ),
                     const SizedBox(height: 12),
-                    ElevatedButton(
+                    ShimmerButton(
+                      label: isLoading ? 'Loading products...' : 'Search',
+                      fullWidth: false,
                       onPressed: isLoading ? null : _lookup,
-                      child: Text(isLoading ? 'Loading products...' : 'Search'),
                     ),
                   ],
                 ),
@@ -618,7 +616,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               if (_searched && _results.isEmpty)
                 const EmptyStateWidget(
                   icon: Icons.search_off_rounded,
-                  title: 'No Products Found',
+                  title: 'No product found',
                   subtitle: 'Try another barcode or name.',
                 ),
               if (_results.isNotEmpty) ...[

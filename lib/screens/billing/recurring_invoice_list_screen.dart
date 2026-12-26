@@ -17,6 +17,7 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../utils/stock_rights.dart';
 import '../../widgets/animated_list_item.dart';
@@ -140,6 +141,7 @@ class _RecurringInvoiceListScreenState
 
   Widget _buildContent(BuildContext context) {
     final provider = context.watch<RecurringInvoiceProvider>();
+    final schedules = _inOrder(provider.schedules);
     final canManage = context.select<AuthProvider, bool>(
       (a) =>
           a.currentUser?.hasPermission(
@@ -155,25 +157,25 @@ class _RecurringInvoiceListScreenState
       icon: Icons.event_repeat_rounded,
       title: 'Bills that repeat',
       subtitle: provider.schedules.length == 1
-          ? '1 schedule'
-          : '${provider.schedules.length} schedules',
+          ? '1 repeating bill'
+          : '${provider.schedules.length} repeating bills',
       isLoading: provider.isLoading && provider.schedules.isEmpty,
       floatingActionButton: canManage && provider.schedules.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: () =>
                   context.pushAppRoute(AppRoutes.recurringInvoiceEditor),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New schedule'),
+              label: const Text('New repeating bill'),
             )
           : null,
       isEmpty: provider.schedules.isEmpty && !provider.isLoading,
       emptyState: EmptyStateWidget(
         icon: Icons.event_repeat_rounded,
-        title: 'No billing schedules yet',
+        title: 'No repeating bills yet',
         subtitle:
             'Choose a customer, the items and how often. Then make the bill '
             'each time with one tap.',
-        buttonText: canManage ? 'Create a schedule' : null,
+        buttonText: canManage ? 'New repeating bill' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.recurringInvoiceEditor)
             : null,
@@ -181,7 +183,7 @@ class _RecurringInvoiceListScreenState
       body: Desk.of(context)
           ? _table(provider, symbol, shop, canManage)
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: Column(
                 children: [
                   if (provider.errorMessage != null)
@@ -191,7 +193,12 @@ class _RecurringInvoiceListScreenState
                     ),
                   if (due.isNotEmpty && canManage)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        4,
+                      ),
                       child: GlassPanel(
                         useContentVariant: true,
                         padding: const EdgeInsets.all(14),
@@ -200,7 +207,7 @@ class _RecurringInvoiceListScreenState
                             const ToyBlock(
                               icon: Icons.notifications_active_rounded,
                               color: AppTheme.warningColor,
-                              size: 44,
+                              size: 40,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -246,10 +253,15 @@ class _RecurringInvoiceListScreenState
                     ),
                   Expanded(
                     child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                      itemCount: provider.schedules.length,
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        96,
+                      ),
+                      itemCount: schedules.length,
                       itemBuilder: (context, i) {
-                        final schedule = provider.schedules[i];
+                        final schedule = schedules[i];
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: AnimatedListItem(
@@ -273,6 +285,16 @@ class _RecurringInvoiceListScreenState
             ),
     );
   }
+
+  /// What is to be made now first, and of that the latest one. Then what comes
+  /// next, then what stands still, and what has ended last.
+  static List<RecurringInvoiceModel> _inOrder(
+    List<RecurringInvoiceModel> schedules,
+  ) => [...schedules]
+    ..sort((a, b) {
+      final by = a.status.index.compareTo(b.status.index);
+      return by != 0 ? by : a.nextRunAt.compareTo(b.nextRunAt);
+    });
 
   // It has lines of goods to type, so it opens on the whole page.
   void _open(RecurringInvoiceModel schedule) =>
@@ -300,7 +322,7 @@ class _RecurringInvoiceListScreenState
           ProviderErrorBanner(message: error, onDismiss: provider.clearError),
         Expanded(
           child: Records<RecurringInvoiceModel>(
-            records: provider.schedules,
+            records: _inOrder(provider.schedules),
             idOf: (s) => s.id,
             onOpen: canManage ? _open : null,
             head: due.isEmpty || !canManage
@@ -318,7 +340,7 @@ class _RecurringInvoiceListScreenState
                     ],
                     end: FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(96, 42),
+                        minimumSize: const Size(96, 44),
                       ),
                       onPressed: provider.isBusy ? null : _generateAll,
                       child: const Text('Make'),
@@ -344,14 +366,14 @@ class _RecurringInvoiceListScreenState
     bool canManage,
   ) => [
     RecordColumn(
-      'Schedule',
+      'Bill',
       flex: 3,
       by: (s) => (s.title.isEmpty ? s.customerName : s.title).toLowerCase(),
       cell: (context, s) => NameCell(
         s.title.isEmpty ? s.customerName : s.title,
         picture: LetterBlock(
           s.customerName.isEmpty ? s.title : s.customerName,
-          size: 36,
+          size: 40,
         ),
         line: Records.roomFor(context, 900)
             ? [
@@ -493,7 +515,7 @@ class _ScheduleCard extends StatelessWidget {
       // The name last: it can be long, and then only its end is cut off.
       subtitle: [
         schedule.cadenceLabel,
-        items == 1 ? '1 item' : '$items items',
+        thingsOf(items),
         if (made > 0) made == 1 ? '1 bill made' : '$made bills made',
         if (schedule.title.isNotEmpty && schedule.customerName.isNotEmpty)
           schedule.customerName,
@@ -517,7 +539,7 @@ class _ScheduleCard extends StatelessWidget {
                         : 'Was due on $next, $late days late',
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: AppTheme.textPri(context),
                     ),
                   ),

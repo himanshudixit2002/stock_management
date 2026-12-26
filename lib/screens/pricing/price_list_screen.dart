@@ -79,7 +79,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
         subtitle:
             'Now everyone pays the same price. A price list gives some '
             'customers their own prices.',
-        buttonText: canManage ? 'Create a price list' : null,
+        buttonText: canManage ? 'New price list' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.priceListEditor)
             : null,
@@ -87,7 +87,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
       body: Desk.of(context)
           ? _table(provider, canManage)
           : ResponsiveCenter(
-              maxWidth: 720,
+              maxWidth: Responsive.formMaxWidth(context),
               child: Column(
                 children: [
                   if (provider.errorMessage != null)
@@ -97,7 +97,12 @@ class _PriceListScreenState extends State<PriceListScreen> {
                     ),
                   Expanded(
                     child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        8,
+                        Responsive.horizontalPadding(context),
+                        96,
+                      ),
                       itemCount: provider.lists.length,
                       itemBuilder: (context, i) {
                         final list = provider.lists[i];
@@ -156,7 +161,7 @@ class _PriceListScreenState extends State<PriceListScreen> {
                   picture: ToyBlock(
                     icon: Icons.sell_rounded,
                     color: _PriceListCard.colorOf(context, list),
-                    size: 36,
+                    size: 40,
                   ),
                   line: list.description.replaceAll('\n', ' '),
                 ),
@@ -254,7 +259,7 @@ class _PriceListCard extends StatelessWidget {
 
     return RecordCard(
       onTap: onTap,
-      leading: ToyBlock(icon: Icons.sell_rounded, color: color, size: 44),
+      leading: ToyBlock(icon: Icons.sell_rounded, color: color, size: 40),
       title: list.name,
       subtitle: list.description,
       amount: off > 0
@@ -271,7 +276,7 @@ class _PriceListCard extends StatelessWidget {
               if (list.entries.isNotEmpty)
                 _count(list.entries.length, 'own price', 'own prices'),
             ].join(', '),
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
         ),
       ],

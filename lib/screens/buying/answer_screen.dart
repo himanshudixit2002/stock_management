@@ -17,6 +17,7 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/needs_internet.dart';
 import '../../utils/responsive.dart';
 import '../../utils/supplier_list_ui.dart';
@@ -236,7 +237,7 @@ class _AnswerScreenState extends State<AnswerScreen> {
     return AppScreenScaffold(
       icon: Icons.chat_rounded,
       title: 'What they wrote back',
-      maxWidth: twoSides ? FormSides.widest : 760,
+      maxWidth: twoSides ? FormSides.widest : PageWidths.one,
       body: FormSides(
         padding: EdgeInsets.fromLTRB(side, 10, side, 28),
         main: twoSides && list.isEmpty ? [_slip(order)] : list,
@@ -250,11 +251,7 @@ class _AnswerScreenState extends State<AnswerScreen> {
       ),
       bottomNavigationBar: twoSides || button == null
           ? null
-          : BottomActionBar(
-              maxWidth: 760 - side * 2,
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: button,
-            ),
+          : BottomActionBar(child: button),
     );
   }
 

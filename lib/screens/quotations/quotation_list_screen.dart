@@ -12,6 +12,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_screen_scaffold.dart';
 import '../../widgets/brand/toy_block.dart';
@@ -92,9 +93,9 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
     final late = provider.lapsed.length;
     final ending = [
       if (soon > 0)
-        '${howMany(soon, 'quote')} '
+        '${howMany(soon, 'quotation')} '
             '${soon == 1 ? 'ends' : 'end'} within a week.',
-      if (late > 0) '${howMany(late, 'quote')} ended without an answer.',
+      if (late > 0) '${howMany(late, 'quotation')} ended without an answer.',
     ].join(' ');
 
     return AppScreenScaffold(
@@ -106,7 +107,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.quotationEditor),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New quote'),
+              label: const Text('New quotation'),
             )
           : null,
       isEmpty: provider.quotations.isEmpty && !provider.isLoading,
@@ -116,7 +117,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
         subtitle:
             'A quotation is your price offer to a customer. When they say yes, '
             'turn it into an order.',
-        buttonText: canManage ? 'Make a quote' : null,
+        buttonText: canManage ? 'New quotation' : null,
         onButtonPressed: canManage
             ? () => context.pushAppRoute(AppRoutes.quotationEditor)
             : null,
@@ -135,11 +136,8 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                 children: [
                   Expanded(
                     child: MetricCard(
-                      label: 'Open quotes',
-                      value: Money.compactWithSymbol(
-                        symbol,
-                        provider.pipelineValue,
-                      ),
+                      label: 'Open quotations',
+                      value: Money.short(symbol, provider.pipelineValue),
                       icon: Icons.request_quote_rounded,
                       color: AppTheme.indigoColor,
                       dense: true,
@@ -227,7 +225,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
               ),
               figures: OrderFigures([
                 (
-                  'Open quotes',
+                  'Open quotations',
                   Money.withSymbol(symbol, provider.pipelineValue),
                   null,
                 ),
@@ -241,7 +239,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
                   ? const EmptyStateWidget(
                       icon: Icons.request_quote_rounded,
                       title: 'Nothing here',
-                      subtitle: 'No quote is in this state now. Tap All.',
+                      subtitle: 'No quotation is in this state now. Tap All.',
                     )
                   : const EmptyStateWidget(
                       icon: Icons.search_off_rounded,
@@ -269,7 +267,7 @@ class _QuotationListScreenState extends State<QuotationListScreen> {
       by: (q) => QuotationCard.nameOf(q).toLowerCase(),
       cell: (context, q) => NameCell(
         QuotationCard.nameOf(q),
-        picture: LetterBlock(QuotationCard.nameOf(q), size: 36),
+        picture: LetterBlock(QuotationCard.nameOf(q), size: 40),
         line: Records.roomFor(context, 740) ? null : q.quoteNumber,
       ),
     ),
@@ -395,7 +393,7 @@ class QuotationCard extends StatelessWidget {
     subtitle: [
       if (quotation.quoteNumber.isNotEmpty) quotation.quoteNumber,
       shortDate(quotation.createdAt),
-      howMany(quotation.lines.length, 'item'),
+      thingsOf(quotation.lines.length),
     ].join(', '),
     badges: [
       StatusBadge(

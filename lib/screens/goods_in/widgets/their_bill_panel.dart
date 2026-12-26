@@ -141,11 +141,7 @@ class _TheirBillPanelState extends State<TheirBillPanel> {
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: ShimmerButton(
-                  label: 'Done',
-                  height: height < 700 ? 48 : 54,
-                  onPressed: widget.onClose,
-                ),
+                child: ShimmerButton(label: 'Done', onPressed: widget.onClose),
               ),
             ],
           ),
@@ -189,7 +185,7 @@ class _TheirBillPanelState extends State<TheirBillPanel> {
             ),
             Text(
               list.sum <= 0 ? '–' : Money.short(widget.symbol, list.sum),
-              style: AppTheme.display(18, color: AppTheme.textSec(context)),
+              style: AppTheme.display(17, color: AppTheme.textSec(context)),
             ),
             const SizedBox(height: 6),
           ],
@@ -245,7 +241,7 @@ class BillSays extends StatelessWidget {
     if (check == null) {
       return Text(
         'Type the total of their bill. The app checks the whole list with it.',
-        style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
       );
     }
     final right = check.state == TotalState.right;
@@ -273,7 +269,7 @@ class BillSays extends StatelessWidget {
           Text(
             'Does one of these cost something else now?',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
@@ -340,7 +336,7 @@ class _HunchCard extends StatelessWidget {
         Text(
           words.asks,
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
             height: 1.35,
             color: AppTheme.textPri(context),
@@ -403,7 +399,7 @@ class _Amount extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textTer(context),
               ),
@@ -414,7 +410,7 @@ class _Amount extends StatelessWidget {
               child: Text(
                 text,
                 style: AppTheme.display(
-                  30,
+                  28,
                   height: 1.15,
                   color: empty
                       ? AppTheme.textMute(context)

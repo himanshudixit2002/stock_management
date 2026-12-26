@@ -9,6 +9,7 @@ import '../../models/expense_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/day_book_service.dart';
 import '../../services/expense_summary_service.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
@@ -25,6 +26,11 @@ import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
 import '../billing/widgets/desk_tools.dart';
 import 'widgets/expense_toy.dart';
+
+/// "UPI", as the form calls it. The list had "upi", as it is stored.
+String _wayOf(ExpenseModel expense) => DayBookService.accountLabel(
+  DayBookService.normalizeAccount(expense.paymentMethod),
+);
 
 /// Operating spend, month by month.
 class ExpenseListScreen extends StatefulWidget {
@@ -108,7 +114,7 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
             )
           : null,
       body: ResponsiveCenter(
-        maxWidth: desk ? Responsive.contentMaxWidth(context) : 720,
+        maxWidth: Responsive.contentMaxWidth(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -136,7 +142,12 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
               ),
             if (scoped.isNotEmpty && !desk)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  0,
+                  Responsive.horizontalPadding(context),
+                  4,
+                ),
                 // One height for both, also when one amount is so long that it
                 // is drawn smaller.
                 child: IntrinsicHeight(
@@ -172,7 +183,9 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
             if (heads.isNotEmpty && !desk)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(
+                  horizontal: Responsive.horizontalPadding(context),
+                ),
                 child: Row(spacing: 8, children: heads),
               ),
             Expanded(
@@ -198,7 +211,12 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                   : desk
                   ? _table(expenses, summary, symbol, canManage)
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.horizontalPadding(context),
+                        4,
+                        Responsive.horizontalPadding(context),
+                        96,
+                      ),
                       itemCount: expenses.length,
                       itemBuilder: (context, i) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -307,8 +325,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
             'How paid',
             width: 120,
             from: 900,
-            by: (e) => e.paymentMethod.isEmpty ? null : e.paymentMethod,
-            cell: (_, e) => TextCell(e.paymentMethod),
+            by: (e) => e.paymentMethod.isEmpty ? null : _wayOf(e),
+            cell: (_, e) => TextCell(e.paymentMethod.isEmpty ? '' : _wayOf(e)),
           ),
         RecordColumn(
           'Written by',

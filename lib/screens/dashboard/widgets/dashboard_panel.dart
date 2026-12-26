@@ -116,7 +116,7 @@ class DashboardRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.35,
       color: AppTheme.textSec(context),
     );
@@ -139,7 +139,7 @@ class DashboardRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
@@ -171,7 +171,6 @@ class DashboardRow extends StatelessWidget {
                           figure,
                           style: AppTheme.display(
                             16,
-                            weight: FontWeight.w700,
                             height: 1.25,
                             color: color ?? AppTheme.textPri(context),
                           ),

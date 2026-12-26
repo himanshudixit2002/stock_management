@@ -28,7 +28,7 @@ import '../reports/report_test_app.dart';
 /// Each report, with the headings of its table on a computer.
 const Map<String, (Widget, List<String>)> _pages = {
   'Reports': (ReportsScreen(isTab: false), []),
-  'My shelves': (DashboardScreen(), []),
+  'Stock today': (DashboardScreen(), []),
   'Profit and loss': (ProfitLossScreen(), []),
   'Bills and payments': (BillingReportsScreen(), []),
   'Tax': (TaxSummaryScreen(), []),
@@ -326,13 +326,10 @@ void main() {
           height: 900,
         );
         expect(tester.takeException(), isNull, reason: '$width');
-        for (final title in ['What', 'Change', 'When']) {
+        for (final title in ['What', 'What happened', 'When']) {
           expect(_heading(title), findsOneWidget, reason: '$title at $width');
         }
-        if (width > 1000) {
-          expect(find.text('Details'), findsOneWidget);
-          expect(find.textContaining('Quantity change 24'), findsOneWidget);
-        }
+        expect(find.text('24 pcs came in at Main'), findsOneWidget);
       }
       await PeopleShop().show(
         tester,
@@ -359,7 +356,7 @@ void main() {
       await tester.pumpAndSettle();
       // By name the days no longer stand together.
       expect(find.text('Today'), findsNothing);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Invoice'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Bill'));
       await tester.pumpAndSettle();
       expect(_names(tester), ['INV-0051']);
     });

@@ -5,6 +5,7 @@ import '../../../config/shop_scan_words.dart';
 import '../../../config/theme.dart';
 import '../../../models/shop_scan_item.dart';
 import '../../../services/shop_scan/shop_scan_controller.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/bottom_action_bar.dart';
 import 'scan_visuals.dart';
 
@@ -52,22 +53,10 @@ class _ScanReadyPageState extends State<ScanReadyPage> {
       bottomNavigationBar: ColoredBox(
         color: AppTheme.surface(context),
         child: BottomActionBar(
-          maxWidth: 560,
-          minimum: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: FilledButton.icon(
-              onPressed: _ticked.isEmpty ? null : _confirm,
-              icon: const Icon(Icons.done_all_rounded),
-              label: Text(
-                w.allCorrect(_ticked.length),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
+          child: ShimmerButton(
+            onPressed: _ticked.isEmpty ? null : _confirm,
+            icon: Icons.done_all_rounded,
+            label: w.allCorrect(_ticked.length),
           ),
         ),
       ),
@@ -127,9 +116,9 @@ class _ScanReadyPageState extends State<ScanReadyPage> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 15.5,
+                            fontSize: 15,
                             height: 1.2,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
                         ),
@@ -141,7 +130,7 @@ class _ScanReadyPageState extends State<ScanReadyPage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 17,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                             fontFeatures: AppTheme.tabular,
                             color: AppTheme.primaryText(context),
                           ),

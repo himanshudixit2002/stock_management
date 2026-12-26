@@ -17,7 +17,9 @@ Future<InvoicePrintFormat?> showInvoicePrintFormatSheet(
     backgroundColor: AppTheme.surface(context),
     constraints: Responsive.sheetConstraints(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(AppTheme.radiusLG),
+      ),
     ),
     builder: (ctx) {
       return InvoicePrintFormatSheet(
@@ -49,47 +51,26 @@ class InvoicePrintFormatSheet extends StatelessWidget {
       InvoicePrintFormat.thermal80,
     ];
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(child: const SheetHandle(width: 48)),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    return SheetBody(
+      title: title,
+      below: 'A4 is the full tax invoice. Small rolls are for the counter.',
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final format in options)
+            ListTile(
+              key: Key('print-format-${format.storageValue}'),
+              leading: Icon(_iconFor(format)),
+              title: Text(format.label),
+              subtitle: Text(_subtitleFor(format)),
+              trailing: selected == format
+                  ? Icon(Icons.check_rounded, color: AppTheme.primary(context))
+                  : null,
+              onTap: () => Navigator.of(context).pop(format),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'A4 is the full tax invoice. Small rolls are for the counter.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(context),
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (final format in options)
-              ListTile(
-                key: Key('print-format-${format.storageValue}'),
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(_iconFor(format)),
-                title: Text(format.label),
-                subtitle: Text(_subtitleFor(format)),
-                trailing: selected == format
-                    ? Icon(
-                        Icons.check_rounded,
-                        color: AppTheme.primary(context),
-                      )
-                    : null,
-                onTap: () => Navigator.of(context).pop(format),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

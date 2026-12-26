@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/pos_cart.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/finished_button.dart';
 import '../../../widgets/pack_quantity_field.dart';
 import '../pos_controller.dart';
@@ -260,11 +261,11 @@ class _PosLineEditorState extends State<PosLineEditor> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: FilledButton(
+            child: ShimmerButton(
               key: const Key('pos-line-apply'),
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+              label: 'Done, ${shortMoney(widget.symbol, preview.net)}',
+              fullWidth: false,
               onPressed: _apply,
-              child: Text('Done, ${shortMoney(widget.symbol, preview.net)}'),
             ),
           ),
         ],
@@ -290,10 +291,7 @@ class _PosLineEditorState extends State<PosLineEditor> {
             Text(
               '${product.formatQuantity(pos.freeAt(product, _place) + (_place == _line.location ? _line.quantity : 0))} '
               'in stock at $_place',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textTer(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
             ),
             FinishedButton(product: product),
           ],

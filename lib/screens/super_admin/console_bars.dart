@@ -35,7 +35,7 @@ class ConsoleBars extends StatelessWidget {
     final highest = bars.indexWhere((b) => b.value == most);
     final letters = MediaQuery.textScalerOf(context);
     final quiet = TextStyle(
-      fontSize: 11.5,
+      fontSize: 12,
       height: 1.2,
       color: AppTheme.textTer(context),
     );
@@ -125,8 +125,8 @@ class _Bar extends StatelessWidget {
           child: Text(
             number,
             style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
               fontFeatures: AppTheme.tabular,
               color: AppTheme.textPri(context),
             ),

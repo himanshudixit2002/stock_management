@@ -160,9 +160,9 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          ShimmerButton.inDialog(
+            label: 'Convert',
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Convert'),
           ),
         ],
       ),
@@ -212,7 +212,9 @@ class _ReviewSheetState extends State<_ReviewSheet> {
       height: MediaQuery.sizeOf(context).height * 0.85,
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusXL),
+        ),
       ),
       // The rows and the switch draw their ripples on the nearest Material, and
       // the one under the sheet is hidden by the sheet's own colour.
@@ -221,28 +223,13 @@ class _ReviewSheetState extends State<_ReviewSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 12),
-            Center(child: const SheetHandle(width: 40)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-              child: Text(
-                _report == null ? 'Review changes' : 'Done',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+            SheetHead(
+              _report == null ? 'Review changes' : 'Done',
+              below: _report == null
+                  ? 'Nothing changes until you tap Update.'
+                  : 'Products now follow your conversions.',
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                _report == null
-                    ? 'Nothing changes until you tap Update.'
-                    : 'Products now follow your conversions.',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.textSec(context),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             Expanded(
               child: _report != null
                   ? _ReportView(report: _report!)
@@ -352,12 +339,13 @@ class _ReviewSheetState extends State<_ReviewSheet> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                 child: _report != null
-                    ? ElevatedButton(
+                    ? ShimmerButton(
+                        label: 'Close',
+                        fullWidth: false,
                         onPressed: () => Navigator.pop(
                           context,
                           _report!.repacked + _report!.converted > 0,
                         ),
-                        child: const Text('Close'),
                       )
                     : _applying
                     ? Column(

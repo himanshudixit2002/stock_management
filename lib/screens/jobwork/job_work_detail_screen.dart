@@ -211,7 +211,7 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
     final lead = RecordCard(
       leading: ProductAvatar(
         look: ProductLook.named(product.isEmpty ? 'Job work' : product),
-        size: 52,
+        size: 56,
       ),
       title: product.isEmpty ? 'Job work' : product,
       subtitle: order.vendorName.isEmpty ? null : 'Made by ${order.vendorName}',
@@ -352,7 +352,12 @@ class _JobWorkDetailScreenState extends State<JobWorkDetailScreen> {
                   maxWidth: Responsive.formMaxWidth(context),
                 ),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    8,
+                    Responsive.horizontalPadding(context),
+                    32,
+                  ),
                   children: [
                     lead,
                     gap,
@@ -580,7 +585,6 @@ class _PartRow extends StatelessWidget {
                       '$needed ${part.unit}'.trim(),
                       style: AppTheme.display(
                         16,
-                        weight: FontWeight.w700,
                         color: AppTheme.textPri(context),
                       ),
                     )

@@ -474,7 +474,7 @@ class _GoodsDoneViewState extends State<GoodsDoneView> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.25,
                   color: AppTheme.textPri(context),
                 ),
@@ -521,7 +521,7 @@ class _WrongRow extends StatelessWidget {
             look: product == null
                 ? ProductLook.named(line.name)
                 : ProductLook.of(product!),
-            size: 38,
+            size: 40,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -540,7 +540,7 @@ class _WrongRow extends StatelessWidget {
             ].join('\n'),
             textAlign: TextAlign.end,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: line.broken > 0
                   ? AppTheme.danger(context)
@@ -637,7 +637,7 @@ class _PricelessRowState extends State<_PricelessRow> {
           if (widget.chosen case final chosen?)
             Text(
               money(chosen),
-              style: AppTheme.display(18, color: AppTheme.success(context)),
+              style: AppTheme.display(17, color: AppTheme.success(context)),
             )
           else
             SizedBox(
@@ -715,7 +715,7 @@ class _PriceCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ProductAvatar.of(price.product, size: 42),
+              ProductAvatar.of(price.product, size: 40),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -732,7 +732,7 @@ class _PriceCard extends StatelessWidget {
                           TextSpan(
                             text: money(price.now),
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: dearer
                                   ? AppTheme.warning(context)
                                   : AppTheme.success(context),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +28,7 @@ import '../../utils/shop_plan.dart';
 import '../../utils/together_change.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_list_row.dart';
+import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
@@ -141,7 +141,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
         PickerItem(
           value: c.id,
           label: c.name,
-          leading: ProductAvatar(look: ProductLook.named(c.name), size: 36),
+          leading: ProductAvatar(look: ProductLook.named(c.name), size: 40),
         ),
     ], addLabel: mayAddCategory(context) ? 'Add a new category' : null);
     if (id == null || !mounted) return;
@@ -166,7 +166,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
         PickerItem(
           value: name,
           label: name,
-          leading: LetterBlock(name, size: 36),
+          leading: LetterBlock(name, size: 40),
         ),
     ], addLabel: mayAddMakerOrSize(context) ? addLabel : null);
     if (name == _new && mounted) name = await ask(context);
@@ -184,7 +184,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
         PickerItem(
           value: v.id,
           label: v.name,
-          leading: LetterBlock(v.name, size: 36),
+          leading: LetterBlock(v.name, size: 40),
         ),
     ]);
     if (id == null || !mounted) return;
@@ -313,17 +313,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
         appBar: AppBar(title: const Text('Change together')),
         bottomNavigationBar: desk || products.isEmpty
             ? null
-            : SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    _side(context),
-                    10,
-                    _side(context),
-                    14,
-                  ),
-                  child: _button(products),
-                ),
-              ),
+            : BottomActionBar(child: _button(products)),
         body: products.isEmpty
             ? WhichProducts(
                 title: 'Which products belong together?',
@@ -339,10 +329,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
     );
   }
 
-  double _side(BuildContext context) => math.max(
-    Responsive.horizontalPadding(context),
-    (MediaQuery.sizeOf(context).width - 760) / 2,
-  );
+  double _side(BuildContext context) => Responsive.horizontalPadding(context);
 
   Widget _fields(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -516,7 +503,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
                   child: Text(
                     _summary(products, change),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.4,
                       color: AppTheme.textSec(context),
                     ),
@@ -585,7 +572,7 @@ class _ChangeTogetherScreenState extends State<ChangeTogetherScreen> {
                   child: Text(
                     _summary(products, change),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.45,
                       color: AppTheme.textSec(context),
                     ),
@@ -651,7 +638,7 @@ class _TogetherRow extends StatelessWidget {
                 value: !out,
                 onChanged: onTap == null ? null : (_) => onTap!(),
               ),
-              ProductAvatar.of(product, size: 38),
+              ProductAvatar.of(product, size: 40),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -662,7 +649,7 @@ class _TogetherRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
@@ -684,7 +671,7 @@ class _TogetherRow extends StatelessWidget {
                               TextSpan(
                                 text: after,
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   color: AppTheme.primaryText(context),
                                 ),
                               ),
@@ -743,30 +730,17 @@ class _LimitSheetState extends State<_LimitSheet> {
   @override
   Widget build(BuildContext context) {
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+    return SheetBody(
+      title: 'Low stock limit',
+      below: 'We tell you when only this many are left.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Center(child: SheetHandle()),
-          const SizedBox(height: 10),
-          Text(
-            'Low stock limit',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 4),
-          Text('We tell you when only this many are left.', style: quiet),
-          const SizedBox(height: 16),
           Text('Enough for', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Wrap(
@@ -807,10 +781,10 @@ class _LimitSheetState extends State<_LimitSheet> {
                   decoration: const InputDecoration(hintText: 'Like 12'),
                 ),
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(84, 50)),
+              ShimmerButton(
+                label: 'Take it',
+                fullWidth: false,
                 onPressed: int.tryParse(_number.text) == null ? null : _take,
-                child: const Text('Take it'),
               ),
             ],
           ),

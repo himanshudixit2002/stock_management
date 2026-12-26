@@ -389,7 +389,7 @@ class _PendingBanner extends StatelessWidget {
       leading: ToyBlock(
         icon: Icons.pending_actions_rounded,
         color: AppTheme.warning(context),
-        size: 44,
+        size: 40,
       ),
       title: count == 1
           ? '1 product does not follow these yet'
@@ -648,27 +648,17 @@ class _RuleSheetState extends State<_RuleSheet> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusXL),
+        ),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+      child: SheetBody(
+        title: widget.rule == null ? 'New conversion' : 'Edit conversion',
+        below: 'Leave "Any" to use it for everything.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(child: const SheetHandle(width: 40)),
-            const SizedBox(height: 16),
-            Text(
-              widget.rule == null ? 'Add conversion' : 'Edit conversion',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Leave "Any" to use it for everything.',
-              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
-            ),
-            const SizedBox(height: 20),
             _PickerField(
               label: 'Category',
               icon: Icons.category_rounded,
@@ -685,7 +675,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                       label: c.name,
                       leading: ProductAvatar(
                         look: ProductLook.named(c.name),
-                        size: 36,
+                        size: 40,
                       ),
                     ),
                 ],
@@ -706,7 +696,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                     PickerItem(
                       value: c,
                       label: c,
-                      leading: LetterBlock(c, size: 36),
+                      leading: LetterBlock(c, size: 40),
                     ),
                 ],
                 onPicked: (v) => _company = v,
@@ -835,8 +825,8 @@ class _Glyph extends StatelessWidget {
     child: Text(
       text,
       style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
         color: AppTheme.textPri(context),
       ),
     ),
@@ -869,7 +859,7 @@ class _PickerField extends StatelessWidget {
           decoration: InputDecoration(
             labelText: label,
             prefixIcon: icon == null ? null : Icon(icon),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
+            suffixIcon: const Icon(Icons.expand_more_rounded),
             // The two units share a line, so they leave more room for the word.
             suffixIconConstraints: icon == null
                 ? const BoxConstraints(minWidth: 30, minHeight: 44)

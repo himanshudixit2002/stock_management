@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../config/theme.dart';
+import '../../services/last_opened.dart';
 import '../../utils/desk.dart';
 import 'desk_nav.dart';
 import 'one_messenger.dart';
@@ -28,6 +29,9 @@ void openRecord(
   final host = context.findAncestorStateOfType<RecordPaneHostState>();
   if (host != null && host.hasRoom && !host.widget.wholePage(route)) {
     host.show(route, arguments, id, listWidth: listWidth, stays: stays);
+  } else if (host != null && host._isOffered) {
+    // Nobody asked for it, so nobody is taken away from their list.
+    return;
   } else {
     Navigator.of(context).pushNamed(route, arguments: arguments);
   }
@@ -88,11 +92,49 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
   bool get hasRoom => Desk.hasMenu(context) && _width >= Desk.paneFrom;
 
   /// The pages in the pane, without the empty one under them.
-  late _PaneWatcher _watcher = _PaneWatcher(_emptied);
+  late _PaneWatcher _watcher = _PaneWatcher(_emptied, _deeper);
 
   @override
   bool get takesBack =>
-      mounted && _open != null && !_stays && Visibility.of(context);
+      mounted &&
+      _open != null &&
+      !_stays &&
+      !_byItself &&
+      Visibility.of(context);
+
+  /// The open record was opened by nobody, see [offerFirst]. The way back leaves
+  /// the page then, as it would without it.
+  bool _byItself = false;
+
+  /// Somebody works in the record that opened by itself: from now on it is theirs.
+  /// The way back asks before what was typed in it is lost, as in any other.
+  void _isTheirs() {
+    if (_byItself) setState(() => _byItself = false);
+  }
+
+  /// Somebody opened a record here, or closed one. From then on they decide.
+  bool _isTouched = false;
+  bool _isOffered = false;
+  bool _wasOffered = false;
+
+  /// Opens the first record of a list on a big screen, so that the third of the
+  /// window beside the list is used. [open] is what a click on it does.
+  ///
+  /// Once, and not again at the next bill that comes in. A record that opens
+  /// somewhere else than beside its list took people away from it, each time they
+  /// came back.
+  void offerFirst(VoidCallback open) {
+    if (_isTouched || _wasOffered || _open != null) return;
+    if (_width < Desk.firstOpenFrom) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isTouched || _wasOffered || _open != null) return;
+      if (!hasRoom || !Visibility.of(context)) return;
+      _wasOffered = true;
+      _isOffered = true;
+      open();
+      _isOffered = false;
+    });
+  }
 
   DateTime _openedAt = DateTime(0);
 
@@ -124,23 +166,33 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
     double? listWidth,
     bool stays = false,
   }) async {
+    final byItself = _isOffered;
+    if (!byItself) _isTouched = true;
     // A second click on the open one closes it. The second half of a double
     // click does not: whoever makes one wants to see the record.
     if (_open?.$3 == id) {
       final double = DateTime.now().difference(_openedAt).inMilliseconds < 600;
-      if (!_stays && !double) await closePane();
+      // Nobody had opened it, so a click on it is not one to close it.
+      if (_byItself) {
+        setState(() => _byItself = false);
+        _listFocus.requestFocus();
+      } else if (!_stays && !double) {
+        await closePane();
+      }
       return;
     }
     if (!await closePane(keepOpen: true) || !mounted) return;
     setState(() {
       _pane = GlobalKey<NavigatorState>();
-      _watcher = _PaneWatcher(_emptied);
+      _watcher = _PaneWatcher(_emptied, _deeper);
       _openedAt = DateTime.now();
       _open = (route, arguments, id);
       _listWidth = listWidth;
       _stays = stays;
+      _byItself = byItself;
     });
-    _listFocus.requestFocus();
+    // The search field of the list keeps the keys when nobody asked for this.
+    if (!byItself) _listFocus.requestFocus();
   }
 
   /// While this takes the pages of a pane away, that they are gone is no news.
@@ -166,7 +218,10 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
     } finally {
       _closing = false;
     }
-    if (!keepOpen && mounted) setState(() => _open = null);
+    if (!keepOpen) {
+      _isTouched = true;
+      if (mounted) setState(() => _open = null);
+    }
     return true;
   }
 
@@ -233,7 +288,7 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
       // Of a tab that is behind another one nobody wants to go back.
       final seen = Visibility.of(context);
       return PopScope(
-        canPop: open == null || _stays || !seen,
+        canPop: open == null || _stays || _byItself || !seen,
         onPopInvokedWithResult: (popped, _) {
           if (!popped && takesBack) _back();
         },
@@ -295,23 +350,27 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
       data: media.copyWith(size: Size(width, media.size.height)),
       child: PaneScope(
         close: _stays ? null : closePane,
-        child: ClipRect(
-          // Another record is another navigator: nothing of the last one stays.
-          child: OneMessenger(
-            key: ValueKey('${open.$1} ${open.$3}'),
-            child: Navigator(
-              key: _pane,
-              observers: [_watcher],
-              onGenerateInitialRoutes: (_, _) => [
-                // Something to go back to, so that a record which closes itself
-                // after being deleted finds a page under it.
-                PageRouteBuilder<void>(
-                  pageBuilder: (context, _, _) =>
-                      ColoredBox(color: AppTheme.bg(context)),
-                ),
-                _still(RouteSettings(name: open.$1, arguments: open.$2)),
-              ],
-              onGenerateRoute: _pageInPane,
+        child: Listener(
+          behavior: HitTestBehavior.deferToChild,
+          onPointerDown: (_) => _isTheirs(),
+          child: ClipRect(
+            // Another record is another navigator: nothing of the last one stays.
+            child: OneMessenger(
+              key: ValueKey('${open.$1} ${open.$3}'),
+              child: Navigator(
+                key: _pane,
+                observers: [_watcher],
+                onGenerateInitialRoutes: (_, _) => [
+                  // Something to go back to, so that a record which closes itself
+                  // after being deleted finds a page under it.
+                  PageRouteBuilder<void>(
+                    pageBuilder: (context, _, _) =>
+                        ColoredBox(color: AppTheme.bg(context)),
+                  ),
+                  _still(RouteSettings(name: open.$1, arguments: open.$2)),
+                ],
+                onGenerateRoute: _pageInPane,
+              ),
             ),
           ),
         ),
@@ -321,7 +380,9 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
 
   /// The first page does not slide in: with the arrow keys that would flicker.
   Route<dynamic> _still(RouteSettings settings) {
-    final made = widget.routeFor(settings);
+    final made = _byItself
+        ? LastOpened.instance.unasked(() => widget.routeFor(settings))
+        : widget.routeFor(settings);
     if (made is! PageRoute) return made ?? _nothing(settings);
     return PageRouteBuilder<dynamic>(
       settings: settings,
@@ -341,6 +402,14 @@ class RecordPaneHostState extends State<RecordPaneHost> implements OpenPane {
       widget.wholePage(settings.name)
       ? HandedOn(settings, Navigator.of(context))
       : widget.routeFor(settings);
+
+  /// Another page, a question or a menu opened in the record.
+  void _deeper() {
+    if (!_byItself) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _isTheirs();
+    });
+  }
 
   /// The record has closed itself.
   void _emptied() {
@@ -372,9 +441,10 @@ class _Half extends StatelessWidget {
 }
 
 class _PaneWatcher extends NavigatorObserver {
-  _PaneWatcher(this.onEmpty);
+  _PaneWatcher(this.onEmpty, this.onDeeper);
 
   final VoidCallback onEmpty;
+  final VoidCallback onDeeper;
 
   /// Without the empty one at the bottom.
   final List<Route<dynamic>> pages = [];
@@ -386,6 +456,7 @@ class _PaneWatcher extends NavigatorObserver {
       pages.clear();
     } else {
       pages.add(route);
+      if (pages.length > 1) onDeeper();
     }
   }
 

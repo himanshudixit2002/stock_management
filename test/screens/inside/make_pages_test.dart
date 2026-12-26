@@ -161,7 +161,7 @@ void main() {
           'Some came back',
           'to make',
           'not made',
-          'New job',
+          'New job work',
         ]);
         await show(const JobWorkDetailScreen(orderId: 'long'), [
           'Goods came back',
@@ -170,12 +170,12 @@ void main() {
         await show(const JobWorkDetailScreen(orderId: 'bare'), [
           'Send the parts',
         ]);
-        await show(CreateJobWorkScreen(order: jobs[1]), ['Save changes']);
-        await show(const CreateJobWorkScreen(), ['Save job']);
+        await show(CreateJobWorkScreen(order: jobs[1]), ['Save']);
+        await show(const CreateJobWorkScreen(), ['Save']);
 
         await show(const BomListScreen(), ['Make', 'New recipe']);
-        await show(BomEditorScreen(bom: recipes[1]), ['Save changes']);
-        await show(const BomEditorScreen(), ['Save recipe']);
+        await show(BomEditorScreen(bom: recipes[1]), ['Save']);
+        await show(const BomEditorScreen(), ['Save']);
 
         await show(const ServiceJobListScreen(), [
           'Late since',
@@ -189,7 +189,7 @@ void main() {
           'Problem found',
           'Cancel this repair',
         ]);
-        await show(const CreateServiceJobScreen(), ['Save repair']);
+        await show(const CreateServiceJobScreen(), ['Save']);
 
         await show(const ExcelExportScreen(), ['Save on this phone']);
 
@@ -279,15 +279,15 @@ void main() {
       await tester.tap(find.text('Blue Shirt'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(_typed(tester, 'For one'), ['2', '7']);
+      expect(_typed(tester, 'Each'), ['2', '7']);
 
       // The one that stays keeps its own number.
       await tester.tap(find.byTooltip('Remove').first);
       await tester.pumpAndSettle();
-      expect(_typed(tester, 'For one'), ['7']);
+      expect(_typed(tester, 'Each'), ['7']);
       expect(find.textContaining('Sends 7 metre'), findsOneWidget);
 
-      await tester.tap(_button('Save job'));
+      await tester.tap(_button('Save'));
       await tester.pumpAndSettle();
       final saved = app.jobs.saved.single;
       expect([for (final p in saved.components) p.quantityPerOutput], [7]);
@@ -320,7 +320,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_typed(tester, howMany), ['7']);
 
-      await tester.tap(_button('Save changes'));
+      await tester.tap(_button('Save'));
       await tester.pumpAndSettle();
       expect(app.boms.saved.single.components.single.quantity, 7);
     });
@@ -384,7 +384,7 @@ void main() {
     ) async {
       final app = MakeTestApp(repairs: [repair('a')]);
       await app.pump(tester, const ServiceJobListScreen());
-      expect(find.text('1 item in the shop'), findsOneWidget);
+      expect(find.text('1 thing in the shop'), findsOneWidget);
       expect(
         find.textContaining('Serial number MG5-26-0101, came in'),
         findsOneWidget,
@@ -419,7 +419,7 @@ void main() {
         size: const Size(320, 568),
         letters: 1.4,
       );
-      await tester.tap(find.text('What is being repaired?'));
+      await tester.tap(find.text('What is broken?'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cotton Cloth'));
       await tester.pumpAndSettle();
@@ -432,7 +432,7 @@ void main() {
           const Offset(0, -3000),
         );
         await tester.pumpAndSettle();
-        await tester.tap(_button('Save repair'));
+        await tester.tap(_button('Save'));
         await tester.pumpAndSettle();
       }
 

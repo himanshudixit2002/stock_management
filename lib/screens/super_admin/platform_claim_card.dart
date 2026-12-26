@@ -138,7 +138,7 @@ class _PlatformClaimCardState extends State<PlatformClaimCard> {
                             : 'First show that the mailbox $email is yours. We '
                                   'send a mail with a link.',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.45,
                           color: AppTheme.textSec(context),
                         ),

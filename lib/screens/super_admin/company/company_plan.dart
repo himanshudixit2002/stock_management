@@ -317,10 +317,14 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
       false => 'Locked for them',
     };
     return ConsoleRow(
-      leading: Icon(
-        open ? feature.icon : Icons.lock_rounded,
-        size: 22,
-        color: open ? AppTheme.primary(context) : AppTheme.iconMute(context),
+      // As wide as a picture elsewhere, so that words and lines begin together.
+      leading: SizedBox(
+        width: 40,
+        child: Icon(
+          open ? feature.icon : Icons.lock_rounded,
+          size: 24,
+          color: open ? AppTheme.primary(context) : AppTheme.iconMute(context),
+        ),
       ),
       title: feature.label,
       detail: [

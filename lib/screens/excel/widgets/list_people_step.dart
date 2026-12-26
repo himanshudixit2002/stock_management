@@ -6,6 +6,7 @@ import '../../../services/lists/list_reader.dart' show LeftWhy;
 import '../../../services/lists/list_words.dart' show ListField;
 import '../../../services/lists/people_plan.dart';
 import '../../../utils/responsive.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/show_sheet.dart';
 import '../../products/widgets/price_sheet.dart' show priceInput;
@@ -59,7 +60,6 @@ class _ListPeopleStepState extends State<ListPeopleStep> {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (context) => _PersonSheet(
       line: line,
       symbol: widget.symbol,
@@ -201,7 +201,7 @@ class _ListPeopleStepState extends State<ListPeopleStep> {
         for (final line in asking.take(8))
           CheckCard(
             key: ObjectKey(line),
-            picture: LetterBlock(line.name, size: 46),
+            picture: LetterBlock(line.name, size: 40),
             name: line.name,
             says: [
               'In the list',
@@ -234,7 +234,7 @@ class _ListPeopleStepState extends State<ListPeopleStep> {
         for (final line in twice.take(8))
           CheckCard(
             key: ValueKey(('twice', line)),
-            picture: LetterBlock(line.name, size: 46),
+            picture: LetterBlock(line.name, size: 40),
             name: line.name,
             says: _amounts(line),
             answers: [
@@ -259,7 +259,7 @@ class _ListPeopleStepState extends State<ListPeopleStep> {
   String _amounts(PersonLine line) {
     final all = [
       for (final a in line.amounts.take(6))
-        '${a < 0 ? '-' : ''}${_money(a.abs())}',
+        '${a < 0 ? '−' : ''}${_money(a.abs())}',
     ];
     final more = line.amounts.length - all.length;
     return more > 0
@@ -333,7 +333,7 @@ class _Sum extends StatelessWidget {
     children: [
       Text(
         words,
-        style: TextStyle(fontSize: 14.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
       ),
       Text(
         amount,
@@ -356,7 +356,7 @@ class _InShop extends StatelessWidget {
     padding: const EdgeInsets.only(top: 10),
     child: Material(
       color: AppTheme.well(context),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         child: Row(
@@ -393,11 +393,7 @@ class _InShop extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              style: smallAnswer,
-              onPressed: onSame,
-              child: const Text('The same'),
-            ),
+            SameButton(onSame),
           ],
         ),
       ),
@@ -470,7 +466,7 @@ class _PersonRow extends StatelessWidget {
     ].join(', ');
     const round = Radius.circular(AppTheme.radiusLG);
     final quiet = TextStyle(
-      fontSize: 14.5,
+      fontSize: 15,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -506,7 +502,7 @@ class _PersonRow extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 16,
                               height: 1.25,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: AppTheme.textPri(context),
                             ),
                           ),
@@ -599,37 +595,13 @@ class _PersonSheetState extends State<_PersonSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      SheetInMiddle.isHere(context) ? 24 : 0,
-      20,
-      20 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
+  Widget build(BuildContext context) => SheetBody(
+    title: _line.known?.name ?? _line.name,
+    leading: LetterBlock(_line.name, size: 56),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            LetterBlock(_line.name, size: 56),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                _line.known?.name ?? _line.name,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.display(
-                  20,
-                  weight: FontWeight.w700,
-                  height: 1.2,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
         if (_line.known == null) ...[
           TextField(
             controller: _name,
@@ -687,7 +659,7 @@ class _PersonSheetState extends State<_PersonSheet> {
           ],
         ),
         const SizedBox(height: 20),
-        FilledButton(onPressed: _done, child: const Text('Done')),
+        ShimmerButton(label: 'Done', fullWidth: false, onPressed: _done),
         const SizedBox(height: 6),
         TextButton(
           onPressed: () {

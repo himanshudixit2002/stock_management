@@ -94,7 +94,7 @@ class _NoPermissionScaffold extends StatelessWidget {
                           'for you.\n${auth.askOwner} if you need it.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   color: AppTheme.textSec(context),
                   height: 1.45,
                 ),
@@ -111,7 +111,7 @@ class _NoPermissionScaffold extends StatelessWidget {
               else
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
+                    minimumSize: const Size(0, 50),
                   ),
                   onPressed: () {
                     final nav = Navigator.of(context);

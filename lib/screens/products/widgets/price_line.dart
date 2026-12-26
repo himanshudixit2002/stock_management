@@ -142,7 +142,7 @@ class PriceLine extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             height: 1.25,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
@@ -153,7 +153,7 @@ class PriceLine extends StatelessWidget {
                           Text(
                             note,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               height: 1.3,
                               fontWeight: tone == null
                                   ? FontWeight.w400
@@ -223,7 +223,7 @@ class PriceLine extends StatelessWidget {
                     const SizedBox(width: 8),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(84, 46),
+                        minimumSize: const Size(84, 50),
                       ),
                       onPressed: onNext,
                       child: Text(last ? 'Done' : 'Next', maxLines: 1),
@@ -239,7 +239,7 @@ class PriceLine extends StatelessWidget {
   }
 
   static final _small = TextButton.styleFrom(
-    minimumSize: const Size(0, 46),
+    minimumSize: const Size(0, 44),
     padding: const EdgeInsets.symmetric(horizontal: 10),
   );
 }
@@ -257,7 +257,7 @@ class BeforeAfter extends StatelessWidget {
       price.now > 0 ? Money.short(symbol, price.now) : '–',
       style: TextStyle(
         fontSize: price.changes ? 13 : 15,
-        fontWeight: price.changes ? FontWeight.w500 : FontWeight.w600,
+        fontWeight: price.changes ? FontWeight.w400 : FontWeight.w600,
         fontFeatures: AppTheme.tabular,
         color: AppTheme.textTer(context),
       ),
@@ -277,7 +277,7 @@ class BeforeAfter extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 child: Icon(
                   Icons.arrow_forward_rounded,
-                  size: 15,
+                  size: 18,
                   color: AppTheme.iconMute(context),
                 ),
               ),
@@ -290,7 +290,6 @@ class BeforeAfter extends StatelessWidget {
                   key: ValueKey(price.next),
                   style: AppTheme.display(
                     17,
-                    weight: FontWeight.w700,
                     color: AppTheme.primaryText(context),
                   ),
                 ),
@@ -354,7 +353,7 @@ class PriceTable extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppTheme.textTer(context),
         ),
@@ -577,7 +576,7 @@ class _PriceRowState extends State<_PriceRow> {
         ),
         name: Row(
           children: [
-            ProductAvatar.of(p, size: 36),
+            ProductAvatar.of(p, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -606,7 +605,7 @@ class _PriceRowState extends State<_PriceRow> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.4,
                             fontWeight: FontWeight.w600,
                             decoration: TextDecoration.underline,
@@ -621,7 +620,7 @@ class _PriceRowState extends State<_PriceRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.4,
                         color: tone ?? AppTheme.textTer(context),
                       ),
@@ -651,7 +650,7 @@ class _PriceRowState extends State<_PriceRow> {
           onSubmitted: (_) => _done(),
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             fontFeatures: AppTheme.tabular,
             color: price.changes
                 ? AppTheme.primaryText(context)
@@ -664,7 +663,7 @@ class _PriceRowState extends State<_PriceRow> {
             hintStyle: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w400,
-              color: AppTheme.textTer(context).withValues(alpha: .6),
+              color: AppTheme.textTer(context).withValues(alpha: .75),
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 10,

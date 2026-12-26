@@ -117,7 +117,7 @@ class _CompanyRecordsState extends State<CompanyRecords> {
                     ? '?'
                     : consoleNumber(counts[kind.name]!),
                 style: TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: AppTheme.tabular,
                   color: AppTheme.textSec(context),
                 ),

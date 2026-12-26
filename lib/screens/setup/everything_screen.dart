@@ -138,7 +138,7 @@ class _EverythingScreenState extends State<EverythingScreen> {
                           child: Text(
                             group.title,
                             style: AppTheme.display(
-                              22,
+                              20,
                               color: AppTheme.textPri(context),
                             ),
                           ),
@@ -291,7 +291,7 @@ class _NeedCardState extends State<_NeedCard> {
                             style: TextStyle(
                               fontSize: 16,
                               height: 1.3,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: AppTheme.textPri(context),
                             ),
                           ),

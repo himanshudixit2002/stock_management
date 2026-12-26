@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/desk_menu.dart';
 import '../../config/feature_visibility.dart';
+import '../../config/motion.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -57,18 +58,28 @@ class DeskMenuBarState extends State<DeskMenuBar> {
 
   final _nav = DeskNav.instance;
   final _scroll = ScrollController();
-  Set<String> _open = {'sell', 'stock'};
+
+  /// The one group that shows its lines. With two of them open, four of the six
+  /// lay under the edge, and with them the page somebody was on.
+  String? _open = 'sell';
 
   /// The page this last unfolded a group for, so that a group somebody folds by
   /// hand stays folded.
   String? _unfoldedFor;
+
+  /// The lit line, and the group that is open: to roll the menu to them.
+  final _lit = GlobalKey();
+  final _unfolded = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
       final open = prefs.getStringList(_openKey);
-      if (mounted && open != null) setState(() => _open = open.toSet());
+      // The group of the page that is open goes before the one of last time.
+      if (mounted && open != null && _unfoldedFor == null) {
+        setState(() => _open = open.firstOrNull);
+      }
     });
   }
 
@@ -79,10 +90,33 @@ class DeskMenuBarState extends State<DeskMenuBar> {
   }
 
   void _fold(String group) {
-    setState(() => _open.remove(group) || _open.add(group));
+    setState(() => _open = _open == group ? null : group);
+    if (_open != null) _rollTo(_unfolded);
     SharedPreferences.getInstance().then(
-      (prefs) => prefs.setStringList(_openKey, _open.toList()),
+      (prefs) => prefs.setStringList(_openKey, [?_open]),
     );
+  }
+
+  /// Rolls the menu until [what] is in view, and not at all when it is. Of what is
+  /// higher than the menu, the beginning is shown.
+  void _rollTo(GlobalKey what) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        final at = what.currentContext;
+        if (!mounted || at == null || !at.mounted) return;
+        await Scrollable.ensureVisible(
+          at,
+          alignmentPolicy: policy,
+          duration: reduceMotion(at)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   void _go(DeskMenuItem item) {
@@ -128,7 +162,8 @@ class DeskMenuBarState extends State<DeskMenuBar> {
         .firstOrNull;
     if (current != null && _unfoldedFor != current.id) {
       _unfoldedFor = current.id;
-      if (group != null) _open.add(group.id);
+      if (group != null) _open = group.id;
+      _rollTo(_lit);
     }
     final settings = here == null
         ? _nav.tab == FloatingNavTabKind.settings
@@ -166,48 +201,43 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                     child: _newAndSearch(vis),
                   ),
                   const SizedBox(height: 10),
+                  // Not in the list that rolls: one click home, from anywhere.
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    child: MenuLine(
+                      icon: Icons.home_rounded,
+                      label: 'Home',
+                      small: small,
+                      chosen: home,
+                      onTap: () => _nav.go(tab: FloatingNavTabKind.home),
+                    ),
+                  ),
                   Expanded(
-                    child: ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(
-                        context,
-                      ).copyWith(scrollbars: false),
-                      child: ListView(
+                    child: _FadedEdges(
+                      ground: MenuInk.ground(context),
+                      child: SingleChildScrollView(
                         controller: _scroll,
                         padding: EdgeInsets.fromLTRB(side, 0, side, 12),
-                        children: [
-                          MenuLine(
-                            icon: Icons.home_rounded,
-                            label: 'Home',
-                            small: small,
-                            chosen: home,
-                            onTap: () => _nav.go(tab: FloatingNavTabKind.home),
-                          ),
-                          for (final g in groups)
-                            if (small)
-                              _FoldOut(
-                                group: g,
-                                current: current,
-                                badge: _badge(context, g.items),
-                                onGo: _go,
-                              )
-                            else ...[
-                              _GroupName(
-                                g.title,
-                                open: _open.contains(g.id),
-                                onTap: () => _fold(g.id),
-                              ),
-                              if (_open.contains(g.id))
-                                for (final item in g.items)
-                                  MenuLine(
-                                    key: ValueKey('menu-${item.id}'),
-                                    icon: item.icon,
-                                    label: item.label,
-                                    chosen: item.id == current?.id,
-                                    badge: _badge(context, [item]),
-                                    onTap: () => _go(item),
-                                  ),
-                            ],
-                        ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final g in groups)
+                              if (small)
+                                _FoldOut(
+                                  group: g,
+                                  current: current,
+                                  badge: _badge(context, g.items),
+                                  onGo: _go,
+                                )
+                              else
+                                _groupOf(
+                                  context,
+                                  g,
+                                  current: current,
+                                  holdsPage: g.id == group?.id,
+                                ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -264,6 +294,10 @@ class DeskMenuBarState extends State<DeskMenuBar> {
                             AppRoutes.staffPermissions,
                             AppRoutes.roles,
                             AppRoutes.roleEditor,
+                            AppRoutes.companySwitcher,
+                            AppRoutes.allFeatures,
+                            AppRoutes.help,
+                            AppRoutes.about,
                           }.contains(here),
                           hasPeople: vis.allowsId('userManagement'),
                           navigatorKey: widget.navigatorKey,
@@ -288,6 +322,43 @@ class DeskMenuBarState extends State<DeskMenuBar> {
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  /// The name of a group, and its lines while it is open.
+  Widget _groupOf(
+    BuildContext context,
+    DeskMenuGroup g, {
+    required DeskMenuItem? current,
+    required bool holdsPage,
+  }) {
+    final open = _open == g.id;
+    return Column(
+      key: open ? _unfolded : null,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GroupName(
+          g.title,
+          open: open,
+          // Folded, it is lit in the place of the line that is in it.
+          chosen: holdsPage && !open,
+          badge: open ? 0 : _badge(context, g.items),
+          onTap: () => _fold(g.id),
+        ),
+        if (open)
+          for (final item in g.items)
+            KeyedSubtree(
+              key: item.id == current?.id ? _lit : null,
+              child: MenuLine(
+                key: ValueKey('menu-${item.id}'),
+                icon: item.icon,
+                label: item.label,
+                chosen: item.id == current?.id,
+                badge: _badge(context, [item]),
+                onTap: () => _go(item),
+              ),
+            ),
       ],
     );
   }
@@ -323,7 +394,7 @@ class DeskMenuBarState extends State<DeskMenuBar> {
             const MenuTitle('Make something new'),
             for (final (item, key) in things)
               MenuItemButton(
-                leadingIcon: Icon(item.icon, size: 19),
+                leadingIcon: Icon(item.icon, size: 20),
                 trailingIcon: KeyHint(key),
                 onPressed: () => _go(item),
                 child: Text(item.label),
@@ -364,7 +435,7 @@ abstract final class MenuInk {
     minimumSize: const WidgetStatePropertyAll(Size(220, 0)),
     shape: WidgetStatePropertyAll(
       RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         side: BorderSide(color: AppTheme.dividerC(context)),
       ),
     ),
@@ -382,11 +453,7 @@ class MenuTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
     child: Text(
       text,
-      style: AppTheme.display(
-        14,
-        weight: FontWeight.w700,
-        color: AppTheme.textPri(context),
-      ),
+      style: AppTheme.display(14, color: AppTheme.textPri(context)),
     ),
   );
 }
@@ -405,13 +472,13 @@ class KeyHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
         color: ground ?? AppTheme.well(context),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppTheme.radiusXS),
       ),
       child: Text(
         keys,
         textScaler: TextScaler.noScaling,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           height: 1.3,
           fontWeight: FontWeight.w600,
           color: color ?? AppTheme.textSec(context),
@@ -445,7 +512,7 @@ class _Sign extends StatelessWidget {
             tooltip: small ? 'Show the names' : 'Make the menu small',
             visualDensity: VisualDensity.compact,
             color: MenuInk.quiet,
-            iconSize: 19,
+            iconSize: 20,
             onPressed: () => onResize!(!small),
             icon: Icon(small ? Icons.menu_rounded : Icons.menu_open_rounded),
           );
@@ -462,16 +529,11 @@ class _Sign extends StatelessWidget {
             name.isEmpty ? 'SmartShelfKart' : name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.display(
-              15,
-              weight: FontWeight.w700,
-              height: 1.15,
-              color: Colors.white,
-            ),
+            style: AppTheme.display(15, height: 1.15, color: Colors.white),
           ),
         ),
         if (many)
-          const Icon(Icons.unfold_more_rounded, size: 17, color: MenuInk.quiet),
+          const Icon(Icons.expand_more_rounded, size: 18, color: MenuInk.quiet),
       ],
     );
     return Row(
@@ -482,7 +544,7 @@ class _Sign extends StatelessWidget {
                   message: 'Switch company',
                   child: InkWell(
                     onTap: onSwitch,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: sign,
@@ -527,14 +589,14 @@ class MenuButtonLine extends StatelessWidget {
         excludeSemantics: true,
         child: Material(
           color: solid ? const Color(0xFFEAF6F6) : MenuInk.hover,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             child: SizedBox(
               height: 38,
               child: small
-                  ? Icon(icon, size: 21, color: ink)
+                  ? Icon(icon, size: 20, color: ink)
                   : Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(
@@ -547,7 +609,7 @@ class MenuButtonLine extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: ink,
                               ),
@@ -572,54 +634,157 @@ class MenuButtonLine extends StatelessWidget {
 }
 
 class _GroupName extends StatelessWidget {
-  const _GroupName(this.title, {required this.open, required this.onTap});
+  const _GroupName(
+    this.title, {
+    required this.open,
+    required this.onTap,
+    this.chosen = false,
+    this.badge = 0,
+  });
 
   final String title;
   final bool open;
+
+  /// The page that is open is one of its lines, and they are folded away.
+  final bool chosen;
+  final int badge;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Semantics(
-      button: true,
-      expanded: open,
-      label: title,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        hoverColor: MenuInk.hover,
-        child: SizedBox(
-          height: 30,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: MenuInk.quiet,
+  Widget build(BuildContext context) {
+    final ink = chosen ? Colors.white : MenuInk.quiet;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Semantics(
+        button: true,
+        expanded: open,
+        selected: chosen,
+        label: badge > 0 ? '$title, $badge' : title,
+        excludeSemantics: true,
+        child: Material(
+          color: chosen ? MenuInk.chosen : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+            hoverColor: MenuInk.hover,
+            child: SizedBox(
+              height: 32,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (badge > 0) ...[
+                      Badge(
+                        backgroundColor: AppTheme.dangerColor,
+                        textColor: Colors.white,
+                        label: Text(badge > 99 ? '99+' : '$badge'),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Icon(
+                      open
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 18,
+                      color: ink,
+                    ),
+                  ],
                 ),
-                Icon(
-                  open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                  size: 17,
-                  color: MenuInk.quiet,
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// Lets a list that goes on under its edge fade away there, so that it does not
+/// look finished.
+class _FadedEdges extends StatefulWidget {
+  const _FadedEdges({required this.ground, required this.child});
+
+  final Color ground;
+  final Widget child;
+
+  @override
+  State<_FadedEdges> createState() => _FadedEdgesState();
+}
+
+class _FadedEdgesState extends State<_FadedEdges> {
+  bool _above = false;
+  bool _below = false;
+
+  bool _measured(ScrollMetrics at) {
+    final above = at.extentBefore > 2;
+    final below = at.extentAfter > 2;
+    if (above == _above && below == _below) return false;
+    // The news comes while the menu is being laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _above = above;
+        _below = below;
+      });
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget edge({required bool top, required bool shown}) => Positioned(
+      left: 0,
+      right: 0,
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      height: 36,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          key: ValueKey(top ? 'more-above' : 'more-below'),
+          opacity: shown ? 1 : 0,
+          duration: const Duration(milliseconds: 120),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+                end: top ? Alignment.bottomCenter : Alignment.topCenter,
+                colors: [widget.ground, widget.ground.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _measured(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _measured(n.metrics),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: Stack(
+            children: [
+              Positioned.fill(child: widget.child),
+              edge(top: true, shown: _above),
+              edge(top: false, shown: _below),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One line of the menu; only its picture when the menu is small.
@@ -648,7 +813,7 @@ class MenuLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = chosen ? Colors.white : MenuInk.words;
-    final drawn = picture ?? Icon(icon, size: small ? 21 : 18, color: ink);
+    final drawn = picture ?? Icon(icon, size: small ? 20 : 18, color: ink);
     final many = badge > 99 ? '99+' : '$badge';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -661,10 +826,10 @@ class MenuLine extends StatelessWidget {
           excludeSemantics: true,
           child: Material(
             color: chosen ? MenuInk.chosen : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
               hoverColor: MenuInk.hover,
               child: SizedBox(
                 height: small ? 42 : 34,
@@ -690,10 +855,10 @@ class MenuLine extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 14,
                                   fontWeight: chosen
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                   color: ink,
                                 ),
                               ),
@@ -738,7 +903,7 @@ class _FoldOut extends StatelessWidget {
       MenuTitle(group.title),
       for (final item in group.items)
         MenuItemButton(
-          leadingIcon: Icon(item.icon, size: 19),
+          leadingIcon: Icon(item.icon, size: 20),
           style: item.id == current?.id
               ? ButtonStyle(
                   backgroundColor: WidgetStatePropertyAll(
@@ -800,7 +965,7 @@ class _Person extends StatelessWidget {
         textScaler: TextScaler.noScaling,
         style: const TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: Colors.white,
         ),
       ),
@@ -811,35 +976,35 @@ class _Person extends StatelessWidget {
       alignmentOffset: const Offset(6, 0),
       menuChildren: [
         MenuItemButton(
-          leadingIcon: const Icon(Icons.person_rounded, size: 19),
+          leadingIcon: const Icon(Icons.person_rounded, size: 20),
           onPressed: () => nav.go(route: AppRoutes.profile),
           child: const Text('Profile'),
         ),
         if (hasPeople)
           MenuItemButton(
-            leadingIcon: const Icon(Icons.people_rounded, size: 19),
+            leadingIcon: const Icon(Icons.people_rounded, size: 20),
             onPressed: () => nav.go(route: AppRoutes.userManagement),
             child: const Text('People'),
           ),
         MenuItemButton(
-          leadingIcon: const Icon(Icons.storefront_rounded, size: 19),
+          leadingIcon: const Icon(Icons.storefront_rounded, size: 20),
           onPressed: () => nav.go(route: AppRoutes.companySwitcher),
           child: const Text('Your shops'),
         ),
         MenuItemButton(
-          leadingIcon: const Icon(Icons.apps_rounded, size: 19),
+          leadingIcon: const Icon(Icons.apps_rounded, size: 20),
           onPressed: () => nav.go(route: AppRoutes.allFeatures),
           child: const Text('All features'),
         ),
         MenuItemButton(
-          leadingIcon: const Icon(Icons.help_rounded, size: 19),
+          leadingIcon: const Icon(Icons.help_rounded, size: 20),
           onPressed: () => nav.go(route: AppRoutes.help),
-          child: const Text('Help & Support'),
+          child: const Text('Help and support'),
         ),
         MenuItemButton(
           leadingIcon: Icon(
             dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-            size: 19,
+            size: 20,
           ),
           onPressed: () => context.read<ThemeProvider>().setThemeMode(
             dark ? ThemeMode.light : ThemeMode.dark,
@@ -847,7 +1012,7 @@ class _Person extends StatelessWidget {
           child: Text(dark ? 'Light mode' : 'Dark mode'),
         ),
         MenuItemButton(
-          leadingIcon: const Icon(Icons.logout_rounded, size: 19),
+          leadingIcon: const Icon(Icons.logout_rounded, size: 20),
           onPressed: () => _logOut(context),
           child: const Text('Log out'),
         ),

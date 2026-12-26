@@ -4,6 +4,7 @@ import '../models/product_model.dart';
 import '../models/purchase_order_model.dart';
 import '../utils/currency.dart';
 import '../utils/date_formats.dart';
+import '../utils/goods_count.dart';
 
 /// How loud an alert is. Drives icon, colour, and whether it is allowed to
 /// raise a system-tray notification.
@@ -338,7 +339,7 @@ class NotificationEngine {
             .where((p) => p.id == b.productId)
             .firstOrNull
             ?.formatQuantity(b.quantity) ??
-        (b.quantity == 1 ? '1 piece' : '${b.quantity} pieces');
+        piecesSaid(b.quantity);
 
     if (config.enabledTypes.contains(AlertType.batchExpired)) {
       final expired = active.where((b) => b.expiryDate.isBefore(now)).toList()

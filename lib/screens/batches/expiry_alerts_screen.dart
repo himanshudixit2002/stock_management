@@ -20,7 +20,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../inventory/widgets/panel_table.dart';
 import 'batch_card.dart';
 
-class ExpiryAlertsScreen extends StatelessWidget {
+class ExpiryAlertsScreen extends StatefulWidget {
   const ExpiryAlertsScreen({super.key});
 
   /// Room left and right, so that a card can be read across on a big screen.
@@ -32,6 +32,13 @@ class ExpiryAlertsScreen extends StatelessWidget {
         );
 
   @override
+  State<ExpiryAlertsScreen> createState() => _ExpiryAlertsScreenState();
+}
+
+class _ExpiryAlertsScreenState extends State<ExpiryAlertsScreen> {
+  int _days = 7;
+
+  @override
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.viewExpiryAlerts,
@@ -41,49 +48,45 @@ class ExpiryAlertsScreen extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context) {
-    final wide = Responsive.isWide(context);
-    final desk = Desk.of(context);
+    final chips = [
+      for (final days in const [7, 30, 90])
+        FilterChip(
+          label: Text('$days days'),
+          selected: _days == days,
+          onSelected: (_) => setState(() => _days = days),
+        ),
+    ];
     return Container(
       decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-      child: DefaultTabController(
-        length: 3,
-        child: PageScaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: const AppBarTitleRow(
-              icon: Icons.warning_amber_rounded,
-              color: AppTheme.warningColor,
-              title: 'Expiring soon',
-            ),
-            bottom: TabBar(
-              // On a wide screen they would stand a hand's width apart.
-              isScrollable: wide,
-              tabAlignment: wide ? TabAlignment.start : null,
-              // The head of a page on a computer has its room already.
-              padding: wide && !desk
-                  ? EdgeInsets.symmetric(horizontal: _side(context) - 16)
-                  : null,
-              // On a small phone with big letters "30 days" lost its end.
-              labelPadding: desk
-                  ? const EdgeInsets.only(right: 28)
-                  : wide
-                  ? null
-                  : const EdgeInsets.symmetric(horizontal: 4),
-              tabs: const [
-                Tab(text: '7 days'),
-                Tab(text: '30 days'),
-                Tab(text: '90 days'),
-              ],
-            ),
+      child: PageScaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const AppBarTitleRow(
+            icon: Icons.warning_amber_rounded,
+            color: AppTheme.warningColor,
+            title: 'Expiring soon',
           ),
-          body: const DeskBody(
-            child: TabBarView(
-              children: [
-                _ExpiryTab(days: 7),
-                _ExpiryTab(days: 30),
-                _ExpiryTab(days: 90),
-              ],
-            ),
+        ),
+        body: DeskBody(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (Desk.of(context))
+                ListTools(chips: chips)
+              else
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    ExpiryAlertsScreen._side(context),
+                    8,
+                    ExpiryAlertsScreen._side(context),
+                    0,
+                  ),
+                  child: Wrap(spacing: 8, children: chips),
+                ),
+              Expanded(
+                child: _ExpiryTab(key: ValueKey(_days), days: _days),
+              ),
+            ],
           ),
         ),
       ),
@@ -94,7 +97,7 @@ class ExpiryAlertsScreen extends StatelessWidget {
 class _ExpiryTab extends StatelessWidget {
   final int days;
 
-  const _ExpiryTab({required this.days});
+  const _ExpiryTab({super.key, required this.days});
 
   static String _batches(int n) => n == 1 ? '1 batch' : '$n batches';
 
@@ -125,6 +128,16 @@ class _ExpiryTab extends StatelessWidget {
           subtitle: provider.errorMessage,
           buttonText: 'Try again',
           onButtonPressed: load,
+        );
+      }
+      // Without a day on any pack nobody can say that all is good.
+      if (provider.batches.isEmpty) {
+        return const EmptyStateWidget(
+          icon: Icons.event_rounded,
+          title: 'No expiry dates yet',
+          subtitle:
+              'Write the date from the pack in Batches, and it stands here '
+              'before it is too late.',
         );
       }
       return EmptyStateWidget(

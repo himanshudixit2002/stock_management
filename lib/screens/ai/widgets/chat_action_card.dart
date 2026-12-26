@@ -86,7 +86,7 @@ class _ChatActionCardState extends State<ChatActionCard> {
           children: [
             Text(
               title,
-              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: AppTheme.spacingSM),
             for (final field in fields)

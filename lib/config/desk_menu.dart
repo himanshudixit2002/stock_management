@@ -13,6 +13,7 @@ class DeskMenuItem {
     required this.label,
     required this.icon,
     required this.route,
+    this.about = '',
     this.tab,
   });
 
@@ -22,12 +23,16 @@ class DeskMenuItem {
         label: entry.label,
         icon: entry.icon,
         route: entry.route,
+        about: entry.subtitle,
       );
 
   final String id;
   final String label;
   final IconData icon;
   final String route;
+
+  /// What it does, for a page with room for that.
+  final String about;
 
   /// One of the four pages that are always there, instead of a [route].
   final FloatingNavTabKind? tab;
@@ -54,6 +59,7 @@ abstract final class DeskMenu {
     label: 'Products',
     icon: Icons.inventory_2_rounded,
     route: AppRoutes.productList,
+    about: 'Everything you sell, with its price and stock',
     tab: FloatingNavTabKind.products,
   );
   static const reports = DeskMenuItem(
@@ -61,6 +67,7 @@ abstract final class DeskMenu {
     label: 'Reports',
     icon: Icons.analytics_rounded,
     route: AppRoutes.reports,
+    about: 'Sales, money and stock of any days',
     tab: FloatingNavTabKind.reports,
   );
   static const suppliers = DeskMenuItem(
@@ -68,6 +75,7 @@ abstract final class DeskMenu {
     label: 'Suppliers',
     icon: Icons.storefront_rounded,
     route: AppRoutes.vendors,
+    about: 'Who brings your goods, and what you owe them',
   );
 
   static const groupIds = <(String, String, IconData, List<String>)>[

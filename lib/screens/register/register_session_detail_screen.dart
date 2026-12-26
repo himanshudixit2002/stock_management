@@ -151,7 +151,7 @@ class _RegisterSessionDetailScreenState
       ].join('\n'),
       textAlign: TextAlign.center,
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: 13,
         height: 1.5,
         color: AppTheme.textSec(context),
       ),
@@ -221,7 +221,7 @@ class _RegisterSessionDetailScreenState
               const ToyBlock(
                 icon: Icons.point_of_sale_rounded,
                 color: AppTheme.peacock,
-                size: 48,
+                size: 56,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -309,7 +309,7 @@ class _RegisterSessionDetailScreenState
           '${context.watch<AuthProvider>().askOwner} to count the drawer and '
           'close the shift.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),
@@ -393,7 +393,7 @@ class _RegisterSessionDetailScreenState
             child: Text(
               session.notes,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 height: 1.4,
                 color: AppTheme.textSec(context),
               ),
@@ -433,7 +433,7 @@ class _RegisterSessionDetailScreenState
   static String _bills(int count) => count == 1 ? '1 bill' : '$count bills';
 }
 
-String _dayTime(DateTime at) => AppDates.of('dd MMM, h:mm a').format(at);
+String _dayTime(DateTime at) => AppDates.of('d MMM, h:mm a').format(at);
 
 /// Cash that moved without a sale.
 class _Movements extends StatelessWidget {
@@ -492,7 +492,7 @@ class _Movements extends StatelessWidget {
                     if (move.byName.isNotEmpty) move.byName,
                   ].join(', '),
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -501,10 +501,9 @@ class _Movements extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           RowAmount(
-            '${out ? '−' : '+'} ${Money.short(symbol, move.amount.abs())}',
+            '${out ? '−' : '+'}${Money.short(symbol, move.amount.abs())}',
             style: AppTheme.display(
               15,
-              weight: FontWeight.w700,
               color: out ? AppTheme.danger(context) : AppTheme.success(context),
             ),
           ),
@@ -542,7 +541,7 @@ class _Line extends StatelessWidget {
                 Text(
                   caption,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     height: 1.35,
                     color: AppTheme.textTer(context),
                   ),

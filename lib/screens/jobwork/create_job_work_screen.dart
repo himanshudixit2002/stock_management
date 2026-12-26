@@ -147,7 +147,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
             value: v.id,
             label: v.name,
             subtitle: v.phone,
-            leading: LetterBlock(v.name, size: 36),
+            leading: LetterBlock(v.name, size: 40),
           ),
       ],
     );
@@ -189,7 +189,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                 '${bom.components.length == 1 ? 'part' : 'parts'}',
             leading: ProductAvatar(
               look: ProductLook.named(bom.outputProductName),
-              size: 36,
+              size: 40,
             ),
           ),
       ],
@@ -292,7 +292,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     if (_vendorId.isEmpty) {
       showErrorSnackBar(context, 'Choose who will do the work.');
       return;
@@ -311,7 +311,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     }
     final outputQuantity = int.tryParse(_outputQuantity.text.trim()) ?? 0;
     if (outputQuantity <= 0) {
-      showErrorSnackBar(context, 'How many finished units are expected?');
+      showErrorSnackBar(context, 'How many finished pieces do you expect?');
       return;
     }
 
@@ -398,7 +398,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
     final worker = EntityPickerField(
       label: 'Outside worker',
       icon: Icons.store_rounded,
-      leading: LetterBlock(_vendorName, size: 36),
+      leading: LetterBlock(_vendorName, size: 40),
       value: _vendorName.isEmpty ? null : _vendorName,
       placeholder: 'Who will do the work?',
       onTap: _pickVendor,
@@ -408,7 +408,7 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
       icon: Icons.inventory_2_rounded,
       leading: ProductAvatar(
         look: ProductLook.named(_outputProductName),
-        size: 36,
+        size: 40,
       ),
       value: _outputProductName.isEmpty ? null : _outputProductName,
       placeholder: 'What comes back?',
@@ -516,18 +516,14 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
           const SizedBox(width: 12),
           Text(
             Money.short(symbol, unitCost),
-            style: AppTheme.display(22, color: AppTheme.textPri(context)),
+            style: AppTheme.display(20, color: AppTheme.textPri(context)),
           ),
         ],
       ),
     );
     final save = [
       ShimmerButton(
-        label: busy
-            ? 'Saving…'
-            : _isEditing
-            ? 'Save changes'
-            : 'Save job',
+        label: busy ? 'Saving…' : 'Save',
         icon: busy ? null : Icons.check_rounded,
         onPressed: busy ? null : _save,
       ),
@@ -578,75 +574,62 @@ class _CreateJobWorkScreenState extends State<CreateJobWorkScreen> {
                   money,
                 ],
               )
-            : Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Responsive.formMaxWidth(context),
+            : FormColumn(
+                button: save.first,
+                children: [
+                  FormSection(
+                    title: 'Who and what',
+                    icon: Icons.handyman_rounded,
+                    index: 0,
+                    children: [worker, product, FieldPair(howMany, reference)],
                   ),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  FormSection(
+                    title: 'Parts',
+                    subtitle: 'For one piece',
+                    icon: Icons.outbox_rounded,
+                    index: 1,
+                    trailing: TextButton.icon(
+                      onPressed: _addComponent,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add', semanticsLabel: 'Add part'),
+                    ),
                     children: [
-                      FormSection(
-                        title: 'Who and what',
-                        icon: Icons.handyman_rounded,
-                        index: 0,
-                        children: [
-                          worker,
-                          product,
-                          FieldPair(howMany, reference),
+                      if (_lines.isEmpty)
+                        Text(
+                          'Nothing to send yet. Add the parts, or take them from '
+                          'a recipe.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            color: AppTheme.textSec(context),
+                          ),
+                        )
+                      else
+                        for (final (i, line) in _lines.indexed) ...[
+                          if (i > 0) const Divider(),
+                          _ComponentEditor(
+                            key: ObjectKey(line),
+                            component: line.part,
+                            totalUnits: outputQuantity,
+                            available: products
+                                .where((p) => p.id == line.part.productId)
+                                .map(
+                                  (p) => p.availableAtLocation(_issueLocation),
+                                )
+                                .firstOrNull,
+                            onChanged: (part) =>
+                                setState(() => line.part = part),
+                            onRemove: () => _removeLine(line),
+                          ),
                         ],
-                      ),
-                      FormSection(
-                        title: 'Parts',
-                        subtitle: 'For one piece',
-                        icon: Icons.outbox_rounded,
-                        index: 1,
-                        trailing: TextButton.icon(
-                          onPressed: _addComponent,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Add', semanticsLabel: 'Add part'),
-                        ),
-                        children: [
-                          if (_lines.isEmpty)
-                            Text(
-                              'Nothing to send yet. Add the parts, or take them from '
-                              'a recipe.',
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.4,
-                                color: AppTheme.textSec(context),
-                              ),
-                            )
-                          else
-                            for (final (i, line) in _lines.indexed) ...[
-                              if (i > 0) const Divider(),
-                              _ComponentEditor(
-                                key: ObjectKey(line),
-                                component: line.part,
-                                totalUnits: outputQuantity,
-                                available: products
-                                    .where((p) => p.id == line.part.productId)
-                                    .map(
-                                      (p) =>
-                                          p.availableAtLocation(_issueLocation),
-                                    )
-                                    .firstOrNull,
-                                onChanged: (part) =>
-                                    setState(() => line.part = part),
-                                onRemove: () => _removeLine(line),
-                              ),
-                            ],
-                          recipe,
-                        ],
-                      ),
-                      money,
-                      if (seesCosts) cost,
-                      const SizedBox(height: 20),
-                      ...save,
+                      recipe,
                     ],
                   ),
-                ),
+                  money,
+                  if (seesCosts) cost,
+                  const SizedBox(height: 14),
+                  ...save.skip(2),
+                ],
               ),
       ),
     );
@@ -733,6 +716,7 @@ class _PlaceField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    icon: const Icon(Icons.expand_more_rounded),
     initialValue: places.contains(place) ? place : null,
     isExpanded: true,
     decoration: InputDecoration(labelText: label),
@@ -831,7 +815,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       textAlign: TextAlign.center,
-      decoration: const InputDecoration(labelText: 'For one', isDense: true),
+      decoration: const InputDecoration(labelText: 'Each', isDense: true),
       onChanged: (value) => widget.onChanged(
         widget.component.copyWith(quantityPerOutput: int.tryParse(value) ?? 0),
       ),

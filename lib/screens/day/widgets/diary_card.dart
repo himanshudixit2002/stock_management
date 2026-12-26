@@ -88,9 +88,9 @@ class DiaryCard extends StatelessWidget {
               child: Text(
                 _veiled(line),
                 style: i == 0
-                    ? AppTheme.display(22, color: SlipPaint.ink, height: 1.2)
+                    ? AppTheme.display(20, color: SlipPaint.ink, height: 1.2)
                     : const TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.4,
                         color: SlipPaint.ink,
                       ),
@@ -107,7 +107,7 @@ class DiaryCard extends StatelessWidget {
                 child: Text(
                   paper.note,
                   style: const TextStyle(
-                    fontSize: 16.5,
+                    fontSize: 17,
                     height: 1.3,
                     fontStyle: FontStyle.italic,
                     fontWeight: FontWeight.w600,
@@ -229,7 +229,7 @@ class DiaryCard extends StatelessWidget {
             child: Text(
               shift.registerName,
               style: const TextStyle(
-                fontSize: 14.5,
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
                 color: SlipPaint.ink,
               ),

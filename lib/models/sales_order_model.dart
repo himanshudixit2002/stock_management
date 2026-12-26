@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/paper_code.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/place_names.dart';
 
@@ -123,6 +124,10 @@ double? _unitCostAtSaleFromMap(Map<String, dynamic> map) {
 
 class SalesOrderModel {
   final String id;
+
+  /// Which one it is, counted by the shop: 8 is `SO-0008`. 0 for a paper from
+  /// before they were counted. See `paperCode`.
+  final int number;
   final String customerId;
   final String customerName;
   final SOStatus status;
@@ -140,6 +145,7 @@ class SalesOrderModel {
 
   SalesOrderModel({
     required this.id,
+    this.number = 0,
     required this.customerId,
     this.customerName = '',
     this.status = SOStatus.draft,
@@ -200,6 +206,7 @@ class SalesOrderModel {
     final items = safeMaps(map['items']).map(SOItem.fromMap).toList();
     return SalesOrderModel(
       id: docId,
+      number: PaperNumbers.see(docId, map['number']),
       customerId: safeString(map['customerId']),
       customerName: safeString(map['customerName']),
       status: _statusFromString(safeString(map['status'], 'draft')),
@@ -216,6 +223,7 @@ class SalesOrderModel {
   }
 
   Map<String, dynamic> toMap() => {
+    if (number > 0) 'number': number,
     'customerId': customerId,
     'customerName': customerName,
     'status': _statusToString(status),
@@ -232,6 +240,7 @@ class SalesOrderModel {
 
   SalesOrderModel copyWith({
     String? id,
+    int? number,
     String? customerId,
     String? customerName,
     SOStatus? status,
@@ -247,6 +256,7 @@ class SalesOrderModel {
   }) {
     return SalesOrderModel(
       id: id ?? this.id,
+      number: number ?? this.number,
       customerId: customerId ?? this.customerId,
       customerName: customerName ?? this.customerName,
       status: status ?? this.status,

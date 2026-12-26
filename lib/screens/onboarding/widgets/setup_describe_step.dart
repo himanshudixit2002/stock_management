@@ -4,6 +4,7 @@ import '../../../config/motion.dart';
 import '../../../config/shop_type_presets.dart';
 import '../../../config/theme.dart';
 import '../../../services/nova_voice_service.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toys.dart';
 
 /// The one question setup asks: what do you sell?
@@ -135,7 +136,7 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
                     'not change.'
               : 'Pick one. The app sets itself up for it.',
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             color: AppTheme.textSec(context),
             height: 1.4,
           ),
@@ -185,11 +186,7 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
         const SizedBox(height: 28),
         Text(
           'Or say it in your own words',
-          style: AppTheme.display(
-            18,
-            weight: FontWeight.w700,
-            color: AppTheme.textPri(context),
-          ),
+          style: AppTheme.display(17, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: AppTheme.spacingSM),
         TextField(
@@ -215,7 +212,7 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
             OutlinedButton.icon(
               onPressed: _toggleMic,
               // The theme's buttons fill the row, and this one shares it.
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
               icon: Icon(
                 _listening ? Icons.stop_rounded : Icons.mic_rounded,
                 size: 20,
@@ -224,9 +221,10 @@ class _SetupDescribeStepState extends State<SetupDescribeStep> {
             ),
             const SizedBox(width: AppTheme.spacingSM),
             Expanded(
-              child: ElevatedButton(
+              child: ShimmerButton(
+                label: 'Set it up for me',
+                fullWidth: false,
                 onPressed: _canSubmit ? _submit : null,
-                child: const Text('Set it up for me'),
               ),
             ),
           ],

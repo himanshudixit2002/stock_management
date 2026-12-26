@@ -9,13 +9,11 @@ import '../../providers/expense_provider.dart';
 import '../../providers/vendor_provider.dart';
 import '../../services/day_book_service.dart';
 import '../../utils/currency.dart';
-import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/money_input.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
-import '../../widgets/bottom_action_bar.dart';
 import '../../widgets/brand/toy_block.dart';
 import '../../widgets/entity_picker_field.dart';
 import '../../widgets/form_section.dart';
@@ -104,7 +102,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
             value: v.id,
             label: v.name,
             subtitle: v.phone,
-            leading: LetterBlock(v.name, size: 36),
+            leading: LetterBlock(v.name, size: 40),
           ),
       ],
     );
@@ -130,7 +128,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     final amount = readAmount(_amount.text) ?? 0;
     if (amount <= 0) {
       showErrorSnackBar(context, 'Enter the amount this cost.');
@@ -237,6 +235,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
     final symbol = Money.symbolOf(context);
 
     final kind = DropdownButtonFormField<ExpenseCategory>(
+      icon: const Icon(Icons.expand_more_rounded),
       initialValue: _category,
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'Kind of expense'),
@@ -269,7 +268,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
       icon: Icons.store_rounded,
       placeholder: 'Choose a supplier',
       value: _vendorName.isEmpty ? null : _vendorName,
-      leading: LetterBlock(_vendorName, size: 36),
+      leading: LetterBlock(_vendorName, size: 40),
       onTap: _pickVendor,
       onClear: _vendorId.isEmpty
           ? null
@@ -352,7 +351,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
       children: [
         Text(
           'How was it paid?',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -397,38 +396,20 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
       maxLines: 2,
     );
     final button = ShimmerButton(
-      label: busy
-          ? 'Saving…'
-          : _isEditing
-          ? 'Save changes'
-          : 'Save expense',
+      label: busy ? 'Saving…' : 'Save',
       onPressed: busy ? null : _save,
     );
-    // Beside the list the form is longer than the window, and the button would
-    // be under its edge.
-    final pinned = Desk.inPane(context) && !FormSides.fitsIn(context);
-    final save = [
-      if (!pinned) button,
-      const SizedBox(height: 10),
-      Text(
-        'It is also counted in Profit and loss.',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
-      ),
-    ];
+    final counted = Text(
+      'It is also counted in Profit and loss.',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+    );
     final wide = FormSides.fitsIn(context);
 
     return AppScreenScaffold(
       icon: Icons.account_balance_wallet_rounded,
-      title: _isEditing ? 'Edit Expense' : 'New Expense',
+      title: _isEditing ? 'Edit expense' : 'New expense',
       maxWidth: FormSides.widest,
-      bottomNavigationBar: pinned
-          ? BottomActionBar(
-              maxWidth: double.infinity,
-              minimum: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: button,
-            )
-          : null,
       actions: [
         if (_isEditing)
           IconButton(
@@ -461,18 +442,19 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                     index: 1,
                     gap: 14,
                     children: [
-                      amounts,
-                      if (_status == ExpenseStatus.paid)
-                        ResponsiveFormRow(children: [date, how])
-                      else
-                        date,
+                      ResponsiveFormRow(children: [amounts, date]),
+                      // The whole width, or the last way to pay stood alone in a
+                      // second line.
+                      if (_status == ExpenseStatus.paid) how,
                     ],
                   ),
                 ],
                 side: [
                   _buildTotal(symbol, paidOrNot),
                   const SizedBox(height: 14),
-                  ...save,
+                  button,
+                  const SizedBox(height: 10),
+                  counted,
                   const SizedBox(height: 18),
                   FormSection(
                     title: 'Notes',
@@ -481,41 +463,37 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                   ),
                 ],
               )
-            : ResponsiveCenter(
-                maxWidth: 720,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    FormSection(
-                      title: 'What it was for',
-                      icon: Icons.category_rounded,
-                      index: 0,
-                      gap: 14,
-                      children: [
-                        kind,
-                        if (_category == ExpenseCategory.other) ownName,
-                        paidTo,
-                        number,
-                      ],
-                    ),
-                    FormSection(
-                      title: 'How much',
-                      icon: Icons.payments_rounded,
-                      index: 1,
-                      gap: 14,
-                      children: [
-                        amounts,
-                        date,
-                        paidOrNot,
-                        if (_status == ExpenseStatus.paid) how,
-                        again,
-                        notes,
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ...save,
-                  ],
-                ),
+            : FormColumn(
+                button: button,
+                children: [
+                  FormSection(
+                    title: 'What it was for',
+                    icon: Icons.category_rounded,
+                    index: 0,
+                    gap: 14,
+                    children: [
+                      kind,
+                      if (_category == ExpenseCategory.other) ownName,
+                      paidTo,
+                      number,
+                    ],
+                  ),
+                  FormSection(
+                    title: 'How much',
+                    icon: Icons.payments_rounded,
+                    index: 1,
+                    gap: 14,
+                    children: [
+                      amounts,
+                      date,
+                      paidOrNot,
+                      if (_status == ExpenseStatus.paid) how,
+                      again,
+                      notes,
+                    ],
+                  ),
+                  counted,
+                ],
               ),
       ),
     );
@@ -541,7 +519,7 @@ class _ExpenseEditorScreenState extends State<ExpenseEditorScreen> {
                 (double.tryParse(_amount.text.trim()) ?? 0) +
                     (double.tryParse(_tax.text.trim()) ?? 0),
               ),
-              style: AppTheme.display(30, color: AppTheme.textPri(context)),
+              style: AppTheme.display(28, color: AppTheme.textPri(context)),
             ),
           ),
         ),

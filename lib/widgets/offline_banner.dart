@@ -62,7 +62,7 @@ class OfflineBanner extends StatelessWidget {
             children: [
               PulsingDot(color: fg, size: 7),
               const SizedBox(width: 8),
-              Icon(Icons.cloud_off_rounded, size: 16, color: fg),
+              Icon(Icons.cloud_off_rounded, size: 18, color: fg),
               const SizedBox(width: 8),
               Expanded(
                 child: FutureBuilder<List<QueuedMutation>>(
@@ -79,7 +79,7 @@ class OfflineBanner extends StatelessWidget {
                       style: TextStyle(
                         color: fg,
                         fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
                       ),
                     );
                   },

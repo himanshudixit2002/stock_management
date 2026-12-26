@@ -314,14 +314,14 @@ class LikelyGoods extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                ProductAvatar.of(product, size: 30),
+                ProductAvatar.of(product, size: 32),
                 Flexible(
                   child: Text(
                     product.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.2,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
@@ -427,7 +427,7 @@ class HowItGoes extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                size: 22,
+                size: 24,
                 color: chosen
                     ? AppTheme.primaryText(context)
                     : AppTheme.iconMute(context),
@@ -436,9 +436,9 @@ class HowItGoes extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   height: 1.25,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),

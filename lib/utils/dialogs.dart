@@ -7,6 +7,7 @@ import '../config/motion.dart';
 import '../config/theme.dart';
 import '../services/unsent_changes.dart';
 import '../widgets/animations.dart';
+import '../widgets/bottom_action_bar.dart';
 import 'app_news.dart';
 import 'desk.dart';
 import 'same_name.dart';
@@ -74,10 +75,14 @@ Future<bool> showConfirmDialog(
   final result = await _showAppDialog<bool>(
     context,
     builder: (ctx) {
-      // Red only for what cannot be undone. A yes used to be painted in the
-      // colour of the icon, so there were orange, blue and purple ones.
+      // Red only for what cannot be undone. Any other yes is marigold, as the next
+      // thing to press is everywhere.
       final destroys = (confirmColor ?? iconColor) == AppTheme.dangerColor;
-      final scheme = Theme.of(ctx).colorScheme;
+      void yes() {
+        HapticFeedback.heavyImpact();
+        Navigator.pop(ctx, true);
+      }
+
       return AlertDialog(
         scrollable: true,
         constraints: const BoxConstraints(maxWidth: 440),
@@ -96,7 +101,7 @@ Future<bool> showConfirmDialog(
                 child: Text(
                   title,
                   style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -116,18 +121,18 @@ Future<bool> showConfirmDialog(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(cancelLabel),
           ),
-          ElevatedButton(
-            onPressed: () {
-              HapticFeedback.heavyImpact();
-              Navigator.pop(ctx, true);
-            },
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(88, 44),
-              backgroundColor: destroys ? AppTheme.dangerColor : scheme.primary,
-              foregroundColor: destroys ? Colors.white : scheme.onPrimary,
-            ),
-            child: Text(confirmLabel),
-          ),
+          if (destroys)
+            ElevatedButton(
+              onPressed: yes,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(88, 44),
+                backgroundColor: AppTheme.dangerColor,
+                foregroundColor: Colors.white,
+              ),
+              child: Text(confirmLabel),
+            )
+          else
+            ShimmerButton.inDialog(label: confirmLabel, onPressed: yes),
         ],
       );
     },
@@ -162,15 +167,16 @@ Widget _snackContent(IconData icon, String message, Color fg) {
       Expanded(
         child: Text(
           message,
-          style: TextStyle(color: fg, fontWeight: FontWeight.w500),
+          style: TextStyle(color: fg, fontWeight: FontWeight.w400),
         ),
       ),
     ],
   );
 }
 
-RoundedRectangleBorder get _snackShape =>
-    RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+RoundedRectangleBorder get _snackShape => RoundedRectangleBorder(
+  borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+);
 
 /// A few words need no bar across the whole page of a computer. Null is as wide
 /// as the page.
@@ -310,6 +316,9 @@ class _AboveSheetState extends State<_AboveSheet> {
   );
 }
 
+/// What a page has at its bottom edge: [said] by the page, or found there.
+double _footOf(double said) => math.max(said, StandsAtFoot.height);
+
 /// Above the [foot] of a page that has its own buttons there. A message on top of
 /// them takes the next tap for itself.
 EdgeInsets? _snackMargin(BuildContext context, double foot) {
@@ -351,6 +360,7 @@ void showErrorSnackBar(
   )) {
     return;
   }
+  foot = _footOf(foot);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: words,
@@ -385,6 +395,7 @@ void showSuccessSnackBar(
   )) {
     return;
   }
+  foot = _footOf(foot);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: _snackContent(Icons.check_circle_rounded, message, ink),
@@ -412,6 +423,7 @@ void showInfoSnackBar(
   )) {
     return;
   }
+  foot = _footOf(foot);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: _snackContent(
@@ -436,6 +448,7 @@ void showUndoSnackBar(
   double foot = 0,
 }) {
   AppNews.done(message);
+  foot = _footOf(foot);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
@@ -525,7 +538,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
       shadowColor: Colors.black.withValues(alpha: 0.18),
       color: surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         side: BorderSide(color: border, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
@@ -540,7 +553,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
               children: [
                 Icon(
                   Icons.check_circle_rounded,
-                  size: 22,
+                  size: 24,
                   color: AppTheme.success(context).withValues(alpha: 0.95),
                 ),
                 const SizedBox(width: 12),
@@ -550,7 +563,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
                     style: TextStyle(
                       fontSize: 15,
                       height: 1.35,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -569,7 +582,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
                   child: const Text(
                     'Undo',
                     style: TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 0.2,
                     ),
                   ),
@@ -585,7 +598,7 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
               final t = reduceMotion(context) ? 1.0 : (1.0 - _controller.value);
               return ClipRRect(
                 borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(16),
+                  bottom: Radius.circular(AppTheme.radiusMD),
                 ),
                 child: LinearProgressIndicator(
                   minHeight: 3,
@@ -772,17 +785,9 @@ class _AddNameDialogState extends State<_AddNameDialog> {
                 onPressed: _isSaving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(88, 44),
-                ),
+              ShimmerButton.inDialog(
+                label: _isSaving ? 'Saving…' : 'Add',
                 onPressed: _isSaving ? null : _submit,
-                child: _isSaving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Add'),
               ),
             ]
           : [
@@ -790,12 +795,9 @@ class _AddNameDialogState extends State<_AddNameDialog> {
                 onPressed: () => _submit(sure: true),
                 child: const Text('No, another one'),
               ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(88, 44),
-                ),
+              ShimmerButton.inDialog(
+                label: 'Yes, use $_twin',
                 onPressed: () => Navigator.pop(context, _twin),
-                child: Text('Yes, use $_twin'),
               ),
             ],
     );

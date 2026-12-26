@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../utils/product_look.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/brand/toys.dart';
+import '../../../widgets/empty_state_widget.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../../widgets/shimmer_loading.dart';
 import '../../day/widgets/asked_for.dart';
@@ -91,7 +93,10 @@ class PosProductPanel extends StatelessWidget {
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(width: 168, child: _rail(context)),
+                        SizedBox(
+                          width: PosLayout.isBig(context) ? 210 : 168,
+                          child: PosLayout.readable(context, _rail(context)),
+                        ),
                         const SizedBox(width: 12),
                         Expanded(child: list),
                       ],
@@ -116,10 +121,6 @@ class PosProductPanel extends StatelessWidget {
       decoration: InputDecoration(
         hintText: compact ? 'Search products' : 'Search by name or barcode',
         prefixIcon: const Icon(Icons.search_rounded),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 14,
-        ),
         suffixIcon: search.text.isEmpty
             ? (keyHint ? const _KeyHint('F2') : null)
             : IconButton(
@@ -237,8 +238,8 @@ class PosProductPanel extends StatelessWidget {
                         fontSize: 14,
                         height: 1.2,
                         fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                         color: selected
                             ? AppTheme.primaryText(context)
                             : AppTheme.textSec(context),
@@ -270,16 +271,18 @@ class PosProductPanel extends StatelessWidget {
         body:
             'Add products first, or sell something with only its name and price.',
         actions: [
-          FilledButton(
+          if (onNewProduct != null)
+            ShimmerButton(
+              label: 'Add a product',
+              icon: Icons.add_rounded,
+              fullWidth: false,
+              onPressed: () => onNewProduct!(''),
+            ),
+          OutlinedButton(
             onPressed: onCustomItem,
             child: const Text('Sell an item by price'),
           ),
-          if (onNewProduct != null)
-            OutlinedButton(
-              onPressed: () => onNewProduct!(''),
-              child: const Text('Add a product'),
-            ),
-          TextButton(onPressed: onReload, child: const Text('Reload')),
+          TextButton(onPressed: onReload, child: const Text('Try again')),
         ],
       );
     }
@@ -476,7 +479,7 @@ class _OtherItemRow extends StatelessWidget {
     alignment: Alignment.centerLeft,
     child: TextButton.icon(
       key: const Key('pos-other-item'),
-      style: TextButton.styleFrom(minimumSize: const Size(0, 52)),
+      style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
       onPressed: onTap,
       icon: const Icon(Icons.add_rounded),
       label: const Text('Other item, by name and price'),
@@ -515,11 +518,11 @@ class PosKeyCap extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         border: Border.all(color: ink.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppTheme.radiusXS),
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: ink),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ink),
       ),
     );
   }
@@ -545,14 +548,14 @@ class _Blank extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 40, color: AppTheme.iconMute(context)),
+          EmptyElephant(icon: icon, width: 128),
           const SizedBox(height: 14),
           Text(
             title,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),

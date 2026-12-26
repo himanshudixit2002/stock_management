@@ -12,7 +12,7 @@ import '../../helpers/screen_shots.dart';
 import 'goods_app.dart';
 import 'goods_in_page_test.dart' show order;
 
-/// "Goods that came": what was put in, and what is left to do on it.
+/// "Old deliveries": what was put in, and what is left to do on it.
 void main() {
   setUpAll(() async {
     await setupFirebaseForTests();
@@ -95,7 +95,7 @@ void main() {
 
   testWidgets('nothing came yet, and the way to the first one', (tester) async {
     final app = await open(tester);
-    expect(find.text('Nothing came in yet'), findsOneWidget);
+    expect(find.text('No deliveries yet'), findsOneWidget);
     await press(tester, 'Goods came in');
     expect(app.opened.last.$1, AppRoutes.goodsIn);
   });

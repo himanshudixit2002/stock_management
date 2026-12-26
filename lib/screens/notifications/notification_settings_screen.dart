@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
+import '../../config/feature_visibility.dart';
 import '../../providers/notification_provider.dart';
+import '../../services/evening_call.dart';
 import '../../services/local_notification_service.dart';
 import '../../services/notification_engine.dart';
 import '../../services/notification_prefs.dart';
 import '../../widgets/app_list_row.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/evening_call_row.dart';
 import '../settings/settings_focus.dart';
 import '../settings/settings_page_shell.dart';
 
@@ -114,8 +117,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                           return true;
                         },
                       ),
+                      if (FeatureVisibility.watch(context).allowsId('closeDay'))
+                        const EveningCallRow(),
                       if (_checkedPermission &&
-                          prefs.systemEnabled &&
+                          (prefs.systemEnabled ||
+                              EveningCall.instance.minute != null) &&
                           !_systemPermitted)
                         _PermissionNotice(onRetry: _checkPermission),
                     ],
@@ -233,7 +239,6 @@ class _PermissionNotice extends StatelessWidget {
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(0, 44),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text('Check again'),
                 ),

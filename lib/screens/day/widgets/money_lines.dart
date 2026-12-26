@@ -94,7 +94,7 @@ class _MoneyRow extends StatelessWidget {
                       Text(
                         entry.title,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
@@ -107,7 +107,7 @@ class _MoneyRow extends StatelessWidget {
                           if (about.isNotEmpty) about,
                         ].join(' · '),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: AppTheme.textSec(context),
                         ),
                       ),
@@ -117,11 +117,7 @@ class _MoneyRow extends StatelessWidget {
                 const SizedBox(width: 12),
                 RowAmount(
                   Money.short(symbol, move.amount.abs()),
-                  style: AppTheme.display(
-                    16,
-                    weight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
-                  ),
+                  style: AppTheme.display(16, color: AppTheme.textPri(context)),
                 ),
               ],
             ),
@@ -131,7 +127,7 @@ class _MoneyRow extends StatelessWidget {
                 child: TextButton(
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(44, 40),
+                    minimumSize: const Size(44, 44),
                   ),
                   onPressed: onNotHere,
                   child: const Text('Not from this drawer'),

@@ -609,8 +609,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return ColoredBox(
       color: AppTheme.surface(context),
       child: BottomActionBar(
-        maxWidth: 560,
-        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        maxWidth: 600,
         child: ShimmerButton(label: label, onPressed: onPressed),
       ),
     );

@@ -190,7 +190,7 @@ class _BuysHereState extends State<BuysHere> {
           by: (one) => one.product.name.toLowerCase(),
           cell: (_, one) => NameCell(
             one.product.name,
-            picture: ProductAvatar.of(one.product, size: 34),
+            picture: ProductAvatar.of(one.product, size: 32),
             line: switch (one.cheaper) {
               final other? when sees =>
                 '${other.supplier.name} gave it for '
@@ -269,7 +269,7 @@ class _Bought extends StatelessWidget {
     final before = one.before;
     final level = product.stockLevel;
     final quiet = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -295,7 +295,7 @@ class _Bought extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.3,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
@@ -350,10 +350,10 @@ class _Bought extends StatelessWidget {
                     ? 'Finished'
                     : '${product.formatQuantity(product.quantity)} left',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: level == StockLevel.good
-                      ? FontWeight.w500
-                      : FontWeight.w700,
+                      ? FontWeight.w400
+                      : FontWeight.w600,
                   color: level == StockLevel.good
                       ? AppTheme.textSec(context)
                       : level.color(context),

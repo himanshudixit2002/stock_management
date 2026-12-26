@@ -27,6 +27,7 @@ import '../../widgets/empty_state_widget.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/show_sheet.dart';
 
 // Vendor routes registered in app.dart onGenerateRoute
@@ -133,107 +134,90 @@ class _VendorListScreenState extends State<VendorListScreen> {
       useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: AppTheme.surface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            return SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(child: const SheetHandle(width: 36)),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Show only',
-                            style: Theme.of(ctx).textTheme.titleLarge,
+            return SheetBody(
+              title: 'Show only',
+              trailing: tempStatus != _StatusFilter.all || tempRating > 0
+                  ? TextButton(
+                      onPressed: () {
+                        setSheetState(() {
+                          tempStatus = _StatusFilter.all;
+                          tempRating = 0;
+                        });
+                      },
+                      child: const Text('Reset'),
+                    )
+                  : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final status in _StatusFilter.values)
+                        ChoiceChip(
+                          label: Text(status.label),
+                          selected: tempStatus == status,
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            setSheetState(() => tempStatus = status);
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    tempRating == 0
+                        ? 'With any number of stars'
+                        : 'With ${_starsOrMore(tempRating)}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPri(context),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var star = 1; star <= 5; star++)
+                        IconButton(
+                          tooltip: _starsOrMore(star),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            setSheetState(() {
+                              tempRating = tempRating == star ? 0 : star;
+                            });
+                          },
+                          icon: Icon(
+                            star <= tempRating
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            size: 30,
+                            color: star <= tempRating
+                                ? AppTheme.warning(ctx)
+                                : AppTheme.iconMute(context),
                           ),
                         ),
-                        if (tempStatus != _StatusFilter.all || tempRating > 0)
-                          TextButton(
-                            onPressed: () {
-                              setSheetState(() {
-                                tempStatus = _StatusFilter.all;
-                                tempRating = 0;
-                              });
-                            },
-                            child: const Text('Reset'),
-                          ),
-                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ShimmerButton(
+                      label: 'Show suppliers',
+                      fullWidth: false,
+                      onPressed: () {
+                        setState(() {
+                          _statusFilter = tempStatus;
+                          _minRating = tempRating;
+                        });
+                        Navigator.pop(ctx);
+                      },
                     ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final status in _StatusFilter.values)
-                          ChoiceChip(
-                            label: Text(status.label),
-                            selected: tempStatus == status,
-                            onSelected: (_) {
-                              HapticFeedback.selectionClick();
-                              setSheetState(() => tempStatus = status);
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      tempRating == 0
-                          ? 'With any number of stars'
-                          : 'With ${_starsOrMore(tempRating)}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPri(context),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        for (var star = 1; star <= 5; star++)
-                          IconButton(
-                            tooltip: _starsOrMore(star),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              setSheetState(() {
-                                tempRating = tempRating == star ? 0 : star;
-                              });
-                            },
-                            icon: Icon(
-                              star <= tempRating
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              size: 30,
-                              color: star <= tempRating
-                                  ? AppTheme.warning(ctx)
-                                  : AppTheme.iconMute(context),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _statusFilter = tempStatus;
-                            _minRating = tempRating;
-                          });
-                          Navigator.pop(ctx);
-                        },
-                        child: const Text('Show suppliers'),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
           },
@@ -264,10 +248,9 @@ class _VendorListScreenState extends State<VendorListScreen> {
     final desk = Desk.of(context);
     final search = TextField(
       decoration: InputDecoration(
-        hintText: 'Search by name or phone',
+        hintText: 'Name or phone',
         prefixIcon: const Icon(Icons.search_rounded),
         isDense: desk,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
       onChanged: (v) => setState(() => _searchQuery = v),
     );
@@ -352,7 +335,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                     subtitle: nothingYet
                         ? 'Add the people you buy from, and order from them here.'
                         : 'Try other words, or take off the filters.',
-                    buttonText: nothingYet && canAdd ? 'Add Supplier' : null,
+                    buttonText: nothingYet && canAdd ? 'Add supplier' : null,
                     onButtonPressed: nothingYet && canAdd
                         ? () => context.pushAppRoute(AppRoutes.addVendor)
                         : null,
@@ -371,6 +354,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                       controller: _scrollController,
                       records: filtered,
                       idOf: (vendor) => vendor.id,
+                      opensFirst: true,
                       onOpen: (vendor) => _open(context, vendor),
                       columns: desk ? _columns(context) : const [],
                       card: (_, vendor) => _VendorCard(vendor: vendor),
@@ -383,9 +367,9 @@ class _VendorListScreenState extends State<VendorListScreen> {
       floatingActionButton: canAdd && (vendorProvider.isLoading || !nothingYet)
           ? FloatingActionButton.extended(
               onPressed: () => context.pushAppRoute(AppRoutes.addVendor),
-              tooltip: 'Add Supplier',
+              tooltip: 'Add supplier',
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Supplier'),
+              label: const Text('Add supplier'),
             )
           : null,
     );
@@ -459,7 +443,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
         by: (v) => v.name.trim().toLowerCase(),
         cell: (context, v) => NameCell(
           v.name.trim().isEmpty ? 'No name' : v.name,
-          picture: LetterBlock(v.name, size: 36),
+          picture: LetterBlock(v.name, size: 40),
           line: [
             if (!v.isActive) 'Hidden',
             if (!Records.roomFor(context, 1000)) v.contactName,
@@ -497,7 +481,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
             : SupplierStars(v.rating.round(), size: 15),
       ),
       RecordColumn(
-        'Comes in',
+        'To bring',
         width: 74,
         from: 600,
         by: (v) => v.leadTimeDays <= 0 ? null : v.leadTimeDays,
@@ -637,9 +621,11 @@ class _VendorCard extends StatelessWidget {
               if (days > 0)
                 Flexible(
                   child: Text(
-                    days == 1 ? 'Comes in 1 day' : 'Comes in $days days',
+                    days == 1
+                        ? 'Needs 1 day to bring'
+                        : 'Needs $days days to bring',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),

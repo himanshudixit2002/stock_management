@@ -29,6 +29,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
 import '../../utils/currency.dart';
+import '../../widgets/animations.dart';
 import '../../widgets/show_sheet.dart';
 
 enum _CustomerSort {
@@ -184,83 +185,66 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       useSafeArea: true,
       constraints: Responsive.sheetConstraints(context),
       backgroundColor: AppTheme.surface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            return SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(child: const SheetHandle(width: 36)),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Show only',
-                            style: Theme.of(ctx).textTheme.titleLarge,
-                          ),
+            return SheetBody(
+              title: 'Show only',
+              trailing: tempStatus != _StatusFilter.all || tempHasOrders
+                  ? TextButton(
+                      onPressed: () {
+                        setSheetState(() {
+                          tempStatus = _StatusFilter.all;
+                          tempHasOrders = false;
+                        });
+                      },
+                      child: const Text('Reset'),
+                    )
+                  : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final status in _StatusFilter.values)
+                        ChoiceChip(
+                          label: Text(status.label),
+                          selected: tempStatus == status,
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            setSheetState(() => tempStatus = status);
+                          },
                         ),
-                        if (tempStatus != _StatusFilter.all || tempHasOrders)
-                          TextButton(
-                            onPressed: () {
-                              setSheetState(() {
-                                tempStatus = _StatusFilter.all;
-                                tempHasOrders = false;
-                              });
-                            },
-                            child: const Text('Reset'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final status in _StatusFilter.values)
-                          ChoiceChip(
-                            label: Text(status.label),
-                            selected: tempStatus == status,
-                            onSelected: (_) {
-                              HapticFeedback.selectionClick();
-                              setSheetState(() => tempStatus = status);
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      title: const Text('Only those who bought'),
-                      contentPadding: EdgeInsets.zero,
-                      value: tempHasOrders,
-                      onChanged: (v) {
-                        HapticFeedback.selectionClick();
-                        setSheetState(() => tempHasOrders = v);
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    title: const Text('Only those who bought'),
+                    contentPadding: EdgeInsets.zero,
+                    value: tempHasOrders,
+                    onChanged: (v) {
+                      HapticFeedback.selectionClick();
+                      setSheetState(() => tempHasOrders = v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ShimmerButton(
+                      label: 'Show customers',
+                      fullWidth: false,
+                      onPressed: () {
+                        setState(() {
+                          _statusFilter = tempStatus;
+                          _hasOrdersOnly = tempHasOrders;
+                        });
+                        Navigator.pop(ctx);
                       },
                     ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _statusFilter = tempStatus;
-                            _hasOrdersOnly = tempHasOrders;
-                          });
-                          Navigator.pop(ctx);
-                        },
-                        child: const Text('Show customers'),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
           },
@@ -304,7 +288,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final search = TextField(
       controller: _searchController,
       decoration: InputDecoration(
-        hintText: 'Search by name or phone',
+        hintText: 'Name or phone',
         prefixIcon: const Icon(Icons.search_rounded),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -317,7 +301,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               )
             : null,
         isDense: desk,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
       onChanged: (v) => setState(() => _searchQuery = v),
     );
@@ -427,7 +410,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                     subtitle: nothingYet
                         ? 'Add the people you sell to, and see what each one buys.'
                         : 'Try other words, or take off the filters.',
-                    buttonText: nothingYet && canAdd ? 'Add Customer' : null,
+                    buttonText: nothingYet && canAdd ? 'Add customer' : null,
                     onButtonPressed: nothingYet && canAdd
                         ? () => _add(context)
                         : null,
@@ -446,6 +429,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                       controller: _scrollController,
                       records: filtered,
                       idOf: (customer) => customer.id,
+                      opensFirst: true,
                       onOpen: (customer) => _open(context, customer),
                       columns: desk
                           ? _columns(context, sales, book, symbol, billingOn)
@@ -469,7 +453,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           ? FloatingActionButton.extended(
               onPressed: () => _add(context),
               icon: const Icon(Icons.person_add_rounded),
-              label: const Text('Add Customer'),
+              label: const Text('Add customer'),
             )
           : null,
     );
@@ -555,7 +539,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         by: (c) => c.name.trim().toLowerCase(),
         cell: (context, c) => NameCell(
           c.name.trim().isEmpty ? 'No name' : c.name,
-          picture: LetterBlock(c.name, size: 36),
+          picture: LetterBlock(c.name, size: 40),
           line: [
             if (!c.isActive) 'Hidden',
             if (!Records.roomFor(context, 700)) c.phone,

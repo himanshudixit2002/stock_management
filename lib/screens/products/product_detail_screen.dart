@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/not_found_state.dart';
 import '../../widgets/page_scaffold.dart';
 import 'product_actions.dart';
@@ -39,9 +40,11 @@ class ProductDetailScreen extends StatelessWidget {
     final shown = live ?? product;
     final rights = ProductRights.watch(context);
     return PageScaffold(
-      maxWidth: 1264,
+      maxWidth: PageWidths.form,
       appBar: AppBar(
-        title: const Text('Product'),
+        // Beside four buttons a small phone had room for "Prod…", and the name of
+        // the product stands right below.
+        title: Responsive.isMobile(context) ? null : const Text('Product'),
         actions: [
           ...productPageButtons(
             context,
@@ -51,7 +54,6 @@ class ProductDetailScreen extends StatelessWidget {
               if (context.mounted) Navigator.of(context).maybePop();
             },
           ),
-          const SizedBox(width: 4),
         ],
       ),
       body: DecoratedBox(

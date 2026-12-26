@@ -71,12 +71,7 @@ class ScanFinishStep extends StatelessWidget {
         Text(
           ready.isEmpty ? w.nothingToSave : w.readyToSave(ready.length),
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: AppTheme.displayFamily,
-            fontSize: 25,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPri(context),
-          ),
+          style: AppTheme.display(24, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: AppTheme.spacingLG),
         if (ready.isNotEmpty)
@@ -101,11 +96,8 @@ class ScanFinishStep extends StatelessWidget {
                       CountUpText(
                         worth,
                         formatter: (v) => w.money(v.roundToDouble()),
-                        style: TextStyle(
-                          fontFamily: AppTheme.displayFamily,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: AppTheme.tabular,
+                        style: AppTheme.display(
+                          20,
                           color: AppTheme.success(context),
                         ),
                       ),
@@ -127,7 +119,7 @@ class ScanFinishStep extends StatelessWidget {
             w.keptWhere,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),
@@ -193,8 +185,8 @@ class ScanFinishStep extends StatelessWidget {
               label: Text(
                 w.saveAll(ready.length),
                 style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -275,13 +267,7 @@ class ScanSavingStep extends StatelessWidget {
               ),
               Text(
                 '$done',
-                style: TextStyle(
-                  fontFamily: AppTheme.displayFamily,
-                  fontSize: 46,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: AppTheme.tabular,
-                  color: AppTheme.textPri(context),
-                ),
+                style: AppTheme.display(44, color: AppTheme.textPri(context)),
               ),
             ],
           ),
@@ -327,19 +313,17 @@ class ScanDoneStep extends StatelessWidget {
           Text(
             words.saved(count),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AppTheme.displayFamily,
-              fontSize: 27,
-              height: 1.2,
-              fontWeight: FontWeight.w800,
+            style: AppTheme.display(
+              28,
               color: AppTheme.textPri(context),
+              height: 1.2,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             words.wellDone,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 17, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: 36),
           SizedBox(
@@ -351,7 +335,7 @@ class ScanDoneStep extends StatelessWidget {
                 words.anotherShelf,
                 style: const TextStyle(
                   fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

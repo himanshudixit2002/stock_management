@@ -26,6 +26,7 @@ import '../../services/day_end.dart';
 import '../../services/nova_voice_service.dart';
 import '../../services/nova_voices.dart';
 import '../../services/register_tally_service.dart';
+import '../../utils/bill_words.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/dialogs.dart';
@@ -39,6 +40,7 @@ import '../../utils/whatsapp_share.dart';
 import '../../utils/whatsapp_share_ui.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_screen_scaffold.dart';
+import '../../widgets/evening_call_row.dart';
 import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/permission_gate.dart';
@@ -300,7 +302,6 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
         ? null
         : ShimmerButton(
             key: const Key('pull-shutter'),
-            height: 58,
             icon: Icons.south_rounded,
             label: 'Pull the shutter',
             onPressed: _saving ? null : () => _close(evening),
@@ -333,6 +334,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
           ...?parts,
           if (button != null) ...[const SizedBox(height: 16), button],
         ],
+        button: button,
         narrow: [
           scene,
           gap,
@@ -340,8 +342,6 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
           ...?parts,
           if (credit != null) ...[gap, credit],
           if (more.isNotEmpty) ...[gap, ...more],
-          if (button != null) ...[const SizedBox(height: 16), button],
-          const SizedBox(height: 12),
         ],
       ),
     );
@@ -382,7 +382,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: closing == null ? AppTheme.peacock : AppTheme.peacockDeep,
-          borderRadius: BorderRadius.circular(AppTheme.radiusCardXL),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLG),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -404,7 +404,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       Money.short(symbol, facts.sold.round()),
-                      style: AppTheme.display(38, color: Colors.white),
+                      style: AppTheme.display(44, color: Colors.white),
                     ),
                   ),
                   Text(
@@ -451,7 +451,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
               : '${e.waiting} bills are still to be sent. They are counted '
                     'already.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: AppTheme.warning(context),
           ),
@@ -748,7 +748,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
           child: Text(
             '${since.join('. ')}. It is in the next count.',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -808,6 +808,7 @@ class _CloseDayScreenState extends State<CloseDayScreen> {
             ),
         ],
       ),
+      const EveningCallOffer(),
     ];
   }
 }
@@ -912,25 +913,16 @@ class _CreditRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              bill.customerName.trim().isEmpty
-                  ? bill.invoiceNumber
-                  : bill.customerName.trim(),
+              isWalkIn(bill) ? bill.invoiceNumber : billNameOf(bill),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: AppTheme.textPri(context),
-              ),
+              style: TextStyle(fontSize: 15, color: AppTheme.textPri(context)),
             ),
           ),
           const SizedBox(width: 12),
           RowAmount(
             Money.short(symbol, bill.outstanding),
-            style: AppTheme.display(
-              15.5,
-              weight: FontWeight.w700,
-              color: AppTheme.textPri(context),
-            ),
+            style: AppTheme.display(15, color: AppTheme.textPri(context)),
           ),
         ],
       ),

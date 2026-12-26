@@ -54,17 +54,26 @@ String paperTitleOf(InvoiceModel bill) =>
     ? 'Money off the bill'
     : paperNameOf(bill.invoiceType);
 
+/// What such a customer is called, on every page. Bills are stored with a name of
+/// their own for it, which is printed: see `BillForm.walkIn`.
+const walkInName = 'Walk-in customer';
+
 /// Somebody who came in off the street and left no name.
 bool isWalkIn(InvoiceModel bill) {
-  final name = bill.partyName.trim();
-  return !bill.isVendorSide && (name.isEmpty || name == 'Walk-in Customer');
+  return !bill.isVendorSide && buyerNameOf(bill.partyName) == walkInName;
 }
+
+/// [name] as it stands on a bill, or [walkInName] when it is nobody.
+String buyerNameOf(String name) => switch (name.trim()) {
+  '' || 'Walk-in Customer' => walkInName,
+  final somebody => somebody,
+};
 
 /// Whom a bill is for.
 String billNameOf(InvoiceModel bill) {
   final name = bill.partyName.trim();
   return isWalkIn(bill)
-      ? 'Just came in'
+      ? walkInName
       : name.isEmpty
       ? 'No name'
       : name;

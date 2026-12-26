@@ -201,7 +201,7 @@ class _RatesStepState extends State<RatesStep> {
                     child: Text(
                       'Nothing else to do here.',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 15,
                         color: AppTheme.textSec(context),
                       ),
                     ),
@@ -257,7 +257,7 @@ class _RatesStepState extends State<RatesStep> {
       by: (l) => l.product.name.toLowerCase(),
       cell: (context, l) => NameCell(
         l.product.name,
-        picture: ProductAvatar.of(l.product, size: 38),
+        picture: ProductAvatar.of(l.product, size: 40),
         line: _below(l, roomy: Records.roomFor(context, _room)),
       ),
     ),
@@ -305,7 +305,7 @@ class _RatesStepState extends State<RatesStep> {
                 TextSpan(
                   text: words.money(keeps),
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: loses
                         ? AppTheme.danger(context)
                         : AppTheme.textPri(context),
@@ -314,7 +314,7 @@ class _RatesStepState extends State<RatesStep> {
               ],
             ),
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               fontFeatures: AppTheme.tabular,
               color: AppTheme.textSec(context),
             ),
@@ -344,7 +344,7 @@ class _RatesStepState extends State<RatesStep> {
   Widget _head(BuildContext context) {
     final plan = _plan;
     final quiet = TextStyle(
-      fontSize: 15.5,
+      fontSize: 15,
       height: 1.4,
       color: AppTheme.textSec(context),
     );
@@ -358,7 +358,7 @@ class _RatesStepState extends State<RatesStep> {
       children: [
         Row(
           children: [
-            LetterBlock(plan.supplierName, size: 52),
+            LetterBlock(plan.supplierName, size: 56),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -369,8 +369,7 @@ class _RatesStepState extends State<RatesStep> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.display(
-                      19,
-                      weight: FontWeight.w700,
+                      20,
                       height: 1.2,
                       color: AppTheme.textPri(context),
                     ),
@@ -449,13 +448,13 @@ class _RatesStepState extends State<RatesStep> {
         'Use these as your buying prices',
         style: TextStyle(
           fontSize: 16,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: AppTheme.textPri(context),
         ),
       ),
       subtitle: Text(
         'For what you buy from ${_plan.supplierName}.',
-        style: TextStyle(fontSize: 14.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 15, color: AppTheme.textSec(context)),
       ),
     ),
   );
@@ -782,16 +781,16 @@ class _Quiet extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15.5,
+                          fontSize: 15,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
                       ),
                       Text(
                         text,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           height: 1.4,
                           fontWeight: good ? FontWeight.w600 : FontWeight.w400,
                           color: good

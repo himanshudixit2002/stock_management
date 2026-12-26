@@ -146,7 +146,7 @@ class ProductRow extends StatelessWidget {
             about,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+            style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
           ),
         ],
       ],
@@ -154,7 +154,8 @@ class ProductRow extends StatelessWidget {
   }
 
   Widget _figures(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 132),
+    // "5 box 10 pcs" and its ± need 146.
+    constraints: const BoxConstraints(maxWidth: 156),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
@@ -182,7 +183,7 @@ class ProductRow extends StatelessWidget {
       const SizedBox(width: 8),
       Text(
         mode.label,
-        style: TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 16),
+        style: TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 16),
       ),
     ];
     return Container(
@@ -219,7 +220,7 @@ class ProductPriceText extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: product.hasPrice ? size : 13,
-        fontWeight: product.hasPrice ? FontWeight.w700 : FontWeight.w600,
+        fontWeight: product.hasPrice ? FontWeight.w600 : FontWeight.w400,
         fontFeatures: AppTheme.tabular,
         color: !product.hasPrice || wrong
             ? AppTheme.warning(context)
@@ -263,16 +264,21 @@ class StockPill extends StatelessWidget {
             Icon(level.icon, size: 13, color: color),
             const SizedBox(width: 4),
           ],
+          // Never cut: "5 box 1…" is no number. Where there is too little room it
+          // is written smaller.
           Flexible(
-            child: Text(
-              amount,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                fontFeatures: AppTheme.tabular,
-                color: color,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                amount,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: AppTheme.tabular,
+                  color: color,
+                ),
               ),
             ),
           ),
@@ -283,7 +289,7 @@ class StockPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 height: 1,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: color,
               ),
             ),

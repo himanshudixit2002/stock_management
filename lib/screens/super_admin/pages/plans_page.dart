@@ -261,7 +261,7 @@ class _PlanCard extends StatelessWidget {
                   child: Text(
                     plan.label,
                     style: AppTheme.display(
-                      21,
+                      20,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -278,7 +278,7 @@ class _PlanCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             price == null ? 'No price' : platformPrice(price),
-            style: AppTheme.display(30, color: AppTheme.textPri(context)),
+            style: AppTheme.display(28, color: AppTheme.textPri(context)),
           ),
           Text(
             [
@@ -334,7 +334,7 @@ class _PlanCard extends StatelessWidget {
                       final limit => consoleNumber(limit),
                     },
                     style: quiet.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: AppTheme.tabular,
                       color: AppTheme.textPri(context),
                     ),

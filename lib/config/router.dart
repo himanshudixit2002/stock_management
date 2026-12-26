@@ -33,6 +33,7 @@ import '../screens/shop_scan/shop_scan_screen.dart' deferred as shop_scan;
 import '../models/goods_in.dart';
 import '../services/bring_list.dart' show BringStart;
 import '../services/goods_from_photo.dart';
+import '../services/last_opened.dart';
 import '../services/slip_service.dart' show TieStart;
 import '../utils/parcel_way.dart' show ParcelStart;
 import '../screens/goods_in/deliveries_screen.dart' deferred as deliveries;
@@ -443,6 +444,7 @@ const _asksBeforeLeaving = {
 
 /// The page at the address in [settings].
 Route<dynamic>? routeFor(RouteSettings settings, BuildContext context) {
+  LastOpened.instance.opened(settings.name, settings.arguments);
   return switch (settings.name) {
     AppRoutes.landing => MaterialPageRoute(
       settings: settings,

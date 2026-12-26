@@ -18,6 +18,8 @@ import '../../../providers/stock_provider.dart';
 import '../../../utils/default_location.dart';
 import '../../../utils/dialogs.dart';
 import '../../../utils/finished.dart';
+import '../../../widgets/animations.dart';
+import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/burst.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../pos/widgets/pos_ui.dart';
@@ -384,7 +386,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
         children: [
           Row(
             children: [
-              ProductAvatar.of(_product, size: 48),
+              ProductAvatar.of(_product, size: 56),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -434,7 +436,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
                   '${_product.formatQuantity(after < 0 ? 0 : after)} after',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                     color: level.color(context),
                   ),
@@ -509,14 +511,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
           ),
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: (_) => _save(),
-          style: TextStyle(
-            fontFamily: AppTheme.displayFamily,
-            fontSize: 44,
-            height: 1.1,
-            fontWeight: FontWeight.w700,
-            fontFeatures: AppTheme.tabular,
-            color: AppTheme.textPri(context),
-          ),
+          style: AppTheme.display(44, color: AppTheme.textPri(context)),
           decoration: InputDecoration(
             filled: false,
             border: InputBorder.none,
@@ -534,6 +529,7 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
       _RoundStep(
         icon: Icons.add_rounded,
         label: 'One more',
+        adds: true,
         onStep: () => _step(1),
       ),
     ],
@@ -596,29 +592,16 @@ class _QuickStockSheetState extends State<QuickStockSheet> {
     };
     return SizedBox(
       width: double.infinity,
-      child: FilledButton(
+      child: ShimmerButton.child(
         key: const Key('quick-stock-save'),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 52),
-          backgroundColor: _mode == QuickStockMode.came
-              ? AppTheme.success(context)
-              : AppTheme.primary(context),
-          foregroundColor: AppTheme.isDark(context)
-              ? AppTheme.bg(context)
-              : Colors.white,
-          textStyle: const TextStyle(
-            fontFamily: AppTheme.fontFamily,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        onPressed: _canSave ? _save : null,
         child: _saving
             ? const SizedBox.square(
                 dimension: 20,
                 child: CircularProgressIndicator(strokeWidth: 2.4),
               )
             : Text(label),
+        fullWidth: false,
+        onPressed: _canSave ? _save : null,
       ),
     );
   }
@@ -661,7 +644,7 @@ class _ModeButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             child: Column(
               children: [
-                Icon(mode.icon, size: 22, color: color),
+                Icon(mode.icon, size: 24, color: color),
                 const SizedBox(height: 2),
                 Text(
                   mode.label,
@@ -688,11 +671,13 @@ class _RoundStep extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.onStep,
+    this.adds = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onStep;
+  final bool adds;
 
   @override
   State<_RoundStep> createState() => _RoundStepState();
@@ -749,16 +734,10 @@ class _RoundStepState extends State<_RoundStep> {
         scale: _down && !reduceMotion(context) ? 0.9 : 1,
         duration: kPressDuration,
         curve: kPressCurve,
-        child: Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            color: AppTheme.card(context),
-            shape: BoxShape.circle,
-            border: Border.all(color: AppTheme.dividerStrongC(context)),
-            boxShadow: AppTheme.shadowFor(context, level: _down ? 0 : 1),
-          ),
-          child: Icon(widget.icon, size: 30, color: AppTheme.primary(context)),
+        child: ToyBlock(
+          icon: widget.icon,
+          size: 56,
+          color: widget.adds ? AppTheme.leaf : AppTheme.peacockLit,
         ),
       ),
     ),

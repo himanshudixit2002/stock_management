@@ -57,7 +57,7 @@ class HelpScreen extends StatelessWidget {
 
     return PageScaffold(
       maxWidth: settingsWidth,
-      appBar: AppBar(title: const Text('Help & Support')),
+      appBar: AppBar(title: const Text('Help and support')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
         child: FormSides.fitsIn(context)

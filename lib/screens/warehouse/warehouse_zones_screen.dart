@@ -21,17 +21,19 @@ import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../widgets/searchable_picker.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/success_overlay.dart';
 import '../../widgets/show_sheet.dart';
 import '../inventory/widgets/panel_table.dart';
+import '../../widgets/form_sides.dart';
 
 String _placeOf(WarehouseZoneModel zone) =>
-    zone.locationName.isNotEmpty ? zone.locationName : 'No location';
+    zone.locationName.isNotEmpty ? zone.locationName : 'No place';
 
-String _zoneCount(int n) => n == 1 ? '1 zone' : '$n zones';
+String _zoneCount(int n) => n == 1 ? '1 rack' : '$n racks';
 
 class WarehouseZonesScreen extends StatelessWidget {
   const WarehouseZonesScreen({super.key});
@@ -40,7 +42,7 @@ class WarehouseZonesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PermissionGate(
       permission: AppPermissions.manageWarehouseZones,
-      featureName: 'Warehouse Zones',
+      featureName: 'Racks',
       child: OnOpen(
         action: _load,
         child: Builder(builder: _buildContent),
@@ -83,15 +85,15 @@ class WarehouseZonesScreen extends StatelessWidget {
         title: const AppBarTitleRow(
           icon: Icons.warehouse_rounded,
           color: AppTheme.indigoColor,
-          title: 'Warehouse Zones',
+          title: 'Racks',
         ),
       ),
       floatingActionButton: zones.isEmpty
           ? null
-          : FloatingActionButton(
+          : FloatingActionButton.extended(
               onPressed: () => _showZoneForm(context, locations: locations),
-              tooltip: 'Add zone',
-              child: const Icon(Icons.add_rounded),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New rack'),
             ),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
@@ -103,7 +105,7 @@ class WarehouseZonesScreen extends StatelessWidget {
             : error != null
             ? EmptyStateWidget(
                 icon: Icons.cloud_off_rounded,
-                title: 'The zones did not load',
+                title: 'The racks did not load',
                 subtitle: error,
                 buttonText: 'Try again',
                 onButtonPressed: () => _load(context),
@@ -111,10 +113,10 @@ class WarehouseZonesScreen extends StatelessWidget {
             : zones.isEmpty
             ? EmptyStateWidget(
                 icon: Icons.warehouse_rounded,
-                title: 'No zones yet',
+                title: 'No racks yet',
                 subtitle:
-                    'Divide your warehouse into areas so things are easy to find.',
-                buttonText: 'Add zone',
+                    'Give each rack a name, and everybody finds what stands on it.',
+                buttonText: 'New rack',
                 onButtonPressed: () =>
                     _showZoneForm(context, locations: locations),
               )
@@ -259,7 +261,7 @@ Future<void> _deleteZone(BuildContext context, WarehouseZoneModel zone) async {
   final confirm = await showConfirmDialog(
     context,
     title: 'Delete "${zone.zoneName}"?',
-    message: 'Only the zone is deleted. Your stock stays as it is.',
+    message: 'Only the rack is deleted. Your stock stays as it is.',
   );
   if (!confirm || !context.mounted) return;
   final provider = context.read<WarehouseZoneProvider>();
@@ -267,7 +269,7 @@ Future<void> _deleteZone(BuildContext context, WarehouseZoneModel zone) async {
   if (gone || !context.mounted) return;
   showErrorSnackBar(
     context,
-    provider.errorMessage ?? 'Could not delete the zone.',
+    provider.errorMessage ?? 'Could not delete the rack.',
   );
 }
 
@@ -313,7 +315,7 @@ List<RecordColumn<WarehouseZoneModel>> _columns(
   List<String> locations,
 ) => [
   RecordColumn(
-    'Zone',
+    'Rack',
     flex: 3,
     by: (z) => z.zoneName.trim().toLowerCase(),
     cell: (context, z) => NameCell(
@@ -323,25 +325,25 @@ List<RecordColumn<WarehouseZoneModel>> _columns(
         color: z.isActive
             ? AppTheme.indigo(context)
             : AppTheme.textMute(context),
-        size: 36,
+        size: 40,
       ),
       line: [
         if (!z.isActive) 'Not in use',
         if (!Records.roomFor(context, 640)) _placeOf(z),
         if (!Records.roomFor(context, 760) && z.binCode.isNotEmpty)
-          'Bin ${z.binCode}',
+          'Number ${z.binCode}',
         if (!Records.roomFor(context, 1000)) z.description,
       ].where((w) => w.isNotEmpty).join(', '),
     ),
   ),
   RecordColumn(
-    'Location',
+    'Place',
     from: 640,
     by: (z) => _placeOf(z).toLowerCase(),
     cell: (_, z) => TextCell(_placeOf(z)),
   ),
   RecordColumn(
-    'Bin',
+    'Number',
     width: 100,
     from: 760,
     by: (z) => z.binCode.isEmpty ? null : z.binCode.toLowerCase(),
@@ -518,11 +520,11 @@ class _ZoneCard extends StatelessWidget {
         leading: ToyBlock(
           icon: Icons.shelves,
           color: AppTheme.indigo(context),
-          size: 44,
+          size: 40,
         ),
         title: zone.zoneName,
         subtitle: [
-          if (zone.binCode.isNotEmpty) 'Bin ${zone.binCode}',
+          if (zone.binCode.isNotEmpty) 'Number ${zone.binCode}',
           if (zone.description.isNotEmpty) zone.description,
         ].join(', '),
         badges: [
@@ -605,7 +607,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
 
   Future<void> _save() async {
     // Also asks for the location, so there is one below.
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     setState(() {
       _isSubmitting = true;
       _problem = null;
@@ -644,7 +646,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
     if (success) {
       showSuccessOverlay(
         context,
-        message: _isEditing ? 'Zone updated' : 'Zone added',
+        message: _isEditing ? 'Rack saved' : 'Rack added',
       );
     }
   }
@@ -652,7 +654,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
   @override
   Widget build(BuildContext context) {
     return SlideUpSheet(
-      title: _isEditing ? 'Edit zone' : 'Add zone',
+      title: _isEditing ? 'Edit rack' : 'New rack',
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
@@ -669,14 +671,14 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               FormField<String>(
                 validator: (_) =>
                     _selectedLocation == null || _selectedLocation!.isEmpty
-                    ? 'Select a location'
+                    ? 'Choose a place'
                     : null,
                 builder: (field) => InkWell(
                   borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                   onTap: () async {
                     final result = await showSearchablePicker(
                       context: context,
-                      title: 'Location',
+                      title: 'Place',
                       selectedValue: _selectedLocation,
                       items: widget.locations
                           .map(
@@ -696,13 +698,13 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
                   },
                   child: InputDecorator(
                     decoration: InputDecoration(
-                      labelText: 'Location *',
+                      labelText: 'Place',
                       prefixIcon: const Icon(Icons.location_on_rounded),
                       suffixIcon: const Icon(Icons.expand_more_rounded),
                       errorText: field.errorText,
                     ),
                     child: Text(
-                      _hasLocation ? _selectedLocation! : 'Tap to choose',
+                      _hasLocation ? _selectedLocation! : 'Choose',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: _hasLocation ? null : AppTheme.textSec(context),
                       ),
@@ -714,18 +716,19 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               TextFormField(
                 controller: _zoneNameController,
                 decoration: const InputDecoration(
-                  labelText: 'Zone name *',
+                  labelText: 'Name of the rack',
                   prefixIcon: Icon(Icons.shelves),
                   hintText: 'Like: Rack A',
                 ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Enter zone name' : null,
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Write the name of the rack'
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _binCodeController,
                 decoration: const InputDecoration(
-                  labelText: 'Bin code',
+                  labelText: 'Number on it (optional)',
                   prefixIcon: Icon(Icons.tag_rounded),
                   hintText: 'Like: A-01-01',
                 ),
@@ -734,7 +737,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               TextFormField(
                 controller: _descriptionController,
                 decoration: const InputDecoration(
-                  labelText: 'Description',
+                  labelText: 'Description (optional)',
                   prefixIcon: Icon(Icons.notes_rounded),
                 ),
                 maxLines: 2,
@@ -743,7 +746,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
               TextFormField(
                 controller: _capacityController,
                 decoration: const InputDecoration(
-                  labelText: 'Pieces that fit',
+                  labelText: 'Pieces that fit (optional)',
                   prefixIcon: Icon(Icons.all_inbox_rounded),
                   helperText: 'Leave it empty if you do not know.',
                 ),
@@ -780,7 +783,7 @@ class _ZoneFormSheetState extends State<_ZoneFormSheet> {
                       ),
                     )
                   : ShimmerButton(
-                      label: _isEditing ? 'Save' : 'Add zone',
+                      label: _isEditing ? 'Save' : 'New rack',
                       onPressed: _save,
                     ),
             ],
@@ -845,7 +848,7 @@ class _WarehouseSummary extends StatelessWidget {
     final places = zones.map(_placeOf).toSet().length;
     final count =
         '${_zoneCount(zones.length)} in '
-        '${places == 1 ? '1 location' : '$places locations'}'
+        '${places == 1 ? '1 place' : '$places places'}'
         '${idle == 0 ? '' : ', $idle not in use'}';
     // Rated, but nothing written down as stored: "0% full" would say that the
     // warehouse is empty, which nobody told us.
@@ -868,10 +871,10 @@ class _WarehouseSummary extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             filled
-                ? '${use.used} of ${use.capacity} pieces. $count.'
+                ? '${countText(use.used)} of ${piecesSaid(use.capacity)}. $count.'
                 : use.capacity > 0
                 ? '$count.'
-                : 'Write how many pieces fit in a zone, and you see here how '
+                : 'Write how many pieces fit on a rack, and you see here how '
                       'much room there is.',
             style: TextStyle(
               fontSize: 13,
@@ -892,8 +895,8 @@ class _WarehouseSummary extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: StatusBadge(
                 use.overCapacity == 1
-                    ? '1 zone is too full'
-                    : '${use.overCapacity} zones are too full',
+                    ? '1 rack is too full'
+                    : '${use.overCapacity} racks are too full',
                 color: AppTheme.danger(context),
               ),
             ),
@@ -915,7 +918,7 @@ class _FullBar extends StatelessWidget {
   Widget build(BuildContext context) => LinearProgressIndicator(
     value: ratio,
     minHeight: 8,
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
     backgroundColor: AppTheme.well(context),
     color: color,
   );

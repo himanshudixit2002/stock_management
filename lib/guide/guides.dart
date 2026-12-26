@@ -11,8 +11,8 @@ const _whichProduct = [
   GuideStep([
     Way(
       Target.any([
-        Target.words('Tap to select a product'),
-        Target.words('Tap to choose a product'),
+        Target.words('Choose a product'),
+        Target.words('Choose a product'),
       ]),
       Say('Which product? Tap here.', 'Kaunsa product? Yahan dabaiye.'),
     ),
@@ -207,7 +207,9 @@ const _saveBill = GuideStep([
 ]);
 
 /// Without internet it is kept on the device, and an estimate has a name of its own.
-const _billIsMade = Target.like(r'^.+ is made$|^kept on this device$');
+const _billIsMade = Target.like(
+  r'^.+ is made$|^your first bill!$|^kept on this device$',
+);
 
 /// On "Who owes" the other side is open: whom the shop has to pay.
 const _theirSide = GuideStep([
@@ -263,8 +265,8 @@ const Map<String, Guide> guides = {
         Way(
           Target.key(GuidePart.whoBuys),
           Say(
-            'Who buys? Tap the name, or "Just came in".',
-            'Kaun khareed raha hai? Naam ya "Just came in" dabaiye.',
+            'Who buys? Tap the name, or "Walk-in customer".',
+            'Kaun khareed raha hai? Naam ya "Walk-in customer" dabaiye.',
           ),
         ),
       ], onDesk: false),
@@ -343,7 +345,7 @@ const Map<String, Guide> guides = {
           by: Doing.typing,
         ),
       ]),
-      GuideStep([Way(Target.words('Save correction'), _thenTap)]),
+      GuideStep([Way(Target.words('Save'), _thenTap)]),
     ],
     told: r'^Counted ',
     changes: Changes.both,
@@ -362,7 +364,7 @@ const Map<String, Guide> guides = {
       GuideStep([
         Way(
           Target.any([
-            Target.words('Report Damage'),
+            Target.words('Save'),
             Target.words('Keep it for their van'),
           ]),
           _thenTap,
@@ -370,7 +372,7 @@ const Map<String, Guide> guides = {
       ]),
       GuideStep([
         Way(
-          Target.words('Report Damage'),
+          Target.words('Save'),
           Say(
             'Look once more. All right? Tap {it}.',
             'Ek baar dekhiye. Sahi hai? {it} dabaiye.',
@@ -498,10 +500,7 @@ const Map<String, Guide> guides = {
     steps: [
       GuideStep([
         Way(
-          Target.any([
-            Target.words('New return'),
-            Target.words('Create return'),
-          ]),
+          Target.any([Target.words('New return'), Target.words('New return')]),
           Say('Tap {it}.', '{it} dabaiye.'),
         ),
       ]),
@@ -586,7 +585,7 @@ const Map<String, Guide> guides = {
           by: Doing.look,
         ),
       ]),
-      GuideStep([Way(Target.words('Save return'), _thenTap)]),
+      GuideStep([Way(Target.words('Save'), _thenTap)]),
     ],
     told: r'^Return created',
     alsoOn: {AppRoutes.createReturn},

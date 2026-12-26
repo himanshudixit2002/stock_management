@@ -17,7 +17,9 @@ import '../../utils/desk.dart';
 import '../../utils/khata.dart';
 import '../../utils/khata_words.dart';
 import '../../utils/money_input.dart';
+import '../../utils/owe_round.dart';
 import '../../utils/responsive.dart';
+import '../../utils/shop_clock.dart';
 import '../../utils/upi_payment_helper.dart';
 import '../animations.dart';
 import '../brand/toy_elephant.dart';
@@ -347,7 +349,7 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
                       _problem!,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.danger(context),
                       ),
@@ -431,12 +433,12 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: const [AmountInput()],
     textInputAction: TextInputAction.done,
-    style: AppTheme.display(34, color: AppTheme.textPri(context)),
+    style: AppTheme.display(44, color: AppTheme.textPri(context)),
     decoration: InputDecoration(
       hintText: '0',
-      hintStyle: AppTheme.display(34, color: AppTheme.textMute(context)),
+      hintStyle: AppTheme.display(44, color: AppTheme.textMute(context)),
       prefixText: '$_symbol ',
-      prefixStyle: AppTheme.display(26, color: AppTheme.textTer(context)),
+      prefixStyle: AppTheme.display(28, color: AppTheme.textTer(context)),
       labelText: _customer ? 'How much did they give?' : 'How much do you pay?',
       floatingLabelBehavior: FloatingLabelBehavior.always,
       contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
@@ -502,7 +504,7 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
         Text(
           '$over more than the khata',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
             color: AppTheme.textPri(context),
           ),
@@ -743,7 +745,7 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
                 ? bs.upiId
                 : '${Money.short(_symbol, part)} to ${bs.upiId}',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
           ),
         ],
       ),
@@ -781,6 +783,32 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
   ];
 
   // --- Done -------------------------------------------------------------------------
+
+  /// All that came in today, and who is next.
+  Widget _soFar(BuildContext context, ReceiptModel slip) {
+    final slips = khatasOf(context).receipts;
+    final now = ShopClock.now();
+    final today = cameInOn(now, [
+      ...slips,
+      // The list of slips can be a moment behind.
+      if (!slips.any((r) => r.id == slip.id)) slip,
+    ]);
+    final toAsk = roundOf(
+      oweBook(context),
+      now: now,
+    ).where((row) => row.isTurn && row.owed.partyId != widget.party.id).length;
+    return Text(
+      cameInWords(Money.short(_symbol, today), toAsk),
+      key: const Key('came-in-today'),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 14,
+        height: 1.4,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textPri(context),
+      ),
+    );
+  }
 
   Widget _done(BuildContext context, TakenMoney taken) {
     final bs = context.watch<BillingSettingsProvider>().settings;
@@ -820,6 +848,10 @@ class _TakeMoneySheetState extends State<TakeMoneySheet> {
             isWaiting: taken.isWaiting,
             isNew: true,
           ),
+          if (_customer && KhataRights.of(context).seeWhoOwes) ...[
+            const SizedBox(height: 12),
+            _soFar(context, slip),
+          ],
           const SizedBox(height: 16),
           if (_customer) ...[
             ShimmerButton(
@@ -895,7 +927,7 @@ class _Outcome extends StatelessWidget {
           style: TextStyle(
             fontSize: 15,
             height: 1.35,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: AppTheme.textPri(context),
           ),
         ),
@@ -1039,7 +1071,7 @@ class _DebtLine extends StatelessWidget {
                               : words.money(debt.left),
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             fontFeatures: AppTheme.tabular,
                             color: line.isDone || part
                                 ? KhataPaint.got

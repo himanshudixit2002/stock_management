@@ -32,9 +32,9 @@ extension StockLevelLook on StockLevel {
 
 /// The picture of a product: its toy, standing on a tile. See [ProductLook].
 class ProductAvatar extends StatelessWidget {
-  const ProductAvatar({super.key, required this.look, this.size = 44});
+  const ProductAvatar({super.key, required this.look, this.size = 40});
 
-  ProductAvatar.of(ProductModel product, {super.key, this.size = 44})
+  ProductAvatar.of(ProductModel product, {super.key, this.size = 40})
     : look = ProductLook.of(product);
 
   final ProductLook look;
@@ -182,7 +182,7 @@ class ProgressRing extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     fontSize: size * 0.26,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: AppTheme.tabular,
                     color: AppTheme.textPri(context),
                   ),

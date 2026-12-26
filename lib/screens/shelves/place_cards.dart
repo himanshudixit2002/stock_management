@@ -78,7 +78,7 @@ class PlaceWorkCard extends StatelessWidget {
                                 'name of their place',
                   },
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     height: 1.3,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
@@ -154,13 +154,13 @@ class ClosedPlaceView extends StatelessWidget {
     children: [
       Text(
         place.name,
-        style: AppTheme.display(22, color: AppTheme.textPri(context)),
+        style: AppTheme.display(20, color: AppTheme.textPri(context)),
       ),
       const SizedBox(height: 3),
       Text(
         PlaceActions.closedSaid(place),
         style: TextStyle(
-          fontSize: 14.5,
+          fontSize: 15,
           height: 1.35,
           color: AppTheme.textSec(context),
         ),
@@ -175,7 +175,7 @@ class ClosedPlaceView extends StatelessWidget {
       else
         Text(
           '${context.watch<AuthProvider>().askOwner} to open it again.',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
         ),
     ],
   );

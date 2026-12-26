@@ -66,7 +66,7 @@ class FormSection extends StatelessWidget {
               Row(
                 children: [
                   if (icon != null) ...[
-                    ToyBlock(icon: icon!, color: color, size: 36),
+                    ToyBlock(icon: icon!, color: color, size: 40),
                     const SizedBox(width: AppTheme.spacingMD),
                   ],
                   Expanded(

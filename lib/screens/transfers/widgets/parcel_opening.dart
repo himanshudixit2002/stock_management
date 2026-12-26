@@ -6,6 +6,7 @@ import '../../../models/product_model.dart';
 import '../../../models/transfer_order_model.dart';
 import '../../../utils/parcel_count.dart';
 import '../../../utils/parcel_words.dart';
+import '../../../widgets/count_stepper.dart';
 import '../../orders/widgets/order_kit.dart';
 import '../../pos/widgets/pos_ui.dart';
 import 'parcel_goods.dart';
@@ -123,7 +124,7 @@ class _CountedLine extends StatelessWidget {
                     count.isAll
                         ? Icons.check_circle_rounded
                         : Icons.edit_rounded,
-                    size: 26,
+                    size: 24,
                     color: ink,
                   ),
                 ),
@@ -151,7 +152,7 @@ class _CountedLine extends StatelessWidget {
     final missing = count.missing;
     final only = count.only;
     final small = TextStyle(
-      fontSize: 13.5,
+      fontSize: 14,
       fontWeight: FontWeight.w600,
       color: AppTheme.textPri(context),
     );
@@ -248,7 +249,7 @@ class _CountedLine extends StatelessWidget {
     ValueChanged<int> onChanged, {
     required String name,
     int? most,
-  }) => _CountStepper(
+  }) => CountStepper(
     label: product != null && product!.hasPackUnit ? _amount(many) : '$many',
     name: '${line.productName}, $name',
     onLess: many <= 0 ? null : () => onChanged(many - 1),
@@ -306,79 +307,5 @@ class _Ask extends StatelessWidget {
       ),
       answer,
     ],
-  );
-}
-
-/// Minus, a number, plus. Unlike the one of the counter it stops at nothing and
-/// has no bin: none came is an answer too.
-class _CountStepper extends StatelessWidget {
-  const _CountStepper({
-    required this.label,
-    required this.name,
-    required this.onLess,
-    required this.onMore,
-    required this.onType,
-  });
-
-  final String label;
-  final String name;
-  final VoidCallback? onLess;
-  final VoidCallback? onMore;
-  final VoidCallback onType;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: AppTheme.primaryTint(context),
-      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _button(context, Icons.remove_rounded, 'One less, $name', onLess),
-        Semantics(
-          button: true,
-          label: '$label, $name',
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: onType,
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 44),
-              alignment: Alignment.center,
-              child: Text(
-                label,
-                style: posFigures.copyWith(
-                  fontSize: 15,
-                  color: AppTheme.textPri(context),
-                ),
-              ),
-            ),
-          ),
-        ),
-        _button(context, Icons.add_rounded, 'One more, $name', onMore),
-      ],
-    ),
-  );
-
-  Widget _button(
-    BuildContext context,
-    IconData icon,
-    String tooltip,
-    VoidCallback? onPressed,
-  ) => SizedBox.square(
-    dimension: 44,
-    child: IconButton(
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      onPressed: onPressed,
-      icon: Icon(
-        icon,
-        size: 20,
-        color: onPressed == null
-            ? AppTheme.iconMute(context)
-            : AppTheme.primaryText(context),
-      ),
-    ),
   );
 }

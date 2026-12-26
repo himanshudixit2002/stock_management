@@ -14,6 +14,8 @@ import '../../../utils/invoice_print_format.dart';
 import '../../../utils/upi_payment_helper.dart';
 import '../../../widgets/animations.dart';
 import '../../../widgets/upi_qr_view.dart';
+import '../../billing/bill_form.dart';
+import '../../billing/widgets/bill_pay.dart';
 import '../pos_controller.dart';
 import '../pos_payment.dart';
 import 'line_editor.dart';
@@ -82,8 +84,13 @@ class PosPaymentSheet extends StatefulWidget {
 }
 
 class _PosPaymentSheetState extends State<PosPaymentSheet> {
-  PosPayMode _mode = PosPayMode.cash;
+  /// Most people at a counter pay all of it, in cash: then Enter is enough.
+  BillPaid _paid = BillPaid.full;
+  PosPayMode _way = PosPayMode.cash;
+  PosPayMode get _mode => _paid == BillPaid.later ? PosPayMode.later : _way;
+
   final _received = TextEditingController();
+  final _given = TextEditingController();
   final _reference = TextEditingController();
   final _parts = <(PosPayMode, TextEditingController)>[];
   late bool _autoPrint = widget.autoPrint;
@@ -102,6 +109,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   /// Holds the keyboard whenever no field does, so Enter always finishes.
   final _panel = FocusNode(debugLabel: 'payment');
   final _cashField = FocusNode(debugLabel: 'cash received');
+  final _partField = FocusNode(debugLabel: 'a part');
 
   @override
   void initState() {
@@ -113,6 +121,10 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   /// notes above are quicker and the on-screen keyboard would cover them.
   void _placeFocus() {
     if (!mounted) return;
+    // How much they give has to be typed on a phone too.
+    if (_paid == BillPaid.part && _way != PosPayMode.split) {
+      return _partField.requestFocus();
+    }
     final typing = widget.keyHints && _mode == PosPayMode.cash;
     (typing ? _cashField : _panel).requestFocus();
   }
@@ -121,7 +133,9 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   void dispose() {
     _panel.dispose();
     _cashField.dispose();
+    _partField.dispose();
     _received.dispose();
+    _given.dispose();
     _reference.dispose();
     for (final (_, amount) in _parts) {
       amount.dispose();
@@ -167,6 +181,10 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       held: held,
       mode: _mode,
       received: _received.text.trim().isEmpty ? null : posAmountOf(_received),
+      // Several ways have a field for each, and what is missing is seen there.
+      given: _paid == BillPaid.part && _way != PosPayMode.split
+          ? posAmountOf(_given)
+          : null,
       reference: _reference.text.trim(),
       parts: [
         for (final (mode, amount) in _parts)
@@ -175,15 +193,27 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     );
   }
 
+  /// How they pay. [PosPayMode.later] is one of the answers above it.
   void _choose(PosPayMode mode) {
+    if (mode == PosPayMode.later) return _answer(BillPaid.later);
     setState(() {
-      _mode = mode;
+      if (_paid == BillPaid.later) _paid = BillPaid.full;
+      _way = mode;
       _error = null;
       if (mode == PosPayMode.split && _parts.isEmpty) {
         _parts
           ..add((PosPayMode.cash, TextEditingController()))
           ..add((PosPayMode.upi, TextEditingController()));
       }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _placeFocus());
+  }
+
+  /// "Is it paid?"
+  void _answer(BillPaid paid) {
+    setState(() {
+      _paid = paid;
+      _error = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _placeFocus());
   }
@@ -323,7 +353,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     final credit = plan.due > 0 && cart.hasCustomer ? _creditFor(plan) : null;
     final held = _held;
     return PosPanel(
-      title: 'Payment',
+      title: 'Is it paid?',
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -346,7 +376,6 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
           ],
           ShimmerButton.child(
             key: const Key('pos-finish'),
-            height: 60,
             onPressed: _saving ? null : _finish,
             child: _saving
                 ? Row(
@@ -404,34 +433,56 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   _money(plan.toPay),
-                  style: AppTheme.display(36, color: AppTheme.textPri(context)),
+                  style: AppTheme.display(44, color: AppTheme.textPri(context)),
                 ),
               ),
             ),
             if (held > 0) ...[const SizedBox(height: 8), _heldCard(plan, held)],
             const SizedBox(height: 14),
             if (plan.toPay > 0 || plan.usedHeld <= 0) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final mode in PosPayMode.values)
-                    PosChoice(
-                      key: Key('pos-mode-${mode.name}'),
-                      label: mode.label,
-                      selected: _mode == mode,
-                      onTap: () => _choose(mode),
-                    ),
-                ],
+              PayBlocks(
+                paid: _paid,
+                onPaid: _answer,
+                keyOf: (one) => switch (one) {
+                  BillPaid.later => const Key('pos-mode-later'),
+                  _ => Key('pos-paid-${one.name}'),
+                },
               ),
-              const SizedBox(height: 18),
+              if (_paid == BillPaid.part && _way != PosPayMode.split) ...[
+                const SizedBox(height: 14),
+                _partOfIt(plan),
+              ],
+              if (_paid != BillPaid.later) ...[
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final way in PosPayMode.ways)
+                      PosChoice(
+                        key: Key('pos-mode-${way.name}'),
+                        label: way.label,
+                        selected: _way == way,
+                        onTap: () => _choose(way),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
               ...switch (_mode) {
+                PosPayMode.cash when _paid == BillPaid.part => const <Widget>[],
                 PosPayMode.cash => _cash(context, plan),
                 PosPayMode.upi => _upi(context, plan),
-                PosPayMode.card || PosPayMode.bank => [_referenceField()],
+                PosPayMode.card ||
+                PosPayMode.bank ||
+                PosPayMode.cheque => [_referenceField()],
                 PosPayMode.later => const <Widget>[],
                 PosPayMode.split => _split(context, plan),
               },
+              if (plan.cash >= BillForm.mostCash) ...[
+                const SizedBox(height: 12),
+                const TooMuchCash(),
+              ],
             ],
             if (plan.due > 0) ...[
               const SizedBox(height: 14),
@@ -466,6 +517,23 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     }),
   );
 
+  /// "A part": how much of it they give now.
+  Widget _partOfIt(PosPaymentPlan plan) => TextField(
+    key: const Key('pos-part'),
+    controller: _given,
+    focusNode: _partField,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: posDecimalInput,
+    onChanged: (_) => setState(() => _error = null),
+    onSubmitted: (_) => _finish(),
+    decoration: InputDecoration(
+      labelText: 'How much do they give?',
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      prefixText: '${widget.symbol} ',
+      hintText: 'of ${shortMoney(widget.symbol, plan.toPay)}',
+    ),
+  );
+
   // --- Cash ----------------------------------------------------------------
 
   List<Widget> _cash(BuildContext context, PosPaymentPlan plan) => [
@@ -497,7 +565,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
       onChanged: (_) => setState(() => _error = null),
       onSubmitted: (_) => _finish(),
       decoration: InputDecoration(
-        labelText: 'Cash received',
+        labelText: 'Cash they give you',
         prefixText: '${widget.symbol} ',
         hintText: plainNumber(plan.toPay),
       ),
@@ -513,7 +581,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
   List<Widget> _upi(BuildContext context, PosPaymentPlan plan) {
     final uri = UpiPaymentHelper.payloadForCustomerDue(
       settings: widget.settings,
-      amount: plan.toPay,
+      amount: plan.tenders.firstOrNull?.amount ?? plan.toPay,
       transactionNote: 'Bill ${widget.pos.cart.id.characters.take(6)}',
     );
     return [
@@ -554,9 +622,10 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     controller: _reference,
     maxLength: 40,
     onSubmitted: (_) => _finish(),
-    decoration: const InputDecoration(
-      labelText: 'Reference, optional',
-      hintText: 'Last digits of the payment number',
+    decoration: InputDecoration(
+      labelText: _way == PosPayMode.cheque
+          ? 'Number on the cheque (optional)'
+          : 'Number of the payment (optional)',
       counterText: '',
     ),
   );
@@ -572,6 +641,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
             SizedBox(
               width: 112,
               child: DropdownButtonFormField<PosPayMode>(
+                icon: const Icon(Icons.expand_more_rounded),
                 initialValue: mode,
                 isExpanded: true,
                 items: [
@@ -638,7 +708,7 @@ class _PosPaymentSheetState extends State<PosPaymentSheet> {
     if (!cart.hasCustomer) {
       return OutlinedButton.icon(
         key: const Key('pos-due-customer'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
         onPressed: widget.onChooseCustomer,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: Text('Choose who owes ${_money(plan.due)}'),
@@ -776,10 +846,10 @@ class _NameSheetState extends State<_NameSheet> {
   @override
   Widget build(BuildContext context) => PosPanel(
     title: 'Who takes it?',
-    footer: FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+    footer: ShimmerButton(
+      label: 'Write it on the bill',
+      fullWidth: false,
       onPressed: _done,
-      child: const Text('Write it on the bill'),
     ),
     child: TextField(
       key: const Key('pos-took-name'),
@@ -834,7 +904,7 @@ class PosChangeDue extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Text(
                   fullMoney(symbol, amount),
-                  style: AppTheme.display(26, color: green),
+                  style: AppTheme.display(28, color: green),
                 ),
               ),
             ),

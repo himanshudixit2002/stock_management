@@ -6,8 +6,10 @@ import '../../../config/theme.dart';
 import '../../../models/customer_model.dart';
 import '../../../providers/customer_provider.dart';
 import '../../../services/phone_book.dart';
+import '../../../utils/bill_words.dart';
 import '../../../utils/same_person.dart';
 import '../../../utils/validators.dart';
+import '../../../widgets/animations.dart';
 import 'pos_ui.dart';
 
 /// Finds a customer by phone or name, or adds one without leaving the bill.
@@ -224,7 +226,7 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
                   if (widget.selectedId.isNotEmpty)
                     ListTile(
                       leading: const Icon(Icons.person_off_outlined),
-                      title: const Text('Walk-in customer'),
+                      title: const Text(walkInName),
                       onTap: () =>
                           Navigator.pop(context, PosCustomerSheet.walkIn),
                     ),
@@ -263,7 +265,7 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
               ? '?'
               : customer.name.characters.first.toUpperCase(),
           style: TextStyle(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: AppTheme.primaryText(context),
           ),
         ),
@@ -285,7 +287,7 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
                         ? 'Owes ${shortMoney(widget.symbol, dues)}'
                         : '${shortMoney(widget.symbol, -dues)} with you',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: dues > 0
                           ? AppTheme.warning(context)
@@ -307,11 +309,11 @@ class _PosCustomerSheetState extends State<PosCustomerSheet> {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: FilledButton(
+          child: ShimmerButton(
             key: const Key('pos-customer-save'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+            label: _saving ? 'Saving' : 'Save and use',
+            fullWidth: false,
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving' : 'Save and use'),
           ),
         ),
       ],

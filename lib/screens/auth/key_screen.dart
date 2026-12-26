@@ -176,14 +176,14 @@ class _KeyScreenState extends State<KeyScreen>
         header: true,
         child: Text(
           title,
-          style: AppTheme.display(30, color: AppTheme.textPri(context)),
+          style: AppTheme.display(28, color: AppTheme.textPri(context)),
         ),
       ),
       const SizedBox(height: 4),
       Text(
         line,
         style: TextStyle(
-          fontSize: 15.5,
+          fontSize: 15,
           height: 1.4,
           color: AppTheme.textSec(context),
         ),
@@ -294,7 +294,7 @@ class _KeyScreenState extends State<KeyScreen>
         'key".',
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 13.5,
+          fontSize: 14,
           height: 1.45,
           color: AppTheme.textSec(context),
         ),

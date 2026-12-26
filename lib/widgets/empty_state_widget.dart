@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/theme.dart';
@@ -22,6 +24,9 @@ class EmptyStateWidget extends StatelessWidget {
     this.onButtonPressed,
   });
 
+  /// Where the elephant begins, of the height of the screen.
+  static const _begins = .24;
+
   /// A plus promises something new, so "Check now" and "Try again" get their own.
   IconData? get _buttonIcon {
     final said = buttonText!.toLowerCase();
@@ -40,7 +45,7 @@ class EmptyStateWidget extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ScaleFadeIn(child: _buildVisual(context)),
+          ScaleFadeIn(child: EmptyElephant(icon: icon)),
           const SizedBox(height: 16),
           FadeSlideIn(
             delay: const Duration(milliseconds: 120),
@@ -96,26 +101,53 @@ class EmptyStateWidget extends StatelessWidget {
       ),
     );
 
-    // Centred when there is room, scrollable when there is not. A fixed
-    // column of about 300 px overflowed short boxes: landscape phones, the
-    // lower half of split screens, and larger text sizes.
+    // Scrollable when there is no room. A fixed column of about 300 px overflowed
+    // short boxes: landscape phones, the lower half of split screens, and larger
+    // text sizes.
     return LayoutBuilder(
       builder: (context, constraints) {
         if (!constraints.hasBoundedHeight) return Center(child: content);
+        // In the middle of its box the elephant stood at another height on every
+        // page, as one has chips over it and the next a line of buttons. So it
+        // always begins at a quarter of the screen.
+        final screen = MediaQuery.sizeOf(context).height;
+        final over =
+            screen -
+            MediaQuery.paddingOf(context).bottom -
+            constraints.maxHeight;
+        final gap = (screen * _begins - over - AppTheme.spacingXXL).clamp(
+          0.0,
+          constraints.maxHeight * .3,
+        );
         return SingleChildScrollView(
           primary: false,
+          padding: EdgeInsets.only(top: gap),
+          // It fills its box. Only as high as itself, a page that puts it in the
+          // middle would move it down again.
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Center(child: content),
+            constraints: BoxConstraints(
+              minHeight: math.max(0, constraints.maxHeight - gap),
+            ),
+            child: Align(alignment: Alignment.topCenter, child: content),
           ),
         );
       },
     );
   }
+}
 
-  Widget _buildVisual(BuildContext context) {
-    // The elephant, back with an empty crate. What is missing rides on it.
-    const width = 168.0;
+/// The elephant, back with an empty crate. What is missing rides on it.
+///
+/// The one picture for "nothing here", also in a card of a report and on the shelf
+/// of the counter. They had four of them.
+class EmptyElephant extends StatelessWidget {
+  const EmptyElephant({super.key, required this.icon, this.width = 168});
+
+  final IconData icon;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
     final height = ToyElephant.heightFor(width);
     return SizedBox(
       width: width,
@@ -123,11 +155,15 @@ class EmptyStateWidget extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          const ToyElephant(width: width, load: ElephantLoad.crate),
+          ToyElephant(width: width, load: ElephantLoad.crate),
           Positioned(
             left: width * .17,
             bottom: height * .735,
-            child: ToyBlock(icon: icon, color: AppTheme.primaryColor, size: 42),
+            child: ToyBlock(
+              icon: icon,
+              color: AppTheme.primaryColor,
+              size: width * .238,
+            ),
           ),
         ],
       ),

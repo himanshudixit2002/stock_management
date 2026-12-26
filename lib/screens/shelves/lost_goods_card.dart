@@ -12,10 +12,10 @@ import '../../providers/settings_provider.dart';
 import '../../services/place_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/error_helpers.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/main_place.dart';
 import '../../widgets/brand/toys.dart';
 import '../pos/widgets/pos_ui.dart';
-import 'places_street.dart';
 
 /// "5 pieces lie in "Main", which is none of your places. Where are they?"
 ///
@@ -148,7 +148,7 @@ class _LostGoodsCardState extends State<LostGoodsCard> {
                           '${piecesSaid(pieces)} '
                           '${pieces == 1 ? 'lies' : 'lie'} in "$name"',
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             height: 1.25,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),

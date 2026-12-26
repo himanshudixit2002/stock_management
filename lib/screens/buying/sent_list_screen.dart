@@ -23,6 +23,7 @@ import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/default_location.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/responsive.dart';
 import '../../utils/supplier_list_ui.dart';
 import '../../widgets/animations.dart';
@@ -217,7 +218,7 @@ class _SentList extends StatelessWidget {
     return AppScreenScaffold(
       icon: Icons.shopping_cart_rounded,
       title: sentenceOf(whenOf(order)),
-      maxWidth: twoSides ? FormSides.widest : 760,
+      maxWidth: twoSides ? FormSides.widest : PageWidths.one,
       body: FormSides(
         padding: EdgeInsets.fromLTRB(side, 10, side, 28),
         main: [
@@ -286,17 +287,13 @@ class _SentList extends StatelessWidget {
               AppDates.day.format(order.askedOn),
             ].join(', '),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textTer(context)),
+            style: TextStyle(fontSize: 13, color: AppTheme.textTer(context)),
           ),
         ],
       ),
       bottomNavigationBar: twoSides || next == null
           ? null
-          : BottomActionBar(
-              maxWidth: 760 - side * 2,
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: next,
-            ),
+          : BottomActionBar(child: next),
     );
   }
 
@@ -463,7 +460,7 @@ class _SentLine extends StatelessWidget {
             padding: EdgeInsets.symmetric(vertical: told == null ? 0 : 8),
             child: product == null
                 ? const SizedBox(width: 36)
-                : ProductAvatar.of(product!, size: 36),
+                : ProductAvatar.of(product!, size: 40),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -475,9 +472,9 @@ class _SentLine extends StatelessWidget {
                   Text(
                     line.productName,
                     style: const TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       height: 1.25,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: SlipPaint.ink,
                     ),
                   ),
@@ -485,7 +482,7 @@ class _SentLine extends StatelessWidget {
                     Text(
                       told,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.4,
                         fontWeight: FontWeight.w600,
                         color: line.isNotThere
@@ -501,7 +498,7 @@ class _SentLine extends StatelessWidget {
                           'before ${Money.short(symbol!, line.priceBefore!)}',
                       ].join(', '),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.4,
                         fontWeight: FontWeight.w600,
                         color: newPrice > line.priceBefore!
@@ -519,9 +516,9 @@ class _SentLine extends StatelessWidget {
                     Text(
                       became,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.4,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
                         color: whole
                             ? SlipPaint.came
                             : line.stillToCome > 0
@@ -539,8 +536,8 @@ class _SentLine extends StatelessWidget {
             child: Text(
               _many(line.asked > 0 ? line.asked : line.quantity),
               style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
                 color: told == null ? SlipPaint.pen : SlipPaint.quiet,
                 decoration: told == null ? null : TextDecoration.lineThrough,
                 decorationColor: SlipPaint.crossed,

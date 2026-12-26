@@ -26,6 +26,7 @@ import '../../widgets/records.dart' show FigureCell;
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/default_location.dart';
+import '../../utils/goods_count.dart';
 import '../../utils/order_billing.dart';
 import '../../utils/stock_rights.dart';
 import 'sales_order_list_screen.dart' show SalesOrderCard;
@@ -113,7 +114,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
           icon: Icons.inventory_rounded,
           accent: AppTheme.violetColor,
           title: 'Pick and pack',
-          subtitle: '${howMany(order.remainingUnits, 'unit')} left to send',
+          subtitle: '${piecesSaid(order.remainingUnits)} left to send',
           onTap: () =>
               context.pushAppRoute(AppRoutes.createShipment, extra: order.id),
         ),
@@ -182,7 +183,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
           ),
       ],
       head: OrderHead(
-        picture: LetterBlock(SalesOrderCard.nameOf(order), size: 52),
+        picture: LetterBlock(SalesOrderCard.nameOf(order), size: 56),
         title: SalesOrderCard.nameOf(order),
         line: SalesOrderCard.lineOf(order),
         amount: total,
@@ -465,7 +466,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
               'cannot undo this.'
         : order.dispatchedUnits > 0
         ? 'This will cancel the order. The '
-              '${howMany(order.dispatchedUnits, 'unit')} you already sent '
+              '${piecesSaid(order.dispatchedUnits)} you already sent '
               '${order.dispatchedUnits == 1 ? 'does' : 'do'} not come back '
               'into stock. You cannot undo this.'
         : 'This will cancel the order. You cannot undo this.';

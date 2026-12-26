@@ -8,6 +8,7 @@ import '../../../config/need_guides.dart';
 import '../../../config/theme.dart';
 import '../../../services/home_look.dart';
 import '../../../services/shop_settings.dart';
+import '../../../widgets/animations.dart';
 import '../../ai/actions/nova_open.dart';
 import '../../pos/widgets/pos_ui.dart';
 import '../scenes/need_scenes.dart';
@@ -127,25 +128,21 @@ class _NeedPreviewState extends State<_NeedPreview> {
                           onPressed: _saving ? null : () => _set(false),
                           child: const Text('Turn it off'),
                         )
-                      : FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 50),
-                          ),
+                      : ShimmerButton(
+                          label: 'Turn it on',
+                          fullWidth: false,
                           onPressed: _saving ? null : () => _set(true),
-                          child: const Text('Turn it on'),
                         ),
                 ),
                 if (mayOpen)
                   Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 50),
-                      ),
+                    child: ShimmerButton(
+                      label: 'Open it',
+                      fullWidth: false,
                       onPressed: () {
                         final navigator = Navigator.of(context)..pop();
                         navigator.pushNamed(feature.route);
                       },
-                      child: const Text('Open it'),
                     ),
                   ),
               ],
@@ -176,7 +173,7 @@ class _NeedPreviewState extends State<_NeedPreview> {
           Text(
             guide.what,
             style: TextStyle(
-              fontSize: 15.5,
+              fontSize: 15,
               height: 1.45,
               color: AppTheme.textPri(context),
             ),
@@ -191,7 +188,7 @@ class _NeedPreviewState extends State<_NeedPreview> {
               child: Text(
                 'This also turns on: ${needsOthers.join(', ')}.',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   color: AppTheme.textSec(context),
                 ),
               ),
@@ -224,7 +221,7 @@ class NeedSteps extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.primaryText(context),
                   ),
                 ),
@@ -234,7 +231,7 @@ class NeedSteps extends StatelessWidget {
                 child: Text(
                   step,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     color: AppTheme.textPri(context),
                   ),
                 ),

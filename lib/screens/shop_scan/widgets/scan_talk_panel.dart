@@ -51,7 +51,7 @@ class ScanTalkPanel extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 17,
                   height: 1.35,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),

@@ -105,13 +105,13 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
             children: [
               Text(
                 stars.length == 1
-                    ? '1 item brings most of your money'
-                    : '${stars.length} of $count items bring most of your '
+                    ? '1 thing brings most of your money'
+                    : '${stars.length} of $count things bring most of your '
                           'money',
                 style: TextStyle(
-                  fontSize: 19,
+                  fontSize: 20,
                   height: 1.3,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: -0.3,
                   color: AppTheme.textPri(context),
                 ),
@@ -219,7 +219,7 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
           by: (r) => r.$1.name.toLowerCase(),
           cell: (_, r) => NameCell(
             r.$1.name,
-            picture: ProductAvatar(look: _look(r.$1, byId), size: 36),
+            picture: ProductAvatar(look: _look(r.$1, byId), size: 40),
           ),
         ),
         RecordColumn(

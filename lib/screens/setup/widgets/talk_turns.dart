@@ -33,9 +33,9 @@ class NovaBubble extends StatelessWidget {
           color: AppTheme.surface(context),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(4),
-            topRight: Radius.circular(18),
-            bottomLeft: Radius.circular(18),
-            bottomRight: Radius.circular(18),
+            topRight: Radius.circular(AppTheme.radiusLG),
+            bottomLeft: Radius.circular(AppTheme.radiusLG),
+            bottomRight: Radius.circular(AppTheme.radiusLG),
           ),
           border: Border.all(
             color: turn.wrong
@@ -50,15 +50,14 @@ class NovaBubble extends StatelessWidget {
               turn.text,
               style: current
                   ? AppTheme.display(
-                      19,
-                      weight: FontWeight.w700,
+                      20,
                       height: 1.25,
                       color: AppTheme.textPri(context),
                     )
                   : TextStyle(
                       fontSize: 15,
                       height: 1.35,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                       color: AppTheme.textPri(context),
                     ),
             ),
@@ -108,9 +107,9 @@ class YourBubble extends StatelessWidget {
             // The same in both modes: white words need a deep ground.
             color: AppTheme.primaryDark,
             borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(18),
-              topRight: Radius.circular(18),
-              bottomLeft: Radius.circular(18),
+              topLeft: Radius.circular(AppTheme.radiusLG),
+              topRight: Radius.circular(AppTheme.radiusLG),
+              bottomLeft: Radius.circular(AppTheme.radiusLG),
               bottomRight: Radius.circular(4),
             ),
           ),
@@ -253,7 +252,7 @@ class OfferCard extends StatelessWidget {
                     title,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -292,7 +291,7 @@ class OfferCard extends StatelessWidget {
                       '${change.option.title}: '
                       '${change.option.shown(shop)} already',
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         height: 1.4,
                         color: AppTheme.textSec(context),
                       ),
@@ -340,7 +339,7 @@ class OfferCard extends StatelessWidget {
                   child: FilledButton(
                     key: const Key('offer-yes'),
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
+                      minimumSize: const Size(0, 50),
                     ),
                     onPressed: state == OfferState.saving ? null : onYes,
                     child: state == OfferState.saving
@@ -392,12 +391,12 @@ class OfferCard extends StatelessWidget {
                     if (list) const TextSpan(text: 'add '),
                     TextSpan(
                       text: next,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   height: 1.4,
                   color: AppTheme.textPri(context),
                 ),
@@ -497,7 +496,7 @@ class _AlsoLike extends StatelessWidget {
             'The app can also do this. Tap one to look.',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.textPri(context),
             ),
           ),

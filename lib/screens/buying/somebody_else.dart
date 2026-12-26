@@ -116,7 +116,7 @@ class AskSomebodyElse extends StatelessWidget {
             PickerItem(
               value: supplier.id,
               label: supplier.name,
-              leading: LetterBlock(supplier.name, size: 34),
+              leading: LetterBlock(supplier.name, size: 32),
             ),
       ],
     );

@@ -17,6 +17,7 @@ import '../../utils/currency.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/product_look.dart';
 import '../../utils/product_search.dart';
+import '../../utils/responsive.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/app_bar_title_row.dart';
 import '../../widgets/desk/desk_menu_bar.dart' show KeyHint;
@@ -313,7 +314,7 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
     ),
   );
 
-  static const double _widest = 1480;
+  static const double _widest = PageWidths.list;
 
   /// With less room the table would cut its prices: a "123" that reads "23" is
   /// worse than their bill standing under the list.
@@ -326,7 +327,12 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
     children: [
       Expanded(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 10, 24),
+          padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context),
+            8,
+            10,
+            24,
+          ),
           children: _table(context, box.maxWidth - _sideWidth(box.maxWidth)),
         ),
       ),
@@ -337,14 +343,24 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(10, 8, 24, 14),
+                padding: EdgeInsets.fromLTRB(
+                  10,
+                  8,
+                  Responsive.horizontalPadding(context),
+                  14,
+                ),
                 children: _side(context),
               ),
             ),
             if (_hasButton)
               Padding(
                 key: page.foot,
-                padding: const EdgeInsets.fromLTRB(10, 4, 24, 18),
+                padding: EdgeInsets.fromLTRB(
+                  10,
+                  4,
+                  Responsive.horizontalPadding(context),
+                  18,
+                ),
                 child: _button(context),
               ),
           ],
@@ -358,7 +374,12 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
     children: [
       Expanded(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context),
+            8,
+            Responsive.horizontalPadding(context),
+            24,
+          ),
           children: [
             ..._table(context, box.maxWidth),
             const SizedBox(height: 14),
@@ -369,7 +390,12 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
       if (_hasButton)
         Padding(
           key: page.foot,
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+          padding: EdgeInsets.fromLTRB(
+            Responsive.horizontalPadding(context),
+            8,
+            Responsive.horizontalPadding(context),
+            14,
+          ),
           child: Center(
             heightFactor: 1,
             child: SizedBox(width: 420, child: _button(context)),
@@ -730,7 +756,7 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
                     look: product == null
                         ? ProductLook.named(line.name)
                         : ProductLook.of(product),
-                    size: 36,
+                    size: 40,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -749,7 +775,7 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: AppTheme.textTer(context),
                             ),
                           ),
@@ -879,14 +905,14 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
                     Text(
                       list.gst > 0 ? 'Your list, with GST' : 'Your list',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: AppTheme.textTer(context),
                       ),
                     ),
                     Text(
                       list.sum <= 0 ? '–' : Money.short(symbol, list.sum),
                       style: AppTheme.display(
-                        18,
+                        17,
                         color: AppTheme.textSec(context),
                       ),
                     ),

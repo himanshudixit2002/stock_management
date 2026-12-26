@@ -66,7 +66,7 @@ Future<void> chooseWhoseVan(BuildContext context) async {
               subtitle: waits
                   ? '${pileThings(piles[v.id]!.items)} for their next van'
                   : null,
-              leading: LetterBlock(v.name, size: 36),
+              leading: LetterBlock(v.name, size: 40),
             ),
     ],
   );
@@ -120,6 +120,6 @@ Future<ListLanguage?> _askLanguage(
   String Function(ListLanguage language) textIn,
 ) => showSheet<ListLanguage>(
   context: context,
-  showDragHandle: true,
+  isScrollControlled: true,
   builder: (_) => LanguageChoice(textIn: textIn),
 );

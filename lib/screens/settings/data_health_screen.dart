@@ -208,7 +208,7 @@ class _Summary extends StatelessWidget {
               color: critical > 0
                   ? AppTheme.dangerColor
                   : AppTheme.warningColor,
-              size: 52,
+              size: 56,
             ),
           const SizedBox(width: 14),
           Expanded(
@@ -369,7 +369,7 @@ class _CheckRow extends StatelessWidget {
         children: [
           Icon(
             check.passed ? Icons.check_circle_rounded : Icons.error_rounded,
-            size: 22,
+            size: 24,
             color: check.passed
                 ? AppTheme.success(context)
                 : AppTheme.danger(context),

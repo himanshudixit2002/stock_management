@@ -155,7 +155,7 @@ class AnswerRow extends StatelessWidget {
               children: [
                 product == null
                     ? const SizedBox(width: 36)
-                    : ProductAvatar.of(product!, size: 36),
+                    : ProductAvatar.of(product!, size: 40),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -164,7 +164,7 @@ class AnswerRow extends StatelessWidget {
                       Text(
                         line.productName,
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           height: 1.25,
                           fontWeight: FontWeight.w600,
                           color: SlipPaint.ink,
@@ -178,8 +178,8 @@ class AnswerRow extends StatelessWidget {
                 Text(
                   _many(line.asked),
                   style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                     color: isOther ? SlipPaint.quiet : SlipPaint.pen,
                     decoration: isOther ? TextDecoration.lineThrough : null,
                     decorationColor: SlipPaint.crossed,
@@ -251,7 +251,7 @@ class AnswerRow extends StatelessWidget {
         Text(
           'They wrote a price. $askOwner to look at it.',
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             color: SlipPaint.quiet,
           ),
@@ -260,7 +260,7 @@ class AnswerRow extends StatelessWidget {
         Text(
           '“${told.words}”',
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             height: 1.4,
             fontStyle: FontStyle.italic,
             color: SlipPaint.quiet,

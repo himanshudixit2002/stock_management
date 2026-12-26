@@ -91,19 +91,14 @@ class _Key extends StatelessWidget {
         child: label == ScanKeypad.erase
             ? Icon(
                 Icons.backspace_outlined,
-                size: 22,
+                size: 24,
                 color: AppTheme.textSec(context),
                 semanticLabel: 'Erase',
               )
             : Text(
                 label,
                 textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontFamily: AppTheme.displayFamily,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
+                style: AppTheme.display(24, color: AppTheme.textPri(context)),
               ),
       ),
     ),

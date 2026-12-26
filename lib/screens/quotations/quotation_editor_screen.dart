@@ -96,7 +96,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
         value: c.id,
         label: c.name,
         subtitle: c.phone.isEmpty ? c.company : c.phone,
-        leading: LetterBlock(c.name, size: 36),
+        leading: LetterBlock(c.name, size: 40),
       ),
   ];
 
@@ -159,11 +159,11 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
     final picked = await showProductPicker(
       context: context,
       products: products,
-      title: 'Add a product to quote',
+      title: 'Add a product',
     );
     if (picked == null || !mounted) return;
     if (_lines.any((l) => l.productId == picked.id)) {
-      showInfoSnackBar(context, '${picked.name} is already on this quote.');
+      showInfoSnackBar(context, '${picked.name} is on it already.');
       return;
     }
     _add(picked);
@@ -262,14 +262,14 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     if (_customerId.isEmpty) {
-      showErrorSnackBar(context, 'Choose the customer this quote is for.');
+      showErrorSnackBar(context, 'Choose who this quotation is for.');
       return;
     }
     final lines = _lines.where((l) => l.quantity > 0).toList();
     if (lines.isEmpty) {
-      showErrorSnackBar(context, 'Add at least one line to quote.');
+      showErrorSnackBar(context, 'Add at least one product.');
       return;
     }
 
@@ -332,7 +332,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
               Money.withSymbol(symbol, subtotal),
             ),
           if (discount > 0)
-            OrderSum('Discount', '-${Money.withSymbol(symbol, discount)}'),
+            OrderSum('Discount', '−${Money.withSymbol(symbol, discount)}'),
           if (tax > 0)
             OrderSum(
               inside ? 'Tax in the price' : 'Tax',
@@ -354,7 +354,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
       label: busy
           ? 'Saving…'
           : _isEditing
-          ? 'Save changes'
+          ? 'Save'
           : 'Save draft',
     );
     const about = OrderSmallPrint(
@@ -406,14 +406,14 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                 TextField(
                   controller: _quoteNumber,
                   decoration: const InputDecoration(
-                    labelText: 'Quote number (optional)',
+                    labelText: 'Quotation number (optional)',
                     hintText: 'Your own reference',
                   ),
                 ),
                 TextField(
                   controller: _notes,
                   decoration: const InputDecoration(
-                    labelText: 'Notes',
+                    labelText: 'Notes (optional)',
                     alignLabelWithHint: true,
                   ),
                   maxLines: 3,
@@ -421,7 +421,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                 TextField(
                   controller: _terms,
                   decoration: const InputDecoration(
-                    labelText: 'Terms shown on the quote',
+                    labelText: 'Terms shown on the quotation (optional)',
                     alignLabelWithHint: true,
                   ),
                   maxLines: 3,
@@ -430,6 +430,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
             ),
           ]),
           padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          button: save,
           narrow: [
             FormSection(
               title: 'Who is it for?',
@@ -447,7 +448,7 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
                 date,
                 CustomTextField(
                   controller: _quoteNumber,
-                  label: 'Quote number (optional)',
+                  label: 'Quotation number (optional)',
                   hint: 'Your own reference',
                 ),
               ],
@@ -486,19 +487,16 @@ class _QuotationEditorScreenState extends State<QuotationEditorScreen> {
               children: [
                 CustomTextField(
                   controller: _notes,
-                  label: 'Notes',
+                  label: 'Notes (optional)',
                   maxLines: 3,
                 ),
                 CustomTextField(
                   controller: _terms,
-                  label: 'Terms shown on the quote',
+                  label: 'Terms shown on the quotation (optional)',
                   maxLines: 3,
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            save,
-            const SizedBox(height: 12),
             about,
           ],
         ),
@@ -680,7 +678,8 @@ class _QuotationLineEditorState extends State<_QuotationLineEditor> {
           ),
         if (quantity != null && alone) quantity,
         OrderFieldRow(
-          flex: [if (quantity != null && !alone) 3, 4, 3],
+          flex: quantity != null && !alone ? const [3, 4, 3] : const [5, 4],
+          under: 340,
           children: [
             if (quantity != null && !alone) quantity,
             TextField(

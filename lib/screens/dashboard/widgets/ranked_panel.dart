@@ -135,7 +135,7 @@ class _Row extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           height: 1.25,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
@@ -151,8 +151,7 @@ class _Row extends StatelessWidget {
                           row.words ??
                               countFormat(context)(roundCount(row.count)),
                           style: AppTheme.display(
-                            15.5,
-                            weight: FontWeight.w700,
+                            15,
                             height: 1.2,
                             color: AppTheme.textPri(context),
                           ),

@@ -218,7 +218,7 @@ class _KhataRoundState extends State<KhataRound> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.display(22, color: AppTheme.textPri(context)),
+            style: AppTheme.display(20, color: AppTheme.textPri(context)),
           ),
         ),
         const SizedBox(height: 4),
@@ -227,7 +227,7 @@ class _KhataRoundState extends State<KhataRound> {
             fit: BoxFit.scaleDown,
             child: Text(
               Money.short(symbol, owed),
-              style: AppTheme.display(40, color: AppTheme.textPri(context)),
+              style: AppTheme.display(44, color: AppTheme.textPri(context)),
             ),
           ),
         ),
@@ -236,7 +236,7 @@ class _KhataRoundState extends State<KhataRound> {
           roundWords(row),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             height: 1.4,
             fontWeight: FontWeight.w600,
             color: row.late > 0
@@ -277,10 +277,7 @@ class _KhataRoundState extends State<KhataRound> {
             child: Text(
               'No number is written down. Choose the chat yourself.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
             ),
           ),
         const SizedBox(height: 8),
@@ -312,7 +309,7 @@ class _KhataRoundState extends State<KhataRound> {
 
   Widget _small(String label, Future<_Did?> Function() act) => TextButton(
     style: TextButton.styleFrom(
-      minimumSize: const Size(0, 48),
+      minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
     ),
     onPressed: _busy ? null : () => _do(act),
@@ -333,7 +330,7 @@ class _KhataRoundState extends State<KhataRound> {
         Text(
           'That was everybody',
           textAlign: TextAlign.center,
-          style: AppTheme.display(22, color: AppTheme.textPri(context)),
+          style: AppTheme.display(20, color: AppTheme.textPri(context)),
         ),
         const SizedBox(height: 6),
         Text(

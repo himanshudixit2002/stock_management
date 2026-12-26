@@ -11,6 +11,7 @@ import '../../../utils/category_tree.dart';
 import '../../../utils/name_order.dart';
 import '../../../utils/responsive.dart';
 import '../../../utils/stock_places.dart';
+import '../../../widgets/animations.dart';
 import '../../pos/widgets/pos_ui.dart';
 
 /// Opens the less used filters: a sheet on a phone, a window on a laptop.
@@ -42,10 +43,10 @@ class _FilterPanel extends StatelessWidget {
             ),
       footer: SizedBox(
         width: double.infinity,
-        child: FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+        child: ShimmerButton(
+          label: count == 1 ? 'Show 1 product' : 'Show $count products',
+          fullWidth: false,
           onPressed: () => Navigator.pop(context),
-          child: Text(count == 1 ? 'Show 1 product' : 'Show $count products'),
         ),
       ),
       child: const _FilterContent(),
@@ -497,7 +498,7 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                   if (widget.icon != null && !widget.isSelected) ...[
                     Icon(
                       widget.icon,
-                      size: 14,
+                      size: 18,
                       color: AppTheme.textSec(context),
                     ),
                     const SizedBox(width: 4),
@@ -513,7 +514,7 @@ class _FilterChipItemState extends State<_FilterChipItem> {
                             ? selectedFg
                             : AppTheme.textPri(context),
                         fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
+                        fontSize: 14,
                       ),
                     ),
                   ),

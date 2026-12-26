@@ -490,7 +490,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
     // scrolled to. A transient snackbar was the only feedback before, so the
     // message was gone by the time the offending section was on screen.
     setState(() => _submitted = true);
-    if (!_formKey.currentState!.validate()) return;
+    if (!checkForm(_formKey)) return;
     if (_partyError != null || (_mustSay && !asDraft)) {
       _scrollSectionIntoView(_partySectionKey);
       return;
@@ -850,7 +850,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
           },
         ),
         _addPartyLink(
-          label: 'Add new supplier',
+          label: 'Add a supplier',
           permission: AppPermissions.addVendors,
           onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
         ),
@@ -859,9 +859,9 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
     }
     return _section('Supplier', [
       _PickField(
-        hint: 'Select supplier',
+        hint: 'Choose a supplier',
         value: _selectedVendorName,
-        leading: LetterBlock(_selectedVendorName, size: 38),
+        leading: LetterBlock(_selectedVendorName, size: 40),
         onTap: () async {
           final value = await showSearchablePicker(
             context: context,
@@ -872,13 +872,13 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
                 )
                 .toList(),
             selectedValue: _selectedVendorId,
-            title: 'Select Supplier',
+            title: 'Choose a supplier',
           );
           if (value != null && mounted) pick(value);
         },
       ),
       _addPartyLink(
-        label: 'Add new supplier',
+        label: 'Add a supplier',
         permission: AppPermissions.addVendors,
         onTap: () => Navigator.pushNamed(context, AppRoutes.addVendor),
       ),
@@ -964,10 +964,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
             child: Text(
               'The goods of this order are in your stock already. This bill is '
               'only for the money.',
-              style: TextStyle(
-                fontSize: 13.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             ),
           ),
       ];
@@ -1002,7 +999,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
             TextSpan(
               text: preview,
               style: TextStyle(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
             ),
@@ -1045,6 +1042,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
       ),
       const SizedBox(height: 14),
       DropdownButtonFormField<int>(
+        icon: const Icon(Icons.expand_more_rounded),
         initialValue: termOptions.contains(_paymentTermDays)
             ? _paymentTermDays
             : null,
@@ -1259,7 +1257,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
       return _section('Items', [..._placeField(), _buildGoodsTable(bs)]);
     }
     final beside = OutlinedButton.styleFrom(
-      minimumSize: const Size.fromHeight(48),
+      minimumSize: const Size.fromHeight(50),
       padding: const EdgeInsets.symmetric(horizontal: 8),
     );
     return _section('Items', [
@@ -1309,11 +1307,11 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
           children: [
             Expanded(
               child: _PickField(
-                hint: 'Select product',
+                hint: 'Choose a product',
                 value: item.productName,
                 leading: ProductAvatar(
                   look: ProductLook.named(item.productName),
-                  size: 38,
+                  size: 40,
                 ),
                 onTap: () async {
                   final result = await showSearch(
@@ -1418,11 +1416,8 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
     );
   }
 
-  InputDecoration _fieldDeco(String label) => InputDecoration(
-    labelText: label,
-    isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-  );
+  InputDecoration _fieldDeco(String label) =>
+      InputDecoration(labelText: label, isDense: true);
 
   Widget _buildDiscountFields(String sym) => Row(
     children: [
@@ -1470,7 +1465,7 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
       if (bs.enableDiscounts && t.totalDiscount > 0)
         _TotalRow(
           label: 'Discount',
-          value: '- ${Money.withSymbol(sym, t.totalDiscount)}',
+          value: '−${Money.withSymbol(sym, t.totalDiscount)}',
         ),
       if (bs.enableTax && t.totalTax > 0)
         if (isInter)
@@ -1483,12 +1478,12 @@ class _SupplierBillScreenState extends State<SupplierBillScreen> {
         _TotalRow(
           label: 'Round off',
           value:
-              '${t.roundOff > 0 ? '+' : '-'} ${Money.withSymbol(sym, t.roundOff.abs())}',
+              '${t.roundOff > 0 ? '+' : '−'}${Money.withSymbol(sym, t.roundOff.abs())}',
         ),
       Divider(height: 21, color: AppTheme.dividerC(context)),
       Row(
         children: [
-          Text('Grand Total', style: Theme.of(context).textTheme.titleLarge),
+          Text('Grand total', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(width: 16),
           Expanded(
             child: FittedBox(
@@ -1617,7 +1612,7 @@ class _PickField extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: value.isEmpty
-                  ? TextStyle(fontSize: 14.5, color: AppTheme.textTer(context))
+                  ? TextStyle(fontSize: 15, color: AppTheme.textTer(context))
                   : TextStyle(
                       fontSize: 15,
                       height: 1.25,
@@ -1631,7 +1626,7 @@ class _PickField extends StatelessWidget {
       const SizedBox(width: 8),
       Icon(
         Icons.expand_more_rounded,
-        size: 22,
+        size: 24,
         color: AppTheme.iconMute(context),
       ),
     ],
@@ -1684,7 +1679,7 @@ class _DateField extends StatelessWidget {
                 child: Text(
                   AppDates.day.format(date),
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),
                   ),
@@ -1696,7 +1691,7 @@ class _DateField extends StatelessWidget {
         const SizedBox(width: 6),
         Icon(
           Icons.calendar_today_rounded,
-          size: 16,
+          size: 18,
           color: AppTheme.iconMute(context),
         ),
       ],
@@ -1807,11 +1802,7 @@ class _ProductSearchDelegate extends SearchDelegate {
           subtitle: Text('${p.formatQuantity(p.quantity)} in stock'),
           trailing: Text(
             Money.of(context, p.sellingPrice),
-            style: AppTheme.display(
-              15,
-              weight: FontWeight.w700,
-              color: AppTheme.textPri(context),
-            ),
+            style: AppTheme.display(15, color: AppTheme.textPri(context)),
           ),
           onTap: () => close(context, p),
         );
@@ -1840,7 +1831,7 @@ class _SectionError extends StatelessWidget {
         children: [
           Icon(
             Icons.error_outline_rounded,
-            size: 16,
+            size: 18,
             color: AppTheme.danger(context),
           ),
           const SizedBox(width: 8),

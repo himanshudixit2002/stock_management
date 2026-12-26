@@ -243,7 +243,7 @@ void main() {
       await tap(tester, find.text('Whose is it?'));
       await tap(tester, find.text('Somebody new'));
       // The page below has a field of its own, so they are asked for by name.
-      final phone = find.widgetWithText(TextField, 'Phone, if they give it');
+      final phone = find.widgetWithText(TextField, 'Phone (optional)');
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Meena');
       await tester.enterText(phone, '98110');
       await tap(tester, find.text('Write it on the tag'));
@@ -674,8 +674,6 @@ void main() {
         tester,
         StockAdjustmentScreen(product: shop.products.single),
       );
-      await tap(tester, find.text('Choose the place'));
-      await tap(tester, find.text('Main Store'));
       await tester.enterText(find.byType(TextFormField).first, '2');
       await tester.pumpAndSettle();
       expect(find.textContaining('kept aside for'), findsNothing);
@@ -702,8 +700,6 @@ void main() {
         tester,
         StockAdjustmentScreen(product: shop.products.single),
       );
-      await tap(tester, find.text('Choose the place'));
-      await tap(tester, find.text('Main Store'));
       await tester.enterText(find.byType(TextFormField).first, '0');
       await tester.pumpAndSettle();
       expect(

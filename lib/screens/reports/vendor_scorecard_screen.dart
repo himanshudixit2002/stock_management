@@ -85,7 +85,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
     final bought = _bought(context.watch<BillingProvider>().invoices);
     // As wide as the other reports. Across a whole laptop the name and its
     // figure stand too far apart to be read together.
-    final side = Responsive.sideInPage(context, 860);
+    final side = Responsive.horizontalPadding(context);
     final desk = ReportPage.onDesk(context);
 
     return AppScreenScaffold(
@@ -117,7 +117,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                         Expanded(
                           child: MetricCard(
                             label: 'Spend',
-                            value: compactReportMoney(symbol, card.totalSpend),
+                            value: reportMoney(symbol, card.totalSpend),
                             icon: Icons.payments_rounded,
                             color: AppTheme.warningColor,
                             caption: card.scores.length == 1
@@ -160,7 +160,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                 Text(
                   _howGraded,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -235,7 +235,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                 if (card.scores.isNotEmpty && _costs)
                   _Fact(
                     'Spend, on orders',
-                    compactReportMoney(symbol, card.totalSpend),
+                    reportMoney(symbol, card.totalSpend),
                   ),
                 if (best != null)
                   _Fact('Best rated', '${best.grade}, ${best.vendorName}'),
@@ -247,7 +247,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
                       child: Text(
                         _howGraded,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           height: 1.4,
                           color: AppTheme.textSec(context),
                         ),
@@ -260,7 +260,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
             card: (_, s) => ReportCard(
               child: NameCell(
                 s.name,
-                picture: LetterBlock(s.name, size: 36),
+                picture: LetterBlock(s.name, size: 40),
                 line: [
                   if (s.score case final score?) 'Grade ${score.grade}',
                   if (s.bought case final b? when _costs)
@@ -282,7 +282,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
       by: (s) => s.name.toLowerCase(),
       cell: (context, s) => NameCell(
         s.name,
-        picture: LetterBlock(s.name, size: 36),
+        picture: LetterBlock(s.name, size: 40),
         line: switch (s.score?.openCount ?? 0) {
           0 => null,
           1 => '1 order has not come yet',
@@ -304,7 +304,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
               children: [
                 LetterBlock(
                   s.score!.grade,
-                  size: 30,
+                  size: 32,
                   paint: ToyBlock.paintFor(s.score!.color),
                 ),
                 Expanded(child: TextCell('${s.score!.score!.round()} / 100')),
@@ -378,9 +378,7 @@ class _VendorScorecardScreenState extends State<VendorScorecardScreen> {
         from: 1200,
         by: (s) => s.score?.totalSpend,
         cell: (_, s) => FigureCell(
-          s.score == null
-              ? null
-              : compactReportMoney(symbol, s.score!.totalSpend),
+          s.score == null ? null : reportMoney(symbol, s.score!.totalSpend),
           strong: false,
         ),
       ),
@@ -576,8 +574,7 @@ class _Fact extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTheme.display(
-            19,
-            weight: FontWeight.w700,
+            20,
             height: 1.35,
             color: AppTheme.textPri(context),
           ),
@@ -643,7 +640,7 @@ class _ScoreCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
@@ -652,7 +649,7 @@ class _ScoreCard extends StatelessWidget {
                                   '${score.completedCount} received'
                             : 'Not enough received orders to grade',
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           color: AppTheme.textSec(context),
                         ),
                       ),
@@ -661,10 +658,10 @@ class _ScoreCard extends StatelessWidget {
                 ),
                 if (costs)
                   Text(
-                    compactReportMoney(symbol, score.totalSpend),
+                    reportMoney(symbol, score.totalSpend),
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
               ],
@@ -716,7 +713,7 @@ class _ScoreCard extends StatelessWidget {
                       ? '1 order has not come yet'
                       : '${score.openCount} orders have not come yet',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -750,19 +747,19 @@ class _Metric extends StatelessWidget {
           value,
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
             color: warn ? AppTheme.warning(context) : null,
           ),
         ),
         Text(
           label,
-          style: TextStyle(fontSize: 11, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 12, color: AppTheme.textSec(context)),
         ),
         if (caption != null)
           Text(
             caption!,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               color: warn
                   ? AppTheme.warning(context)
                   : AppTheme.textSec(context),

@@ -13,6 +13,7 @@ import '../../models/product_model.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/shop_report.dart';
+import '../../utils/bill_words.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/goods_count.dart';
@@ -151,7 +152,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
         const HideAmountsButton(),
         IconButton(
           tooltip: 'Share these numbers',
-          icon: const Icon(Icons.ios_share_rounded, size: 21),
+          icon: const Icon(Icons.ios_share_rounded, size: 20),
           onPressed: () => showShareDay(context),
         ),
       ],
@@ -325,7 +326,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
               look: _by == _By.bills
                   ? ProductLook.letterOf(_firstName(r, bills[r.id]))
                   : _lookOf(r, products[r.id]),
-              size: 36,
+              size: 40,
             ),
             line: _by == _By.bills
                 ? [
@@ -434,8 +435,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
   /// the customer.
   String _firstName(ReportRow r, InvoiceModel? bill) {
     if (_by != _By.bills) return r.name;
-    final who = bill?.customerName.trim() ?? '';
-    return who.isEmpty ? 'Walk-in customer' : who;
+    return buyerNameOf(bill?.customerName ?? '');
   }
 
   List<Widget> _list(BuildContext context, ShopReport report) {
@@ -494,7 +494,7 @@ class _SalesByScreenState extends State<SalesByScreen> {
                   Text(
                     _sort.label,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.primaryText(context),
                     ),
@@ -839,7 +839,7 @@ class _SideChip extends StatelessWidget {
                     by.label,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                       color: ink,
                     ),
                   ),

@@ -181,9 +181,7 @@ class _WhoSheetState extends State<_WhoSheet> {
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _done(),
-          decoration: const InputDecoration(
-            labelText: 'Phone, if they give it',
-          ),
+          decoration: const InputDecoration(labelText: 'Phone (optional)'),
         ),
         const OrderSmallPrint(
           'With the phone number you can remind them, and take money before.',

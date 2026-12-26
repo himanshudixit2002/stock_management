@@ -5,6 +5,7 @@ import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/desk.dart';
+import '../../../utils/paper_code.dart';
 import '../../../utils/product_look.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/animations.dart';
@@ -23,9 +24,9 @@ export 'order_desk.dart';
 // What the pages of orders, returns, quotations, shipments, transfers, stock
 // requests and landed costs are put together from. No other page uses it.
 
-/// `PO-NDCRGR`: the number an order is known by, here and on WhatsApp.
+/// `PO-0012`: the number an order is known by, here and on WhatsApp.
 String orderNumber(String kind, String id) =>
-    '$kind-${(id.length < 6 ? id : id.substring(0, 6)).toUpperCase()}';
+    paperCode(kind, id, PaperNumbers.of(id));
 
 /// `1 item`, `3 items`.
 String howMany(int count, String one) => '$count $one${count == 1 ? '' : 's'}';
@@ -143,11 +144,7 @@ class OrderPage extends StatelessWidget {
       maxWidth: FormSides.widest,
       bottomNavigationBar: wide || next == null
           ? null
-          : BottomActionBar(
-              maxWidth: Responsive.formMaxWidth(context),
-              minimum: EdgeInsets.fromLTRB(side, 8, side, 12),
-              child: next!,
-            ),
+          : BottomActionBar(child: next!),
       body: FormSides(
         sideWidth: orderSideWidth(context),
         padding: EdgeInsets.fromLTRB(side, 8, side, 32),
@@ -219,7 +216,7 @@ class OrderHead extends StatelessWidget {
                       Text(
                         line,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.35,
                           color: AppTheme.textSec(context),
                         ),
@@ -293,7 +290,7 @@ class OrderProgress extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           words,
-          style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+          style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
         ),
       ],
     ],
@@ -359,7 +356,7 @@ class OrderGoods extends StatelessWidget {
           Text(
             note,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.4,
               color: AppTheme.textSec(context),
             ),
@@ -403,18 +400,14 @@ class OrderLine extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               amount!,
-              style: AppTheme.display(
-                15,
-                weight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(15, color: AppTheme.textPri(context)),
             ),
           );
     // Beside it, only two short words of the name would be left.
     final under = orderTight(context, under: trailing == null ? 360 : 400);
     return Row(
       children: [
-        ProductAvatar(look: ProductLook.named(name), size: 44),
+        ProductAvatar(look: ProductLook.named(name), size: 40),
         const SizedBox(width: 12),
         Expanded(child: _words(context, under ? figure : null)),
         if (figure != null && !under) ...[
@@ -437,7 +430,7 @@ class OrderLine extends StatelessWidget {
       Text(
         name.isEmpty ? 'Product without a name' : name,
         style: TextStyle(
-          fontSize: 14.5,
+          fontSize: 15,
           height: 1.25,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPri(context),
@@ -449,7 +442,7 @@ class OrderLine extends StatelessWidget {
           child: Text(
             words,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.35,
               color: wordsColor ?? AppTheme.textSec(context),
             ),
@@ -459,7 +452,7 @@ class OrderLine extends StatelessWidget {
         Text(
           note,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
             fontWeight: FontWeight.w600,
             color: noteColor ?? AppTheme.textSec(context),
@@ -499,8 +492,7 @@ class OrderSum extends StatelessWidget {
       child: Text(
         value,
         style: AppTheme.display(
-          strong ? 22 : 15,
-          weight: strong ? FontWeight.w800 : FontWeight.w700,
+          strong ? 20 : 15,
           color: color ?? AppTheme.textPri(context),
         ),
       ),
@@ -563,7 +555,7 @@ class OrderFacts extends StatelessWidget {
     final label = Text(
       name,
       style: TextStyle(
-        fontSize: 13.5,
+        fontSize: 14,
         height: 1.4,
         color: AppTheme.textSec(context),
       ),
@@ -649,7 +641,7 @@ class OrderPickField extends StatelessWidget {
               widthFactor: 1,
               heightFactor: 1,
               child: picked
-                  ? picture ?? LetterBlock(name, size: 30)
+                  ? picture ?? LetterBlock(name, size: 32)
                   : Icon(icon),
             ),
           ),
@@ -680,7 +672,7 @@ class OrderPickField extends StatelessWidget {
               Text(
                 detail,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.35,
                   color: AppTheme.textSec(context),
                 ),
@@ -772,10 +764,10 @@ class OrderProductField extends StatelessWidget {
                     const ToyBlock(
                       icon: Icons.inventory_2_rounded,
                       color: AppTheme.primaryColor,
-                      size: 38,
+                      size: 40,
                     )
                   else
-                    ProductAvatar(look: ProductLook.named(name), size: 38),
+                    ProductAvatar(look: ProductLook.named(name), size: 40),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -784,7 +776,7 @@ class OrderProductField extends StatelessWidget {
                         Text(
                           name.isEmpty ? 'Choose a product' : name,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             height: 1.25,
                             fontWeight: FontWeight.w600,
                             color: name.isEmpty
@@ -796,7 +788,7 @@ class OrderProductField extends StatelessWidget {
                           Text(
                             words,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               height: 1.4,
                               fontWeight: FontWeight.w600,
                               color: wordsColor ?? AppTheme.textSec(context),
@@ -836,7 +828,6 @@ InputDecoration slimField(String label, {String? before, String? after}) =>
       prefixText: before,
       suffixText: after,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       floatingLabelBehavior: FloatingLabelBehavior.always,
     );
 
@@ -975,7 +966,7 @@ class OrderPlaceField extends StatelessWidget {
     icon: Icons.location_on_rounded,
     picture: const Icon(Icons.location_on_rounded),
     name: place ?? '',
-    hint: 'Tap to select',
+    hint: 'Choose',
     onTap: () async {
       final picked = await showSearchablePicker(
         context: context,
@@ -1111,10 +1102,9 @@ class _OrderMoveDialogState extends State<OrderMoveDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      ElevatedButton(
-        style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+      ShimmerButton.inDialog(
+        label: widget.confirmLabel,
         onPressed: _place == null ? null : _confirm,
-        child: Text(widget.confirmLabel),
       ),
     ],
   );
@@ -1222,12 +1212,11 @@ class _OrderNoteDialogState extends State<OrderNoteDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      ElevatedButton(
-        style: ElevatedButton.styleFrom(minimumSize: const Size(88, 44)),
+      ShimmerButton.inDialog(
+        label: widget.confirmLabel,
         onPressed: widget.needed && _note.text.trim().isEmpty
             ? null
             : () => Navigator.pop(context, _note.text.trim()),
-        child: Text(widget.confirmLabel),
       ),
     ],
   );

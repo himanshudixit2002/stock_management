@@ -88,7 +88,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) => PermissionGate(
     permission: AppPermissions.viewDashboard,
-    featureName: 'My shelves',
+    featureName: 'Stock today',
     child: ListenableBuilder(
       listenable: ShopClock.instance,
       // "Today" is another day in the morning, on a page nobody closed.
@@ -147,7 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // Smaller, not cut off, on a small phone with big letters.
         title: const FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text('My shelves'),
+          child: Text('Stock today'),
         ),
         actions: const [_LowStockButton(), StockActionsMenu()],
       ),

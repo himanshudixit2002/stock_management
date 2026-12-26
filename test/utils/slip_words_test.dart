@@ -253,7 +253,7 @@ void main() {
     expect(on(27), 'Till Sunday');
     expect(on(24), 'Over since yesterday');
     expect(on(20), '5 days over');
-    expect(dayWords(DateTime(2027, 1, 1), now: now), 'Till 01 Jan');
+    expect(dayWords(DateTime(2027, 1, 1), now: now), 'Till 1 Jan');
     String stays(DateTime? day) => SlipWords.staysWords(day, now: now);
     expect(stays(DateTime(2026, 12, 27)), 'It stays till Sunday.');
     expect(stays(now), 'It stays till today.');

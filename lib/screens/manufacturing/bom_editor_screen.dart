@@ -223,10 +223,10 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       icon: Icons.inventory_2_rounded,
       leading: ProductAvatar(
         look: ProductLook.named(_outputProductName),
-        size: 36,
+        size: 40,
       ),
       value: _outputProductName.isEmpty ? null : _outputProductName,
-      placeholder: 'Choose the product',
+      placeholder: 'Choose a product',
       onTap: _pickOutput,
     );
     final name = CustomTextField(
@@ -265,11 +265,7 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
       ],
     );
     final save = ShimmerButton(
-      label: busy
-          ? 'Saving…'
-          : _isEditing
-          ? 'Save changes'
-          : 'Save recipe',
+      label: busy ? 'Saving…' : 'Save',
       icon: busy ? null : Icons.check_rounded,
       onPressed: busy ? null : _save,
     );
@@ -338,70 +334,52 @@ class _BomEditorScreenState extends State<BomEditorScreen> {
                   notes,
                 ],
               )
-            : Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Responsive.formMaxWidth(context),
+            : FormColumn(
+                button: save,
+                children: [
+                  FormSection(
+                    title: 'What you make',
+                    icon: Icons.inventory_2_rounded,
+                    index: 0,
+                    children: [output, name, howMany, status],
                   ),
-                  // Not a ListView: with many parts that lets go of the name at
-                  // the top, and an empty one would no longer be noticed when
-                  // saving.
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        FormSection(
-                          title: 'What you make',
-                          icon: Icons.inventory_2_rounded,
-                          index: 0,
-                          children: [output, name, howMany, status],
-                        ),
-                        FormSection(
-                          title: 'Parts',
-                          subtitle: makes > 0 ? 'To make $makes' : null,
-                          icon: Icons.category_rounded,
-                          index: 1,
-                          trailing: TextButton.icon(
-                            onPressed: _addComponent,
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text(
-                              'Add',
-                              semanticsLabel: 'Add part',
-                            ),
-                          ),
-                          children: [
-                            if (_lines.isEmpty)
-                              Text(
-                                'No parts yet. Add at least one.',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: AppTheme.textSec(context),
-                                ),
-                              )
-                            else
-                              for (final (i, line) in _lines.indexed) ...[
-                                if (i > 0) const Divider(),
-                                _ComponentEditor(
-                                  // The number boxes keep what was typed, so each has
-                                  // to stay with its own part when another is taken
-                                  // out.
-                                  key: ObjectKey(line),
-                                  component: line.part,
-                                  onChanged: (part) =>
-                                      setState(() => line.part = part),
-                                  onRemove: () => _removeLine(line),
-                                ),
-                              ],
-                          ],
-                        ),
-                        notes,
-                        save,
-                      ],
+                  FormSection(
+                    title: 'Parts',
+                    subtitle: makes > 0 ? 'To make $makes' : null,
+                    icon: Icons.category_rounded,
+                    index: 1,
+                    trailing: TextButton.icon(
+                      onPressed: _addComponent,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add', semanticsLabel: 'Add part'),
                     ),
+                    children: [
+                      if (_lines.isEmpty)
+                        Text(
+                          'No parts yet. Add at least one.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: AppTheme.textSec(context),
+                          ),
+                        )
+                      else
+                        for (final (i, line) in _lines.indexed) ...[
+                          if (i > 0) const Divider(),
+                          _ComponentEditor(
+                            // The number boxes keep what was typed, so each has
+                            // to stay with its own part when another is taken
+                            // out.
+                            key: ObjectKey(line),
+                            component: line.part,
+                            onChanged: (part) =>
+                                setState(() => line.part = part),
+                            onRemove: () => _removeLine(line),
+                          ),
+                        ],
+                    ],
                   ),
-                ),
+                  notes,
+                ],
               ),
       ),
     );

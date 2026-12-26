@@ -38,7 +38,7 @@ class ProductColumns {
   /// Category and brand in a column of their own, instead of under the name.
   final bool about;
 
-  static const double stockWidth = 190;
+  static const double stockWidth = 206;
   static const double moneyWidth = 104;
   static const double aboutWidth = 170;
 
@@ -189,8 +189,8 @@ class _Heading extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              fontSize: 13,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
               color: color,
             ),
           ),
@@ -199,7 +199,7 @@ class _Heading extends StatelessWidget {
           const SizedBox(width: 2),
           Icon(
             down ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-            size: 14,
+            size: 18,
             color: color,
           ),
         ],
@@ -212,7 +212,7 @@ class _Heading extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppTheme.radiusXS),
         child: SizedBox(height: 40, child: row),
       ),
     );
@@ -328,7 +328,7 @@ class _ProductTableRowState extends State<ProductTableRow> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.textPri(context),
                           ),
@@ -359,7 +359,7 @@ class _ProductTableRowState extends State<ProductTableRow> {
                     child: Row(
                       children: [
                         SizedBox(
-                          width: 52,
+                          width: 48,
                           child: StockMeter.of(p, animate: false),
                         ),
                         Flexible(

@@ -1305,7 +1305,7 @@ class AuthProvider extends ChangeNotifier {
     final companyId = _currentUser!.companyId;
     if (companyId.isEmpty) return;
     // Best-effort throughout. app.dart calls this during provider start-up
-    // inside a try/catch that renders a permanent "Could Not Load Data" screen,
+    // inside a try/catch that renders a permanent "Could not load this" screen,
     // so anything that throws here takes the whole session down. Both steps are
     // conveniences — seeding roles that an established workspace already has,
     // and backfilling a legacy roleId — and a member without the rights to

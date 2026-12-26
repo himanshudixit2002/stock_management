@@ -690,6 +690,9 @@ void main() {
             await tester.tap(find.byKey(const Key('shelf-move')));
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull, reason: '$view, where to');
+            // Or it lies over the next one.
+            tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+            await tester.pumpAndSettle();
           }
         }
       });

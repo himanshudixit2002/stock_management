@@ -127,7 +127,7 @@ class _RecurringInvoiceEditorScreenState
             value: customer.id,
             label: customer.name,
             subtitle: customer.phone,
-            leading: LetterBlock(customer.name, size: 36),
+            leading: LetterBlock(customer.name, size: 40),
           ),
       ],
     );
@@ -233,7 +233,7 @@ class _RecurringInvoiceEditorScreenState
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!checkForm(_formKey)) return;
     if (_customerId.isEmpty) {
       showErrorSnackBar(context, 'Choose who this bills.');
       return;
@@ -282,10 +282,7 @@ class _RecurringInvoiceEditorScreenState
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
-      showSuccessSnackBar(
-        context,
-        _isEditing ? 'Schedule updated.' : 'Schedule created.',
-      );
+      showSuccessSnackBar(context, 'Repeating bill saved.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Save failed.');
     }
@@ -296,7 +293,7 @@ class _RecurringInvoiceEditorScreenState
     if (schedule == null) return;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Delete this schedule?',
+      title: 'Delete this repeating bill?',
       message:
           'Bills already made stay as they are. Only the repeat is deleted.',
     );
@@ -306,7 +303,7 @@ class _RecurringInvoiceEditorScreenState
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
-      showSuccessSnackBar(context, 'Schedule deleted.');
+      showSuccessSnackBar(context, 'Repeating bill deleted.');
     } else {
       showErrorSnackBar(context, provider.errorMessage ?? 'Delete failed.');
     }
@@ -340,11 +337,11 @@ class _RecurringInvoiceEditorScreenState
     final title = TextFormField(
       controller: _title,
       decoration: const InputDecoration(
-        labelText: 'Schedule name',
+        labelText: 'A name for it',
         hintText: 'e.g. Acme, monthly fee',
       ),
       validator: (value) =>
-          (value ?? '').trim().isEmpty ? 'Name the schedule' : null,
+          (value ?? '').trim().isEmpty ? 'Write a name' : null,
     );
     final customer = EntityPickerField(
       label: 'Bill to',
@@ -352,13 +349,13 @@ class _RecurringInvoiceEditorScreenState
       value: _customerName.isEmpty ? null : _customerName,
       placeholder: 'Choose a customer',
       detail: _customerPhone.isEmpty ? null : _customerPhone,
-      leading: LetterBlock(_customerName, size: 36),
+      leading: LetterBlock(_customerName, size: 40),
       onTap: _pickCustomer,
     );
     final notes = TextFormField(
       controller: _notes,
       decoration: const InputDecoration(
-        labelText: 'Notes on each bill',
+        labelText: 'Notes on each bill (optional)',
         alignLabelWithHint: true,
       ),
       maxLines: 3,
@@ -370,6 +367,7 @@ class _RecurringInvoiceEditorScreenState
       gap: 14,
       children: [
         DropdownButtonFormField<RecurrenceCadence>(
+          icon: const Icon(Icons.expand_more_rounded),
           initialValue: _cadence,
           decoration: const InputDecoration(labelText: 'Repeats'),
           items: [
@@ -415,6 +413,7 @@ class _RecurringInvoiceEditorScreenState
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         ),
         DropdownButtonFormField<InvoiceStatus>(
+          icon: const Icon(Icons.expand_more_rounded),
           initialValue: _issueStatus,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'A new bill is'),
@@ -433,6 +432,7 @@ class _RecurringInvoiceEditorScreenState
           },
         ),
         DropdownButtonFormField<RecurringInvoiceStatus>(
+          icon: const Icon(Icons.expand_more_rounded),
           initialValue: _status,
           decoration: const InputDecoration(labelText: 'Status'),
           items: [
@@ -454,11 +454,7 @@ class _RecurringInvoiceEditorScreenState
     );
     final save = [
       ShimmerButton(
-        label: busy
-            ? 'Saving…'
-            : _isEditing
-            ? 'Save changes'
-            : 'Create schedule',
+        label: busy ? 'Saving…' : 'Save',
         onPressed: busy ? null : _save,
       ),
       const SizedBox(height: 10),
@@ -467,7 +463,7 @@ class _RecurringInvoiceEditorScreenState
         'itself when it is closed.',
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 13,
           height: 1.4,
           color: AppTheme.textSec(context),
         ),
@@ -476,7 +472,7 @@ class _RecurringInvoiceEditorScreenState
 
     return AppScreenScaffold(
       icon: Icons.event_repeat_rounded,
-      title: _isEditing ? 'Edit Schedule' : 'New Schedule',
+      title: _isEditing ? 'Edit repeating bill' : 'New repeating bill',
       // On a computer it stands beside the goods.
       subtitle: preview > 0 && !FormSides.fitsIn(context)
           ? '${Money.withSymbol(symbol, preview)} each time'
@@ -523,51 +519,47 @@ class _RecurringInvoiceEditorScreenState
                   often,
                 ],
               )
-            : ResponsiveCenter(
-                maxWidth: 720,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    FormSection(
-                      title: 'Who to bill',
-                      icon: Icons.person_rounded,
-                      index: 0,
-                      gap: 14,
-                      children: [title, customer],
-                    ),
-                    FormSection(
-                      title: 'What to bill',
-                      icon: Icons.receipt_long_rounded,
-                      index: 1,
-                      gap: 14,
-                      children: [
-                        for (var i = 0; i < _items.length; i++) ...[
-                          if (i > 0) const Divider(height: 1),
-                          _ItemEditor(
-                            key: _rows[i],
-                            item: _items[i],
-                            symbol: symbol,
-                            onChanged: (item) => _change(i, item),
-                            onRemove: () => _remove(i),
-                          ),
-                        ],
-                        OutlinedButton.icon(
-                          onPressed: _addItem,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: Text(
-                            _items.isEmpty
-                                ? 'Add a product'
-                                : 'Add another product',
-                          ),
+            : FormColumn(
+                button: save.first,
+                children: [
+                  FormSection(
+                    title: 'Who to bill',
+                    icon: Icons.person_rounded,
+                    index: 0,
+                    gap: 14,
+                    children: [title, customer],
+                  ),
+                  FormSection(
+                    title: 'What to bill',
+                    icon: Icons.receipt_long_rounded,
+                    index: 1,
+                    gap: 14,
+                    children: [
+                      for (var i = 0; i < _items.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _ItemEditor(
+                          key: _rows[i],
+                          item: _items[i],
+                          symbol: symbol,
+                          onChanged: (item) => _change(i, item),
+                          onRemove: () => _remove(i),
                         ),
-                        notes,
                       ],
-                    ),
-                    often,
-                    const SizedBox(height: 4),
-                    ...save,
-                  ],
-                ),
+                      OutlinedButton.icon(
+                        onPressed: _addItem,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(
+                          _items.isEmpty
+                              ? 'Add a product'
+                              : 'Add another product',
+                        ),
+                      ),
+                      notes,
+                    ],
+                  ),
+                  often,
+                  ...save.skip(2),
+                ],
               ),
       ),
     );
@@ -586,7 +578,7 @@ class _RecurringInvoiceEditorScreenState
           alignment: Alignment.centerLeft,
           child: Text(
             Money.withSymbol(symbol, total),
-            style: AppTheme.display(30, color: AppTheme.textPri(context)),
+            style: AppTheme.display(28, color: AppTheme.textPri(context)),
           ),
         ),
         const SizedBox(height: 4),

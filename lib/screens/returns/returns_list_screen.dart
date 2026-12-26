@@ -24,6 +24,8 @@ import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/provider_error_banner.dart';
 import '../../config/app_navigation.dart';
+import '../../utils/goods_count.dart';
+import '../../utils/paper_code.dart';
 import '../orders/widgets/order_kit.dart';
 
 class ReturnsListScreen extends StatefulWidget {
@@ -33,22 +35,14 @@ class ReturnsListScreen extends StatefulWidget {
   State<ReturnsListScreen> createState() => _ReturnsListScreenState();
 }
 
-class _ReturnsListScreenState extends State<ReturnsListScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _ReturnsListScreenState extends State<ReturnsListScreen> {
+  ReturnType _type = ReturnType.customerReturn;
   ReturnStatus? _statusFilter;
   String _searchQuery = '';
   final _searchController = TextEditingController();
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -81,7 +75,7 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                 (r.relatedOrderId.isNotEmpty &&
                     ReturnCard.orderOf(r).toLowerCase().contains(q)) ||
                 r.id.toLowerCase().contains(q) ||
-                orderNumber('RET', r.id).toLowerCase().contains(q),
+                isPaperCode(orderNumber('RET', r.id), q),
           )
           .toList();
     }
@@ -108,6 +102,19 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
     final side = Responsive.horizontalPadding(context);
 
     final desk = Desk.of(context);
+    final toSuppliers = _type == ReturnType.vendorReturn;
+    final may = toSuppliers ? BackRights.of(context).lay : canCreate;
+    final kinds = [
+      for (final (type, label) in const [
+        (ReturnType.customerReturn, 'From customers'),
+        (ReturnType.vendorReturn, 'To suppliers'),
+      ])
+        FilterChip(
+          label: Text(label),
+          selected: _type == type,
+          onSelected: (_) => setState(() => _type = type),
+        ),
+    ];
 
     return PageScaffold(
       backgroundColor: AppTheme.bg(context),
@@ -116,22 +123,6 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
           icon: Icons.assignment_return_rounded,
           color: AppTheme.warningColor,
           title: 'Returns',
-        ),
-        bottom: TabBar(
-          controller: _tabController,
-          // On a computer they stand over the first column, not each in the
-          // middle of half the window.
-          isScrollable: desk,
-          tabAlignment: desk ? TabAlignment.start : null,
-          // "From customers" is wide for half a small phone.
-          labelPadding: EdgeInsets.symmetric(horizontal: desk ? 16 : 6),
-          labelColor: AppTheme.primary(context),
-          unselectedLabelColor: AppTheme.textSec(context),
-          indicatorColor: AppTheme.primary(context),
-          tabs: const [
-            Tab(text: 'From customers'),
-            Tab(text: 'To suppliers'),
-          ],
         ),
       ),
       body: Center(
@@ -156,6 +147,10 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                     ),
                   ),
                 ),
+              if (!desk) ...[
+                const SizedBox(height: 4),
+                OrderChips(children: kinds),
+              ],
               OrderListTools(
                 searchOnPhone: true,
                 search: OrderSearch(
@@ -164,6 +159,16 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
                 chips: [
+                  if (desk) ...[
+                    ...kinds,
+                    SizedBox(
+                      height: 24,
+                      child: VerticalDivider(
+                        width: 16,
+                        color: AppTheme.dividerStrongC(context),
+                      ),
+                    ),
+                  ],
                   _buildFilterChip('All', null),
                   _buildFilterChip('Waiting', ReturnStatus.pending),
                   _buildFilterChip('Approved', ReturnStatus.approved),
@@ -172,39 +177,24 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
                 ],
               ),
               Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    for (final type in ReturnType.values)
-                      _buildReturnList(
-                        allReturns,
-                        type,
-                        isLoading: isLoading,
-                        canCreate: canCreate,
-                      ),
-                  ],
+                child: _buildReturnList(
+                  allReturns,
+                  _type,
+                  isLoading: isLoading,
+                  canCreate: canCreate,
                 ),
               ),
             ],
           ),
         ),
       ),
-      floatingActionButton: AnimatedBuilder(
-        animation: _tabController,
-        builder: (context, _) {
-          final toSuppliers = _tabController.index == 1;
-          final may = toSuppliers ? BackRights.of(context).lay : canCreate;
-          return may && allReturns.isNotEmpty
-              ? FloatingActionButton.extended(
-                  onPressed: () => _new(toSuppliers: toSuppliers),
-                  icon: const Icon(Icons.add_rounded),
-                  label: Text(
-                    toSuppliers ? 'Give something back' : 'New return',
-                  ),
-                )
-              : const SizedBox.shrink();
-        },
-      ),
+      floatingActionButton: may && allReturns.isNotEmpty
+          ? FloatingActionButton.extended(
+              onPressed: () => _new(toSuppliers: toSuppliers),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(toSuppliers ? 'Give something back' : 'New return'),
+            )
+          : null,
     );
   }
 
@@ -241,7 +231,7 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
             ? null
             : toSuppliers
             ? 'Give something back'
-            : 'Create return',
+            : 'New return',
         onButtonPressed: none ? () => _new(toSuppliers: toSuppliers) : null,
       );
     }
@@ -253,9 +243,11 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
         context.read<ReturnProvider>().initialize(companyId: companyId);
       },
       child: Records<ReturnModel>(
+        key: ValueKey(type),
         records: filtered,
         columns: _columns(symbol, type),
         idOf: (ret) => ret.id,
+        opensFirst: true,
         onOpen: _open,
         top: 4,
         card: (_, ret) =>
@@ -292,7 +284,7 @@ class _ReturnsListScreenState extends State<ReturnsListScreen>
       by: (r) => ReturnCard.nameOf(r).toLowerCase(),
       cell: (context, r) => NameCell(
         ReturnCard.nameOf(r),
-        picture: LetterBlock(ReturnCard.nameOf(r), size: 36),
+        picture: LetterBlock(ReturnCard.nameOf(r), size: 40),
         line: [
           if (!Records.roomFor(context, 740) && !r.isPile)
             orderNumber('RET', r.id),
@@ -414,7 +406,7 @@ class ReturnCard extends StatelessWidget {
   /// The product when it is only one, else how many there are.
   static String goodsOf(ReturnModel ret) {
     final only = ret.items.length == 1 ? ret.items.first.productName : '';
-    return only.isNotEmpty ? only : howMany(ret.items.length, 'item');
+    return only.isNotEmpty ? only : thingsOf(ret.items.length);
   }
 
   @override

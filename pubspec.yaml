@@ -1,7 +1,7 @@
 name: stock_management
 description: "Stock Management App - Simple inventory management for everyone"
 publish_to: 'none'
-version: 1.0.48+53
+version: 1.0.49+54
 
 environment:
   sdk: ^3.10.7
@@ -61,6 +61,8 @@ dependencies:
   # System-tray alerts (low stock, expiry, overdue invoices). Local-only —
   # no push server — so alerts are raised by the on-device scan.
   flutter_local_notifications: ^22.3.0
+  # The moment of the evening message, in the form the plugin above wants it.
+  timezone: ^0.11.1
   audioplayers: ^6.8.1
   camera: ^0.12.2
 
@@ -103,6 +105,9 @@ flutter:
   # CanvasKit fallback on web. Bundling means no network dependency and no flash
   # of fallback text, and the app looks identical on every platform.
   #
+  # Two weights are all the app uses (test/config/letters_test.dart). The medium and
+  # the bold file lie beside them and are not packed: 800 KB less to load.
+  #
   # NotoSans above is NOT a UI font — it is loaded by rootBundle in the PDF
   # services and never reaches the widget tree.
   fonts:
@@ -110,12 +115,8 @@ flutter:
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
-          weight: 500
         - asset: assets/fonts/Inter-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
-          weight: 700
     # Headings and big amounts. Anek by Ek Type (SIL Open Font License, text in
     # assets/fonts/ANEK-LICENSE.txt), cut at 114% width; the website uses the
     # same family from seo/assets/fonts.

@@ -197,8 +197,8 @@ void main() {
       const ExpenseListScreen(),
       ['What for', 'Day', 'State', 'Amount', 'Spent', 'Add expense', 'All'],
     ),
-    (const ExpenseEditorScreen(), ['Total', 'Paid', 'Save expense']),
-    (ExpenseEditorScreen(expense: shop.expenses[2]), ['Save changes']),
+    (const ExpenseEditorScreen(), ['Total', 'Paid', 'Save']),
+    (ExpenseEditorScreen(expense: shop.expenses[2]), ['Save']),
     (
       const RegisterSessionListScreen(),
       ['Counter', 'Opened', 'Counted', 'Open now', 'Open shift'],
@@ -213,30 +213,30 @@ void main() {
       ['Customer', 'Owes', 'Since', 'To collect', 'You owe'],
     ),
     (const CommissionPlanListScreen(), ['Plan', 'State', 'Rate', 'New plan']),
-    (const CommissionPlanEditorScreen(), ['Create plan', 'Who gets it']),
-    (CommissionPlanEditorScreen(plan: shop.plans.single), ['Save changes']),
+    (const CommissionPlanEditorScreen(), ['Save', 'Who gets it']),
+    (CommissionPlanEditorScreen(plan: shop.plans.single), ['Save']),
     (
       const CommissionStatementScreen(),
       ['Who', 'Commission', 'Commission plans', 'Bills of Asha Kulkarni'],
     ),
     (const BudgetListScreen(), ['Budget', 'Spent', 'State', 'New budget']),
     (const BudgetDetailScreen(budgetId: 'b1'), ['Planned', 'So far', 'Result']),
-    (const BudgetEditorScreen(), ['Planned result', 'Save budget']),
+    (const BudgetEditorScreen(), ['Planned result', 'Save']),
     (
       const PriceListScreen(),
       ['List', 'Customers', 'All others', 'State', 'New list'],
     ),
     (
       PriceListEditorScreen(list: shop.priceLists.first),
-      ['Product', 'They pay', 'Save changes', 'Customers'],
+      ['Product', 'They pay', 'Save', 'Customers'],
     ),
     (
       const RecurringInvoiceListScreen(),
-      ['Schedule', 'Next bill', 'Each time', 'Make', 'New schedule'],
+      ['Bill', 'Next bill', 'Each time', 'Make', 'New repeating bill'],
     ),
     (
       RecurringInvoiceEditorScreen(schedule: shop.schedules.first),
-      ['How many', 'Before tax', 'Each time', 'Save changes'],
+      ['How many', 'Before tax', 'Each time', 'Save'],
     ),
     (
       const CustomerStatementScreen(),
@@ -251,21 +251,21 @@ void main() {
     ),
     (const ServiceJobDetailScreen(jobId: 'a'), ['Problem found', 'Add part']),
     (const ServiceJobDetailScreen(jobId: 'long'), ['Cancel this repair']),
-    (const CreateServiceJobScreen(), ['Save repair']),
+    (const CreateServiceJobScreen(), ['Save']),
     (
       const JobWorkListScreen(),
-      ['What is made', 'Due back', 'Came back', 'State', 'New job'],
+      ['What is made', 'Due back', 'Came back', 'State', 'New job work'],
     ),
     (const JobWorkDetailScreen(orderId: 'long'), ['Goods came back']),
-    (const CreateJobWorkScreen(), ['Save job', 'Use a recipe']),
+    (const CreateJobWorkScreen(), ['Save', 'Use a recipe']),
     (
       const BomListScreen(),
       ['Recipe', 'Enough parts for', 'State', 'Make', 'New recipe'],
     ),
-    (const BomEditorScreen(), ['Save recipe', 'Draft', 'Active']),
+    (const BomEditorScreen(), ['Save', 'Draft', 'Active']),
     (
       BomEditorScreen(bom: recipes[1]),
-      ['How many', 'Waste %', 'Uses', 'You have', 'Save changes'],
+      ['How many', 'Waste %', 'Uses', 'You have', 'Save'],
     ),
   ];
 
@@ -478,7 +478,7 @@ void main() {
     await enter();
     tester.testTextInput.enterText('999');
     await _settle(tester);
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save'));
     await _settle(tester);
     final entries = (app.saved.single as PriceListModel).entries;
     expect(
@@ -508,7 +508,7 @@ void main() {
     await _settle(tester);
     await tester.tap(find.byTooltip('Remove').first);
     await _settle(tester);
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save'));
     await _settle(tester);
     final item = (app.saved.single as RecurringInvoiceModel).items.single;
     expect((item.productId, item.quantity), ('salt', 6));
@@ -526,7 +526,7 @@ void main() {
     tester.testTextInput.enterText('100');
     await _settle(tester);
     expect(find.text('You have enough parts for 5 now.'), findsOneWidget);
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save'));
     await _settle(tester);
     expect(
       [

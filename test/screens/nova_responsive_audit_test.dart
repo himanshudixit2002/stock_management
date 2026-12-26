@@ -331,16 +331,8 @@ void main() {
                     NovaOrb(size: 56, mood: mood, soundLevel: 0.6),
                   for (final mood in NovaMood.values)
                     NovaOrb(size: 20, mood: mood, showAura: false),
-                  NovaBotButton(
-                    isWide: false,
-                    onTapChat: () {},
-                    onHoldVoice: (_) {},
-                  ),
-                  NovaBotButton(
-                    isWide: true,
-                    onTapChat: () {},
-                    onHoldVoice: (_) {},
-                  ),
+                  NovaBotButton(onTapChat: () {}, onHoldVoice: (_) {}),
+                  NovaBotButton(onTapChat: () {}, onHoldVoice: (_) {}),
                 ],
               ),
             ),

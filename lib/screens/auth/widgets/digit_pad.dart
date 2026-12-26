@@ -112,7 +112,7 @@ class _DigitPadState extends State<DigitPad> {
               onTap: widget.enabled && widget.value.isNotEmpty ? _back : null,
               child: Icon(
                 Icons.backspace_outlined,
-                size: 22,
+                size: 24,
                 color: widget.value.isEmpty
                     ? AppTheme.iconMute(context)
                     : AppTheme.textPri(context),
@@ -127,7 +127,7 @@ class _DigitPadState extends State<DigitPad> {
   Widget _digit(BuildContext context, String digit) => Text(
     digit,
     textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-    style: AppTheme.display(26, color: AppTheme.textPri(context)),
+    style: AppTheme.display(28, color: AppTheme.textPri(context)),
   );
 }
 

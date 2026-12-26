@@ -223,7 +223,7 @@ class _Hero extends StatelessWidget {
                             companies.length,
                             formatter: (n) => consoleNumber(n.round()),
                             style: AppTheme.display(
-                              52,
+                              44,
                               height: 1.15,
                               color: AppTheme.onGradient,
                             ),
@@ -232,7 +232,7 @@ class _Hero extends StatelessWidget {
                           Text(
                             companies.length == 1 ? 'company' : 'companies',
                             style: quiet.copyWith(
-                              fontSize: 18,
+                              fontSize: 17,
                               color: AppTheme.onGradient,
                             ),
                           ),

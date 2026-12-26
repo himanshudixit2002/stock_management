@@ -5,6 +5,7 @@ import '../models/company_plan_model.dart';
 import '../models/purchase_order_model.dart';
 import '../utils/parse_helpers.dart';
 import '../utils/supplier_message.dart';
+import 'next_paper_number.dart';
 import 'supplier_order_service.dart' show SupplierOrderException;
 
 /// What a person writes on a supplier's list for one product.
@@ -112,7 +113,7 @@ class BuyListService {
       adding: true,
       at: now,
     )!;
-    _create(txn, fresh);
+    await _create(txn, fresh);
     return null;
   });
 
@@ -190,7 +191,7 @@ class BuyListService {
       if (next != null) txn.update(_orders.doc(paper.id), next.toMap());
     }
     if (before == null) {
-      _create(txn, sent);
+      await _create(txn, sent);
     } else {
       txn.update(ref, sent.toMap());
     }
@@ -400,20 +401,26 @@ class BuyListService {
     ];
   }
 
-  /// Creates [order] and counts it, as the rules want it.
-  void _create(Transaction txn, PurchaseOrderModel order) {
-    txn.set(_orders.doc(order.id), order.toMap());
+  /// Creates [order] with the next number, and counts it, as the rules want it.
+  Future<void> _create(Transaction txn, PurchaseOrderModel order) async {
+    final number = await nextPaperNumber(_orders);
+    txn.set(_orders.doc(order.id), order.copyWith(number: number).toMap());
     txn.set(_company, {
       'counts': {PlanLimitKeys.purchaseOrders: FieldValue.increment(1)},
     }, SetOptions(merge: true));
   }
 
-  /// Why the plan of the shop has no room for one more order, or null.
+  /// Why the plan of the shop has no room for one more order, or null. To be asked
+  /// before each [_create].
+  ///
+  /// It reads the shop's record in any case. Every new order changes that, so when
+  /// two devices make one in the same moment the second starts again, and then takes
+  /// the number after the first.
   Future<PlanLimitException?> _full(Transaction txn) async {
     const key = PlanLimitKeys.purchaseOrders;
+    final used = safeMap((await txn.get(_company)).data()?['counts'])[key];
     final limit = plan.limitFor(key);
     if (limit == null) return null;
-    final used = safeMap((await txn.get(_company)).data()?['counts'])[key];
     return used is num && PlanLimits.check(plan, key, used.toInt()).isBlocked
         ? PlanLimitException(key: key, limit: limit, planLabel: plan.label)
         : null;

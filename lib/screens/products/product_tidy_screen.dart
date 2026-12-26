@@ -255,7 +255,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textPri(context),
                         ),
@@ -277,7 +277,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                         textAlign: TextAlign.end,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: AppTheme.textTer(context),
                         ),
                       ),
@@ -311,7 +311,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
               'Your list is ${tidy.percent}% ready',
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.textPri(context),
               ),
             ),
@@ -320,10 +320,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                 if (_fixed > 0) '$_fixed fixed',
                 left == 0 ? 'nothing left' : '$left to go',
               ].join(' · '),
-              style: TextStyle(
-                fontSize: 13.5,
-                color: AppTheme.textSec(context),
-              ),
+              style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
             ),
           ],
         ),
@@ -367,7 +364,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             decoration: BoxDecoration(
               color: AppTheme.card(context),
-              borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+              borderRadius: BorderRadius.circular(AppTheme.radiusLG),
               border: Border.all(color: AppTheme.glassBorderCont(context)),
               boxShadow: AppTheme.shadowFor(context, level: 2),
             ),
@@ -380,12 +377,10 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                   textAlign: TextAlign.center,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 20,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.display(
+                    20,
                     color: AppTheme.textPri(context),
+                    height: 1.25,
                   ),
                 ),
                 if (facts.isNotEmpty) ...[
@@ -394,7 +389,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
                     facts.join(' · '),
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.4,
                       color: AppTheme.textTer(context),
                     ),
@@ -447,7 +442,7 @@ class _ProductTidyScreenState extends State<ProductTidyScreen> {
           const SizedBox(height: 12),
           TextButton(
             key: const Key('tidy-skip'),
-            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
             onPressed: _saving ? null : () => _skip(task),
             child: Text(
               task.kind == TidyKind.belowCost
@@ -642,12 +637,7 @@ class _Finished extends StatelessWidget {
             Text(
               done ? 'Your list is perfect' : 'That is all for now',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AppTheme.displayFamily,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(20, color: AppTheme.textPri(context)),
             ),
             const SizedBox(height: 6),
             Text(

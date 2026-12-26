@@ -11,7 +11,7 @@ import '../settings/settings_page_shell.dart';
 class LegalPage extends StatelessWidget {
   const LegalPage({super.key, required this.title, required this.children});
 
-  static const double _width = 784;
+  static const double _width = PageWidths.one;
 
   final String title;
   final List<Widget> children;
@@ -49,7 +49,7 @@ Widget legalHero(
     padding: const EdgeInsets.all(16),
     child: Row(
       children: [
-        ToyBlock(icon: icon, color: AppTheme.primaryColor, size: 48),
+        ToyBlock(icon: icon, color: AppTheme.primaryColor, size: 56),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -134,7 +134,7 @@ Widget legalBulletList(BuildContext context, List<String> items) {
                     style: TextStyle(
                       fontSize: 14,
                       color: AppTheme.primary(context),
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Expanded(
@@ -160,7 +160,7 @@ Widget legalFooter(BuildContext context) {
   return Center(
     child: Text(
       '\u00A9 2026 SmartShelfKart. All rights reserved.',
-      style: TextStyle(fontSize: 12.5, color: AppTheme.textMute(context)),
+      style: TextStyle(fontSize: 13, color: AppTheme.textMute(context)),
     ),
   );
 }

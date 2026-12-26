@@ -37,7 +37,7 @@ Widget _sampleForm() => Column(
       icon: Icons.inventory_2_rounded,
       children: [
         EntityPickerField(
-          label: 'Product *',
+          label: 'Product',
           icon: Icons.inventory_2_rounded,
           value: _longName,
           detail: '42 pcs on hand',
@@ -54,7 +54,7 @@ Widget _sampleForm() => Column(
       index: 1,
       children: [
         EntityPickerField(
-          label: 'Location *',
+          label: 'Place',
           icon: Icons.location_on_rounded,
           onTap: () {},
           errorText: 'Please select a location',
@@ -84,7 +84,8 @@ void main() {
   group('FormSection', () {
     testWidgets('renders its title, subtitle and children', (tester) async {
       await pumpAt(tester, _sampleForm());
-      expect(find.text('Product'), findsOneWidget);
+      // The title of the section, and the name of its first box.
+      expect(find.text('Product'), findsNWidgets(2));
       expect(find.text('What is arriving'), findsOneWidget);
       expect(find.byType(EntityPickerField), findsNWidgets(2));
     });
@@ -130,11 +131,11 @@ void main() {
         EntityPickerField(
           label: 'Product',
           icon: Icons.inventory_2_rounded,
-          placeholder: 'Tap to select a product',
+          placeholder: 'Choose a product',
           onTap: () {},
         ),
       );
-      expect(find.text('Tap to select a product'), findsOneWidget);
+      expect(find.text('Choose a product'), findsOneWidget);
     });
 
     testWidgets('shows the value and its detail line once selected', (

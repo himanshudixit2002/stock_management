@@ -163,13 +163,13 @@ void main() {
     expect(rows, [
       ['Before 25 Nov 2026', 'From before', '', '', '₹3,000.00'],
       [
-        '01 Dec 2026',
+        '1 Dec 2026',
         'Bill INV-7: Rice ×2',
         '₹1,000.00',
         '₹100.00',
         '₹3,900.00',
       ],
-      ['03 Dec 2026', 'Goods came back', '', '₹400.00', '₹3,500.00'],
+      ['3 Dec 2026', 'Goods came back', '', '₹400.00', '₹3,500.00'],
     ]);
     expect(made.left, 350000);
   });

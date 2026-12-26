@@ -60,7 +60,7 @@ class LandedCostProvider extends ChangeNotifier {
       onError: (error) {
         _errorMessage = friendlyError(
           error,
-          fallback: 'Could not load landed cost sheets.',
+          fallback: 'Could not load the freight bills.',
         );
         _isLoading = false;
         notifyListeners();
@@ -109,7 +109,7 @@ class LandedCostProvider extends ChangeNotifier {
       userId: userId,
       userName: userName,
     ),
-    'Could not apply the landed costs.',
+    'Could not put this on the cost of the goods.',
   );
 
   Future<bool> reverse({
@@ -123,7 +123,7 @@ class LandedCostProvider extends ChangeNotifier {
       userName: userName,
       reverse: true,
     ),
-    'Could not reverse the landed costs.',
+    'Could not take this off the cost of the goods again.',
   );
 
   static LandedCostModel _allocated(LandedCostModel sheet) => sheet.copyWith(

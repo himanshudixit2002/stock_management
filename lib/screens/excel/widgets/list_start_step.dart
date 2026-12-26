@@ -110,7 +110,7 @@ class _Scene extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       color: AppTheme.peacock,
-      borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+      borderRadius: BorderRadius.circular(AppTheme.radiusLG),
     ),
     child: Stack(
       children: [

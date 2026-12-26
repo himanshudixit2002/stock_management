@@ -284,7 +284,7 @@ class _Line extends StatelessWidget {
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: now ? AppTheme.toyInk : AppTheme.primaryText(context),
                 ),
               ),
@@ -294,7 +294,7 @@ class _Line extends StatelessWidget {
               child: Text(
                 text,
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: 15,
                   height: 1.35,
                   fontWeight: now ? FontWeight.w600 : FontWeight.w400,
                   color: lit

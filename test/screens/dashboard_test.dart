@@ -460,7 +460,7 @@ void main() {
   group('the page', () {
     testWidgets('says how the stock is doing', (tester) async {
       await _Shop().pump(tester);
-      expect(find.text('My shelves'), findsOneWidget);
+      expect(find.text('Stock today'), findsOneWidget);
       expect(find.text('12,35,067 pieces'), findsOneWidget);
       expect(find.text('8 products of 4 kinds'), findsOneWidget);
       expect(
@@ -619,7 +619,7 @@ void main() {
       await _tap(tester, 'Snacks');
       await _tap(tester, 'Finished');
       await _tap(tester, 'Godown');
-      expect(find.text('View All'), findsNothing);
+      expect(find.text('See all'), findsNothing);
       expect(shop.opened, isEmpty);
     });
 

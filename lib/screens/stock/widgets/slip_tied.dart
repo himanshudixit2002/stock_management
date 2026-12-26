@@ -57,7 +57,7 @@ class SlipTied extends StatelessWidget {
           'Write the name and $code on a paper, and tie it to the goods. '
           'Nobody else is sold them now.',
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             height: 1.4,
             color: AppTheme.textSec(context),
           ),

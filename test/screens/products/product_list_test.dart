@@ -11,6 +11,7 @@ import 'package:stock_management/screens/products/widgets/product_row.dart';
 import 'package:stock_management/screens/products/widgets/product_table.dart';
 
 import '../../helpers/firebase_test_setup.dart';
+import 'package:stock_management/screens/products/widgets/list_header.dart';
 import 'product_test_app.dart';
 
 const _laptop = Size(1280, 800);
@@ -541,20 +542,29 @@ void main() {
         find.text('1 product sells for less than you paid'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Fix them one by one'));
-      await tester.pumpAndSettle();
-      expect(app.opened.single.$1, AppRoutes.productTidy);
-      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Not now'));
       await tester.pumpAndSettle();
-      expect(find.text('Fix them one by one'), findsNothing);
+      expect(find.byType(TidyCard), findsNothing);
+    });
+
+    testWidgets('goes when somebody had a look', (tester) async {
+      final app = ProductTestApp(
+        items: [shopProduct('none', 'No Price Yet', price: 0)],
+      );
+      await app.pump(tester, const ProductListScreen());
+      await tester.tap(find.text('1 product has no price'));
+      await tester.pumpAndSettle();
+      expect(app.opened.single.$1, AppRoutes.productTidy);
+      expect(find.byType(TidyCard, skipOffstage: false), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(TidyCard), findsNothing);
     });
 
     testWidgets('is not shown when there is nothing to fix', (tester) async {
       final app = ProductTestApp();
       await app.pump(tester, const ProductListScreen());
-      expect(find.text('Fix them one by one'), findsNothing);
+      expect(find.byType(TidyCard), findsNothing);
     });
 
     testWidgets('is not shown to somebody who cannot fix it', (tester) async {
@@ -563,7 +573,7 @@ void main() {
         user: staffWithout({AppPermissions.editProducts}),
       );
       await app.pump(tester, const ProductListScreen());
-      expect(find.text('Fix them one by one'), findsNothing);
+      expect(find.byType(TidyCard), findsNothing);
       expect(find.text('No price'), findsOneWidget);
     });
   });

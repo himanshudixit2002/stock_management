@@ -643,16 +643,28 @@ class PeopleShop {
       'Masala Chai 250g',
       changes: {'quantityChange': 24, 'location': 'Main', 'vendorName': ''},
     ),
-    logged('counter_sale', 'Invoice', 'INV-0051', by: ''),
+    logged(
+      'counter_sale',
+      'Invoice',
+      'INV-0051',
+      by: '',
+      changes: {'number': 'INV-0051', 'total': 708, 'items': 3, 'soldBy': ''},
+    ),
     logged(
       'transfer_dispatch',
       'TransferOrder',
       longName,
       daysAgo: 1,
       by: longName,
-      changes: {'units': 40, 'route': '$longName to Main'},
+      changes: {'units': 40, 'lines': 2, 'route': '$longName to Main'},
     ),
-    logged('unit_conversion_added', 'Settings', '', daysAgo: 9),
+    logged(
+      'unit_conversion_added',
+      'Settings',
+      '',
+      daysAgo: 9,
+      changes: {'conversion': '1 box = 24 pcs', 'scope': 'Snacks'},
+    ),
   ]);
   late final audit = AuditLogProvider(database: log);
 

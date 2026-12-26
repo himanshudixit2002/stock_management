@@ -8,6 +8,7 @@ import '../../../services/shop_settings.dart';
 import '../../../utils/currency.dart';
 import '../../../utils/gst_helpers.dart';
 import '../../../utils/upi_payment_helper.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/glass_panel.dart';
 
 /// Shows a proposed setup and lets the owner change any of it.
@@ -140,7 +141,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
         Text(
           note.isEmpty ? _plan.label : note,
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             color: AppTheme.textSec(context),
             height: 1.4,
           ),
@@ -179,9 +180,10 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
             ),
             const SizedBox(width: AppTheme.spacingSM),
             Expanded(
-              child: ElevatedButton(
+              child: ShimmerButton(
+                label: 'Yes',
+                fullWidth: false,
                 onPressed: () => _setNeed(id, true),
-                child: const Text('Yes'),
               ),
             ),
           ],
@@ -208,7 +210,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
         if (widget.onLook != null) ...[
           Text(
             'Tap any line to see how it looks.',
-            style: TextStyle(fontSize: 13.5, color: AppTheme.textSec(context)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textSec(context)),
           ),
           const SizedBox(height: AppTheme.spacingSM),
         ],
@@ -295,14 +297,16 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
               controller: _phone,
               onChanged: (_) => _saveDetails(),
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone'),
+              decoration: const InputDecoration(labelText: 'Phone (optional)'),
             ),
             const SizedBox(height: AppTheme.spacingMD),
             TextField(
               controller: _address,
               onChanged: (_) => _saveDetails(),
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Address'),
+              decoration: const InputDecoration(
+                labelText: 'Address (optional)',
+              ),
             ),
             const SizedBox(height: AppTheme.spacingMD),
             TextField(
@@ -310,7 +314,7 @@ class _SetupReviewStepState extends State<SetupReviewStep> {
               onChanged: (_) => _saveDetails(),
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
-                labelText: 'UPI ID',
+                labelText: 'UPI ID (optional)',
                 hintText: 'yourshop@okaxis',
                 errorText:
                     _upi.text.trim().length >= 5 &&
@@ -506,7 +510,7 @@ class _NeedLine extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     color: AppTheme.textPri(context),
                   ),
                 ),
@@ -514,7 +518,7 @@ class _NeedLine extends StatelessWidget {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: AppTheme.textSec(context),
                     ),
                   ),
@@ -537,7 +541,7 @@ class _NeedLine extends StatelessWidget {
               onPressed: add,
               icon: Icon(
                 Icons.add_circle_outline_rounded,
-                size: 22,
+                size: 24,
                 color: AppTheme.primary(context),
               ),
             ),
@@ -582,14 +586,14 @@ class _Fold extends StatelessWidget {
       title: Text(
         title,
         style: TextStyle(
-          fontSize: 14.5,
+          fontSize: 15,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPri(context),
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: TextStyle(fontSize: 12.5, color: AppTheme.textSec(context)),
+        style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
       ),
       children: children,
     ),

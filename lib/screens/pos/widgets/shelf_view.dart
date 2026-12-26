@@ -67,12 +67,74 @@ class PosStanding {
       ? AppTheme.danger(context)
       : (low ? AppTheme.warning(context) : AppTheme.textTer(context));
 
+  /// The same on a price tag. That is white by day and by night, and so its
+  /// letters are those of the day.
+  Color get colorOnTag => coming
+      ? AppTheme.infoColor
+      : kept > 0
+      ? AppTheme.warningColor
+      : none
+      ? AppTheme.dangerColor
+      : (low ? AppTheme.warningColor : AppTheme.textTertiary);
+
   String describe(ProductModel product, String symbol) => [
     product.name,
     priceLabel(symbol),
     stock,
     if (onBill > 0) '${product.formatQuantity(onBill)} on the bill',
   ].join(', ');
+}
+
+/// How big the goods stand. From a window of 1,920 on they are half as big again:
+/// people look at that screen from further away, and 14 tiny ones in a row left
+/// five shelves empty.
+class _Size {
+  const _Size._({
+    required this.across,
+    required this.room,
+    required this.toy,
+    required this.block,
+    required this.name,
+    required this.price,
+    required this.stock,
+  });
+
+  static const _usual = _Size._(
+    across: 124,
+    room: 78,
+    toy: .56,
+    block: 56,
+    name: 13,
+    price: 15,
+    stock: 12,
+  );
+  static const _big = _Size._(
+    across: 188,
+    room: 122,
+    toy: .9,
+    block: 80,
+    name: 16,
+    price: 20,
+    stock: 14,
+  );
+
+  static _Size of(BuildContext context) =>
+      PosLayout.isBig(context) ? _big : _usual;
+
+  /// The least width of one place.
+  final double across;
+
+  /// Room for the toy, above its board.
+  final double room;
+
+  /// How big a toy is drawn, and a block with a letter.
+  final double toy;
+  final double block;
+
+  /// The letters on the tag.
+  final double name;
+  final double price;
+  final double stock;
 }
 
 /// The products of a wide counter as goods on a shelf, each with its price tag.
@@ -99,14 +161,13 @@ class PosShelf extends StatelessWidget {
   /// Enter adds the first one, so it is marked while searching.
   final bool marksFirst;
 
-  /// Room for the toy, above its board.
-  static const double _room = 78;
-
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final tag = scaler.scale(12.5) * 2.5 + scaler.scale(15) * 1.25 + 14;
-    final extent = _room + _boardHeight + tag + 16;
+    final size = _Size.of(context);
+    final tag =
+        scaler.scale(size.name) * 2.5 + scaler.scale(size.price) * 1.25 + 14;
+    final extent = size.room + _boardHeight + tag + 16;
     return Material(
       color: AppTheme.peacock,
       borderRadius: BorderRadius.circular(AppTheme.radiusLG),
@@ -115,7 +176,8 @@ class PosShelf extends StatelessWidget {
         builder: (context, box) {
           final across = math.max(
             2,
-            box.maxWidth ~/ scaler.scale(124).clamp(124, 230),
+            box.maxWidth ~/
+                scaler.scale(size.across).clamp(size.across, size.across * 1.8),
           );
           // One more place at the end, for something that is not in the list.
           final needed = ((products.length + 1) / across).ceil();
@@ -164,7 +226,7 @@ class _Place extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SizedBox(height: PosShelf._room, child: good),
+      SizedBox(height: _Size.of(context).room, child: good),
       const SizedBox(
         height: _boardHeight,
         child: ColoredBox(color: AppTheme.peacockLit),
@@ -264,7 +326,7 @@ class _GoodState extends State<_Good> {
                         child: look.toy == null
                             ? LetterBlock(
                                 look.letter,
-                                size: 52,
+                                size: _Size.of(context).block,
                                 paint: look.paint,
                               )
                             : _StandingToy(look.toy!),
@@ -285,9 +347,9 @@ class _GoodState extends State<_Good> {
                       child: Text(
                         rack,
                         textScaler: TextScaler.noScaling,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                        style: TextStyle(
+                          fontSize: _Size.of(context).stock,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.sceneQuiet,
                         ),
                       ),
@@ -318,7 +380,12 @@ class _StandingToy extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final toy = toys[id]!;
-    final scale = [.56, 66 / toy.height, 92 / toy.width].reduce(math.min);
+    final size = _Size.of(context);
+    final scale = [
+      size.toy,
+      (size.room - 12) / toy.height,
+      (size.across - 32) / toy.width,
+    ].reduce(math.min);
     return ToyView(id, height: toy.height * scale);
   }
 }
@@ -339,12 +406,17 @@ class _PriceTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = standing.canSell ? AppTheme.toyInk : AppTheme.textTer(context);
+    final ink = standing.canSell ? AppTheme.toyInk : AppTheme.textTertiary;
+    final size = _Size.of(context);
+    // "5 box 10 pcs left" was written in letters of 7 to make it fit.
+    final stock = standing.stock.length > 13 && standing.stock.endsWith(' left')
+        ? standing.stock.substring(0, standing.stock.length - 5)
+        : standing.stock;
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
         // The next thing Enter does.
         border: marked ? Border.all(color: AppTheme.marigold, width: 3) : null,
       ),
@@ -357,7 +429,7 @@ class _PriceTag extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: size.name,
                 height: 1.18,
                 fontWeight: FontWeight.w600,
                 color: ink,
@@ -366,16 +438,16 @@ class _PriceTag extends StatelessWidget {
           ),
           Row(
             children: [
-              Flexible(
-                flex: 3,
+              // As much as it needs, up to a little over half.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: size.across * .5),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     standing.priceLabel(symbol),
                     style: AppTheme.display(
-                      15,
-                      weight: FontWeight.w700,
+                      size.price,
                       height: 1.25,
                       color: ink,
                     ),
@@ -384,18 +456,17 @@ class _PriceTag extends StatelessWidget {
               ),
               const SizedBox(width: 5),
               Expanded(
-                flex: 4,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
                   child: Text(
-                    standing.stock,
+                    stock,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: size.stock,
                       fontWeight: standing.low
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: standing.color(context),
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: standing.colorOnTag,
                     ),
                   ),
                 ),
@@ -423,14 +494,7 @@ class _OnBill extends StatelessWidget {
       color: AppTheme.cream,
       borderRadius: BorderRadius.circular(AppTheme.radiusPill),
     ),
-    child: Text(
-      '$count',
-      style: AppTheme.display(
-        13.5,
-        weight: FontWeight.w700,
-        color: AppTheme.toyInk,
-      ),
-    ),
+    child: Text('$count', style: AppTheme.display(14, color: AppTheme.toyInk)),
   );
 }
 
@@ -459,27 +523,27 @@ class _OtherPlace extends StatelessWidget {
               height: 54,
               margin: const EdgeInsets.only(bottom: 6),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
                 border: Border.all(color: const Color(0x8CFFF6E5), width: 2),
               ),
               child: const Icon(
                 Icons.add_rounded,
-                size: 26,
+                size: 24,
                 color: AppTheme.cream,
               ),
             ),
           ),
-          tag: const Align(
+          tag: Align(
             alignment: Alignment.topCenter,
             child: Padding(
-              padding: EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 6),
               child: Text(
                 'Other item',
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: _Size.of(context).name,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.cream,
                 ),

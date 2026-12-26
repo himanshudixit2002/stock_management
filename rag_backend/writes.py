@@ -482,6 +482,23 @@ def create_orders(
     return made
 
 
+def _next_paper_number(papers: Any, transaction: Any) -> Optional[int]:
+    """The number of the next order: one more than the highest, as `nextPaperNumber` in the app.
+
+    Old orders have none, so in a shop from before the numbers they are counted. None when it
+    cannot be found out: the order is saved all the same, and is called by its letters.
+    """
+    try:
+        last = list(papers.order_by("number", direction="DESCENDING").limit(1).stream(transaction=transaction))
+        highest = (last[0].to_dict() or {}).get("number") if last else None
+        if isinstance(highest, (int, float)):
+            return int(highest) + 1
+        return int(papers.count().get(transaction=transaction)[0][0].value) + 1
+    except Exception as exc:
+        print(f"[writes] number: {type(exc).__name__}")
+        return None
+
+
 def _order(company_id: str, vendor_id: str, supplier: str, rows: List[Tuple[ProductFact, int]]) -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
     total = round(sum(n * p.cost_price for p, n in rows), 2)
@@ -507,7 +524,9 @@ def _order(company_id: str, vendor_id: str, supplier: str, rows: List[Tuple[Prod
     }
     client = _client()
     if client is None:
-        local_shop.rows(company_id, "purchaseOrders").append({"id": order_id, **body})
+        papers = local_shop.rows(company_id, "purchaseOrders")
+        number = max([len(papers), *(int(p.get("number") or 0) for p in papers)]) + 1
+        papers.append({"id": order_id, **body, "number": number})
         fact_store.bump(company_id)
         return done
     company_ref = _company_ref(client, company_id)
@@ -519,7 +538,9 @@ def _order(company_id: str, vendor_id: str, supplier: str, rows: List[Tuple[Prod
             checked, err = _txn_check_and_patch_usage(client, transaction, company_ref, company_id, plan_limits.PURCHASE_ORDERS)
             if err:
                 return err
-            transaction.set(company_ref.collection("purchaseOrders").document(order_id), body)
+            papers = company_ref.collection("purchaseOrders")
+            number = _next_paper_number(papers, transaction)
+            transaction.set(papers.document(order_id), {**body, **({"number": number} if number else {})})
             transaction.update(company_ref, checked[1])
             return None
 

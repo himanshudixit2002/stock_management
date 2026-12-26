@@ -11,9 +11,9 @@ extension InvoicePrintFormatX on InvoicePrintFormat {
   };
 
   String get label => switch (this) {
-    InvoicePrintFormat.a4 => 'A4 Invoice',
-    InvoicePrintFormat.thermal58 => '58mm Thermal',
-    InvoicePrintFormat.thermal80 => '80mm Thermal',
+    InvoicePrintFormat.a4 => 'A4 bill',
+    InvoicePrintFormat.thermal58 => 'Small roll, 58 mm',
+    InvoicePrintFormat.thermal80 => 'Roll, 80 mm',
   };
 
   double? get widthMm => switch (this) {

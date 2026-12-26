@@ -18,6 +18,9 @@ class MainActivity : FlutterFragmentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
+        // Closed by Android in the background and opened again, it gets the first
+        // intent once more. That tap on the widget was answered long ago.
+        if (savedInstanceState != null) intent?.removeExtra(TodayWidget.WHAT)
         super.onCreate(savedInstanceState)
     }
 
@@ -27,6 +30,14 @@ class MainActivity : FlutterFragmentActivity() {
         DeviceId(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         voiceFocus = VoiceFocus(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         phoneBook = PhoneBook(flutterEngine.dartExecutor.binaryMessenger, this)
+        todayWidget = TodayWidgetChannel(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        todayWidget?.opened(intent)
+    }
+
+    /** A tap on the widget while the app is open already. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        todayWidget?.opened(intent)
     }
 
     /** The app may close while Nova speaks. */
@@ -37,6 +48,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var voiceFocus: VoiceFocus? = null
     private var phoneBook: PhoneBook? = null
+    private var todayWidget: TodayWidgetChannel? = null
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

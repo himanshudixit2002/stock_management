@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../config/theme.dart';
 import '../../../models/product_model.dart';
@@ -97,7 +98,6 @@ class OrderSearch extends StatelessWidget {
               )
             : null,
         isDense: desk ? true : null,
-        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
       ),
       onChanged: onChanged,
     );
@@ -122,8 +122,11 @@ class OrderRecords<T> extends StatelessWidget {
     required this.onOpen,
     required this.nothing,
     this.figures,
+    this.opensFirst = true,
   });
 
+  /// See [Records.opensFirst]. Not for records that open as a form.
+  final bool opensFirst;
   final List<T> records;
   final List<RecordColumn<T>> columns;
   final Widget Function(BuildContext context, T record) card;
@@ -143,6 +146,7 @@ class OrderRecords<T> extends StatelessWidget {
         columns: columns,
         card: card,
         idOf: idOf,
+        opensFirst: opensFirst,
         onOpen: onOpen,
         head: head,
         top: 4,
@@ -200,7 +204,7 @@ class OrderFigures extends StatelessWidget {
                     Text(
                       value,
                       style: AppTheme.display(
-                        21,
+                        20,
                         color: color ?? AppTheme.textPri(context),
                       ),
                     ),
@@ -338,7 +342,7 @@ class OrderSmallPrint extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     words,
     style: TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textSec(context),
     ),
@@ -390,6 +394,7 @@ class OrderFindField extends StatefulWidget {
     this.detail = '',
     this.picture,
     this.onClear,
+    this.onEmpty,
     this.autofocus = false,
   });
 
@@ -416,6 +421,13 @@ class OrderFindField extends StatefulWidget {
 
   /// For one that may stay empty.
   final VoidCallback? onClear;
+
+  /// What Enter does in the box that nobody wrote in. Without it, it opens the
+  /// list.
+  final VoidCallback? onEmpty;
+
+  /// The cursor is in it when the page opens. The list then waits for a letter, a
+  /// click or the arrow down: it lay over a page nobody had looked at yet.
   final bool autofocus;
 
   @override
@@ -450,9 +462,12 @@ class _OrderFindFieldState extends State<OrderFindField> {
     super.dispose();
   }
 
+  /// Not opened yet, as the cursor came by itself.
+  late bool _waits = widget.autofocus;
+
   void _cameOrWent() {
     if (_focus.hasFocus) {
-      _open();
+      if (!_waits) _open();
     } else if (_words.text != widget.name) {
       // Left half typed. What was picked still stands.
       _words.text = widget.name;
@@ -461,6 +476,7 @@ class _OrderFindFieldState extends State<OrderFindField> {
 
   /// The whole list, with the name marked so that typing replaces it.
   void _open() {
+    _waits = false;
     if (_words.text != widget.name) return;
     // The list is only made anew when the words change.
     _words.text = widget.name.isEmpty ? ' ' : '';
@@ -471,6 +487,8 @@ class _OrderFindFieldState extends State<OrderFindField> {
   }
 
   Iterable<PickerItem> _find(TextEditingValue typed) {
+    // It is asked as soon as the cursor stands in the box.
+    if (_waits && typed.text == widget.name) return const [];
     final search = typed.text.trim().toLowerCase();
     final all = widget.items.where((i) => !i.isAction);
     final actions = widget.items.where((i) => i.isAction);
@@ -509,46 +527,67 @@ class _OrderFindFieldState extends State<OrderFindField> {
           item.isAction || item.value.isEmpty ? widget.name : item.label,
       optionsBuilder: _find,
       onSelected: _picked,
-      fieldViewBuilder: (context, controller, focus, submit) => TextField(
-        controller: controller,
-        focusNode: focus,
-        autofocus: widget.autofocus,
-        onTap: _open,
-        onSubmitted: (_) {
-          submit();
-          // Whoever opened this field sends the cursor on when one was picked.
-          focus.requestFocus();
+      fieldViewBuilder: (context, controller, focus, submit) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, event) {
+          if (!_waits ||
+              event is! KeyDownEvent ||
+              event.logicalKey != LogicalKeyboardKey.arrowDown) {
+            return KeyEventResult.ignored;
+          }
+          _open();
+          return KeyEventResult.handled;
         },
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPri(context),
-        ),
-        decoration: InputDecoration(
-          labelText: widget.label,
-          floatingLabelBehavior: FloatingLabelBehavior.always,
-          hintText: widget.hint,
-          helperText: picked && widget.detail.isNotEmpty ? widget.detail : null,
-          helperMaxLines: 3,
-          prefixIcon: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: picked
-                  ? widget.picture ?? LetterBlock(widget.name, size: 30)
-                  : Icon(widget.icon),
-            ),
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          autofocus: widget.autofocus,
+          onTap: _open,
+          onChanged: (_) => _waits = false,
+          onSubmitted: (_) {
+            if (_waits) {
+              _waits = false;
+              focus.requestFocus();
+              return widget.onEmpty == null ? _open() : widget.onEmpty!();
+            }
+            submit();
+            // Whoever opened this field sends the cursor on when one was picked.
+            focus.requestFocus();
+          },
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPri(context),
           ),
-          suffixIcon: picked && widget.onClear != null
-              ? ExcludeFocus(
-                  child: IconButton(
-                    onPressed: widget.onClear,
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    tooltip: 'Clear selection',
-                  ),
-                )
-              : const Icon(Icons.expand_more_rounded),
+          decoration: InputDecoration(
+            labelText: widget.label,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            hintText: widget.hint,
+            helperText: picked && widget.detail.isNotEmpty
+                ? widget.detail
+                : null,
+            helperMaxLines: 3,
+            prefixIcon: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: picked
+                    ? widget.picture ?? LetterBlock(widget.name, size: 32)
+                    : Icon(widget.icon),
+              ),
+            ),
+            suffixIcon: picked && widget.onClear != null
+                ? ExcludeFocus(
+                    child: IconButton(
+                      onPressed: widget.onClear,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      tooltip: 'Clear selection',
+                    ),
+                  )
+                : const Icon(Icons.expand_more_rounded),
+          ),
         ),
       ),
       optionsViewBuilder: (context, choose, found) => Align(
@@ -648,7 +687,7 @@ class _FoundOne extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: AppTheme.textTer(context),
                         ),
                       ),

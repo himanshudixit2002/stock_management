@@ -8,6 +8,7 @@ import '../models/khata_model.dart';
 import '../models/money_move_model.dart';
 import '../models/pos_cart.dart' show roundMoney;
 import '../models/register_session_model.dart';
+import '../utils/bill_words.dart';
 import '../utils/khata.dart' show isNewMoney, moneyComesIn;
 
 export '../models/money_move_model.dart';
@@ -120,7 +121,7 @@ List<MoneyMove> shopMoney({
           amount: bill.isSales ? p.amount : -p.amount,
           way: payWayOf(p.method),
           title: bill.invoiceNumber,
-          who: bill.partyName,
+          who: bill.isVendorSide ? bill.partyName : buyerNameOf(bill.partyName),
           note: p.notes,
           reference: p.referenceNumber,
           by: withBill ? bill.createdBy : '',

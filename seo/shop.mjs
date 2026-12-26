@@ -202,8 +202,10 @@ export const shopScript = `<script>
   }
 
   function fly(slot){
-    var from=$('.good',slot).getBoundingClientRect();
-    var to=el.getBoundingClientRect();
+    // On a big screen the page is enlarged, and what is placed on it too.
+    var z=slot.offsetWidth?slot.getBoundingClientRect().width/slot.offsetWidth:1;
+    function box(e){var r=e.getBoundingClientRect();return{left:r.left/z,top:r.top/z,width:r.width/z,height:r.height/z};}
+    var from=box($('.good',slot)),to=box(el);
     var c=$('.good',slot).cloneNode(true);
     c.setAttribute('class','flying');
     c.style.cssText='left:'+from.left+'px;top:'+from.top+'px;width:'+from.width+'px;height:'+from.height+'px';

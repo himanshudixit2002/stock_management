@@ -1,20 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Whether all of [form] is filled in right. If not, the first wrong field
-/// comes into view.
-///
-/// The button that saves is at the end of a long page. Without this, somebody
-/// who left out the name pressed it and nothing seemed to happen.
-bool checkForm(GlobalKey<FormState> form) {
-  final wrong = form.currentState!.validateGranularly();
-  if (wrong.isEmpty) return true;
-  Scrollable.ensureVisible(
-    wrong.first.context,
-    duration: const Duration(milliseconds: 280),
-    alignment: 0.12,
-  );
-  return false;
-}
+export '../../widgets/form_sides.dart' show checkForm;
 
 /// Lets go of what a sheet was typed into, once the sheet is gone.
 ///

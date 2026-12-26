@@ -111,6 +111,177 @@ class SheetHandle extends StatelessWidget {
         );
 }
 
+/// The top of a sheet or a window, the same on all of them: the bar to pull it by,
+/// what it is about, and the cross.
+///
+/// Every sheet drew its own. The bars were 36, 40 and 48 wide, one was dark and
+/// thick, the titles had five sizes, and eleven sheets had no cross.
+class SheetHead extends StatelessWidget {
+  const SheetHead(
+    this.title, {
+    super.key,
+    this.below,
+    this.leading,
+    this.trailing,
+    this.canClose = true,
+    this.hasCross = true,
+  });
+
+  /// Without a title there is only the bar, with the cross beside it.
+  final String? title;
+
+  /// A line under the title.
+  final String? below;
+
+  /// A picture before the title.
+  final Widget? leading;
+
+  /// Another button, before the cross.
+  final Widget? trailing;
+
+  /// False while something is being saved.
+  final bool canClose;
+
+  /// Without one where the sheet cannot be left like that.
+  final bool hasCross;
+
+  @override
+  Widget build(BuildContext context) {
+    final cross = !hasCross
+        ? null
+        : IconButton(
+            tooltip: 'Close',
+            onPressed: canClose ? () => Navigator.maybePop(context) : null,
+            icon: Icon(Icons.close_rounded, color: AppTheme.textSec(context)),
+          );
+    final title = this.title;
+    if (title == null) {
+      return Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: SheetHandle(),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [?trailing, cross ?? const SizedBox(height: 16)],
+            ),
+          ),
+        ],
+      );
+    }
+    final below = this.below?.trim() ?? '';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Center(child: SheetHandle()),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, 6, cross == null ? 20 : 8, 6),
+          child: Row(
+            children: [
+              if (leading case final picture?) ...[
+                picture,
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      container: true,
+                      header: true,
+                      child: Text(
+                        title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.display(
+                          20,
+                          height: 1.25,
+                          color: AppTheme.textPri(context),
+                        ),
+                      ),
+                    ),
+                    if (below.isNotEmpty)
+                      Text(
+                        below,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: AppTheme.textSec(context),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ?trailing,
+              ?cross,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A sheet that is a [SheetHead] and what stands under it. The head stays while
+/// the rest scrolls, and all of it stays over the keyboard.
+class SheetBody extends StatelessWidget {
+  const SheetBody({
+    super.key,
+    required this.title,
+    this.below,
+    this.leading,
+    this.trailing,
+    this.canClose = true,
+    this.padding = const EdgeInsets.fromLTRB(20, 8, 20, 20),
+    required this.child,
+  });
+
+  final String? title;
+  final String? below;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool canClose;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SheetHead(
+            title,
+            below: below,
+            leading: leading,
+            trailing: trailing,
+            canClose: canClose,
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: padding,
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// A long list in a sheet, which can be pulled higher on a phone. In a window in
 /// the middle it only scrolls.
 class SheetPages extends StatefulWidget {

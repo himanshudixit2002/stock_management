@@ -152,11 +152,7 @@ class _NotesPadState extends State<NotesPad> {
               child: Text(
                 count == 0 ? '' : Money.short(widget.symbol, note * count),
                 maxLines: 1,
-                style: AppTheme.display(
-                  15.5,
-                  weight: FontWeight.w700,
-                  color: AppTheme.textPri(context),
-                ),
+                style: AppTheme.display(15, color: AppTheme.textPri(context)),
               ),
             ),
           ),
@@ -196,11 +192,7 @@ class _NotesPadState extends State<NotesPad> {
         FilteringTextInputFormatter.digitsOnly,
         LengthLimitingTextInputFormatter(note == coins ? 6 : 4),
       ],
-      style: AppTheme.display(
-        18,
-        weight: FontWeight.w700,
-        color: AppTheme.textPri(context),
-      ),
+      style: AppTheme.display(17, color: AppTheme.textPri(context)),
       decoration: InputDecoration(
         isDense: true,
         hintText: '0',
@@ -254,8 +246,10 @@ class _NotePainter extends CustomPainter {
       ..color = Color.lerp(color, Colors.black, .12)!
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    RRect at(double dy) =>
-        RRect.fromRectAndRadius(Offset(0, dy) & face, const Radius.circular(5));
+    RRect at(double dy) => RRect.fromRectAndRadius(
+      Offset(0, dy) & face,
+      const Radius.circular(AppTheme.radiusXS),
+    );
     final layers = math.max(1, pile);
     final top = (size.height - face.height - (layers - 1) * edge) / 2;
     for (var i = layers - 1; i > 0; i--) {

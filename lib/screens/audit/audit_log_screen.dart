@@ -8,11 +8,11 @@ import '../../providers/audit_log_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/audit_log_model.dart';
-import '../../services/change_book.dart' show ChangeKind;
+import '../../utils/audit_words.dart';
+import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
 import '../../utils/desk.dart';
 import '../../utils/product_look.dart';
-import '../../utils/product_words.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/animated_list_item.dart';
 import '../../widgets/app_screen_scaffold.dart';
@@ -22,27 +22,6 @@ import '../../widgets/record_card.dart';
 import '../../widgets/records.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../../widgets/empty_state_widget.dart';
-
-final _newWord = RegExp('([a-z])([A-Z])');
-
-/// `counter_sale` is "Counter sale" and `quantityChange` "Quantity change".
-String _plain(String stored) {
-  final words = stored
-      .replaceAllMapped(_newWord, (m) => '${m[1]} ${m[2]}')
-      .replaceAll('_', ' ')
-      .trim()
-      .toLowerCase();
-  if (words.isEmpty) return '';
-  return '${words[0].toUpperCase()}${words.substring(1)}';
-}
-
-/// The word for what an entry is about.
-String _kindName(String stored) => switch (stored.toLowerCase()) {
-  'vendor' => 'Supplier',
-  'bom' => 'Recipe',
-  'assistant' => 'Nova',
-  _ => _plain(stored),
-};
 
 class AuditLogScreen extends StatefulWidget {
   const AuditLogScreen({super.key});
@@ -78,7 +57,11 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     }
   }
 
-  List<AuditLogModel> _filteredLogs(List<AuditLogModel> all, {int? most}) {
+  List<AuditLogModel> _filteredLogs(
+    List<AuditLogModel> all, {
+    int? most,
+    required String Function(AuditLogModel) words,
+  }) {
     Iterable<AuditLogModel> result = all;
 
     if (_selectedEntity != 'All') {
@@ -92,9 +75,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         (l) => [
           l.entityName,
           l.action,
-          // As it is written on the card, too.
-          _done(l),
-          _kindName(l.entityType),
+          // As it is written on the card, too, and as it is stored.
+          plainWordsOf(l.action),
+          words(l),
+          auditKindName(l.entityType),
           l.userName,
         ].any((words) => words.toLowerCase().contains(q)),
       );
@@ -170,20 +154,21 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     final logs = _filteredLogs(
       provider.logs,
       most: desk ? provider.logs.length : null,
+      words: (log) => _said(context, log).did,
     );
     // Only kinds that are in the log. The fixed choices there were never found
     // anything, four out of six: nothing is stored under those names.
     final kinds = <String, String>{};
     for (final AuditLogModel(entityType: kind) in provider.logs) {
       if (kind.isEmpty) continue;
-      kinds.putIfAbsent(kind.toLowerCase(), () => _kindName(kind));
+      kinds.putIfAbsent(kind.toLowerCase(), () => auditKindName(kind));
     }
     final side = Responsive.horizontalPadding(context);
 
     final search = TextField(
       controller: _searchController,
       decoration: InputDecoration(
-        hintText: 'Search a product, a person or a change',
+        hintText: 'Product, person or change',
         prefixIcon: const Icon(Icons.search_rounded),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -198,7 +183,6 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                 },
               )
             : null,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
       onChanged: (v) => setState(() {
         _searchQuery = v;
@@ -228,7 +212,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         : provider.logs.isEmpty && provider.errorMessage != null
         ? EmptyStateWidget(
             icon: Icons.cloud_off_rounded,
-            title: 'The audit log did not load',
+            title: 'This did not load',
             subtitle: provider.errorMessage!,
             buttonText: 'Try again',
             onButtonPressed: () => _load(context),
@@ -258,7 +242,6 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         icon: Icons.history_edu_rounded,
         iconColor: AppTheme.indigoColor,
         title: 'Who did what',
-        maxWidth: 1440,
         body: Column(
           children: [
             ListTools(search: search, chips: chips),
@@ -358,51 +341,46 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         by: (log) => log.entityName.toLowerCase(),
         cell: (context, log) => NameCell(
           log.entityName.isEmpty
-              ? _done(log)
-              : _nameOf(log, costs: _seesCosts(context)),
+              ? auditKindName(log.entityType)
+              : auditName(log, costs: _seesCosts(context)),
           picture: _picture(
             context,
             log,
             icon: _actionIcon(log.action),
             color: _actionColor(log.action),
-            size: 36,
+            size: 40,
           ),
-          line: _kindName(log.entityType),
+          line: auditKindName(log.entityType),
         ),
       ),
       RecordColumn(
-        'Change',
-        width: 170,
-        by: _done,
-        cell: (_, log) => TextCell(_done(log), strong: true),
-      ),
-      RecordColumn(
-        'Details',
-        flex: 4,
-        from: 700,
+        'What happened',
+        flex: 6,
+        // The same things stand together.
+        by: (log) => log.action,
         cell: (context, log) {
-          final details = _details(log, costs: _seesCosts(context));
-          if (details.isEmpty) return const TextCell('');
+          final said = _said(context, log);
           final whole = _whole.contains(log.id);
           return Text.rich(
             TextSpan(
+              text: said.did,
               children: [
-                for (final (i, (label, value)) in details.indexed) ...[
-                  if (i > 0) TextSpan(text: whole ? '\n' : ', '),
-                  TextSpan(
-                    text: '$label ',
-                    style: TextStyle(color: AppTheme.textTer(context)),
-                  ),
-                  TextSpan(text: value),
-                ],
+                if (whole)
+                  for (final (label, value) in said.more) ...[
+                    TextSpan(
+                      text: '\n$label ',
+                      style: TextStyle(color: AppTheme.textSec(context)),
+                    ),
+                    TextSpan(text: value),
+                  ],
               ],
             ),
             maxLines: whole ? null : 2,
             overflow: whole ? null : TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               height: 1.4,
-              color: AppTheme.textSec(context),
+              color: AppTheme.textPri(context),
             ),
           );
         },
@@ -417,7 +395,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
       ),
       RecordColumn(
         'When',
-        width: 116,
+        width: 132,
         by: (log) => log.timestamp,
         cell: (_, log) =>
             TextCell(AppDates.of('d MMM, h:mm a').format(log.timestamp)),
@@ -426,44 +404,14 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   );
 }
 
-/// A change to many products, written by the `ChangeBook`.
-bool _isOfMany(AuditLogModel log) =>
-    log.changes.containsKey('kind') && log.changes.containsKey('count');
-
-/// What was done, in words. "Change many" says less than "3 products changed".
-String _done(AuditLogModel log) => switch (log.action) {
-  'delete_product' => 'Deleted',
-  'edit_product' => 'Edited',
-  'rename_place' => 'Given a new name',
-  'close_place' => 'Closed',
-  'open_place' => 'Opened again',
-  'list_brought' => 'List brought in',
-  'list_taken' => 'List taken out',
-  'list_taken_back' => 'List taken back',
-  _ when _isOfMany(log) => switch (log.changes['count']) {
-    1 => '1 product changed',
-    final n => '$n products changed',
-  },
-  final action => _plain(action),
-};
-
 bool _seesCosts(BuildContext context) =>
     context.watch<AuthProvider>().currentUser?.seesCosts ?? false;
 
-/// What an entry is called. "Buying prices up 4%" is not for everybody.
-String _nameOf(AuditLogModel log, {required bool costs}) =>
-    !costs && _isOfMany(log) && log.changes['kind'] == ChangeKind.costs
-    ? 'Buying prices'
-    : log.entityName;
-
-/// What was written down with an entry, leaving out what is empty. Without
-/// [costs] nothing is told about what the shop pays.
-List<(String, String)> _details(AuditLogModel log, {required bool costs}) => [
-  if (!_isOfMany(log))
-    for (final MapEntry(:key, :value) in log.changes.entries)
-      if ('${value ?? ''}'.trim().isNotEmpty && (costs || key != costWords))
-        (isFieldWords(key) ? key : _plain(key), '$value'),
-];
+AuditWords _said(BuildContext context, AuditLogModel log) => auditWords(
+  log,
+  symbol: Money.symbolOf(context),
+  costs: _seesCosts(context),
+);
 
 Widget _picture(
   BuildContext context,
@@ -504,22 +452,21 @@ class _AuditLogTileState extends State<_AuditLogTile> {
   @override
   Widget build(BuildContext context) {
     final log = widget.log;
-    final done = _done(log);
-    final costs = _seesCosts(context);
-    final details = _details(log, costs: costs);
+    final said = _said(context, log);
+    final details = said.more;
+    final by = 'by ${log.userName.isEmpty ? 'the app' : log.userName}';
 
     return RecordCard(
       leading: _picture(context, log, icon: widget.icon, color: widget.color),
-      title: log.entityName.isEmpty ? done : _nameOf(log, costs: costs),
-      subtitle: [
-        if (log.entityName.isNotEmpty) done,
-        'by ${log.userName.isEmpty ? 'the app' : log.userName}',
-      ].join(' '),
+      title: log.entityName.isEmpty
+          ? auditKindName(log.entityType)
+          : auditName(log, costs: _seesCosts(context)),
+      subtitle: '${said.did}, $by',
       badges: [
         // A product shows what it is by its toy.
         if (log.entityType.isNotEmpty &&
             log.entityType.toLowerCase() != 'product')
-          StatusBadge(_kindName(log.entityType), color: widget.color),
+          StatusBadge(auditKindName(log.entityType), color: widget.color),
       ],
       note: AppDates.time.format(log.timestamp),
       trailing: details.isEmpty

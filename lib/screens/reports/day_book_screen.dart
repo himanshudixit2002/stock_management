@@ -291,7 +291,7 @@ class _DayBookScreenState extends State<DayBookScreen> {
           ),
           IconButton(
             tooltip: 'Send on WhatsApp',
-            icon: const Icon(Icons.ios_share_rounded, size: 21),
+            icon: const Icon(Icons.ios_share_rounded, size: 20),
             onPressed: () => _send(report, symbol),
           ),
         ],
@@ -611,8 +611,8 @@ class _DayBookScreenState extends State<DayBookScreen> {
                 '${AppDates.of('EEE, d MMM yyyy').format(_date)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),
@@ -641,7 +641,7 @@ class _Account extends StatelessWidget {
     Widget amount(String sign, double v, Color color) => Padding(
       padding: const EdgeInsets.only(left: 14),
       child: Text(
-        '$sign ${exactMoney(symbol, v)}',
+        '$sign${exactMoney(symbol, v)}',
         textAlign: TextAlign.right,
         style: TextStyle(
           fontSize: 14,
@@ -731,7 +731,7 @@ class _Entry extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: AppTheme.textSec(context),
                   ),
                 ),
@@ -743,12 +743,12 @@ class _Entry extends StatelessWidget {
             '${entry.isMoved
                 ? ''
                 : isIn
-                ? '+ '
-                : '− '}'
+                ? '+'
+                : '−'}'
             '${exactMoney(symbol, entry.move.amount.abs())}',
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               fontFeatures: AppTheme.tabular,
               color: color,
             ),

@@ -166,7 +166,7 @@ void main() {
     expect(find.text('Stays here this time'), findsOne);
     expect(find.text('90'), findsOne);
     await tap(tester, find.text('3 pcs'));
-    await tap(tester, find.byTooltip('One less'));
+    await tap(tester, find.byTooltip(RegExp('^One less ')));
     await tap(tester, find.text('Done'));
     expect(find.text('2 of 3'), findsOne);
     expect(find.text('60'), findsOne);

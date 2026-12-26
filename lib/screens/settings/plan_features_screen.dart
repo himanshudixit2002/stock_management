@@ -219,11 +219,7 @@ class _PlanCard extends StatelessWidget {
                         // Free is what the offer is today. What comes later is
                         // the price beside it, and nobody promised "for ever".
                         'Free for now',
-                        style: AppTheme.display(
-                          16,
-                          weight: FontWeight.w700,
-                          color: AppTheme.toyInk,
-                        ),
+                        style: AppTheme.display(16, color: AppTheme.toyInk),
                       ),
                     )
                   else if (offer != null)
@@ -291,11 +287,7 @@ class _PlanCard extends StatelessWidget {
                         e.key == PlanLimitKeys.products && productCount != null
                             ? '$productCount of ${e.value}'
                             : '${e.value}',
-                        style: AppTheme.display(
-                          15,
-                          weight: FontWeight.w700,
-                          color: AppTheme.onGradient,
-                        ),
+                        style: AppTheme.display(15, color: AppTheme.onGradient),
                       ),
                     ],
                   ),
@@ -323,14 +315,7 @@ class _MiniStat extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        value,
-        style: AppTheme.display(
-          18,
-          weight: FontWeight.w700,
-          color: AppTheme.onGradient,
-        ),
-      ),
+      Text(value, style: AppTheme.display(17, color: AppTheme.onGradient)),
       const SizedBox(height: 2),
       Text(
         label,

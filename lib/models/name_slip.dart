@@ -1,4 +1,5 @@
 import '../utils/date_formats.dart';
+import '../utils/paper_code.dart';
 import 'stock_hold_model.dart';
 import 'transfer_order_model.dart';
 
@@ -46,8 +47,14 @@ class NameSlip {
   /// Whether somebody's name is on it.
   bool get hasName => _any.customerName.trim().isNotEmpty;
 
-  /// The digits to write on the paper and to say on the phone.
-  String get code => isSlip ? codeOf(id) : _any.challanNumber.trim();
+  /// The digits to write on the paper and to say on the phone. Goods of an order go
+  /// by its number, SO-0008: written on them are only the letters of its address.
+  String get code => isSlip
+      ? codeOf(id)
+      : switch (PaperNumbers.of(orderId)) {
+          final number? => paperCode('SO', orderId, number),
+          null => _any.challanNumber.trim(),
+        };
 
   static String codeOf(String id) => TransferOrderModel.codeOf(id);
 

@@ -211,7 +211,7 @@ void main() {
       ),
       'all features': (
         (_) => const AllFeaturesScreen(),
-        ['See each one, with pictures', 'Set up with me', 'Daily work'],
+        ['See each one, with pictures', 'Set up with me', 'Move stock'],
       ),
     };
     for (final MapEntry(key: name, value: (page, words)) in people.entries) {

@@ -59,7 +59,7 @@ class AnnouncementCard extends StatelessWidget {
                         child: Text(
                           message.text,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             height: 1.45,
                             color: AppTheme.textSec(context),
                           ),

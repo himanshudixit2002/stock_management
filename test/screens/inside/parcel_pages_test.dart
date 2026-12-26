@@ -160,7 +160,7 @@ void main() {
       expect(find.text('2 box'), findsOneWidget);
       await pick(tester, 'chai');
       await tap(tester, find.text('It is there already'));
-      expect(find.text('Who takes it?'), findsNothing);
+      expect(find.text('Who takes it? (optional)'), findsNothing);
       await tap(tester, find.text('Put it in Main Store'));
 
       expect(find.text('It is in Main Store now'), findsOneWidget);
@@ -282,7 +282,7 @@ void main() {
       expect(find.text('None in Warehouse'), findsOneWidget);
       await tap(tester, find.byTooltip('The other way round'));
       await tester.enterText(
-        find.widgetWithText(TextField, 'Who takes it?'),
+        find.widgetWithText(TextField, 'Who takes it? (optional)'),
         'Raju',
       );
       await tap(tester, find.text('Only pack it, send it later'));
@@ -368,15 +368,15 @@ void main() {
     testWidgets('a missing one is asked for, line by line', (tester) async {
       await shop.show(tester, const ParcelScreen(parcelId: 'p1'));
       await tap(tester, find.text('Masala Chai 250g'));
-      await tap(tester, find.byTooltip('One less, Masala Chai 250g, came'));
+      await tap(tester, find.byTooltip('One less Masala Chai 250g, came'));
       expect(find.text('Where is the other one?'), findsOneWidget);
-      await tap(tester, find.byTooltip('One less, Masala Chai 250g, came'));
+      await tap(tester, find.byTooltip('One less Masala Chai 250g, came'));
       expect(find.text('Where are the other 2 pcs?'), findsOneWidget);
       expect(find.text('8 pcs came, 2 come later'), findsOneWidget);
 
       // One is broken, and the other will come.
       await tap(tester, find.text('Not all the same'));
-      await tap(tester, find.byTooltip('One more, Masala Chai 250g, broken'));
+      await tap(tester, find.byTooltip('One more Masala Chai 250g, broken'));
       expect(find.text('8 pcs came, 1 broken, 1 comes later'), findsOneWidget);
       await tap(tester, find.text('Put what came on the shelf'));
 

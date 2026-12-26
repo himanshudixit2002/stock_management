@@ -144,6 +144,11 @@ body {
 
 ::selection { background: var(--marigold); color: var(--ink); }
 
+/* On a big screen the goods and the letters grow, not only the empty sides. At 2560
+   the page used less than half of the width. */
+@media (min-width: 1920px) { body { zoom: 1.2; } }
+@media (min-width: 2400px) { body { zoom: 1.45; } }
+
 img, svg, video { max-width: 100%; height: auto; }
 
 a { color: var(--brand); text-decoration-thickness: 2px; text-underline-offset: 4px; }
@@ -806,6 +811,13 @@ td { color: var(--fg-mut); }
 .site-foot h2 { font-size: 1.05rem; color: #fff; margin: 0 0 10px; }
 .site-foot__col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .site-foot__bar { margin: 20px 0 0; font-size: .95rem; color: #8fb1b7; }
+/* Lines of 18 px under each other are hard to hit with a thumb. */
+@media (pointer: coarse), (max-width: 760px) {
+  .site-foot__main { gap: 0 26px; }
+  .site-foot__col ul { gap: 0; }
+  .site-foot__main a, .site-foot__col a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .site-foot__all summary { padding: 10px 0; }
+}
 
 /* ================================================================== */
 /* misc                                                                */

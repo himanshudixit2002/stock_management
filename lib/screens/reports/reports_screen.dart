@@ -238,30 +238,25 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final side = Responsive.horizontalPadding(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(isTab ? side : 4, 6, side - 8, 2),
+      padding: EdgeInsets.fromLTRB(isTab ? side : side - 12, 6, 0, 2),
       child: SizedBox(
         height: 48,
         child: Row(
           children: [
-            if (!isTab) const BackButton(),
+            if (!isTab) ...[const BackButton(), const SizedBox(width: 4)],
             Expanded(
               child: Semantics(
                 container: true,
                 header: true,
                 child: Text(
                   'Reports',
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFamily,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPri(context),
-                  ),
+                  style: AppTheme.display(20, color: AppTheme.textPri(context)),
                 ),
               ),
             ),
             const HideAmountsButton(),
             const _ShareButton(),
-            const GuideFace(margin: EdgeInsets.only(right: 4)),
+            const GuideFace(),
           ],
         ),
       ),
@@ -278,7 +273,7 @@ class _ShareButton extends StatelessWidget {
     tooltip: 'Share these numbers',
     icon: Icon(
       Icons.ios_share_rounded,
-      size: 21,
+      size: 20,
       color: AppTheme.textSec(context),
     ),
     onPressed: () => showShareDay(context),
@@ -338,13 +333,10 @@ class SoldCard extends StatelessWidget {
               child: Text(
                 showMoney ? reportMoney(symbol, value) : '${value.round()}',
                 key: const Key('report-total'),
-                style: TextStyle(
-                  fontFamily: AppTheme.displayFamily,
-                  fontSize: 36,
-                  height: 1.2,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: AppTheme.tabular,
+                style: AppTheme.display(
+                  44,
                   color: AppTheme.textPri(context),
+                  height: 1.2,
                 ),
               ),
             ),
@@ -397,7 +389,7 @@ class SoldCard extends StatelessWidget {
                 'Not in this: ${reportMoney(symbol, report.withoutBill)} of '
                 'stock went out without a bill.',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.4,
                   color: AppTheme.textSec(context),
                 ),
@@ -806,7 +798,7 @@ class RankRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(
           children: [
-            ProductAvatar(look: look, size: 36),
+            ProductAvatar(look: look, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -843,7 +835,7 @@ class RankRow extends StatelessWidget {
                     Text(
                       hint!,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: AppTheme.textSec(context),
                       ),
                     ),
@@ -917,15 +909,15 @@ class _Segments extends StatelessWidget {
                     onSelect(i);
                   },
                   child: SizedBox(
-                    height: 38,
+                    height: 42,
                     child: Center(
                       child: Text(
                         label,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: i == selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                           color: i == selected
                               ? AppTheme.textPri(context)
                               : AppTheme.textSec(context),
@@ -1093,7 +1085,7 @@ class _AllReports extends StatelessWidget {
                 'All reports',
                 style: TextStyle(
                   fontSize: 17,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.textPri(context),
                 ),
               ),
@@ -1150,7 +1142,7 @@ class _ReportRowLink extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: [
-              Icon(entry.icon, size: 22, color: AppTheme.primary(context)),
+              Icon(entry.icon, size: 24, color: AppTheme.primary(context)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1159,7 +1151,7 @@ class _ReportRowLink extends StatelessWidget {
                     Text(
                       entry.label,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPri(context),
                       ),
@@ -1169,7 +1161,7 @@ class _ReportRowLink extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.35,
                         color: AppTheme.textSec(context),
                       ),

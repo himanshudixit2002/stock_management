@@ -142,7 +142,7 @@ void main() {
       await tester.tap(find.byKey(const Key('diary-count')));
       await tester.pumpAndSettle();
       expect(find.text('There should be'), findsOneWidget);
-      expect(find.text('+ ₹4,000'), findsWidgets);
+      expect(find.text('+₹4,000'), findsWidgets);
     });
 
     testWidgets('that nobody closed looks like any other day', (tester) async {

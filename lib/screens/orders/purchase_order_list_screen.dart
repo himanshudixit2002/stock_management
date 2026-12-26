@@ -18,6 +18,8 @@ import '../../widgets/provider_error_banner.dart';
 import '../../config/routes.dart';
 import '../../utils/currency.dart';
 import '../../utils/date_formats.dart';
+import '../../utils/goods_count.dart';
+import '../../utils/paper_code.dart';
 import 'widgets/order_kit.dart';
 
 /// Every list that was sent to a supplier, to search in. The open ones and what
@@ -59,7 +61,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
             (o) =>
                 o.vendorName.toLowerCase().contains(q) ||
                 o.id.toLowerCase().contains(q) ||
-                orderNumber('PO', o.id).toLowerCase().contains(q) ||
+                isPaperCode(orderNumber('PO', o.id), q) ||
                 o.notes.toLowerCase().contains(q) ||
                 o.items.any((i) => i.productName.toLowerCase().contains(q)),
           )
@@ -148,6 +150,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
                       records: filtered,
                       columns: _columns(symbol, costs),
                       idOf: (order) => order.id,
+                      opensFirst: true,
                       onOpen: _open,
                       top: 4,
                       card: (_, order) => PurchaseOrderCard(
@@ -180,7 +183,7 @@ class _PurchaseOrderListScreenState extends State<PurchaseOrderListScreen> {
       by: (o) => PurchaseOrderCard.nameOf(o).toLowerCase(),
       cell: (context, o) => NameCell(
         PurchaseOrderCard.nameOf(o),
-        picture: LetterBlock(PurchaseOrderCard.nameOf(o), size: 36),
+        picture: LetterBlock(PurchaseOrderCard.nameOf(o), size: 40),
         line: [
           if (!Records.roomFor(context, 740)) orderNumber('PO', o.id),
           if (!Records.roomFor(context, 900) && o.status == POStatus.partial)
@@ -324,7 +327,7 @@ class PurchaseOrderCard extends StatelessWidget {
 
   /// "3 items, due 30 Dec".
   static String lineOf(PurchaseOrderModel order) =>
-      '${howMany(order.items.length, 'item')}, ${whenOf(order)}';
+      '${thingsOf(order.items.length)}, ${whenOf(order)}';
 
   @override
   Widget build(BuildContext context) => RecordCard(
@@ -334,7 +337,7 @@ class PurchaseOrderCard extends StatelessWidget {
     subtitle: [
       orderNumber('PO', order.id),
       whenOf(order),
-      howMany(order.items.length, 'item'),
+      thingsOf(order.items.length),
     ].join(', '),
     badges: [
       StatusBadge(order.statusLabel, color: statusColor(context, order.status)),
@@ -349,7 +352,7 @@ class PurchaseOrderCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.35,
               color: AppTheme.textSec(context),
             ),

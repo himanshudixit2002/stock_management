@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../config/permissions.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/register_session_provider.dart';
+import '../../../widgets/animations.dart';
 import 'line_editor.dart';
 import 'pos_ui.dart';
 
@@ -73,11 +74,11 @@ class _PosShiftSheetState extends State<PosShiftSheet> {
     }
     return PosPanel(
       title: 'Open a shift',
-      footer: FilledButton(
+      footer: ShimmerButton(
         key: const Key('pos-shift-open'),
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+        label: _saving ? 'Opening' : 'Open shift',
+        fullWidth: false,
         onPressed: _saving ? null : _open,
-        child: Text(_saving ? 'Opening' : 'Open shift'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -140,7 +140,9 @@ class _ShortcutsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Padding(
@@ -154,14 +156,14 @@ class _ShortcutsDialog extends StatelessWidget {
                   Icon(
                     Icons.keyboard_rounded,
                     color: AppTheme.primary(context),
-                    size: 22,
+                    size: 24,
                   ),
                   const SizedBox(width: 10),
                   Text(
                     'Keyboard shortcuts',
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPri(context),
                     ),
                   ),
@@ -180,7 +182,9 @@ class _ShortcutsDialog extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: AppTheme.primaryTint(context),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSM,
+                          ),
                           border: Border.all(
                             color: AppTheme.primary(
                               context,
@@ -191,7 +195,7 @@ class _ShortcutsDialog extends StatelessWidget {
                           keys,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.primaryText(context),
                           ),
                         ),
@@ -201,7 +205,7 @@ class _ShortcutsDialog extends StatelessWidget {
                         child: Text(
                           desc,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             color: AppTheme.textSec(context),
                           ),
                         ),

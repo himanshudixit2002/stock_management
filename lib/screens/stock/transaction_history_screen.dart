@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
@@ -103,7 +102,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final search = TextField(
       controller: _searchCtrl,
       decoration: InputDecoration(
-        hintText: 'Search by product, place or person',
+        hintText: 'Product, place or person',
         prefixIcon: const Icon(Icons.search_rounded),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -117,7 +116,6 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               )
             : null,
         isDense: desk,
-        contentPadding: desk ? const EdgeInsets.symmetric(vertical: 12) : null,
       ),
       onChanged: _onSearchChanged,
     );
@@ -133,7 +131,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       filtered.length == 1 ? '1 change' : '${filtered.length} changes',
       style: TextStyle(
         fontSize: 13,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w400,
         color: AppTheme.textSec(context),
       ),
     );
@@ -148,16 +146,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         ),
       ),
       body: DeskBody(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // Across a whole laptop the name and its figure stand too far apart
-            // to be read together. A computer has a table.
-            final side = desk
-                ? Responsive.horizontalPadding(context)
-                : math.max(
-                    Responsive.horizontalPadding(context),
-                    (box.maxWidth - 760) / 2,
-                  );
+        child: Builder(
+          builder: (context) {
+            final side = Responsive.horizontalPadding(context);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -349,7 +340,7 @@ extension on _TransactionHistoryScreenState {
             t.productTitle,
             picture: ProductAvatar(
               look: lookOf(context, t.productId, t.productName),
-              size: 36,
+              size: 40,
             ),
             line: [
               if (!Records.roomFor(context, 750)) AppDates.time.format(t.date),
@@ -461,7 +452,7 @@ class _ChangeCard extends StatelessWidget {
       if (reason.isNotEmpty && reason != 'Bill $bill') reason,
     ];
     final quiet = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       height: 1.4,
       color: AppTheme.textSec(context),
     );

@@ -12,6 +12,7 @@ import '../../../utils/currency.dart';
 import '../../../utils/dialogs.dart';
 import '../../../utils/old_packs.dart';
 import '../../../utils/price_change.dart';
+import '../../../widgets/animations.dart';
 import '../../../widgets/product_visuals.dart';
 import '../../pos/widgets/pos_ui.dart';
 
@@ -240,11 +241,11 @@ class _PriceSheetState extends State<PriceSheet> {
           ),
         ),
         const SizedBox(height: 10),
-        FilledButton(
+        ShimmerButton(
           key: const Key('price-old-first'),
-          style: FilledButton.styleFrom(minimumSize: tall),
+          label: 'Sell those first, then $next',
+          fullWidth: false,
           onPressed: _saveForLater,
-          child: Text('Sell those first, then $next'),
         ),
         const SizedBox(height: 8),
         OutlinedButton(
@@ -276,16 +277,16 @@ class _PriceSheetState extends State<PriceSheet> {
           ? _oldPacks(context, symbol)
           : SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: ShimmerButton.child(
                 key: const Key('price-save'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
-                onPressed: _saving ? null : _save,
                 child: _saving
                     ? const SizedBox.square(
                         dimension: 20,
                         child: CircularProgressIndicator(strokeWidth: 2.4),
                       )
-                    : const Text('Save price'),
+                    : const Text('Save'),
+                fullWidth: false,
+                onPressed: _saving ? null : _save,
               ),
             ),
       child: Column(
@@ -294,7 +295,7 @@ class _PriceSheetState extends State<PriceSheet> {
         children: [
           Row(
             children: [
-              ProductAvatar.of(widget.product, size: 48),
+              ProductAvatar.of(widget.product, size: 56),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -452,7 +453,7 @@ class MoneyField extends StatelessWidget {
     onSubmitted: (_) => onSubmitted?.call(),
     style: TextStyle(
       fontSize: large ? 28 : 16,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
       fontFeatures: AppTheme.tabular,
       color: AppTheme.textPri(context),
     ),
@@ -464,7 +465,7 @@ class MoneyField extends StatelessWidget {
       hintStyle: TextStyle(
         fontSize: large ? 28 : 16,
         fontWeight: FontWeight.w400,
-        color: AppTheme.textTer(context).withValues(alpha: 0.6),
+        color: AppTheme.textTer(context).withValues(alpha: 0.75),
       ),
       prefixText: '$symbol ',
       prefixStyle: TextStyle(

@@ -72,7 +72,7 @@ class SupplierHead extends StatelessWidget {
                     child: Text(
                       vendor.name,
                       style: AppTheme.display(
-                        21,
+                        20,
                         height: 1.2,
                         color: AppTheme.textPri(context),
                       ),

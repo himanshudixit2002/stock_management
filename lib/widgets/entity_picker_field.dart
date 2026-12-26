@@ -5,7 +5,7 @@ import 'brand/toy_block.dart';
 
 /// A form field that opens a picker instead of a keyboard.
 ///
-/// Each stock form hand-built its own "Tap to select a product" pseudo-field —
+/// Each stock form hand-built its own "Choose a product" pseudo-field —
 /// six near-identical blocks with slightly different padding, borders and empty
 /// copy. This is the shared one; back it with the existing
 /// `showProductPicker` / `showSearchablePicker` sheets.
@@ -19,7 +19,7 @@ class EntityPickerField extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.value,
-    this.placeholder = 'Tap to select',
+    this.placeholder = 'Choose',
     this.detail,
     this.errorText,
     this.accent,
@@ -90,7 +90,7 @@ class EntityPickerField extends StatelessWidget {
               child: Row(
                 children: [
                   (_hasValue ? leading : null) ??
-                      ToyBlock(icon: icon, color: color, size: 36),
+                      ToyBlock(icon: icon, color: color, size: 40),
                   const SizedBox(width: AppTheme.spacingMD),
                   Expanded(
                     child: Column(
@@ -127,7 +127,7 @@ class EntityPickerField extends StatelessWidget {
                     )
                   else
                     Icon(
-                      Icons.unfold_more_rounded,
+                      Icons.expand_more_rounded,
                       size: 18,
                       color: AppTheme.iconMute(context),
                     ),

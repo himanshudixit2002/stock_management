@@ -100,7 +100,7 @@ class _NewShelfSheetState extends State<NewShelfSheet> {
                 Text(
                   'You have ${twin.name} already. Is it the same?',
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     height: 1.35,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPri(context),

@@ -211,7 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(26, 18, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
             child: Semantics(
               container: true,
               header: true,
@@ -278,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Text(
                             group.title,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.textTer(context),
                             ),
@@ -550,7 +550,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: EdgeInsets.only(bottom: AppTheme.spacingMD),
                   child: CompactTabHeader(
                     icon: Icons.settings_rounded,
-                    title: 'Settings & Account',
+                    title: 'Settings and account',
                     subtitle: 'Your choices, features, data and team',
                     initiallyExpanded: true,
                     padding: EdgeInsets.zero,
@@ -564,7 +564,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   id: SettingsCategoryId.account.name,
                 ),
               ),
-              if (!searching)
+              // Its place stays while somebody searches. Without it the field below
+              // was built again after the first letter, and lost the cursor.
+              if (searching)
+                const SizedBox.shrink()
+              else
                 ShopCard(
                   onOpen: (anchor) => _open(
                     AppRoutes.billingSettings,
@@ -742,7 +746,7 @@ class _Line extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             height: 1.35,
                             color: AppTheme.textSec(context),
                           ),
@@ -873,16 +877,11 @@ class _PhoneHead extends StatelessWidget {
             header: true,
             child: Text(
               'Settings',
-              style: TextStyle(
-                fontFamily: AppTheme.displayFamily,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPri(context),
-              ),
+              style: AppTheme.display(20, color: AppTheme.textPri(context)),
             ),
           ),
         ),
-        const GuideFace(margin: EdgeInsets.zero),
+        const GuideFace(room: 0),
       ],
     ),
   );
@@ -904,7 +903,7 @@ class _LogoutButton extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         foregroundColor: AppTheme.danger(context),
         side: BorderSide(color: AppTheme.dividerC(context)),
-        minimumSize: const Size(double.infinity, 48),
+        minimumSize: const Size(double.infinity, 50),
       ),
     );
     if (!Responsive.isDesktop(context)) return btn;

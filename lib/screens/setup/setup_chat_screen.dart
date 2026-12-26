@@ -721,7 +721,6 @@ class _SetupChatScreenState extends State<SetupChatScreen>
                   flex: 2,
                   child: ShimmerButton(
                     key: const Key('go-on'),
-                    height: 50,
                     label: waiting == 1
                         ? '1 more question'
                         : '$waiting more questions',
@@ -733,7 +732,6 @@ class _SetupChatScreenState extends State<SetupChatScreen>
                   flex: 2,
                   child: ShimmerButton.child(
                     key: const Key('next-part'),
-                    height: 50,
                     onPressed: () => _goTo(next),
                     // Smaller rather than cut: it says where this goes.
                     child: FittedBox(
