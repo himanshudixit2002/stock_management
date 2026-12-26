@@ -78,6 +78,9 @@ is a window in the middle on a computer.
 
 ## Rules to keep
 
+The sizes, the shared parts and the words are in
+[one scale](2026-12-26-one-scale-design.md), since 26 December.
+
 - Ask `Desk.of(context)`, not the width of the window. Inside the menu and beside
   a pane a page has less than the window.
 - A new list of records is `Records`, with columns, not `RecordList`.

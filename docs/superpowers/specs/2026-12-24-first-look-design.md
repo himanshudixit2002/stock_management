@@ -120,6 +120,9 @@ The website had promised "Sell one thing. See what happens".
 
 ## Rules to keep
 
+The sizes, the shared parts and the words are in
+[one scale](2026-12-26-one-scale-design.md), since 26 December.
+
 - **One marigold thing in view**, for what comes next: `ShimmerButton`, or the
   round button of a list. All other buttons are ordinary.
 - **Colours come from the context**: `AppTheme.primary(context)`,
