@@ -105,7 +105,7 @@ class _BillingSettingsScreenState extends State<BillingSettingsScreen>
     }
     final auth = context.watch<AuthProvider>();
     final canEdit =
-        !auth.isInspecting &&
+        !auth.isOnlyLooking &&
         (auth.currentUser?.hasPermission(
               AppPermissions.manageCompanySettings,
             ) ??

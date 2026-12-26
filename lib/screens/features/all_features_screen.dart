@@ -74,7 +74,7 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
     final billing = context.watch<BillingSettingsProvider>();
     final canManage =
         vis.has(AppPermissions.manageCompanySettings) &&
-        !context.watch<AuthProvider>().isInspecting;
+        !context.watch<AuthProvider>().isOnlyLooking;
 
     final inUse = [
       for (final category in FeatureCategory.values)

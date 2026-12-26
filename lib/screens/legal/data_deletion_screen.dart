@@ -61,6 +61,13 @@ class DataDeletionScreen extends StatelessWidget {
                   'Location data',
                   'Export/import history',
                 ]),
+                legalBody(
+                  context,
+                  'A log of what our support did for you keeps your name and '
+                  'email, so that we can show who changed what. If your shop goes '
+                  'on without you, the bills and stock moves you wrote there stay '
+                  'in it, with your name.',
+                ),
                 const SizedBox(height: 12),
                 _warningBox(
                   context,

@@ -42,7 +42,8 @@ class PlanDefinition {
   final int? nominalPrice;
   final int? promotionalPrice;
 
-  /// Named caps, e.g. `{'products': 500}`. An absent key means "no limit".
+  /// Named caps, e.g. `{'products': 500}`. An absent key means "no limit", and
+  /// 0 that none can be made.
   final Map<String, int> limits;
 
   /// [FeatureMap] entry ids this tier does not include. An empty set means the
@@ -170,6 +171,7 @@ class PlanCatalog {
     // quotes work and pays rent exactly like a bigger one.
     lockedFeatures: {
       'aiAssistant',
+      'billPhotos',
       'boms',
       'serials',
       'transferOrders',
@@ -206,6 +208,7 @@ class PlanCatalog {
     // units, landed costing and the finance planning modules stay with Pro.
     lockedFeatures: {
       'aiAssistant',
+      'billPhotos',
       'boms',
       'serials',
       'landedCosts',
@@ -286,21 +289,35 @@ class PlanCatalog {
   /// deliberately from the platform console, never inherited by accident.
   static const String defaultId = maxId;
 
-  /// The definition for [planId], falling back to the default tier for an
-  /// unknown id so a company can never end up with no plan at all.
-  /// Falls back to [maxTier] — not to the first entry — so a workspace on a
-  /// tier that was renamed or deleted in the console keeps full access rather
-  /// than silently inheriting whatever tier happens to sort first.
-  static PlanDefinition byId(String planId) {
-    for (final plan in _all) {
-      if (plan.id == planId) return plan;
-    }
-    return maxTier;
+  /// The definition for [planId].
+  ///
+  /// A plan that comes with the app stays what it is, also when it was deleted
+  /// from the catalog: the rules and the server go on with the built-in one too.
+  /// Only an id nobody knows is [maxTier], so that a company can never end up
+  /// with no plan at all.
+  static PlanDefinition byId(String planId) =>
+      [..._all, ...seedDefaults].where((p) => p.id == planId).firstOrNull ??
+      maxTier;
+
+  /// Whether the app brings this plan along.
+  static bool isBuiltIn(String planId) =>
+      seedDefaults.any((p) => p.id == planId);
+
+  /// The plans one can choose from. The one that counts [now] is among them, also
+  /// when it was archived or deleted.
+  static List<PlanDefinition> choicesWith(String now) {
+    final chosen = byId(now);
+    return [
+      for (final plan in _all)
+        if (!plan.archived || plan.id == chosen.id) plan,
+      if (_all.every((p) => p.id != chosen.id)) chosen,
+    ];
   }
 }
 
 /// The plan a single company is on.
 class CompanyPlan {
+  /// The plan it was given. Which one counts today is [currentId].
   final String planId;
   final PlanStatus status;
   final DateTime? startedAt;
@@ -308,10 +325,23 @@ class CompanyPlan {
   /// When a trial ends. Null for a plan that is not on trial.
   final DateTime? trialEndsAt;
 
+  /// The plan that counts once this one [isOver]. Empty keeps [planId]: then
+  /// the end of a trial is only something to talk about.
+  final String afterPlanId;
+
   /// Per-company caps that win over the tier's own, so one workspace can be
   /// given headroom without inventing a bespoke tier for it. A value of -1
-  /// means "explicitly unlimited", which a plain absence cannot express.
+  /// means "explicitly unlimited", which a plain absence cannot express, and 0
+  /// that none can be made.
   final Map<String, int> limitOverrides;
+
+  /// Features that are open (true) or locked (false) for this company alone,
+  /// whatever its plan says. By [FeatureMap] id.
+  final Map<String, bool> featureOverrides;
+
+  /// What this company may spend on AI in a month, in rupees. Null is as for
+  /// everybody, below 0 is no limit.
+  final num? aiRupees;
 
   /// Free-text note from whoever last changed the plan.
   final String note;
@@ -321,12 +351,38 @@ class CompanyPlan {
     this.status = PlanStatus.active,
     this.startedAt,
     this.trialEndsAt,
+    this.afterPlanId = '',
     this.limitOverrides = const {},
+    this.featureOverrides = const {},
+    this.aiRupees,
     this.note = '',
   });
 
-  /// The catalog entry this plan refers to.
-  PlanDefinition get definition => PlanCatalog.byId(planId);
+  /// The trial has ended, or the plan was cancelled.
+  bool get isOver => status == PlanStatus.cancelled || trialExpired;
+
+  /// The plan that counts now. The rules and the server work it out the same
+  /// way (`planIdOf`, `_plan_id`).
+  String get currentId =>
+      isOver && afterPlanId.isNotEmpty ? afterPlanId : planId;
+
+  /// The catalog entry of the plan that counts now.
+  PlanDefinition get definition => PlanCatalog.byId(currentId);
+
+  /// Its trial has ended, and nobody has said what comes after it.
+  bool get isUndecided => trialExpired && afterPlanId.isEmpty;
+
+  /// The plan that counts now, as a plan of its own: without the trial that
+  /// ended or the plan that was cancelled. While those stand there, whatever is
+  /// chosen in their place would be over as well.
+  CompanyPlan get settled => !isOver
+      ? this
+      : copyWith(
+          planId: currentId,
+          status: PlanStatus.active,
+          trialEndsAt: () => null,
+          afterPlanId: '',
+        );
 
   String get label => definition.label;
 
@@ -349,13 +405,14 @@ class CompanyPlan {
         merged[key] = value;
       }
     });
-    return merged;
+    return merged..removeWhere((_, value) => value < 0);
   }
 
   /// The cap for [key], or null when nothing caps it.
   int? limitFor(String key) => effectiveLimits[key];
 
   bool allowsFeature(String featureId) =>
+      featureOverrides[featureId] ??
       !definition.lockedFeatures.contains(featureId);
 
   static PlanStatus _statusFromString(String s) => switch (s) {
@@ -391,7 +448,14 @@ class CompanyPlan {
       trialEndsAt: map['trialEndsAt'] == null
           ? null
           : safeTimestamp(map['trialEndsAt']),
+      afterPlanId: safeString(map['afterPlanId']),
       limitOverrides: _limitsFromMap(map['limitOverrides']),
+      featureOverrides: {
+        if (map['featureOverrides'] case final Map<dynamic, dynamic> said)
+          for (final MapEntry(:key, :value) in said.entries)
+            if (key is String && value is bool) key: value,
+      },
+      aiRupees: map['aiRupees'] is num ? map['aiRupees'] as num : null,
       note: safeString(map['note']),
     );
   }
@@ -412,7 +476,10 @@ class CompanyPlan {
     'status': statusToString(status),
     if (startedAt != null) 'startedAt': Timestamp.fromDate(startedAt!),
     if (trialEndsAt != null) 'trialEndsAt': Timestamp.fromDate(trialEndsAt!),
+    if (afterPlanId.isNotEmpty) 'afterPlanId': afterPlanId,
     if (limitOverrides.isNotEmpty) 'limitOverrides': limitOverrides,
+    if (featureOverrides.isNotEmpty) 'featureOverrides': featureOverrides,
+    'aiRupees': ?aiRupees,
     'note': note,
   };
 
@@ -420,16 +487,22 @@ class CompanyPlan {
     String? planId,
     PlanStatus? status,
     DateTime? startedAt,
-    DateTime? trialEndsAt,
+    DateTime? Function()? trialEndsAt,
+    String? afterPlanId,
     Map<String, int>? limitOverrides,
+    Map<String, bool>? featureOverrides,
+    num? Function()? aiRupees,
     String? note,
   }) {
     return CompanyPlan(
       planId: planId ?? this.planId,
       status: status ?? this.status,
       startedAt: startedAt ?? this.startedAt,
-      trialEndsAt: trialEndsAt ?? this.trialEndsAt,
+      trialEndsAt: trialEndsAt == null ? this.trialEndsAt : trialEndsAt(),
+      afterPlanId: afterPlanId ?? this.afterPlanId,
       limitOverrides: limitOverrides ?? this.limitOverrides,
+      featureOverrides: featureOverrides ?? this.featureOverrides,
+      aiRupees: aiRupees == null ? this.aiRupees : aiRupees(),
       note: note ?? this.note,
     );
   }

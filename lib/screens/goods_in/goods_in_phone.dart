@@ -614,11 +614,12 @@ class _GoodsInPhoneState extends State<GoodsInPhone> {
             spacing: 10,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                onPressed: page.readBill,
-                icon: const Icon(Icons.document_scanner_rounded, size: 20),
-                label: const Text('Take a photo of their bill'),
-              ),
+              if (page.readsBills)
+                OutlinedButton.icon(
+                  onPressed: page.readBill,
+                  icon: const Icon(Icons.document_scanner_rounded, size: 20),
+                  label: const Text('Take a photo of their bill'),
+                ),
               OutlinedButton.icon(
                 onPressed: _paste,
                 icon: const Icon(Icons.content_paste_rounded, size: 20),

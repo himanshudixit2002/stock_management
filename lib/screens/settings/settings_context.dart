@@ -38,12 +38,12 @@ SettingsVisibilityContext settingsVisibilityContext(BuildContext context) {
   );
 }
 
-/// True while a super-admin is inspecting someone else's workspace.
+/// True while a super-admin only looks at someone else's workspace.
 ///
 /// Writes are refused in that mode, so every settings control that saves has to
 /// say so rather than failing silently when tapped.
 bool isInspectingWorkspace(BuildContext context) =>
-    context.watch<AuthProvider>().isInspecting;
+    context.watch<AuthProvider>().isOnlyLooking;
 
 /// The banner text shown above controls that cannot be used right now.
 const String kInspectionReadOnlyNote =

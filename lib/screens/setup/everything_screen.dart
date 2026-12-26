@@ -83,7 +83,7 @@ class _EverythingScreenState extends State<EverythingScreen> {
     final shop = ShopSettings.watch(context);
     final canChange =
         FeatureVisibility.watch(context).has(kSetupPermission) &&
-        !shop.auth.isInspecting;
+        !shop.auth.isOnlyLooking;
     final active = shop.needs.active;
     final scene = sceneShopOf(shop);
     final side = Responsive.horizontalPadding(context);

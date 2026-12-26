@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/platform_config_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
@@ -14,6 +16,7 @@ import '../../utils/validators.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/neumorphic.dart';
 import '../../widgets/promo_banner.dart';
+import '../closed/closed_screen.dart' show ReachSupport;
 import 'widgets/auth_frame.dart';
 import 'widgets/shop_front.dart';
 
@@ -106,8 +109,57 @@ class _RegisterScreenState extends State<RegisterScreen> {
     Navigator.pushReplacementNamed(context, AppRoutes.login);
   }
 
+  /// Nobody new is taken now. Whoever has an account, or a key, still gets in.
+  Widget _closed(BuildContext context, PlatformConfig config) => AuthFrame(
+    onBack: () => Navigator.pop(context),
+    scene: const ShopFront(name: '', eyesShut: true),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          header: true,
+          child: Text(
+            'No new shops now',
+            style: AppTheme.display(30, color: AppTheme.textPri(context)),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          config.signupsNote.isNotEmpty
+              ? config.signupsNote
+              : 'We take no new shops at the moment. Write to us, and we tell '
+                    'you when it goes on.',
+          style: TextStyle(
+            fontSize: 15.5,
+            height: 1.45,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const ReachSupport(about: 'I want to open a shop'),
+        const SizedBox(height: 20),
+        AuthSwitch(
+          question: 'Already have a shop here?',
+          action: 'Sign in',
+          onPressed: _openLogin,
+        ),
+        AuthSwitch(
+          question: 'You work in a shop?',
+          action: 'Use your key',
+          onPressed: _openWithKey,
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final platform = context.watch<PlatformNewsProvider?>()?.config;
+    if (platform != null && !platform.signupsOpen) {
+      return _closed(context, platform);
+    }
     final auth = context.watch<AuthProvider>();
     final short = AuthFrame.isShort(context);
     final gap = SizedBox(height: short ? 9 : 14);

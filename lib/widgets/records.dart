@@ -770,12 +770,16 @@ class MenuChoice extends StatelessWidget {
           Icon(icon, size: 18, color: AppTheme.textSec(context)),
           const SizedBox(width: 8),
         ],
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPri(context),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPri(context),
+            ),
           ),
         ),
         const SizedBox(width: 4),

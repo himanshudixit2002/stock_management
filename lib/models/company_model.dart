@@ -28,6 +28,10 @@ class CompanyModel {
   final String statusNote;
   final DateTime? statusChangedAt;
 
+  /// Deleting it forever has begun: its people and a part of its records are
+  /// gone, so it cannot be brought back. Only the server writes this.
+  final bool erasing;
+
   const CompanyModel({
     required this.id,
     this.companyName = '',
@@ -38,6 +42,7 @@ class CompanyModel {
     this.createdAt,
     this.statusNote = '',
     this.statusChangedAt,
+    this.erasing = false,
   });
 
   bool get isActive => status == CompanyStatus.active;
@@ -71,12 +76,16 @@ class CompanyModel {
   };
 
   factory CompanyModel.fromMap(Map<String, dynamic> map, String docId) {
+    final erasing = map['erasing'] == true;
     return CompanyModel(
       id: docId,
       companyName: safeString(map['companyName']),
       adminUid: safeString(map['adminUid']),
       permanentJoinCode: safeString(map['permanentJoinCode']),
-      status: _statusFromString(safeString(map['status'], 'active')),
+      // One that is half gone is shut, whatever stands there.
+      status: erasing
+          ? CompanyStatus.deleted
+          : _statusFromString(safeString(map['status'], 'active')),
       plan: CompanyPlan.fromMap(
         map['plan'] is Map
             ? Map<String, dynamic>.from(map['plan'] as Map)
@@ -89,6 +98,7 @@ class CompanyModel {
       statusChangedAt: map['statusChangedAt'] == null
           ? null
           : safeTimestamp(map['statusChangedAt']),
+      erasing: erasing,
     );
   }
 
@@ -129,6 +139,7 @@ class CompanyModel {
       createdAt: createdAt ?? this.createdAt,
       statusNote: statusNote ?? this.statusNote,
       statusChangedAt: statusChangedAt ?? this.statusChangedAt,
+      erasing: erasing,
     );
   }
 }
@@ -143,13 +154,6 @@ class CompanyStats {
   final int invoices;
   final int salesOrders;
   final int purchaseOrders;
-  final int transactions;
-  final int customers;
-  final int vendors;
-  final int batches;
-  final int returns;
-  final int categories;
-  final int roles;
 
   /// True when the user count could not be read at all, as opposed to being
   /// genuinely zero.
@@ -167,13 +171,6 @@ class CompanyStats {
     this.invoices = 0,
     this.salesOrders = 0,
     this.purchaseOrders = 0,
-    this.transactions = 0,
-    this.customers = 0,
-    this.vendors = 0,
-    this.batches = 0,
-    this.returns = 0,
-    this.categories = 0,
-    this.roles = 0,
   });
 
   static const CompanyStats empty = CompanyStats();

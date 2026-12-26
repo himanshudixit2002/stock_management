@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../../config/theme.dart';
+import '../../models/platform_config_model.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/url_helper.dart';
+import '../../utils/whatsapp_share.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/brand/nova_says.dart';
 import '../../widgets/form_sides.dart';
@@ -74,6 +79,10 @@ class SupportScreen extends StatelessWidget {
   }
 
   Widget _buildContactSection(BuildContext context) {
+    // As the platform has set them. Without an answer, the usual address.
+    final reach =
+        context.watch<PlatformNewsProvider?>()?.config ??
+        const PlatformConfig();
     return GlassPanel(
       useContentVariant: true,
       padding: const EdgeInsets.all(18),
@@ -82,7 +91,7 @@ class SupportScreen extends StatelessWidget {
         child: Column(
           children: [
             SelectableText(
-              'support@smartshelfkart.com',
+              reach.supportEmail,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 17,
@@ -101,9 +110,32 @@ class SupportScreen extends StatelessWidget {
               label: 'Write an email',
               icon: Icons.mail_rounded,
               fullWidth: false,
-              onPressed: () =>
-                  openUrl(context, 'mailto:support@smartshelfkart.com'),
+              onPressed: () => openUrl(context, 'mailto:${reach.supportEmail}'),
             ),
+            if (reach.supportPhone.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => openUrl(
+                      context,
+                      '${WhatsAppShare.buildUri(phone: reach.supportPhone, message: '')}',
+                    ),
+                    icon: const Icon(Icons.chat_rounded, size: 20),
+                    label: const Text('WhatsApp'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        openUrl(context, 'tel:${reach.supportPhone}'),
+                    icon: const Icon(Icons.call_rounded, size: 20),
+                    label: Text('Call ${reach.supportPhone}'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -173,7 +205,7 @@ class SupportScreen extends StatelessWidget {
     (
       'How do I delete my account?',
       'Go to Settings, press your name at the top, then "Delete account". Or '
-          'write to support@smartshelfkart.com.',
+          'write to us.',
     ),
     (
       'Is my data safe?',

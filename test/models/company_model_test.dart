@@ -216,14 +216,15 @@ void main() {
       expect(PlanCatalog.all, PlanCatalog.seedDefaults);
     });
 
-    test('a tier deleted from the catalog still resolves to MAX', () {
+    test('a tier deleted from the catalog is the one built in, else MAX', () {
       // Companies keep their planId on their own document. If the console
       // deletes that tier, byId must not strand them or hand them whichever
-      // tier happens to sort first.
+      // tier happens to sort first. The rules and the server go by the same.
       PlanCatalog.hydrate(const [
         PlanDefinition(id: 'aardvark', label: 'Aardvark', description: ''),
       ]);
-      expect(PlanCatalog.byId('starter').id, PlanCatalog.maxId);
+      expect(PlanCatalog.byId('starter').label, 'Starter');
+      expect(PlanCatalog.byId('festival').id, PlanCatalog.maxId);
       expect(PlanCatalog.byId('aardvark').id, 'aardvark');
     });
 

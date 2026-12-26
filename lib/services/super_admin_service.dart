@@ -1,24 +1,25 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../config/constants.dart';
+import '../config/feature_map.dart';
+import '../models/announcement_model.dart';
 import '../models/company_model.dart';
 import '../models/company_plan_model.dart';
-import '../models/role_model.dart';
-import 'key_service.dart';
+import '../models/feedback_model.dart';
+import '../models/platform_config_model.dart';
+import '../utils/parse_helpers.dart';
+import 'company_settings_writer.dart';
+import 'platform_log.dart';
 
-/// One subcollection a workspace owns.
-///
-/// Deliberately plain Dart: this list is what a purge iterates, what the
-/// console counts, and what its collection browser renders, so it must not
-/// depend on the UI layer. Icons and colours are chosen at the presentation
-/// side from [name].
+export 'platform_log.dart' show NoAnswer, PlatformActor, PlatformLog;
+
+/// One kind of record a company has, by the collection it lies in.
 class CompanyCollection {
   const CompanyCollection(
     this.name,
     this.label, {
     this.orderBy = 'createdAt',
-    this.isModule = false,
     this.nested = const [],
+    this.isSecret = false,
   });
 
   /// The Firestore collection id under `companies/{id}`.
@@ -32,50 +33,45 @@ class CompanyCollection {
   /// the browser leaves it in document-id order.
   final String orderBy;
 
-  /// True for the collections behind a catalogued feature module, as opposed
-  /// to the core records every workspace has. Only these are counted on the
-  /// module tab — counting products there would just repeat the overview.
-  final bool isModule;
-
   /// Collections under each of its documents. Firestore keeps those when the
-  /// document is deleted, so a purge has to empty them first.
+  /// document is deleted.
   final List<String> nested;
+
+  /// What people of the shop sign in with. The console does not show it, and it
+  /// is in no file that leaves the app.
+  final bool isSecret;
 }
 
-/// Who performed a platform action, for the audit trail.
-class PlatformActor {
-  const PlatformActor({required this.uid, required this.email});
+/// The door somebody from the platform has open: into which company, and until
+/// when.
+class PlatformDoor {
+  const PlatformDoor({required this.companyId, required this.until});
 
-  final String uid;
-  final String email;
+  final String companyId;
+  final DateTime until;
+
+  static PlatformDoor? fromMap(Map<String, dynamic>? map) =>
+      switch (map?['until']) {
+        final Timestamp until => PlatformDoor(
+          companyId: safeString(map!['companyId']),
+          until: until.toDate(),
+        ),
+        _ => null,
+      };
+
+  bool leadsTo(String company) =>
+      companyId == company && until.isAfter(DateTime.now());
 }
 
-/// One page of raw Firestore documents, with the cursor to fetch the next.
-class PagedDocs {
-  const PagedDocs({
-    required this.items,
-    required this.lastDoc,
-    required this.hasMore,
-  });
-
-  final List<Map<String, dynamic>> items;
-  final DocumentSnapshot? lastDoc;
-  final bool hasMore;
-
-  static const PagedDocs empty = PagedDocs(
-    items: [],
-    lastDoc: null,
-    hasMore: false,
-  );
-}
-
-/// Cross-tenant operations for the super admin dashboard.
+/// What the console reads and writes itself, across all companies.
 ///
-/// Every method here reaches across the company boundary that the rest of the
-/// app is carefully fenced inside, so all of it is gated on the caller holding
-/// a `superAdmins/{uid}` doc — enforced in firestore.rules, not here. This
-/// class assumes nothing about the caller; if they are not a super admin the
-/// reads and writes simply fail.
+/// Everything here is for whoever has a `superAdmins/{uid}` record. The rules see
+/// to that and not this class: for anybody else the reads and writes simply fail.
+///
+/// What is changed here is a plan, a state, a switch or a message: one record,
+/// and its line in the platform's log in the same step ([PlatformLog]). What
+/// touches a sign-in account or many records is done by the server
+/// (`PlatformApi`).
 class SuperAdminService {
   SuperAdminService({FirebaseFirestore? firestore})
     : _injectedFirestore = firestore;
@@ -90,167 +86,137 @@ class SuperAdminService {
   CollectionReference<Map<String, dynamic>> get _companies =>
       _firestore.collection('companies');
 
-  /// Whether [uid] is a super admin.
-  ///
-  /// The rules let a user read only their own doc here, so this cannot be used
-  /// to probe for other people's privileges.
-  Future<bool> isSuperAdmin(String uid) async {
-    if (uid.isEmpty) return false;
+  /// What [uid] may do here: `full`, `look`, or null for somebody who does not
+  /// run the platform.
+  Future<String?> levelOf(String uid) async {
+    if (uid.isEmpty) return null;
     try {
-      final doc = await _firestore.collection('superAdmins').doc(uid).get();
-      return doc.exists;
+      return _levelIn(
+        await _firestore.collection('superAdmins').doc(uid).get(),
+      );
     } on FirebaseException {
       // A denied read means "not a super admin" as far as the UI is concerned.
-      return false;
+      return null;
     }
   }
 
-  /// Every company, newest first.
-  Stream<List<CompanyModel>> watchCompanies() {
-    return _companies
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snap) => snap.docs
-              .map((d) => CompanyModel.fromMap(d.data(), d.id))
-              .toList(),
-        );
-  }
+  static String? _levelIn(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      !doc.exists
+      ? null
+      : doc.data()?['level'] == 'look'
+      ? 'look'
+      : 'full';
 
-  Future<CompanyModel?> getCompany(String companyId) async {
-    final doc = await _companies.doc(companyId).get();
-    if (!doc.exists) return null;
-    return CompanyModel.fromMap(doc.data()!, doc.id);
-  }
-
-  /// How many users are bound to [companyId], or null if the count could not be
-  /// read.
+  /// The same for as long as the console is open: somebody else can change it.
   ///
-  /// Users live in a root collection keyed by companyId, not a subcollection,
-  /// so this is the one count the `companies/{id}/{document=**}` grant does not
-  /// cover — it needs the platform-admin branch on `/users` in the rules. This
-  /// used to swallow a denial and return 0, which is how a missing rule showed
-  /// up as a confident, wrong "0 users" on every workspace instead of an error.
+  /// What only this device remembers is passed over. Without internet that is
+  /// nothing, and nothing would be "not a super admin any more".
+  Stream<String?> watchLevel(String uid) => _firestore
+      .collection('superAdmins')
+      .doc(uid)
+      .snapshots()
+      .where((doc) => !doc.metadata.isFromCache)
+      .map(_levelIn);
+
+  /// Everybody who runs the platform. The server adds and removes them.
+  Stream<List<Map<String, dynamic>>> watchAdmins() => _firestore
+      .collection('superAdmins')
+      .snapshots()
+      .map(
+        (snap) => [
+          for (final d in snap.docs) {...d.data(), 'id': d.id},
+        ],
+      );
+
+  /// Every company, newest first.
+  ///
+  /// Put in order here and not by the database: that leaves out a company
+  /// without a `createdAt`, and nobody would ever see it.
+  Stream<List<CompanyModel>> watchCompanies() {
+    final first = DateTime.fromMillisecondsSinceEpoch(0);
+    return _companies.snapshots().map(
+      (snap) => [
+        for (final d in snap.docs) CompanyModel.fromMap(d.data(), d.id),
+      ]..sort((a, b) => (b.createdAt ?? first).compareTo(a.createdAt ?? first)),
+    );
+  }
+
+  /// How many people are in [companyId], or null if the count could not be
+  /// read. A confident zero here once hid a missing rule.
+  ///
+  /// Its list of members, or whoever has it open when that is more: the list is
+  /// missing somebody whose first step into the company broke off. Only the
+  /// second was counted before, and so nobody who had another company open.
   Future<int?> userCount(String companyId) async {
     try {
-      final snap = await _firestore
-          .collection('users')
-          .where('companyId', isEqualTo: companyId)
-          .count()
-          .get();
-      return snap.count ?? 0;
+      final counts = await Future.wait([
+        _companies.doc(companyId).collection('members').count().get(),
+        _firestore
+            .collection('users')
+            .where('companyId', isEqualTo: companyId)
+            .count()
+            .get(),
+      ]);
+      return counts
+          .map((snap) => snap.count ?? 0)
+          .reduce((a, b) => a > b ? a : b);
     } on FirebaseException {
       return null;
     }
   }
 
-  /// Counts for one company via aggregation queries, so this never downloads a
-  /// tenant's documents — the dashboard stays cheap however large they get.
-  Future<CompanyStats> companyStats(String companyId) async {
-    Future<int> countOf(String collection) async {
-      try {
-        final snap = await _companies
-            .doc(companyId)
-            .collection(collection)
-            .count()
-            .get();
-        return snap.count ?? 0;
-      } on FirebaseException {
-        return 0;
-      }
-    }
-
-    final usersFuture = userCount(companyId);
-    final results = await Future.wait([
-      countOf('products'),
-      countOf('invoices'),
-      countOf('salesOrders'),
-      countOf('purchaseOrders'),
-    ]);
-    final users = await usersFuture;
-
-    return CompanyStats(
-      users: users ?? 0,
-      usersUnknown: users == null,
-      products: results[0],
-      invoices: results[1],
-      salesOrders: results[2],
-      purchaseOrders: results[3],
-    );
-  }
-
-  /// Expanded counts for detail view
-  Future<CompanyStats> expandedCompanyStats(String companyId) async {
-    Future<int> countOf(String collection) async {
-      try {
-        final snap = await _companies
-            .doc(companyId)
-            .collection(collection)
-            .count()
-            .get();
-        return snap.count ?? 0;
-      } on FirebaseException {
-        return 0;
-      }
-    }
-
-    final usersFuture = userCount(companyId);
-    final results = await Future.wait([
-      countOf('products'),
-      countOf('invoices'),
-      countOf('salesOrders'),
-      countOf('purchaseOrders'),
-      countOf('transactions'),
-      countOf('customers'),
-      countOf('vendors'),
-      countOf('batches'),
-      countOf('returns'),
-      countOf('categories'),
-      countOf('roles'),
-    ]);
-    final users = await usersFuture;
-
-    return CompanyStats(
-      users: users ?? 0,
-      usersUnknown: users == null,
-      products: results[0],
-      invoices: results[1],
-      salesOrders: results[2],
-      purchaseOrders: results[3],
-      transactions: results[4],
-      customers: results[5],
-      vendors: results[6],
-      batches: results[7],
-      returns: results[8],
-      categories: results[9],
-      roles: results[10],
-    );
-  }
-
-  /// Document counts for every module collection, keyed by collection name.
+  /// Counts for one company, made by the database, so that nothing is
+  /// downloaded however much it has.
   ///
-  /// Aggregation queries, so this never downloads a tenant's documents however
-  /// many they hold. A collection the rules refuse, or one that has never been
-  /// written, reports zero — the point of the tab is which modules a workspace
-  /// actually uses, and both of those mean "not this one".
-  Future<Map<String, int>> moduleCounts(String companyId) async {
-    final names = moduleCollections.map((c) => c.name).toList();
-    final counts = await Future.wait(
-      names.map((name) async {
-        try {
-          final snap = await _companies
-              .doc(companyId)
-              .collection(name)
-              .count()
-              .get();
-          return snap.count ?? 0;
-        } on FirebaseException {
-          return 0;
-        }
-      }),
+  /// Throws when one of them cannot be counted. It used to be a 0 then, which
+  /// looked like a company with nothing in it.
+  Future<CompanyStats> companyStats(String companyId) async {
+    Future<int> countOf(String collection) async =>
+        (await _companies.doc(companyId).collection(collection).count().get())
+            .count ??
+        0;
+
+    final (users, products, invoices, salesOrders, purchaseOrders) = await (
+      userCount(companyId),
+      countOf('products'),
+      countOf('invoices'),
+      countOf('salesOrders'),
+      countOf('purchaseOrders'),
+    ).wait;
+    return CompanyStats(
+      users: users ?? 0,
+      usersUnknown: users == null,
+      products: products,
+      invoices: invoices,
+      salesOrders: salesOrders,
+      purchaseOrders: purchaseOrders,
     );
-    return {for (var i = 0; i < names.length; i++) names[i]: counts[i]};
   }
+
+  /// How many records a company has of each kind, by the name of the collection.
+  ///
+  /// Counted by the database, so nothing is downloaded however many there are.
+  /// Null could not be counted, and that is not a zero.
+  Future<Map<String, int?>> collectionCounts(String companyId) async {
+    final shown = shownCollections;
+    final counts = await Future.wait([
+      for (final collection in shown)
+        _companies
+            .doc(companyId)
+            .collection(collection.name)
+            .count()
+            .get()
+            .then<int?>((snap) => snap.count ?? 0)
+            .catchError((Object _) => null),
+    ]);
+    return {
+      for (final (i, collection) in shown.indexed) collection.name: counts[i],
+    };
+  }
+
+  /// The document of one company as it is stored, live. Null when it is gone.
+  Stream<Map<String, dynamic>?> watchCompanyDocument(String companyId) =>
+      _companies.doc(companyId).snapshots().map((snap) => snap.data());
 
   /// A live read of any company subcollection, for the console browser.
   ///
@@ -273,102 +239,20 @@ class SuperAdminService {
         .limit(limit)
         .snapshots()
         .map(
-          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+          (snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList(),
         );
   }
 
+  /// Everybody on the company's own list of members, also while they have
+  /// another company open.
   Stream<List<Map<String, dynamic>>> watchCompanyUsers(String companyId) {
-    return _firestore
-        .collection('users')
-        .where('companyId', isEqualTo: companyId)
+    return _companies
+        .doc(companyId)
+        .collection('members')
         .snapshots()
         .map(
-          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+          (snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList(),
         );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanyProducts(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('products')
-        .orderBy('updatedAt', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanyInvoices(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('invoices')
-        .orderBy('createdAt', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanySalesOrders(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('salesOrders')
-        .orderBy('createdAt', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanyPurchaseOrders(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('purchaseOrders')
-        .orderBy('createdAt', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanyTransactions(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('transactions')
-        .orderBy('date', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
-
-  Stream<List<Map<String, dynamic>>> watchCompanyAuditLogs(
-    String companyId, {
-    int? limit,
-  }) {
-    var query = _companies
-        .doc(companyId)
-        .collection('auditLogs')
-        .orderBy('timestamp', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
   }
 
   Stream<List<Map<String, dynamic>>> watchCompanyRoles(String companyId) {
@@ -377,229 +261,575 @@ class SuperAdminService {
         .collection('roles')
         .snapshots()
         .map(
-          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+          (snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList(),
         );
   }
 
-  Future<Map<String, dynamic>?> getCompanySettings(String companyId) async {
-    final doc = await _companies.doc(companyId).get();
-    if (!doc.exists) return null;
-    final data = doc.data()!;
-    if (data.containsKey('settings')) {
-      return data['settings'] as Map<String, dynamic>;
-    }
-    return null;
-  }
+  /// What a company itself says of [uid], or null when it does not know them.
+  /// The list of companies on somebody's own record is only what they say.
+  Stream<Map<String, dynamic>?> watchMembership(String companyId, String uid) =>
+      _companies
+          .doc(companyId)
+          .collection('members')
+          .doc(uid)
+          .snapshots()
+          .map((snap) => snap.data());
 
-  Stream<List<Map<String, dynamic>>> getAllUsersGlobal({int? limit}) {
-    var query = _firestore
-        .collection('users')
-        .orderBy('createdAt', descending: true);
-    if (limit != null) query = query.limit(limit);
-    return query.snapshots().map(
-      (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
-    );
-  }
+  /// The numbers the next papers of a company get (`BillNumbers`). Null while it
+  /// has made none.
+  Stream<Map<String, dynamic>?> watchBillCounters(String companyId) =>
+      _companies
+          .doc(companyId)
+          .collection('billingSequences')
+          .doc('default')
+          .snapshots()
+          .map((snap) => snap.data());
 
-  // ---------------------------------------------------------------------------
-  // Paged reads
-  //
-  // The watch* streams above are capped at a fixed limit with no way past it,
-  // which is fine for a preview but not for "read everything". These follow the
-  // cursor pattern already proven in DatabaseService.getProductsPage: fetch
-  // limit + 1, keep the last snapshot, derive hasMore from the overflow.
-  // ---------------------------------------------------------------------------
-
-  /// One page of a company subcollection, newest first by [orderBy].
-  Future<PagedDocs> companySubcollectionPage({
-    required String companyId,
-    required String collection,
-    required String orderBy,
-    int limit = kPaginationLimit,
-    DocumentSnapshot? startAfter,
-  }) async {
-    Query<Map<String, dynamic>> query = _companies
-        .doc(companyId)
-        .collection(collection)
-        .orderBy(orderBy, descending: true)
-        .limit(limit + 1);
-    if (startAfter != null) query = query.startAfterDocument(startAfter);
-    return _page(await query.get(), limit);
-  }
-
-  /// One page of the root users collection, newest first.
+  /// Everybody's record.
   ///
-  /// Cross-tenant, so it needs the platform-admin branch on `/users` in the
-  /// rules; without it this is denied outright rather than filtered.
-  Future<PagedDocs> globalUsersPage({
-    int limit = kPaginationLimit,
-    DocumentSnapshot? startAfter,
-  }) async {
-    Query<Map<String, dynamic>> query = _firestore
-        .collection('users')
-        .orderBy('createdAt', descending: true)
-        .limit(limit + 1);
-    if (startAfter != null) query = query.startAfterDocument(startAfter);
-    return _page(await query.get(), limit);
+  /// Not in any order: asked for by `createdAt`, a record without that field is
+  /// left out, and then its owner looks like somebody without a record. And each is
+  /// known by where it lies, whatever stands in it.
+  Stream<List<Map<String, dynamic>>> watchPeople() => _firestore
+      .collection('users')
+      .snapshots()
+      .map(
+        (snap) => [
+          for (final d in snap.docs) {...d.data(), 'id': d.id},
+        ],
+      );
+
+  /// Every document of a collection of a company, whatever is in it, with those
+  /// of the collections under it ([CompanyCollection.nested]). For a backup.
+  ///
+  /// By their id: ordered by a field, a document without that field is left out.
+  Future<List<Map<String, dynamic>>> wholeCollection(
+    String companyId,
+    CompanyCollection collection,
+  ) async {
+    const atOnce = 500;
+    final out = <Map<String, dynamic>>[];
+    final ref = _companies.doc(companyId).collection(collection.name);
+    DocumentSnapshot? last;
+    while (true) {
+      var query = ref.orderBy(FieldPath.documentId).limit(atOnce);
+      if (last != null) query = query.startAfterDocument(last);
+      final docs = (await query.get()).docs;
+      for (final doc in docs) {
+        out.add({
+          ...doc.data(),
+          'id': doc.id,
+          for (final under in collection.nested)
+            under: [
+              for (final part
+                  in (await doc.reference.collection(under).get()).docs)
+                {...part.data(), 'id': part.id},
+            ],
+        });
+      }
+      if (docs.length < atOnce) return out;
+      last = docs.last;
+    }
   }
 
-  static PagedDocs _page(QuerySnapshot<Map<String, dynamic>> snap, int limit) {
-    final hasMore = snap.docs.length > limit;
-    final docs = hasMore ? snap.docs.sublist(0, limit) : snap.docs;
-    return PagedDocs(
-      items: [
-        for (final d in docs) {'id': d.id, ...d.data()},
-      ],
-      lastDoc: docs.isEmpty ? null : docs.last,
-      hasMore: hasMore,
+  /// The document of a company itself, as it is stored.
+  Future<Map<String, dynamic>> companyDocument(String companyId) async =>
+      (await _companies.doc(companyId).get()).data() ?? const {};
+
+  /// An id for something new. Made before it is sent, so that sending it once more
+  /// does not make a second one.
+  String newId() => _companies.doc().id;
+
+  // ---------------------------------------------------------------------------
+  // The log
+  // ---------------------------------------------------------------------------
+
+  /// The newest lines of the log, live. [companyId] keeps those about one
+  /// company and the people in it, [targetId] those about one person.
+  Stream<List<Map<String, dynamic>>> watchPlatformAuditLogs({
+    int limit = 200,
+    String? companyId,
+    String? targetId,
+  }) {
+    Query<Map<String, dynamic>> query = _firestore.collection(
+      PlatformLog.collection,
     );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Platform audit log
-  // ---------------------------------------------------------------------------
-
-  CollectionReference<Map<String, dynamic>> get _platformAuditLogs =>
-      _firestore.collection('platformAuditLogs');
-
-  Stream<List<Map<String, dynamic>>> watchPlatformAuditLogs({int limit = 200}) {
-    return _platformAuditLogs
+    if (companyId != null) {
+      query = query.where('companyId', isEqualTo: companyId);
+    }
+    if (targetId != null) query = query.where('targetId', isEqualTo: targetId);
+    return query
         .orderBy('timestamp', descending: true)
         .limit(limit)
         .snapshots()
         .map(
-          (snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList(),
+          (snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList(),
         );
   }
 
-  /// Records what a platform admin did.
-  ///
-  /// Best-effort on purpose: a failure to write history must not roll back or
-  /// mask the action itself, which has already landed by the time this runs.
-  /// The collection is append-only in the rules, so an entry cannot later be
-  /// edited away.
-  Future<void> _logPlatformAction({
-    required PlatformActor? actor,
+  /// Writes one change and its line in the log as one step.
+  Future<void> _change(
+    PlatformActor actor,
+    void Function(WriteBatch batch) write, {
     required String action,
     required String targetType,
     required String targetId,
-    String? targetName,
+    String targetName = '',
+    String companyId = '',
     Map<String, dynamic>? before,
     Map<String, dynamic>? after,
+  }) => PlatformLog(actor, firestore: _firestore).write(
+    write,
+    action: action,
+    targetType: targetType,
+    targetId: targetId,
+    targetName: targetName,
+    companyId: companyId,
+    before: before,
+    after: after,
+  );
+
+  /// The same for the document of one company.
+  Future<void> _changeCompany(
+    PlatformActor actor,
+    CompanyModel company,
+    Map<Object, Object?> fields, {
+    required String action,
+    Map<String, dynamic>? before,
+    Map<String, dynamic>? after,
+  }) => _change(
+    actor,
+    (batch) => batch.update(_companies.doc(company.id), fields),
+    action: action,
+    targetType: 'company',
+    targetId: company.id,
+    targetName: company.displayName,
+    companyId: company.id,
+    before: before,
+    after: after,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Looking and working inside a company
+  // ---------------------------------------------------------------------------
+
+  /// How long a door stays open when nobody closes it. The rules allow no more.
+  static const Duration doorOpen = Duration(hours: 12);
+
+  DocumentReference<Map<String, dynamic>> _door(PlatformActor actor) =>
+      _firestore.collection('platformDoors').doc(actor.uid);
+
+  /// The door [uid] has open right now, or null.
+  Stream<PlatformDoor?> watchDoor(String uid) => _firestore
+      .collection('platformDoors')
+      .doc(uid)
+      .snapshots()
+      // Without internet this device knows of none, which is not the same.
+      .where((doc) => doc.exists || !doc.metadata.isFromCache)
+      .map((doc) => PlatformDoor.fromMap(doc.data()));
+
+  /// Goes into [company]. With [work] also the door is opened that lets one
+  /// change things there: a record that names this company and closes by itself.
+  /// Gives back that door.
+  Future<PlatformDoor?> enterCompany({
+    required PlatformActor actor,
+    required CompanyModel company,
+    bool work = false,
   }) async {
-    if (actor == null) return;
-    try {
-      await _platformAuditLogs.add({
-        'actorUid': actor.uid,
-        'actorEmail': actor.email,
-        'action': action,
-        'targetType': targetType,
-        'targetId': targetId,
-        'targetName': ?targetName,
-        'before': ?before,
-        'after': ?after,
-        'timestamp': Timestamp.now(),
-      });
-    } on FirebaseException {
-      // Swallowed deliberately — see the doc comment.
-    }
+    final door = !work
+        ? null
+        : PlatformDoor(
+            companyId: company.id,
+            // A little less than the rules allow: the clock here may be ahead.
+            until: DateTime.now().add(doorOpen - const Duration(minutes: 30)),
+          );
+    await _change(
+      actor,
+      (batch) {
+        if (door == null) return;
+        batch.set(_door(actor), {
+          'companyId': company.id,
+          'companyName': company.displayName,
+          'openedAt': FieldValue.serverTimestamp(),
+          'until': Timestamp.fromDate(door.until),
+        });
+      },
+      action: work ? 'work.enter' : 'inspect.enter',
+      targetType: 'company',
+      targetId: company.id,
+      targetName: company.displayName,
+      companyId: company.id,
+    );
+    return door;
   }
 
-  /// Records the start or end of a read-only workspace inspection.
-  Future<void> logInspection({
-    required PlatformActor? actor,
+  /// Leaves it again. [closeDoor] when the door that is open is the one of this
+  /// company: by now it can lead into another one.
+  Future<void> leaveCompany({
+    required PlatformActor actor,
     required String companyId,
     required String companyName,
-    required bool entering,
-  }) {
-    return _logPlatformAction(
-      actor: actor,
-      action: entering ? 'inspect.enter' : 'inspect.exit',
-      targetType: 'company',
-      targetId: companyId,
-      targetName: companyName,
+    bool worked = false,
+    bool closeDoor = false,
+  }) => _change(
+    actor,
+    (batch) {
+      if (closeDoor) batch.delete(_door(actor));
+    },
+    action: worked ? 'work.exit' : 'inspect.exit',
+    targetType: 'company',
+    targetId: companyId,
+    targetName: companyName,
+    companyId: companyId,
+  );
+
+  // ---------------------------------------------------------------------------
+  // One company
+  // ---------------------------------------------------------------------------
+
+  /// Moves a company onto another plan, or changes what its plan means for it.
+  /// [company] is as it was when somebody began to change it.
+  ///
+  /// Only what is another now is written, each by its path. A company doc also
+  /// carries settings owned by the shop, and the features of the same plan can be
+  /// opened on another page at this moment.
+  Future<void> setPlan({
+    required PlatformActor actor,
+    required CompanyModel company,
+    required CompanyPlan plan,
+  }) => _changePlan(
+    actor,
+    company,
+    // "Since" is when it came onto this plan, and not when a note was written.
+    plan.copyWith(
+      startedAt: plan.planId == company.plan.planId
+          ? company.plan.startedAt
+          : DateTime.now(),
+    ),
+    action: 'plan.set',
+  );
+
+  Future<void> _changePlan(
+    PlatformActor actor,
+    CompanyModel company,
+    CompanyPlan next, {
+    required String action,
+  }) async {
+    final was = {'plan': company.plan.toMap()}, now = {'plan': next.toMap()};
+    final changed = changesBetween(was, now);
+    if (changed.isEmpty) return;
+    await _changeCompany(
+      actor,
+      company,
+      {
+        for (final MapEntry(:key, :value) in changed.entries)
+          key: value ?? FieldValue.delete(),
+      },
+      action: action,
+      before: changesBetween(now, was),
+      after: changed,
     );
   }
 
-  /// Moves a company onto [planId].
-  ///
-  /// Targeted field updates throughout this class: a company doc also carries a
-  /// `settings` map owned by SettingsProvider and BillingSettingsProvider, and
-  /// a whole-document write would silently drop it.
-  Future<void> setPlan({
-    required String companyId,
-    required String planId,
-    PlanStatus status = PlanStatus.active,
-    DateTime? trialEndsAt,
-    Map<String, int> limitOverrides = const {},
-    String note = '',
-    PlatformActor? actor,
-    CompanyPlan? previous,
-    String? companyName,
-  }) async {
-    final plan = CompanyPlan(
-      planId: planId,
-      status: status,
-      startedAt: DateTime.now(),
-      trialEndsAt: trialEndsAt,
-      limitOverrides: limitOverrides,
-      note: note,
-    );
-    await _companies.doc(companyId).update({'plan': plan.toMap()});
-    await _logPlatformAction(
-      actor: actor,
-      action: 'plan.set',
-      targetType: 'company',
-      targetId: companyId,
-      targetName: companyName,
-      before: previous == null ? null : {'plan': previous.toMap()},
-      after: {'plan': plan.toMap()},
-    );
-  }
+  /// Opens or locks features for one company, whatever its plan says. Null in
+  /// [changes] goes back to what the plan says.
+  Future<void> setFeatures({
+    required PlatformActor actor,
+    required CompanyModel company,
+    required Map<String, bool?> changes,
+  }) => _changeCompany(
+    actor,
+    company,
+    {
+      for (final MapEntry(key: id, value: open) in changes.entries)
+        // A page that took over another one stands for both.
+        for (final part in FeatureMap.partsOf(id))
+          'plan.featureOverrides.$part': open ?? FieldValue.delete(),
+    },
+    action: 'company.features',
+    after: {
+      for (final MapEntry(:key, :value) in changes.entries)
+        key: switch (value) {
+          null => 'as the plan',
+          true => 'open',
+          false => 'locked',
+        },
+    },
+  );
 
   /// Suspends, reactivates, or soft-deletes a company.
   ///
   /// Suspension and soft deletion are both reversible and take effect at once:
   /// `companyActive()` in the rules stops writes as soon as this lands.
   Future<void> setStatus({
-    required String companyId,
+    required PlatformActor actor,
+    required CompanyModel company,
     required CompanyStatus status,
     String note = '',
-    PlatformActor? actor,
-    CompanyStatus? previous,
-    String? companyName,
-  }) async {
-    await _companies.doc(companyId).update({
+  }) => _changeCompany(
+    actor,
+    company,
+    {
       'status': CompanyModel.statusToString(status),
       'statusNote': note,
       'statusChangedAt': Timestamp.now(),
-    });
-    await _logPlatformAction(
-      actor: actor,
-      action: 'status.${CompanyModel.statusToString(status)}',
-      targetType: 'company',
-      targetId: companyId,
-      targetName: companyName,
-      before: previous == null
-          ? null
-          : {'status': CompanyModel.statusToString(previous)},
-      after: {
-        'status': CompanyModel.statusToString(status),
-        'statusNote': note,
+    },
+    action: 'status.${CompanyModel.statusToString(status)}',
+    before: {'status': CompanyModel.statusToString(company.status)},
+    after: {
+      'status': CompanyModel.statusToString(status),
+      if (note.isNotEmpty) 'statusNote': note,
+    },
+  );
+
+  /// Changes settings the company has made itself. [fields] go by their path
+  /// under `settings`: `barcodeEnabled`, `billing.businessName`. A [phone] that is
+  /// null stays, and an empty one goes away.
+  Future<void> saveSettings({
+    required PlatformActor actor,
+    required CompanyModel company,
+    required Map<String, Object?> fields,
+    Map<String, Object?> before = const {},
+    String? phone,
+  }) => _changeCompany(
+    actor,
+    company,
+    {
+      ...CompanySettingsWriter.paths(fields),
+      'phone': ?phone,
+      // An app that is open looks at this, and reads its settings again.
+      'settingsChangedAt': FieldValue.serverTimestamp(),
+    },
+    action: 'company.settings',
+    before: before.isEmpty ? null : {...before},
+    after: {...fields, 'phone': ?phone},
+  );
+
+  /// Writes down that somebody takes all records of [company] along as a file.
+  Future<void> noteDownload({
+    required PlatformActor actor,
+    required CompanyModel company,
+  }) => _change(
+    actor,
+    (_) {},
+    action: 'company.download',
+    targetType: 'company',
+    targetId: company.id,
+    targetName: company.displayName,
+    companyId: company.id,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Notes only the platform reads
+  // ---------------------------------------------------------------------------
+
+  DocumentReference<Map<String, dynamic>> _note(String id) =>
+      _firestore.collection('platformNotes').doc(id);
+
+  /// What was noted about a company or a person, by its id.
+  Stream<String> watchNote(String id) => _note(
+    id,
+  ).snapshots().map((snap) => snap.data()?['text'] as String? ?? '');
+
+  Future<void> saveNote({
+    required PlatformActor actor,
+    required String id,
+    required String about,
+    required String name,
+    required String text,
+  }) => _change(
+    actor,
+    (batch) => text.trim().isEmpty
+        ? batch.delete(_note(id))
+        : batch.set(_note(id), {
+            'text': text.trim(),
+            'updatedAt': FieldValue.serverTimestamp(),
+            'updatedBy': actor.uid,
+          }),
+    action: '$about.note',
+    targetType: about,
+    targetId: id,
+    targetName: name,
+    companyId: about == 'company' ? id : '',
+  );
+
+  // ---------------------------------------------------------------------------
+  // What shops write, and what the platform tells them
+  // ---------------------------------------------------------------------------
+
+  /// What shops wrote, from every company, the newest first.
+  Stream<List<ShopFeedback>> watchFeedback({int limit = 300}) => _firestore
+      .collectionGroup('feedback')
+      .orderBy('createdAt', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((snap) => [for (final d in snap.docs) ShopFeedback.fromDoc(d)]);
+
+  /// Answers somebody, or only says that it is done ([reply] empty). They read
+  /// the answer on their Help page.
+  Future<void> answerFeedback({
+    required PlatformActor actor,
+    required ShopFeedback feedback,
+    required bool done,
+    String? reply,
+  }) => _change(
+    actor,
+    (batch) => batch.update(
+      _companies
+          .doc(feedback.companyId)
+          .collection('feedback')
+          .doc(feedback.id),
+      {
+        'state': done ? 'done' : 'open',
+        if (reply != null) ...{
+          'reply': reply.trim(),
+          'repliedAt': FieldValue.serverTimestamp(),
+          'repliedBy': actor.uid,
+          'repliedByName': actor.name,
+        },
       },
+    ),
+    action: reply != null
+        ? 'feedback.reply'
+        : done
+        ? 'feedback.done'
+        : 'feedback.open',
+    targetType: 'feedback',
+    targetId: feedback.id,
+    targetName: feedback.userName,
+    companyId: feedback.companyId,
+    after: reply == null ? null : {'reply': reply.trim()},
+  );
+
+  CollectionReference<Map<String, dynamic>> get _announcements =>
+      _firestore.collection('announcements');
+
+  Stream<List<Announcement>> watchAnnouncements() => _announcements
+      .orderBy('createdAt', descending: true)
+      .limit(200)
+      .snapshots()
+      .map(
+        (snap) => [
+          for (final d in snap.docs) Announcement.fromMap(d.data(), d.id),
+        ],
+      );
+
+  /// Saves a message. The shops can read who made it, so that is only an id.
+  Future<void> saveAnnouncement({
+    required PlatformActor actor,
+    required Announcement message,
+    bool isNew = false,
+  }) => _change(
+    actor,
+    (batch) => batch.set(_announcements.doc(message.id), {
+      ...message.toMap(),
+      if (isNew) 'createdBy': actor.uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }),
+    action: isNew
+        ? 'announce.new'
+        : message.live
+        ? 'announce.edit'
+        : 'announce.end',
+    targetType: 'message',
+    targetId: message.id,
+    targetName: message.title,
+    companyId: message.everyone ? '' : message.companyId,
+  );
+
+  Future<void> deleteAnnouncement({
+    required PlatformActor actor,
+    required Announcement message,
+  }) => _change(
+    actor,
+    (batch) => batch.delete(_announcements.doc(message.id)),
+    action: 'announce.delete',
+    targetType: 'message',
+    targetId: message.id,
+    targetName: message.title,
+  );
+
+  // ---------------------------------------------------------------------------
+  // The platform itself
+  // ---------------------------------------------------------------------------
+
+  Future<void> saveConfig({
+    required PlatformActor actor,
+    required PlatformConfig before,
+    required PlatformConfig after,
+  }) => _saveChanges(
+    actor,
+    _firestore.collection('publicConfig').doc(PlatformConfig.docId),
+    before.toMap(),
+    after.toMap(),
+    action: 'platform.settings',
+  );
+
+  DocumentReference<Map<String, dynamic>> get _aiLimits =>
+      _firestore.collection('platformConfig').doc(AiLimits.docId);
+
+  Stream<AiLimits> watchAiLimits() =>
+      _aiLimits.snapshots().map((snap) => AiLimits.fromMap(snap.data()));
+
+  Future<void> saveAiLimits({
+    required PlatformActor actor,
+    required AiLimits before,
+    required AiLimits after,
+  }) => _saveChanges(
+    actor,
+    _aiLimits,
+    before.toMap(),
+    after.toMap(),
+    action: 'platform.ai',
+  );
+
+  /// Writes what is another in [now] than in [was], and nothing else.
+  Future<void> _saveChanges(
+    PlatformActor actor,
+    DocumentReference<Map<String, dynamic>> doc,
+    Map<String, dynamic> was,
+    Map<String, dynamic> now, {
+    required String action,
+  }) async {
+    final changed = changesBetween(was, now);
+    if (changed.isEmpty) return;
+    await _change(
+      actor,
+      (batch) => batch.set(doc, {
+        ..._nested(changed),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': actor.uid,
+      }, SetOptions(merge: true)),
+      action: action,
+      targetType: 'platform',
+      targetId: doc.id,
+      before: changesBetween(now, was),
+      after: changed,
     );
+  }
+
+  /// `support.phone` as a map in a map. So a record can be written to that may
+  /// not be there yet, and the rest of it stays.
+  static Map<String, dynamic> _nested(Map<String, dynamic> paths) {
+    final out = <String, dynamic>{};
+    for (final MapEntry(:key, :value) in paths.entries) {
+      final steps = key.split('.');
+      var at = out;
+      for (final step in steps.take(steps.length - 1)) {
+        at = at.putIfAbsent(step, () => <String, dynamic>{});
+      }
+      at[steps.last] = value;
+    }
+    return out;
   }
 
   /// Every subcollection a company owns, in one place.
   ///
-  /// One list, three jobs: the purge iterates it, the console counts from it,
-  /// and the workspace browser renders it. That is the point — the previous
-  /// version of this list was purge-only and drifted, so the seven collections
-  /// added by the first wave of modules were left behind by a purge that
-  /// claimed to be complete. A workspace deleted on request would have kept its
-  /// price lists and landed costs in Firestore for ever.
+  /// One list, three jobs: the console counts from it, the browser of a
+  /// company's records renders it, and a backup reads it — all of them only the
+  /// [shownCollections]. Erasing a company does not go by it: the server asks the
+  /// database what there is.
   static const List<CompanyCollection> companyCollections = [
-    // --- Core records ---
     CompanyCollection('products', 'Products', orderBy: 'updatedAt'),
     CompanyCollection('categories', 'Categories'),
     CompanyCollection('transactions', 'Stock ledger', orderBy: 'date'),
@@ -629,224 +859,50 @@ class SuperAdminService {
     CompanyCollection('invites', 'Invites'),
     CompanyCollection('feedback', 'Feedback'),
     CompanyCollection('members', 'Members', orderBy: ''),
-    CompanyCollection('keys', 'Keys of helpers', orderBy: 'givenAt'),
+    CompanyCollection(
+      'keys',
+      'Keys of helpers',
+      orderBy: 'givenAt',
+      isSecret: true,
+    ),
     CompanyCollection(
       'removedMembers',
       'Removed members',
       orderBy: 'removedAt',
     ),
-
-    // --- Modules, first wave ---
-    CompanyCollection('boms', 'Bills of materials', isModule: true),
-    CompanyCollection('serials', 'Serial numbers', isModule: true),
-    CompanyCollection('transferOrders', 'Transfer orders', isModule: true),
-    CompanyCollection('requisitions', 'Stock requests', isModule: true),
-    CompanyCollection('recurringInvoices', 'Billing schedules', isModule: true),
-    CompanyCollection('priceLists', 'Price lists', isModule: true),
-    CompanyCollection('landedCosts', 'Landed costs', isModule: true),
-
-    // --- Modules, second wave ---
-    CompanyCollection('quotations', 'Quotations', isModule: true),
-    CompanyCollection('shipments', 'Shipments', isModule: true),
-    CompanyCollection(
-      'expenses',
-      'Expenses',
-      orderBy: 'expenseDate',
-      isModule: true,
-    ),
+    CompanyCollection('boms', 'Bills of materials'),
+    CompanyCollection('serials', 'Serial numbers'),
+    CompanyCollection('transferOrders', 'Transfer orders'),
+    CompanyCollection('requisitions', 'Stock requests'),
+    CompanyCollection('recurringInvoices', 'Billing schedules'),
+    CompanyCollection('priceLists', 'Price lists'),
+    CompanyCollection('landedCosts', 'Landed costs'),
+    CompanyCollection('quotations', 'Quotations'),
+    CompanyCollection('shipments', 'Shipments'),
+    CompanyCollection('expenses', 'Expenses', orderBy: 'expenseDate'),
     CompanyCollection(
       'registerSessions',
       'Register shifts',
       orderBy: 'openedAt',
-      isModule: true,
     ),
-    CompanyCollection('commissionPlans', 'Commission plans', isModule: true),
-    CompanyCollection(
-      'budgets',
-      'Budgets',
-      orderBy: 'periodStart',
-      isModule: true,
-    ),
-    CompanyCollection(
-      'serviceJobs',
-      'Service jobs',
-      orderBy: 'receivedAt',
-      isModule: true,
-    ),
-    CompanyCollection('jobWorkOrders', 'Job work', isModule: true),
+    CompanyCollection('commissionPlans', 'Commission plans'),
+    CompanyCollection('budgets', 'Budgets', orderBy: 'periodStart'),
+    CompanyCollection('serviceJobs', 'Service jobs', orderBy: 'receivedAt'),
+    CompanyCollection('jobWorkOrders', 'Job work'),
   ];
 
-  /// The module-backed collections, for the console's module tab.
-  static List<CompanyCollection> get moduleCollections =>
-      companyCollections.where((c) => c.isModule).toList(growable: false);
+  /// Without the ones that are nobody's business here.
+  static List<CompanyCollection> get shownCollections => [
+    for (final one in companyCollections)
+      if (!one.isSecret) one,
+  ];
 
   static CompanyCollection? collectionNamed(String name) {
     final idx = companyCollections.indexWhere((c) => c.name == name);
     return idx == -1 ? null : companyCollections[idx];
   }
 
-  /// Names only, which is all a purge needs.
+  /// Names only.
   static List<String> get companySubcollections =>
       companyCollections.map((c) => c.name).toList(growable: false);
-
-  /// Permanently deletes a company and everything under it.
-  ///
-  /// Irreversible, and this project has no backups — callers must confirm hard.
-  /// Deliberately reachable only for a company that is already soft-deleted.
-  ///
-  /// This is client-driven and therefore interruptible: it deletes in batches
-  /// and reports progress, but a dropped connection leaves the company
-  /// partially purged (safe to re-run — it is idempotent). For a large tenant
-  /// `firebase firestore:delete --recursive` is the more robust tool.
-  Future<void> purgeCompany({
-    required String companyId,
-    void Function(String collection, int deleted)? onProgress,
-    PlatformActor? actor,
-    String? companyName,
-  }) async {
-    // Logged before the deletes, not after: a purge that dies halfway still
-    // destroyed data, and an entry that only appears on success would leave the
-    // most damaging possible outcome unrecorded.
-    await _logPlatformAction(
-      actor: actor,
-      action: 'company.purge',
-      targetType: 'company',
-      targetId: companyId,
-      targetName: companyName,
-    );
-    // Everything outside the company document has to go first, while the
-    // company doc still exists: the join-code rules resolve through it, and
-    // reading the permanent code afterwards would be impossible.
-    await _releaseJoinCodes(companyId);
-    await KeyService.dropTags(companyId, firestore: _firestore);
-    await _detachMembers(companyId, onProgress: onProgress);
-
-    for (final kind in companyCollections) {
-      final collection = _companies.doc(companyId).collection(kind.name);
-      var deleted = 0;
-      while (true) {
-        final snap = await collection.limit(kFirestoreBatchLimit).get();
-        if (snap.docs.isEmpty) break;
-        for (final below in kind.nested) {
-          for (final doc in snap.docs) {
-            await _drain(doc.reference.collection(below));
-          }
-        }
-        final batch = _firestore.batch();
-        for (final doc in snap.docs) {
-          batch.delete(doc.reference);
-        }
-        await batch.commit();
-        deleted += snap.docs.length;
-        onProgress?.call(kind.name, deleted);
-        // A short page means the collection is drained.
-        if (snap.docs.length < kFirestoreBatchLimit) break;
-      }
-    }
-    await _companies.doc(companyId).delete();
-  }
-
-  Future<void> _drain(CollectionReference<Map<String, dynamic>> all) async {
-    while (true) {
-      final snap = await all.limit(kFirestoreBatchLimit).get();
-      if (snap.docs.isEmpty) return;
-      final batch = _firestore.batch();
-      for (final doc in snap.docs) {
-        batch.delete(doc.reference);
-      }
-      await batch.commit();
-      if (snap.docs.length < kFirestoreBatchLimit) return;
-    }
-  }
-
-  /// Removes every join code that still resolves to [companyId].
-  ///
-  /// joinCodeIndex is a root collection, so a purge of the company's own
-  /// subtree never touched it. A leftover entry kept handing out a dead company
-  /// id to any signed-in caller who guessed the 6-character code.
-  ///
-  /// Both code kinds live there: the workspace's permanent code (named on the
-  /// company doc) and each outstanding invite (whose document id *is* the
-  /// code). The index cannot be queried by companyId — `allow list: if false` —
-  /// so both are resolved by id instead.
-  Future<void> _releaseJoinCodes(String companyId) async {
-    final codes = <String>{};
-    try {
-      final company = await _companies.doc(companyId).get();
-      final permanent = company.data()?['permanentJoinCode'];
-      if (permanent is String && permanent.trim().isNotEmpty) {
-        codes.add(permanent.trim().toUpperCase());
-      }
-    } catch (_) {}
-    try {
-      final invites = await _companies
-          .doc(companyId)
-          .collection('invites')
-          .get();
-      for (final doc in invites.docs) {
-        codes.add(doc.id);
-      }
-    } catch (_) {}
-
-    for (final code in codes) {
-      try {
-        await _firestore.collection('joinCodeIndex').doc(code).delete();
-      } catch (_) {
-        // A code already released, or one belonging to another workspace.
-      }
-    }
-  }
-
-  /// Detaches everyone whose user doc still points at [companyId].
-  ///
-  /// User docs live in the root `users` collection, so purging the company's
-  /// subtree left them naming a workspace that no longer exists. Those people
-  /// then signed in to a session bound to nothing: SettingsProvider found no
-  /// company doc, isWorkspaceUsable defaulted to true, and they got an empty,
-  /// permission-less app with no explanation. Clearing companyId instead drops
-  /// them into the ordinary workspace-less state, where the app offers joining
-  /// or creating one.
-  Future<void> _detachMembers(
-    String companyId, {
-    void Function(String collection, int deleted)? onProgress,
-  }) async {
-    var detached = 0;
-    while (true) {
-      final snap = await _firestore
-          .collection('users')
-          .where('companyId', isEqualTo: companyId)
-          .limit(kFirestoreBatchLimit)
-          .get();
-      if (snap.docs.isEmpty) break;
-      final batch = _firestore.batch();
-      for (final doc in snap.docs) {
-        batch.update(doc.reference, {
-          'companyId': '',
-          'companyName': '',
-          'role': 'staff',
-          'roleId': RoleModel.staffRoleId,
-          'companyMemberships': _membershipsWithout(doc.data(), companyId),
-        });
-      }
-      await batch.commit();
-      detached += snap.docs.length;
-      onProgress?.call('users detached', detached);
-      // Updated docs drop out of the filter, so the next page starts fresh.
-      if (snap.docs.length < kFirestoreBatchLimit) break;
-    }
-  }
-
-  /// [data]'s companyMemberships with any entry for [companyId] removed.
-  static List<Map<String, dynamic>> _membershipsWithout(
-    Map<String, dynamic> data,
-    String companyId,
-  ) {
-    final raw = data['companyMemberships'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .where((m) => (m['companyId']?.toString() ?? '') != companyId)
-        .toList();
-  }
 }

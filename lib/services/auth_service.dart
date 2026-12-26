@@ -1,13 +1,15 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../config/feature_map.dart';
-import '../models/company_plan_model.dart';
 import '../models/user_model.dart';
 import '../models/workspace_member_model.dart';
 import 'key_service.dart';
 import 'member_removal_service.dart';
 import 'membership_access.dart';
 import 'people_service.dart';
+import 'platform_api.dart';
+import 'platform_news_service.dart';
 import 'promo_service.dart';
 import 'rag_api_service.dart';
 import 'shop_code_service.dart';
@@ -25,6 +27,11 @@ class AuthService {
   );
 
   User? get currentUser => _auth.currentUser;
+
+  /// Who somebody is says the name of their record. The `uid` in it is a copy,
+  /// and one without it was nobody to the rest of the app.
+  static UserModel _personFrom(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      UserModel.fromMap({...doc.data()!, 'uid': doc.id});
 
   /// Records the user in `companies/{companyId}/members/{uid}` — the
   /// server-verifiable record of who belongs to a workspace.
@@ -209,18 +216,29 @@ class AuthService {
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// The plan map a brand-new workspace is created with.
+  /// The plan map a brand-new workspace is created with: what the platform
+  /// gives new companies today, which is MAX until it says something else. The
+  /// security rules let nobody write another one.
   ///
-  /// This changes nothing about what a signup *gets*: a company doc with no
-  /// `plan` field already falls back to [PlanCatalog.defaultId], which is MAX,
-  /// and the security rules permit a self-signup to write `planId == 'max'` and
-  /// nothing else. Writing it explicitly makes the grant visible in the console
-  /// and attributes it to the founding-member offer while that is running.
+  /// Throws, in words for whoever is there, when nobody can sign up right now.
+  /// That has to be known before an account is made: without a company it was of
+  /// no use, and its email was taken.
   ///
-  /// The cap is advisory — nothing counts signups atomically — so passing it
-  /// only changes the note, never the tier. Best-effort throughout: a promo
-  /// read must never be able to fail a registration.
+  /// The note names the founding-member offer while that is running. Its cap is
+  /// advisory — nothing counts signups atomically — so passing it only changes
+  /// the note, never the tier. Best-effort: a promo read must never be able to
+  /// fail a registration.
   Future<Map<String, dynamic>> _signupPlan() async {
+    final platform = await PlatformNewsService(
+      firestore: _firestore,
+    ).fetchConfig();
+    if (!platform.signupsOpen) {
+      throw Exception(
+        platform.signupsNote.isEmpty
+            ? 'New shops cannot be opened right now. Please try again later.'
+            : platform.signupsNote,
+      );
+    }
     var note = '';
     try {
       final promo = await PromoService().fetch();
@@ -230,11 +248,7 @@ class AuthService {
     } catch (_) {
       // No promo, or unreadable: fall through to a plain MAX grant.
     }
-    return CompanyPlan(
-      planId: PlanCatalog.maxId,
-      startedAt: DateTime.now(),
-      note: note,
-    ).toMap();
+    return platform.startingPlan(note: note).toMap();
   }
 
   /// The settings a workspace starts with. Everything else falls back to its
@@ -243,7 +257,7 @@ class AuthService {
   /// Specialised modules start hidden so a new owner is not met with every
   /// feature at once (see [FeatureMap.hiddenForNewWorkspaces]); each can be
   /// switched on from Workspace features.
-  static Map<String, dynamic> _newWorkspaceSettings() => {
+  static Map<String, dynamic> newWorkspaceSettings() => {
     'hiddenFeatures': FeatureMap.hiddenForNewWorkspaces.toList()..sort(),
     // Shops from before keep what they have.
     'billing': {
@@ -271,6 +285,7 @@ class AuthService {
       final resolvedName = signupDisplayName(email: email, name: name);
       final resolvedCompany = signupCompanyName(companyName);
       final resolvedPhone = phone.trim();
+      final plan = await _signupPlan();
 
       final UserCredential result = await _auth.createUserWithEmailAndPassword(
         email: email,
@@ -283,8 +298,8 @@ class AuthService {
           'phone': resolvedPhone,
           'adminUid': result.user!.uid,
           'createdAt': Timestamp.now(),
-          'plan': await _signupPlan(),
-          'settings': _newWorkspaceSettings(),
+          'plan': plan,
+          'settings': newWorkspaceSettings(),
         });
 
         // Best effort. The code only matters for inviting people, and the
@@ -335,6 +350,9 @@ class AuthService {
               .set(userModel.toMap());
         } catch (e) {
           try {
+            // The rules let a company go only once its owner's role is there:
+            // that stays behind, and the id is not given out again.
+            await _seedDefaultRoles(companyDoc.id);
             await _firestore
                 .collection('companies')
                 .doc(companyDoc.id)
@@ -474,7 +492,7 @@ class AuthService {
             .collection('users')
             .doc(uid)
             .get(const GetOptions(source: Source.cache));
-        if (kept.exists) return UserModel.fromMap(kept.data()!);
+        if (kept.exists) return _personFrom(kept);
       } catch (_) {
         // Not on this device.
       }
@@ -482,7 +500,7 @@ class AuthService {
     try {
       final doc = await _firestore.collection('users').doc(uid).get();
       if (doc.exists) {
-        return UserModel.fromMap(doc.data()!);
+        return _personFrom(doc);
       }
       return null;
     } catch (e) {
@@ -508,11 +526,7 @@ class AuthService {
         .where('companyId', isEqualTo: companyId)
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => UserModel.fromMap(doc.data()))
-              .toList(),
-        );
+        .map((snapshot) => snapshot.docs.map(_personFrom).toList());
   }
 
   Future<void> resetPassword(String email) async {
@@ -596,6 +610,8 @@ class AuthService {
       password: PersonKey.secretOf(user.email!, password),
     );
     await user.reauthenticateWithCredential(credential);
+    // The server wants to see that the password was given just now.
+    await user.getIdToken(true);
 
     final userData = await getUserData(user.uid);
     if (userData == null) {
@@ -721,8 +737,17 @@ class AuthService {
     'imports': ['parts'],
   };
 
-  /// Deletes a workspace [uid] owns and nobody else uses.
-  ///
+  /// Deletes a workspace [uid] owns and nobody else uses: all of it, on the
+  /// server. Without the server the app does what it can.
+  Future<void> _deleteCompanyData(String companyId, String uid) async {
+    try {
+      await PlatformApi().leave(companyId);
+    } on PlatformException catch (e) {
+      debugPrint('The shop is deleted from here: ${e.code}');
+      await _deleteWhatRulesAllow(companyId, uid);
+    }
+  }
+
   /// Each collection is cleared as far as the rules allow and the rest is
   /// left behind, unreachable once the company doc is gone. This used to stop
   /// at the first refusal (audit logs, price history and the built-in roles
@@ -730,7 +755,7 @@ class AuthService {
   /// transactions were already gone: the inventory was wiped and the account
   /// survived, with a raw error. The member doc goes last, because the
   /// deletes before it depend on it.
-  Future<void> _deleteCompanyData(String companyId, String uid) async {
+  Future<void> _deleteWhatRulesAllow(String companyId, String uid) async {
     // The rules admit deletes in the workspace the account is active in. If
     // it cannot switch there, the workspace is left as it is rather than the
     // whole deletion stopping halfway.
@@ -784,6 +809,8 @@ class AuthService {
     }
 
     try {
+      // Only with its owner's role in it, see [register].
+      await ensureRolesSeeded(companyId);
       await companyRef.delete();
     } catch (_) {}
     try {
@@ -852,11 +879,13 @@ class AuthService {
     required String uid,
     required String companyName,
   }) async {
+    final plan = await _signupPlan();
     final companyDoc = await _firestore.collection('companies').add({
       'companyName': companyName,
       'adminUid': uid,
       'createdAt': Timestamp.now(),
-      'settings': _newWorkspaceSettings(),
+      'plan': plan,
+      'settings': newWorkspaceSettings(),
     });
 
     await _seedDefaultRoles(companyDoc.id);
@@ -1127,6 +1156,39 @@ class AuthService {
       // somebody who writes their own record.
       permissions: const {},
     ).toMap();
+  }
+
+  /// A new record for whoever is signed in and has none: the database was
+  /// emptied, or an older app deleted it. They are then in no shop, and open or
+  /// join one. They used to be turned away here for good, for the email could
+  /// not sign up again either.
+  ///
+  /// Null for a key, which belongs to one shop and opens nothing without it, and
+  /// for an account that is gone or was stopped: a pass that was given out before
+  /// is good for a while longer, so it is renewed first.
+  Future<UserModel?> startOver() async {
+    final user = _auth.currentUser;
+    if (user == null || PersonKey.isKey(user.email ?? '')) return null;
+    await user.getIdToken(true);
+    final record = _newRecordOf(user);
+    await _firestore.collection('users').doc(user.uid).set(record);
+    return UserModel.fromMap(record);
+  }
+
+  /// When this session began, by the sign-in service's own clock.
+  DateTime? get signedInAt => _auth.currentUser?.metadata.lastSignInTime;
+
+  /// Asks for a mail that proves whose mailbox this is.
+  Future<void> sendProofMail() async =>
+      _auth.currentUser?.sendEmailVerification();
+
+  /// Whether the mailbox is proved by now. Asks anew, for the link was pressed
+  /// somewhere else.
+  Future<bool> hasProvedMailbox() async {
+    await _auth.currentUser?.reload();
+    final proved = _auth.currentUser?.emailVerified ?? false;
+    if (proved) await _auth.currentUser?.getIdToken(true);
+    return proved;
   }
 
   Future<CompanyMembership> joinCompany({
