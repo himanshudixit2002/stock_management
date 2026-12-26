@@ -685,7 +685,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
   }) {
     const gap = SizedBox(height: 14);
     final product = _selectedProduct;
-    const label = 'Where from *';
+    const label = 'Where from';
     return Form(
       key: _formKey,
       autovalidateMode: _submitted
@@ -992,7 +992,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: _goesBack
-              ? 'Which supplier? *'
+              ? 'Which supplier?'
               : 'Which supplier? (optional)',
           prefixIcon: chosen
               ? Padding(

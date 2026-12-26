@@ -125,21 +125,28 @@ class _Buttons extends StatelessWidget {
 
   final List<(String label, String route)> ways;
 
+  /// The room beside the words of a button.
+  static const double _side = 10;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 4),
-    child: Wrap(
-      spacing: 4,
-      children: [
-        for (final (label, route) in ways)
-          TextButton(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+    // Its first word begins where the words over it begin.
+    child: Transform.translate(
+      offset: const Offset(-_side, 0),
+      child: Wrap(
+        spacing: 4,
+        children: [
+          for (final (label, route) in ways)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: _side),
+              ),
+              onPressed: () => Navigator.pushNamed(context, route),
+              child: Text(label),
             ),
-            onPressed: () => Navigator.pushNamed(context, route),
-            child: Text(label),
-          ),
-      ],
+        ],
+      ),
     ),
   );
 }

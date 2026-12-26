@@ -72,6 +72,19 @@ void main() {
     expect(others, isEmpty, reason: 'take one of Letters');
   });
 
+  test('nothing has a star: what may stay empty says so', () {
+    final stars = <String>[];
+    for (final (path, code) in _pages()) {
+      // There a star stands for a name.
+      if (path.endsWith('platform_log_words.dart')) continue;
+      for (final (i, line) in code.split('\n').indexed) {
+        if (RegExp(r"[A-Za-z?)] \*'").hasMatch(line))
+          stars.add('$path:${i + 1}');
+      }
+    }
+    expect(stars, isEmpty, reason: 'write "(optional)" on the others');
+  });
+
   test('reading text has two weights', () {
     final others = <String>[];
     for (final (path, code) in _pages()) {

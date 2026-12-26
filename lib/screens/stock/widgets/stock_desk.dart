@@ -561,7 +561,7 @@ class StockHowMany extends StatefulWidget {
     required this.focusNode,
     required this.onDone,
     this.product,
-    this.label = 'How many *',
+    this.label = 'How many',
     this.validator,
   });
 
