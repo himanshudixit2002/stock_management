@@ -257,6 +257,9 @@ void main() {
     testWidgets('a quiet morning shows yesterday and a way to begin', (
       tester,
     ) async {
+      final now = DateTime.now();
+      addTearDown(() => ShopClock.pretend(null));
+      ShopClock.pretend(() => DateTime(now.year, now.month, now.day, 9, 30));
       final opened = await _show(
         tester,
         const TodayCard(),

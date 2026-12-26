@@ -64,7 +64,8 @@ void main() {
       'partyName': 'Sharma ji',
       'old': 900,
       'oldLeft': 900,
-      'promisedOn': Timestamp.fromDate(ago(0)),
+      // A named day is its midnight, as the app saves it.
+      'promisedOn': Timestamp.fromDate(ago(0, 0)),
     });
     await s.of('khata').doc('gopal').set({
       'partyName': 'Gopal',
