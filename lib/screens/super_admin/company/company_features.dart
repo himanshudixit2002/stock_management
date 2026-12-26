@@ -6,41 +6,46 @@ import '../../../config/theme.dart';
 import '../../../models/company_model.dart';
 import '../../../models/company_plan_model.dart';
 import '../../../providers/plan_catalog_provider.dart';
+import '../../../providers/platform_news_provider.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/date_formats.dart';
-import '../../../utils/parse_helpers.dart';
+import '../../../utils/responsive.dart';
 import '../../../widgets/admin_search_bar.dart';
 import '../../../widgets/app_list_row.dart';
-import '../../../widgets/records.dart';
 import '../console_data.dart';
 import '../console_scope.dart';
 import '../console_widgets.dart';
+import '../feature_switches.dart';
 import 'company_data.dart';
 import 'company_forms.dart';
 
-/// What a company may use: its plan, how much of it is used, and every feature
-/// one by one.
-class CompanyPlanTab extends StatefulWidget {
-  const CompanyPlanTab({super.key, required this.company, required this.data});
+/// What a company can use: its limits, how much of them is used, and every feature one
+/// by one. Its plan stands here as well, once the plans count.
+class CompanyFeaturesTab extends StatefulWidget {
+  const CompanyFeaturesTab({
+    super.key,
+    required this.company,
+    required this.data,
+  });
 
   final CompanyModel company;
   final CompanyData data;
 
   @override
-  State<CompanyPlanTab> createState() => _CompanyPlanTabState();
+  State<CompanyFeaturesTab> createState() => _CompanyFeaturesTabState();
 }
 
 enum _Which {
   all('All'),
-  locked('Locked now'),
-  own('Set for this company');
+  off('Off now'),
+  own('Set for this shop');
 
   const _Which(this.label);
 
   final String label;
 }
 
-class _CompanyPlanTabState extends State<CompanyPlanTab> {
+class _CompanyFeaturesTabState extends State<CompanyFeaturesTab> {
   late final ConsoleData _console = context.console;
   String _query = '';
   _Which _which = _Which.all;
@@ -57,17 +62,13 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
     });
   }
 
-  /// What the plan alone says about a feature.
-  bool _inPlan(String id) => FeatureMap.partsOf(
-    id,
-  ).any((part) => !_plan.definition.lockedFeatures.contains(part));
-
   bool _open(String id) => FeatureMap.isInPlan(id, _plan);
 
   @override
   Widget build(BuildContext context) {
     // A plan that is changed under "Plans" is another one here at once.
     context.watch<PlanCatalogProvider>();
+    final config = context.watch<PlatformNewsProvider>().config;
     final admin = context.watch<SuperAdminProvider>();
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -78,10 +79,51 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
       builder: (context, _) => ConsolePageList(
         children: [
           ConsolePair(
-            first: _planCard(context, admin),
+            first: config.freeForAll
+                ? _limitsCard(context, admin)
+                : _planCard(context, admin),
             second: _usedCard(context, admin),
           ),
-          ..._features(context, admin.mayChange),
+          ..._features(context, admin.mayChange, config.offFeatures),
+        ],
+      ),
+    );
+  }
+
+  Widget? _change(BuildContext context, SuperAdminProvider admin) =>
+      admin.mayChange
+      ? TextButton.icon(
+          onPressed: () => showPlanEditor(context, widget.company),
+          icon: const Icon(Icons.edit_rounded, size: 20),
+          label: const Text('Change'),
+        )
+      : null;
+
+  /// How many of everything this one shop may have.
+  Widget _limitsCard(BuildContext context, SuperAdminProvider admin) {
+    final limits = _plan.effectiveLimits;
+    return ConsoleCard(
+      title: 'Limits',
+      trailing: _change(context, admin),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (limits.isEmpty)
+            Text(
+              'None. This shop can add as many products, bills, orders and '
+              'people as it likes.',
+              style: consoleQuiet(context),
+            )
+          else ...[
+            for (final key in PlanLimitKeys.all)
+              if (limits[key] case final most?)
+                ConsoleFact(
+                  PlanLimitKeys.labelOf(key),
+                  most == 0 ? 'None at all' : 'At most ${consoleNumber(most)}',
+                ),
+            const SizedBox(height: 4),
+            Text('Everything else has no limit.', style: consoleQuiet(context)),
+          ],
         ],
       ),
     );
@@ -92,13 +134,7 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
     final given = PlanCatalog.byId(plan.planId);
     return ConsoleCard(
       title: 'Plan',
-      trailing: admin.mayChange
-          ? TextButton.icon(
-              onPressed: () => showPlanEditor(context, widget.company),
-              icon: const Icon(Icons.edit_rounded, size: 20),
-              label: const Text('Change'),
-            )
-          : null,
+      trailing: _change(context, admin),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -148,7 +184,7 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
   Widget _usedCard(BuildContext context, SuperAdminProvider admin) {
     final failed = admin.statsFailedFor(widget.company.id);
     return ConsoleCard(
-      title: 'How much of it is used',
+      title: 'What it uses',
       trailing: TextButton(
         onPressed: () => admin.refreshStats(widget.company.id),
         child: const Text('Count again'),
@@ -193,7 +229,12 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
 
   // --- Features -------------------------------------------------------------
 
-  List<Widget> _features(BuildContext context, bool mayChange) {
+  List<Widget> _features(
+    BuildContext context,
+    bool mayChange,
+    Set<String> off,
+  ) {
+    final company = widget.company;
     final own = _plan.featureOverrides;
     final q = _query.toLowerCase();
     final shown = [
@@ -203,16 +244,11 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
                 feature.subtitle.toLowerCase().contains(q)) &&
             switch (_which) {
               _Which.all => true,
-              _Which.locked => !_open(feature.id),
+              _Which.off => !_open(feature.id),
               _Which.own => own.containsKey(feature.id),
             })
           feature,
     ];
-    final hidden = {
-      if (safeMap(widget.data.document.value?['settings'])['hiddenFeatures']
-          case final List<dynamic> ids)
-        for (final id in ids) '$id',
-    };
     final groups = [
       for (final MapEntry(key: category, value: meta)
           in FeatureMap.categoryMeta.entries)
@@ -225,7 +261,7 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
                 children: [
                   for (final feature in shown)
                     if (feature.category == category)
-                      _feature(context, feature, hidden, mayChange),
+                      _feature(context, feature, mayChange, off),
                 ],
               ),
             ],
@@ -235,18 +271,18 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
       ConsoleSectionTitle(
         title: 'Features',
         hint:
-            'Open or lock one for this company only. The others follow the '
-            'plan.',
+            'Switch one on or off for this shop only. All the others go along '
+            'with what holds for all shops.',
         trailing: mayChange && own.isNotEmpty
             ? TextButton(
                 onPressed: () => act(
                   context,
-                  (admin) => admin.setFeatures(widget.company, {
+                  (admin) => admin.setFeatures(company, {
                     for (final id in own.keys) id: null,
                   }),
-                  done: 'All features follow the plan again',
+                  done: '${company.displayName} has what all shops have',
                 ),
-                child: const Text('All as the plan'),
+                child: const Text('All as for all shops'),
               )
             : null,
       ),
@@ -256,7 +292,8 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           SizedBox(
-            width: 280,
+            // On a phone it has a line of its own.
+            width: Responsive.isMobile(context) ? double.infinity : 280,
             child: AdminSearchBar<void, void>(
               hintText: 'Find a feature',
               onChanged: (words) => setState(() => _query = words),
@@ -277,8 +314,8 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
             _query.isNotEmpty
                 ? 'No feature has these letters.'
                 : _which == _Which.own
-                ? 'Every feature follows the plan.'
-                : 'Nothing is locked.',
+                ? 'Nothing. This shop has what all shops have.'
+                : 'Nothing is off. This shop can use everything.',
             icon: Icons.search_off_rounded,
             color: AppTheme.infoColor,
           ),
@@ -306,65 +343,37 @@ class _CompanyPlanTabState extends State<CompanyPlanTab> {
   Widget _feature(
     BuildContext context,
     FeatureEntry feature,
-    Set<String> hidden,
     bool mayChange,
+    Set<String> off,
   ) {
-    final said = _plan.featureOverrides[feature.id];
-    final open = _open(feature.id);
-    final label = switch (said) {
-      null => open ? 'Open' : 'Locked',
-      true => 'Open for them',
-      false => 'Locked for them',
-    };
+    final id = feature.id;
+    final said = _plan.featureOverrides.containsKey(id);
+    final open = _open(id);
+    final forAll = off.contains(id) ? 'off' : 'on';
     return ConsoleRow(
-      // As wide as a picture elsewhere, so that words and lines begin together.
-      leading: SizedBox(
-        width: 40,
-        child: Icon(
-          open ? feature.icon : Icons.lock_rounded,
-          size: 24,
-          color: open ? AppTheme.primary(context) : AppTheme.iconMute(context),
-        ),
-      ),
+      leading: FeaturePicture(feature, on: open),
       title: feature.label,
       detail: [
-        said == null
-            ? feature.subtitle
-            : 'Only for this company. The plan alone: '
-                  '${_inPlan(feature.id) ? 'open' : 'locked'}',
-        if (FeatureMap.isHidden(feature.id, hidden))
+        if (!PlanCatalog.aiOn && PlanCatalog.needsAi.contains(id))
+          'The AI is off, so nobody has it'
+        else if (offWithAnother(feature, _plan) case final why?)
+          why
+        else if (said)
+          'For all shops it is $forAll'
+        else if (off.contains(id))
+          'Off for all shops'
+        else if (!open)
+          'Not in its plan'
+        else
+          feature.subtitle,
+        if (FeatureMap.isHidden(id, widget.company.hiddenFeatures))
           'The shop has switched it off itself',
       ].join('. '),
-      trailing: !mayChange
-          ? Text(label, style: consoleQuiet(context))
-          : PopupMenuButton<bool?>(
-              // With its name, for whoever only hears the button.
-              tooltip: 'Open or lock: ${feature.label}',
-              // A null choice cannot be told from none, so each does its own.
-              itemBuilder: (_) => [
-                for (final (words, value) in const [
-                  ('As the plan', null),
-                  ('Open for them', true),
-                  ('Locked for them', false),
-                ])
-                  PopupMenuItem(
-                    enabled: value != said,
-                    onTap: () => _set(feature, value),
-                    child: Text(words),
-                  ),
-              ],
-              child: MenuChoice(label),
-            ),
+      trailing: OwnSettingButton(
+        company: widget.company,
+        feature: feature,
+        mayChange: mayChange,
+      ),
     );
   }
-
-  Future<void> _set(FeatureEntry feature, bool? open) => act(
-    context,
-    (admin) => admin.setFeatures(widget.company, {feature.id: open}),
-    done: switch (open) {
-      null => '${feature.label} follows the plan',
-      true => '${feature.label} is open for them',
-      false => '${feature.label} is locked for them',
-    },
-  );
 }

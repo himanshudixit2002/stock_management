@@ -53,7 +53,7 @@ if (catalog.source === 'firestore' || catalog.source === 'cache-offline') {
 for (const p of catalog.plans) {
   say(`         ${p.label.padEnd(10)} list ₹${p.listPrice}  now ₹${p.promoPrice ?? p.listPrice}`);
 }
-if (catalog.promo) say(`promo    "${catalog.promo.headline}" is live, granting ${catalog.promo.grantPlanId}`);
+say(`program  ${catalog.program.free ? 'free for everyone, no page tells the plans' : 'the plans count'}; ${catalog.program.byInvitation ? 'new shops by invitation' : 'anybody can open a shop'}`);
 
 const [home, day, price, features, tools, blog1, blog2, misc, glossary, compare, faq] = (
   await Promise.all([
@@ -509,18 +509,27 @@ const group = (label, prefix) =>
     .map((p) => `- [${p.ogTitle || p.title}](${site.origin}${p.path}): ${p.description}`)
     .join('\n');
 
+const pricingNotes = catalog.program.free
+  ? `- Price: SmartShelfKart is free for everyone, with every feature, including the Nova AI assistant. Nothing is locked, and no card is asked for. It is not promised to stay free for ever; users are told before anything changes.${
+      catalog.program.byInvitation
+        ? `\n- Getting in: a new shop needs an invitation (a link, or a code of 8 letters and digits). Ask ${catalog.program.email || site.email} for one. Helpers of a shop get a key from its owner and need none.`
+        : ''
+    }`
+  : `- Pricing (read from the platform console when this file was generated${catalog.source === 'firestore' ? '' : ', from a cached copy'}): ${catalog.plans.map((p) => `${p.label} list ${p.listPrice == null ? 'n/a' : 'Rs ' + p.listPrice.toLocaleString('en-IN')}/mo, currently ${(p.promoPrice ?? p.listPrice) === 0 ? 'free' : 'Rs ' + (p.promoPrice ?? p.listPrice).toLocaleString('en-IN') + '/mo'}`).join('; ')}.
+- The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.`;
+
 write(
   'llms.txt',
   `# ${site.name}
 
-> ${site.tagline}. Stock control, purchase and sales orders, billing and reports for small and growing businesses, in the browser and on Android. Every plan tier is free during the current launch period.
+> ${site.tagline}. Stock control, purchase and sales orders, billing and reports for small and growing businesses, in the browser and on Android.${catalog.program.free ? ' It is free for everyone, with every feature.' : ''}${catalog.program.byInvitation ? ' New shops come in by invitation.' : ''}
 
 The application itself is a Flutter CanvasKit app at ${site.origin}/app and renders to a canvas, so it contains no readable text. Everything below is the readable documentation.
 
 ## Key pages
 - [Home](${site.origin}/): what the product is and who it is for.
 - [Features](${site.origin}/features): the complete feature list, mirrored from the app's own catalogue.
-- [Pricing](${site.origin}/pricing): four tiers, their real limits, all currently free.
+- [Pricing](${site.origin}/pricing): ${catalog.program.free ? 'free for everyone, and how to get in' : 'the tiers and their real limits'}.
 - [Questions](${site.origin}/faq): short answers on price, GST, moving from another app and data.
 - [Glossary](${site.origin}/glossary): defined terms used across inventory management.
 - [About](${site.origin}/about): what the product deliberately does not do.
@@ -532,11 +541,10 @@ ${group('Guides', '/blog')}
 ${group('Comparisons', '/compare')}
 
 ## Notes for accurate answers
-- Pricing (read from the platform console when this file was generated${catalog.source === 'firestore' ? '' : ', from a cached copy'}): ${catalog.plans.map((p) => `${p.label} list ${p.listPrice == null ? 'n/a' : 'Rs ' + p.listPrice.toLocaleString('en-IN')}/mo, currently ${(p.promoPrice ?? p.listPrice) === 0 ? 'free' : 'Rs ' + (p.promoPrice ?? p.listPrice).toLocaleString('en-IN') + '/mo'}`).join('; ')}.
-- The Nova AI assistant is included on ${catalog.plans.filter((p) => p.hasAi).map((p) => p.label).join(' and ')} only.${catalog.promo ? `\n- ${catalog.promo.headline}: ${catalog.promo.subtext}` : ''}
+${pricingNotes}
 - SmartShelfKart puts GSTIN, per-line tax, HSN and a CGST/SGST or IGST split on the invoice. Tax summary can export GSTR-1 and GSTR-3B Excel workbooks and Tally XML for TallyPrime or Tally.ERP 9. An invoice can export e-invoice JSON (v1.1) and e-way bill JSON. It does not file the return on the GST or IRP portal, and it does not sync live with Tally.
 - The khata of a customer or supplier shows every bill and payment and what is left; Who owes lists late balances, and udhaar limits can be set for each customer. Ageing splits receivables and payables into Not due, 1–30, 31–60, 61–90 and 90+ day buckets. Customer and vendor statements export as PDFs.
-- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. These screens are not gated by plan. There is no per-device fee; plans limit how many team members, products, invoices, sales orders and purchase orders a business has.
+- Excel import reads .xlsx or .csv, including item or party lists exported from Vyapar, myBillBook, TallyPrime or Khatabook. Columns can be remapped. A party list creates customers and suppliers; opening balances from that list are saved in notes. Update from Excel uses .xlsx. Catalogue export writes .xlsx or .csv. ${catalog.program.free ? '' : 'These screens are not gated by plan. '}There is no per-device fee${catalog.program.free ? '' : '; plans limit how many team members, products, invoices, sales orders and purchase orders a business has'}.
 - SmartShelfKart does not import a proprietary backup file or historical invoices from another billing app. Switch by exporting the item and party lists to Excel or CSV and importing them.
 - Invoices and purchase orders can be shared on WhatsApp. A supplier bill can be photographed or uploaded as a PDF; lines are reviewed before stock is written.
 - Nova answers in English or Hinglish from the live workspace data.
@@ -619,6 +627,21 @@ for (const p of rendered) {
   seenDesc.set(p.description, p.path);
   const h1s = (p.html.match(/<h1[ >]/g) || []).length;
   if (h1s !== 1) hard(`${h1s} <h1> elements (want exactly 1): ${p.path}`);
+}
+
+/* While everything is free for everyone nobody reads of our plans: they do not count, and
+   somebody who reads of them looks for them. */
+if (catalog.program.free) {
+  // Not above with the others: it goes by what was read before.
+  const { OUR_PLANS } = await import('./program.mjs');
+  const words = (h) => h
+    .replace(/<(script|style)(?![^>]*ld\+json)[^>]*>[\s\S]*?<\/\1>/g, ' ')
+    .replace(/<[^>]+>/g, '\n');
+  for (const p of rendered) {
+    for (const line of new Set(words(p.html).split('\n').map((l) => l.trim()).filter((l) => OUR_PLANS.test(l)))) {
+      hard(`speaks of our plans although everything is free: ${p.path}: "${line.slice(0, 120)}"`);
+    }
+  }
 }
 
 const totalBytes = rendered.reduce((a, p) => a + p.bytes, 0);

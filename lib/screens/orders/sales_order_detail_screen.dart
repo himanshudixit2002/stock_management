@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -91,6 +92,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
     // button does.
     final canShip =
         (user?.hasPermission(AppPermissions.manageShipments) ?? false) &&
+        pageIsOpen(context, AppRoutes.createShipment) &&
         (order.status == SOStatus.confirmed ||
             order.status == SOStatus.dispatched) &&
         order.remainingUnits > 0;
@@ -145,6 +147,7 @@ class SalesOrderDetailScreen extends StatelessWidget {
         ),
       if (toBill > 0 &&
           mayBillOrders(user) &&
+          pageIsOpen(context, AppRoutes.createInvoice) &&
           !bills.any((bill) => bill.isDraft))
         AppListRow(
           icon: Icons.receipt_long_rounded,

@@ -7,11 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_management/config/routes.dart';
 import 'package:stock_management/config/theme.dart';
 import 'package:stock_management/models/invoice_model.dart';
-import 'package:stock_management/models/promo_config_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/connectivity_provider.dart';
-import 'package:stock_management/providers/promo_provider.dart';
 import 'package:stock_management/screens/auth/login_screen.dart';
 import 'package:stock_management/screens/auth/opened_link.dart';
 import 'package:stock_management/screens/auth/register_screen.dart';
@@ -19,7 +17,6 @@ import 'package:stock_management/screens/landing_screen.dart';
 import 'package:stock_management/services/key_service.dart';
 import 'package:stock_management/services/keys_on_device.dart';
 import 'package:stock_management/services/offline_queue_service.dart';
-import 'package:stock_management/services/promo_service.dart';
 import 'package:stock_management/utils/json_timestamps.dart';
 import 'package:stock_management/widgets/animations.dart';
 
@@ -67,11 +64,6 @@ class _SignedIn extends AuthProvider {
     calls.add('join $inviteCode');
     return joins;
   }
-}
-
-class _NoPromo extends PromoService {
-  @override
-  Future<PromoConfig?> fetch() async => null;
 }
 
 class _Online extends ConnectivityProvider {
@@ -148,9 +140,6 @@ void main() {
           ),
           ChangeNotifierProvider<ConnectivityProvider>(
             create: (_) => _Online(),
-          ),
-          ChangeNotifierProvider(
-            create: (_) => PromoProvider(service: _NoPromo()),
           ),
         ],
         child: MaterialApp(

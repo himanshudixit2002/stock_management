@@ -210,9 +210,9 @@ abstract final class DeskMenu {
       if (id == products.id) ...[
         if (vis.has(AppPermissions.viewProducts)) products,
       ] else if (id == reports.id) ...[
-        if (vis.has(AppPermissions.viewReports)) reports,
+        if (vis.allowsId('reports')) reports,
       ] else if (id == suppliers.id) ...[
-        if (vis.gates.vendors && vis.has(AppPermissions.viewVendors)) suppliers,
+        if (vis.allowsId('suppliers')) suppliers,
       ] else if (FeatureMap.getById(id) case final entry?)
         if (vis.lists(entry)) DeskMenuItem.of(entry),
   ];
@@ -259,7 +259,7 @@ abstract final class DeskMenu {
           ),
           'P',
         ),
-      if (vis.has(AppPermissions.addCustomers))
+      if (vis.has(AppPermissions.addCustomers) && vis.isOpen('customers'))
         (
           const DeskMenuItem(
             id: 'new-customer',

@@ -25,6 +25,8 @@ class _Settings extends SettingsProvider {
   @override
   bool get vendorsEnabled => vendors;
   @override
+  bool get vendorsChosen => vendors;
+  @override
   bool get barcodeEnabled => barcode;
 
   @override

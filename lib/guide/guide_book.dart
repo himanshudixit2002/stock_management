@@ -398,8 +398,12 @@ abstract final class GuideBook {
     'Yeh sirf maalik aapke liye khol sakte hain.',
   );
   static const _notInPlan = Say(
-    'Your plan does not have this.',
-    'Yeh aapke plan mein nahi hai.',
+    'This is not open for your shop. Ask support.',
+    'Yeh aapki dukaan ke liye khula nahi hai. Support se poochhiye.',
+  );
+  static const _switchedOff = Say(
+    'This is switched off for now. Ask support if you need it.',
+    'Yeh abhi band hai. Zaroorat ho to support se poochhiye.',
   );
   static const _ownerTurnedOff = Say(
     'The owner has switched this off.',
@@ -430,6 +434,11 @@ abstract final class GuideBook {
     if (topic.permission case final key? when !vis.has(key)) {
       return (say: _askOwner, instead: null);
     }
+    // A page that stands in neither of the two lists, like the alerts.
+    if (FeatureMap.ofRoute(_addressOf(topic)) case final id?
+        when topic.feature == null && !vis.isOpen(id)) {
+      return (say: _switchedOff, instead: null);
+    }
     if (topic.feature case final feature?) {
       final access = resolveFeatureAccess(
         feature,
@@ -440,6 +449,8 @@ abstract final class GuideBook {
       switch (access) {
         case FeatureAccess.needsPlan:
           return (say: _notInPlan, instead: null);
+        case FeatureAccess.switchedOff:
+          return (say: _switchedOff, instead: null);
         case FeatureAccess.featureOff:
           return vis.has(AppPermissions.manageCompanySettings)
               ? (say: _isOff, instead: _switchOf(topic))
@@ -479,6 +490,9 @@ abstract final class GuideBook {
     }
     return null;
   }
+
+  static String? _addressOf(Topic topic) =>
+      topic.tab == FloatingNavTabKind.reports ? AppRoutes.reports : topic.route;
 
   /// Where the owner turns [topic] on.
   static Topic _switchOf(Topic topic) =>

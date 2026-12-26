@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../models/return_model.dart';
@@ -258,6 +260,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
     final side = Responsive.horizontalPadding(context);
     final twoSides = FormSides.fitsIn(context);
     final open = just == null && pile.isNotEmpty;
+    final lays = rights.lay && pageIsOpen(context, AppRoutes.returns);
     final next = just != null
         ? ShimmerButton(
             label: 'Done',
@@ -294,8 +297,8 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
               title: 'Nothing waits for ${name.isEmpty ? 'them' : name}',
               subtitle:
                   'Broken, old or wrong goods wait here for their next van.',
-              buttonText: rights.lay ? 'Put something here' : null,
-              onButtonPressed: rights.lay ? _add : null,
+              buttonText: lays ? 'Put something here' : null,
+              onButtonPressed: lays ? _add : null,
             )
           else
             SlipPaper(
@@ -341,7 +344,7 @@ class _GiveBackScreenState extends State<GiveBackScreen> {
                           ? () => _notBack(item, throwAway: true)
                           : null,
                     ),
-                  if (rights.lay)
+                  if (lays)
                     SlipLine(
                       height: 52,
                       onTap: _add,

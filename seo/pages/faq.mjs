@@ -1,6 +1,7 @@
 import { site, plans } from '../site.mjs';
 import { rupees, allFree, aiTiers, listPriceRange } from '../plans.mjs';
 import { faqLd } from '../layout.mjs';
+import { BY_INVITATION, FREE_FOR_ALL, IF_IT_CHANGES, howToGetIn } from '../program.mjs';
 import { section, wrap, faqBlock, cta } from '../blocks.mjs';
 
 const AI = aiTiers(plans);
@@ -20,13 +21,18 @@ const groups = [
     faqs: [
       {
         q: 'Is SmartShelfKart free?',
-        a: allFree(plans)
+        a: FREE_FOR_ALL
+          ? `Yes. Every feature is free for everyone, and you do not need a card. ${IF_IT_CHANGES}`
+          : allFree(plans)
           ? `Yes. Every plan is ${rupees(0)} while we are launching, and you do not need a card. Later the <a href="/pricing">plans</a> will cost ${RANGE}. We tell you before anything changes.`
           : `Not every plan. They cost ${RANGE}, and the <a href="/pricing">price page</a> shows what each one costs today. You do not need a card to start.`,
       },
+      ...(BY_INVITATION ? [howToGetIn] : []),
       {
         q: 'What do I need to start?',
-        a: 'An email address and a password. Then you pick your kind of shop, like kirana, pharmacy or hardware, and you can make a GST bill.',
+        a: BY_INVITATION
+          ? 'An invitation, an email address and a password. Then you pick your kind of shop, like kirana, pharmacy or hardware, and you can make a GST bill.'
+          : 'An email address and a password. Then you pick your kind of shop, like kirana, pharmacy or hardware, and you can make a GST bill.',
       },
       {
         q: 'Do I have to install anything?',
@@ -34,7 +40,9 @@ const groups = [
       },
       {
         q: 'Do I pay for each phone or computer?',
-        a: 'No. The plans limit people, products, bills and orders. They do not count phones or computers.',
+        a: FREE_FOR_ALL
+          ? 'No. Open your shop on as many as you like.'
+          : 'No. The plans limit people, products, bills and orders. They do not count phones or computers.',
       },
     ],
   },
@@ -64,7 +72,7 @@ const groups = [
     faqs: [
       {
         q: 'Do I have to type in the supplier’s bill?',
-        a: `No. Take a photo of it, or upload a PDF. The app reads the supplier, the date, the items and the total. You check it, and nothing goes into stock before you say yes. This is only in these plans: ${AI}.`,
+        a: `No. Take a photo of it, or upload a PDF. The app reads the supplier, the date, the items and the total. You check it, and nothing goes into stock before you say yes.${FREE_FOR_ALL ? '' : ` This is only in these plans: ${AI}.`}`,
       },
       {
         q: 'Can I scan barcodes?',
@@ -72,7 +80,7 @@ const groups = [
       },
       {
         q: 'Can I bring my list from Excel?',
-        a: 'Yes. Bring your list reads .xlsx and .csv files, and lists you paste from WhatsApp. You can also change many products in Excel, or take the whole list out. This is in every plan.',
+        a: `Yes. Bring your list reads .xlsx and .csv files, and lists you paste from WhatsApp. You can also change many products in Excel, or take the whole list out.${FREE_FOR_ALL ? '' : ' This is in every plan.'}`,
       },
       {
         q: 'Can I move from Vyapar or myBillBook?',
@@ -85,7 +93,7 @@ const groups = [
     faqs: [
       {
         q: 'Can I ask Nova in Hinglish?',
-        a: `Yes. Nova is the assistant in the app. Ask in English or Hinglish, like “aaj kitna maal bika”. The answer comes from your own stock and sales. Nova is only in these plans: ${AI}.`,
+        a: `Yes. Nova is the assistant in the app. Ask in English or Hinglish, like “aaj kitna maal bika”. The answer comes from your own stock and sales.${FREE_FOR_ALL ? '' : ` Nova is only in these plans: ${AI}.`}`,
       },
       {
         q: 'Can other shops see my data?',

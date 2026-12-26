@@ -12,4 +12,4 @@ for (const p of c.plans) {
 }
 console.log(`\n  range: ${listPriceRange(c.plans)}`);
 console.log(`  AI on: ${aiTiers(c.plans)}   not on: ${nonAiTiers(c.plans)}`);
-console.log(c.promo ? `  promo: "${c.promo.headline}" grants ${c.promo.grantPlanId} (${c.promo.claimedCount}/${c.promo.capCount}, advisory)` : '  promo: off');
+console.log(`  free for everyone: ${c.program.free ? 'yes' : 'no'}, by invitation: ${c.program.byInvitation ? 'yes' : 'no'}`);

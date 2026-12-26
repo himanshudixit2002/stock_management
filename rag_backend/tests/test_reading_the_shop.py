@@ -59,7 +59,9 @@ def test_a_shop_is_read_from_its_own_documents_and_no_others(shop):
     shop.open("next_door", saved("Gold", 5, 99999), invoices=[bill(sold("gold", 1, 99999), to="Secret", paid=0)])
     facts = fact_store.get(SHOP)
     assert {p.name for p in facts.products} == {"Tea", "Salt"} and facts.customer_names == ["Asha", "Dev", "Ravi"]
-    assert shop.looked_at and all(path == f"companies/{SHOP}" or path.startswith(f"companies/{SHOP}/") for path in shop.looked_at)
+    # And from what is said to every shop: what is switched off.
+    theirs = [path for path in shop.looked_at if path != "publicConfig/platform"]
+    assert theirs and all(path == f"companies/{SHOP}" or path.startswith(f"companies/{SHOP}/") for path in theirs)
 
 
 def test_a_bill_nobody_paid_is_owed_however_old_it_is(shop):

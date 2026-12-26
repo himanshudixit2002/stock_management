@@ -29,7 +29,8 @@ class MoneyDoor {
     return MoneyDoor._(
       bills: vis.allowsId('invoices'),
       suppliers: KhataRights.of(context).seeSide(KhataSide.supplier),
-      expenses: vis.has(AppPermissions.manageExpenses),
+      expenses:
+          vis.has(AppPermissions.manageExpenses) && vis.isOpen('expenses'),
     );
   }
 

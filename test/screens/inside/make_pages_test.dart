@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/feature_map.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/config/routes.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/bom_model.dart';
 import 'package:stock_management/models/job_work_model.dart';
 import 'package:stock_management/models/service_job_model.dart';
 import 'package:stock_management/providers/bom_provider.dart';
 import 'package:stock_management/screens/dashboard/dashboard_screen.dart';
 import 'package:stock_management/screens/excel/excel_export_screen.dart';
+import 'package:stock_management/screens/features/all_features_screen.dart';
 import 'package:stock_management/screens/jobwork/create_job_work_screen.dart';
 import 'package:stock_management/screens/jobwork/job_work_detail_screen.dart';
 import 'package:stock_management/screens/jobwork/job_work_list_screen.dart';
@@ -201,6 +204,93 @@ void main() {
         await show(const DataHealthScreen(), ['What was checked']);
       });
     }
+  });
+
+  group('what it costs', () {
+    testWidgets('nothing, and no plan and no price is named', (tester) async {
+      final app = MakeTestApp();
+      await app.pump(tester, const PlanFeaturesScreen());
+      expect(find.text('Switch more on'), findsNothing);
+      app.settings.off = {'quotations', 'repairs', 'returns'};
+      await app.pump(tester, const PlanFeaturesScreen());
+      expect(find.text('What you can use'), findsOneWidget);
+      expect(find.text('Everything here is free.'), findsOneWidget);
+      expect(
+        find.text('No limit on products, orders, bills or people.'),
+        findsOneWidget,
+      );
+      for (final words in ['₹', 'a month', 'MAX', 'plan', 'Plan', 'upgrade']) {
+        expect(find.textContaining(words), findsNothing, reason: words);
+      }
+      // What is switched off is free too, and here is the way to it.
+      await tester.tap(find.text('Switch more on'));
+      await tester.pumpAndSettle();
+      expect(app.opened, [(AppRoutes.settingsFeatures, null)]);
+    });
+
+    testWidgets('the plan and its price are back once the plans count', (
+      tester,
+    ) async {
+      PlanCatalog.freeForAll = false;
+      addTearDown(() => PlanCatalog.freeForAll = true);
+      await MakeTestApp().pump(tester, const PlanFeaturesScreen());
+      expect(find.text('Your plan'), findsOneWidget);
+      expect(find.text('MAX plan'), findsOneWidget);
+      expect(find.text('₹999 a month'), findsOneWidget);
+      expect(find.text('Everything here is free.'), findsNothing);
+    });
+
+    testWidgets('what we switched off is not in the list, nor counted', (
+      tester,
+    ) async {
+      final app = MakeTestApp();
+      await app.pump(tester, const PlanFeaturesScreen());
+      final all = FeatureMap.all.length;
+      expect(find.text('$all'), findsOneWidget);
+      PlanCatalog.offFeatures = {'quotations', 'boms'};
+      addTearDown(() => PlanCatalog.offFeatures = const {});
+      await app.pump(tester, const PlanFeaturesScreen());
+      expect(find.text('${all - 2}'), findsOneWidget);
+      expect(find.text('features, and you can use them all'), findsOneWidget);
+      // There is no way to them, so nobody is sent looking for one.
+      expect(find.text('Switch more on'), findsNothing);
+    });
+
+    testWidgets(
+      'and in the list of all features it is found by its name only',
+      (tester) async {
+        PlanCatalog.offFeatures = {'quotations'};
+        addTearDown(() => PlanCatalog.offFeatures = const {});
+        final app = MakeTestApp();
+        await app.pump(tester, const AllFeaturesScreen());
+        expect(find.text('Switched off for now'), findsNothing);
+        await tester.enterText(find.byType(TextField).first, 'quotat');
+        await tester.pumpAndSettle();
+        expect(find.text('Switched off for now'), findsOneWidget);
+        expect(find.text('What you saved is safe'), findsOneWidget);
+        await tester.tap(find.text('Quotations'));
+        await tester.pumpAndSettle();
+        expect(app.opened, isEmpty);
+      },
+    );
+
+    testWidgets('fits every screen, both ways', (tester) async {
+      addTearDown(() => PlanCatalog.freeForAll = true);
+      for (final free in [true, false]) {
+        PlanCatalog.freeForAll = free;
+        for (final look in looks) {
+          final app = MakeTestApp()..settings.off = {'returns'};
+          await app.pump(
+            tester,
+            const PlanFeaturesScreen(),
+            size: Size(look.width, 844),
+            letters: look.letters,
+            dark: look.dark,
+          );
+          expectFits(tester, 'free $free, ${look.width} x${look.letters}');
+        }
+      }
+    });
   });
 
   group('job work', () {

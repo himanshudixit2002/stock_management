@@ -9,6 +9,7 @@ import '../config/feature_access.dart';
 import '../config/constants.dart';
 import '../config/feature_map.dart';
 import '../config/home_actions.dart' show HomeActionFeatureGate;
+import '../models/platform_config_model.dart';
 import '../models/product_model.dart';
 import '../models/stock_transaction_model.dart';
 import '../models/unit_conversion_rule.dart';
@@ -119,7 +120,13 @@ class SettingsProvider extends ChangeNotifier {
   int _lowStockDefault = kDefaultLowStockThreshold;
 
   bool get pricingEnabled => _pricingEnabled;
-  bool get vendorsEnabled => _vendorsEnabled;
+
+  /// Off as well while "Suppliers" is switched off in super admin. Whatever the shop
+  /// itself has chosen is kept, and holds again afterwards.
+  bool get vendorsEnabled => _vendorsEnabled && plan.allowsFeature('suppliers');
+
+  /// What the shop itself has chosen.
+  bool get vendorsChosen => _vendorsEnabled;
   bool get barcodeEnabled => _barcodeEnabled;
 
   /// Feature ids an admin switched off for the whole workspace. Stored as
@@ -137,6 +144,18 @@ class SettingsProvider extends ChangeNotifier {
   /// The plan this workspace is on. Free until proven otherwise, so the UI
   /// never renders a blank badge while the company doc is still loading.
   CompanyPlan get plan => _company?.plan ?? const CompanyPlan();
+
+  /// What the platform said last about what shops can use.
+  Object? _canUse;
+
+  /// [plan] and [vendorsEnabled] go by what is switched off in super admin. Whoever reads
+  /// them here has to look again when that changes.
+  void platformSaid(PlatformConfig says) {
+    final now = (says.freeForAll, says.aiOn, says.offFeatures.join(' '));
+    if (now == _canUse) return;
+    _canUse = now;
+    notifyListeners();
+  }
 
   /// False when the workspace has been suspended or deleted by a platform
   /// admin. Writes are already blocked by companyActive() in firestore.rules;

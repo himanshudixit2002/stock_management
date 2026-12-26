@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/permissions.dart';
 import '../../config/theme.dart';
+import '../../models/platform_config_model.dart';
 import '../../models/role_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/platform_news_provider.dart';
 import '../../providers/role_provider.dart';
+import '../../utils/person_key.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/animated_list_item.dart';
@@ -21,6 +23,9 @@ import '../../widgets/form_sides.dart';
 import '../../widgets/glass_panel.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
+import '../auth/opened_link.dart';
+import '../auth/widgets/invitation_step.dart' show askingForInvitation;
+import '../closed/closed_screen.dart' show ReachSupport;
 import '../settings/settings_page_shell.dart';
 import '../super_admin/platform_claim_card.dart';
 import 'invite_code_dialog.dart';
@@ -36,6 +41,10 @@ class CompanySwitcherScreen extends StatefulWidget {
 class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
   bool _isSwitching = false;
   bool _loadingMeta = false;
+
+  /// Whether [_creatorCompanyIds] was ever answered. Empty can also mean that nobody
+  /// has.
+  bool _knowsWhose = false;
   Map<String, String> _joinCodes = {};
   Set<String> _creatorCompanyIds = {};
   UnsentBills _unsent = const UnsentBills([]);
@@ -78,6 +87,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
       setState(() {
         _joinCodes = Map.from(meta.joinCodes);
         _creatorCompanyIds = Set.from(meta.creatorCompanyIds);
+        _knowsWhose = true;
         _loadingMeta = false;
       });
     } catch (_) {
@@ -107,17 +117,33 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     }
   }
 
+  /// Whether a new shop needs an invitation now. Whoever has a shop of their own
+  /// open was let in before. While nobody has answered yet whose it is, they are not
+  /// asked for one: whoever does need it is told so when they try.
+  bool _needsInvitation(AuthProvider auth) {
+    final says =
+        context.read<PlatformNewsProvider?>()?.config ?? const PlatformConfig();
+    if (says.newShops != NewShops.byInvitation) return false;
+    final open = auth.currentUser?.companyId ?? '';
+    return open.isEmpty || (_knowsWhose && !_creatorCompanyIds.contains(open));
+  }
+
   void _showCreateCompanyDialog(BuildContext context) async {
-    final name = await showDialog<String>(
+    final said = await showDialog<({String name, String invitation})>(
       context: context,
-      builder: (_) => const _CreateCompanyDialog(),
+      builder: (_) => _CreateCompanyDialog(
+        asksInvitation: _needsInvitation(context.read<AuthProvider>()),
+      ),
     );
-    if (name == null || name.isEmpty || !mounted) return;
+    if (said == null || !mounted) return;
+    final name = said.name;
     final auth = context.read<AuthProvider>();
-    final m = await auth.createNewCompany(name);
+    final m = await auth.createNewCompany(name, invitation: said.invitation);
     if (!mounted) return;
     if (m != null) {
-      showSuccessSnackBar(context, '"$name" is ready');
+      if (said.invitation.isNotEmpty) OpenedLink.invitationUsed();
+      // It can be the one they had begun, under the name it got then.
+      showSuccessSnackBar(context, '"${m.companyName}" is ready');
       await _loadSwitcherMeta();
     } else {
       showErrorSnackBar(
@@ -249,6 +275,7 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
     final auth = context.watch<AuthProvider>();
     final signups =
         context.watch<PlatformNewsProvider?>()?.config.signupsOpen ?? true;
+    final asksInvitation = signups && _needsInvitation(auth);
     final user = auth.currentUser;
     final activeId = user?.companyId ?? '';
     final companyName = user?.companyName ?? 'Your shop';
@@ -354,9 +381,14 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             icon: Icons.add_business_rounded,
             accent: AppTheme.successColor,
             title: 'Open one more shop',
-            subtitle: signups
-                ? 'It gets its own stock, bills and people'
-                : 'No new shops are taken now. Ask support.',
+            subtitle: !signups
+                ? 'No new shops are taken now. Ask support.'
+                : asksInvitation
+                ? _creatorCompanyIds.isEmpty
+                      ? 'You need an invitation for it now'
+                      // The database looks at the shop that is open.
+                      : 'Open your own shop first. Then you need no invitation.'
+                : 'It gets its own stock, bills and people',
             enabled: signups,
             onTap: () => _showCreateCompanyDialog(context),
           ),
@@ -675,7 +707,9 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
 }
 
 class _CreateCompanyDialog extends StatefulWidget {
-  const _CreateCompanyDialog();
+  const _CreateCompanyDialog({required this.asksInvitation});
+
+  final bool asksInvitation;
 
   @override
   State<_CreateCompanyDialog> createState() => _CreateCompanyDialogState();
@@ -683,17 +717,30 @@ class _CreateCompanyDialog extends StatefulWidget {
 
 class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
   final _nameCtrl = TextEditingController();
+  late final _invitationCtrl = TextEditingController(
+    text: switch (OpenedLink.invitation) {
+      final code? => InvitationCode.shown(code),
+      null => '',
+    },
+  );
+  String? _wrong;
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _invitationCtrl.dispose();
     super.dispose();
   }
 
   void _submit() {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) return;
-    Navigator.pop(context, name);
+    final code = InvitationCode.read(_invitationCtrl.text);
+    if (widget.asksInvitation && code == null) {
+      setState(() => _wrong = 'It has 8 letters and digits');
+      return;
+    }
+    Navigator.pop(context, (name: name, invitation: code ?? ''));
   }
 
   @override
@@ -701,18 +748,62 @@ class _CreateCompanyDialogState extends State<_CreateCompanyDialog> {
     return AlertDialog(
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 440),
-      title: const Text('Open one more shop'),
-      content: TextField(
-        controller: _nameCtrl,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        textInputAction: TextInputAction.done,
-        scrollPadding: const EdgeInsets.only(bottom: 100),
-        onSubmitted: (_) => _submit(),
-        decoration: const InputDecoration(
-          labelText: 'Name of the shop',
-          hintText: 'e.g. Sharma Kirana 2',
-        ),
+      title: Text(
+        widget.asksInvitation ? 'Open your shop' : 'Open one more shop',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: widget.asksInvitation
+                ? TextInputAction.next
+                : TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 100),
+            onSubmitted: widget.asksInvitation ? null : (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: 'Name of the shop',
+              hintText: 'e.g. Sharma Kirana 2',
+            ),
+          ),
+          if (widget.asksInvitation) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _invitationCtrl,
+              keyboardType: TextInputType.visiblePassword,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: const [InvitationCodeFormatter()],
+              textInputAction: TextInputAction.done,
+              scrollPadding: const EdgeInsets.only(bottom: 100),
+              onChanged: (_) {
+                if (_wrong != null) setState(() => _wrong = null);
+              },
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: 'Your invitation',
+                hintText: '8 letters and digits',
+                errorText: _wrong,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'New shops come in by invitation now. Ask us for one.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.45,
+                color: AppTheme.textSec(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ListenableBuilder(
+              listenable: _nameCtrl,
+              builder: (context, _) =>
+                  ReachSupport(about: askingForInvitation(_nameCtrl.text)),
+            ),
+          ],
+        ],
       ),
       actions: [
         TextButton(

@@ -121,10 +121,7 @@ class _SettingsFeaturesScreenState extends State<SettingsFeaturesScreen>
                     title: group.title,
                     children: [
                       for (final need in BusinessNeeds.all)
-                        if (need.group == group &&
-                            need.features.any(
-                              (id) => ctx.plan?.allowsFeature(id) ?? true,
-                            ))
+                        if (need.group == group && need.isOpenIn(ctx.plan))
                           _needRow(need, active, needs, readOnly, error),
                       if (group == NeedGroup.money &&
                           canSee('features.pricing', ctx))
@@ -236,9 +233,8 @@ class _ModulesGroupState extends State<_ModulesGroup> {
     final open = _open;
     final byCategory = <FeatureCategory, List<FeatureEntry>>{};
     for (final e in FeatureMap.switchable) {
-      // A feature the plan does not include cannot be switched on here, and
-      // Plan & features already explains it.
-      if (plan != null && !plan.allowsFeature(e.id)) continue;
+      // What is not open for this shop at all cannot be switched on here.
+      if (plan != null && !FeatureMap.isInPlan(e.id, plan)) continue;
       byCategory.putIfAbsent(e.category, () => []).add(e);
     }
     if (byCategory.isEmpty) return const SizedBox.shrink();

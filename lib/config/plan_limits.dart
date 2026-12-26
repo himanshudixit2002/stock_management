@@ -65,9 +65,16 @@ class PlanLimitException implements Exception {
   final int limit;
   final String planLabel;
 
-  String get message =>
-      'You have reached the ${PlanLimitKeys.labelOf(key)} limit. Your $planLabel plan allows $limit. Ask '
-      'support for a bigger plan.';
+  // While everything is free for everyone there is no plan to speak of, only what
+  // was agreed with this one shop.
+  String get message {
+    final most = PlanLimitKeys.inWords(key, limit);
+    return PlanCatalog.freeForAll
+        ? 'Your shop can have $most${limit == 0 ? '' : ', and no more'}. Ask '
+              'support if you need more.'
+        : 'Your $planLabel plan has room for $most. Ask support for a bigger '
+              'plan.';
+  }
 
   @override
   String toString() => message;

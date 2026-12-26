@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
+import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../guide/guide_parts.dart';
 import '../../models/goods_draft.dart';
@@ -408,12 +410,17 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
     if (page.readsBills)
       TextButton(onPressed: page.readBill, child: const Text('Read a bill')),
     TextButton(onPressed: _paste, child: const Text('Paste a list')),
-    if (page.user.hasPermission(AppPermissions.useFastPos))
+    if (page.user.hasPermission(AppPermissions.useFastPos) &&
+        pageIsOpen(context, AppRoutes.fastPos))
       TextButton(
         onPressed: page.billACustomer,
         child: const Text('Bill a customer'),
       ),
-    TextButton(onPressed: page.earlier, child: const Text('What came earlier')),
+    if (pageIsOpen(context, AppRoutes.goodsCame))
+      TextButton(
+        onPressed: page.earlier,
+        child: const Text('What came earlier'),
+      ),
     if (c.draft.things > 0)
       PopupMenuButton<VoidCallback>(
         tooltip: 'More',

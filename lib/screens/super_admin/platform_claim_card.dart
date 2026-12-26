@@ -131,7 +131,7 @@ class _PlatformClaimCardState extends State<PlatformClaimCard> {
                                   ? 'Somebody has set you to only look. You can '
                                         'take all rights back.'
                                   : 'Open super admin: every company, every '
-                                        'person, plans and settings.'
+                                        'person and the settings.'
                             : _mailSent
                             ? 'We sent a mail to $email. Press the link in it, '
                                   'then come back here.'

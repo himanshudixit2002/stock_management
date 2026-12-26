@@ -355,6 +355,12 @@ class MakeSettings extends SettingsProvider {
   final sizes = <String>['250g', '500g'];
   List<UnitConversionRule> rules = [];
 
+  /// What is switched off in the shop.
+  Set<String> off = {};
+
+  @override
+  Set<String> get hiddenFeatures => off;
+
   @override
   String get companyId => 'c1';
   @override

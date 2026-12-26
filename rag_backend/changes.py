@@ -44,6 +44,9 @@ NEEDS = {
     "stock_in": "canStockIn", "stock_out": "canStockOut", "order": "canCreatePurchaseOrders", "move": "canTransfer",
     "count": "canAdjustStock", "limit": "canEditProducts", "new_product": "canAddProducts",
 }
+# The feature it is part of, where a shop can be without it. The app's own changes say theirs
+# themselves (``Action.feature``).
+FEATURE = {"stock_in": "stockIn", "stock_out": "stockOut", "order": "purchaseOrders", "move": "transfer", "count": "adjust"}
 _SHOWN = {
     "canAddProducts": "Add Products", "canEditProducts": "Edit Products", "canAdjustStock": "Correct stock", "canStockIn": "Goods came in", "canStockOut": "Stock Out",
     "canCreatePurchaseOrders": "Create Purchase Orders", "canTransfer": "Transfer Stock", "canViewInvoices": "View Invoices",
@@ -88,6 +91,10 @@ def question(ask: Ask, slot: str, text: str, options: Optional[List[Dict[str, An
 
 def settle(ask: Ask, facts: InventoryFacts, permissions: Any, app_can: bool, tries: int = 0) -> Reply:
     """The card for [ask], or what stands in its way."""
+    feature = actions.BY_NAME[IN_APP[ask.do]].feature if ask.do in IN_APP else FEATURE.get(ask.do, "")
+    if feature in facts.closed:
+        return Reply(say("Yeh abhi band hai, isliye main yeh nahi kar sakti. Zaroorat ho to support se poochiye.",
+                         "This is switched off for now, so I can't do it. Ask support if you need it."))
     if ask.do in IN_APP:
         reply = _in_app(ask, facts, permissions, app_can)
     else:

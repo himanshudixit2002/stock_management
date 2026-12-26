@@ -41,15 +41,18 @@ class HelpScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.horizontalPadding(context);
+    // While he is switched off there are the people.
     final chiku = [
-      FadeSlideIn(child: _askCard(context)),
-      const SizedBox(height: 16),
-      const SectionHeader(title: 'What shops ask most'),
-      const SizedBox(height: 4),
-      _questions(context),
+      if (GuideLayer.of(context) != null) ...[
+        FadeSlideIn(child: _askCard(context)),
+        const SizedBox(height: 16),
+        const SectionHeader(title: 'What shops ask most'),
+        const SizedBox(height: 4),
+        _questions(context),
+      ],
     ];
     final people = [
-      const SectionHeader(title: 'Still stuck?'),
+      SectionHeader(title: chiku.isEmpty ? 'Write to us' : 'Still stuck?'),
       const SizedBox(height: 4),
       _buildContactSection(context),
       const YourLetters(),
@@ -60,7 +63,7 @@ class HelpScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Help and support')),
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.scaffoldGrad(context)),
-        child: FormSides.fitsIn(context)
+        child: chiku.isNotEmpty && FormSides.fitsIn(context)
             ? FormSides(
                 maxWidth: settingsWidth,
                 sideWidth: 360,
@@ -75,7 +78,11 @@ class HelpScreen extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
                     physics: Responsive.scrollPhysics(context),
-                    children: [...chiku, const SizedBox(height: 16), ...people],
+                    children: [
+                      ...chiku,
+                      if (chiku.isNotEmpty) const SizedBox(height: 16),
+                      ...people,
+                    ],
                   ),
                 ),
               ),

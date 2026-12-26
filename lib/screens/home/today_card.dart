@@ -75,7 +75,7 @@ class TodayCard extends StatelessWidget {
     final symbol = Money.symbolOf(context);
     final sell = vis.allowsId('fastPos')
         ? AppRoutes.fastPos
-        : vis.has(AppPermissions.createInvoices)
+        : vis.has(AppPermissions.createInvoices) && vis.isOpen('invoices')
         ? AppRoutes.createInvoice
         : null;
     final words = _words(
@@ -109,6 +109,7 @@ class TodayCard extends StatelessWidget {
                 ) ??
                 false,
             now: ShopClock.now(),
+            closesDays: vis.isOpen('closeDay'),
           );
     final scene = _Street(
       // The shutter goes up with the first sale of the shop, whoever makes it.
@@ -121,7 +122,7 @@ class TodayCard extends StatelessWidget {
     return _Panel(
       onTap: () {
         HapticFeedback.selectionClick();
-        seesReports
+        seesReports && vis.isOpen('reports')
             ? openReportsFor(context, ReportPreset.today)
             : Navigator.pushNamed(context, AppRoutes.invoices);
       },

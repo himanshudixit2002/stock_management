@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/app_navigation.dart';
 import '../config/routes.dart';
 import '../config/theme.dart';
+import '../models/platform_config_model.dart';
+import '../providers/platform_news_provider.dart';
 import '../services/key_service.dart';
 import '../services/keys_on_device.dart';
 import '../utils/url_helper.dart';
@@ -61,8 +64,10 @@ class _LandingScreenState extends State<LandingScreen> {
     final route = switch (Uri.base.queryParameters['go']) {
       'start' => AppRoutes.register,
       'signin' => AppRoutes.login,
-      // Somebody who was invited has an account already.
-      _ => OpenedLink.hasJoin ? AppRoutes.login : null,
+      // Somebody who was invited into a shop has an account already.
+      _ when OpenedLink.hasJoin => AppRoutes.login,
+      _ when OpenedLink.invitation != null => AppRoutes.register,
+      _ => null,
     };
     if (route == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -80,6 +85,9 @@ class _LandingScreenState extends State<LandingScreen> {
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.sizeOf(context).height;
+    final news = context.watch<PlatformNewsProvider?>();
+    final platform = news?.config ?? const PlatformConfig();
+    final free = platform.freeForAll;
     return AuthFrame(
       sceneHeight: (height * .5).clamp(250, 600),
       scene: const ShopFront(),
@@ -107,7 +115,21 @@ class _LandingScreenState extends State<LandingScreen> {
               color: AppTheme.textSec(context),
             ),
           ),
-          const SizedBox(height: 22),
+          SizedBox(height: free ? 14 : 22),
+          // Said once it is known. Its place is kept until then, or the buttons
+          // would move away from under a thumb.
+          if (free)
+            Visibility(
+              visible: news?.isKnown ?? true,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: AuthTag(
+                platform.hasEverything
+                    ? 'Free for everyone, with every feature'
+                    : 'Free for everyone',
+              ),
+            ),
           // A phone that a key was used on is a helper's, or stands at the
           // counter. They come in again far more often than somebody new.
           if (_keys.isNotEmpty)

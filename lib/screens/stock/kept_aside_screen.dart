@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../models/name_slip.dart';
@@ -88,9 +89,11 @@ class _KeptAsideScreenState extends State<KeptAsideScreen> {
           ]))
             slip,
     ];
-    final mayTie = context.select<AuthProvider, bool>(
-      (a) => a.currentUser?.mayTieSlips ?? false,
-    );
+    final mayTie =
+        context.select<AuthProvider, bool>(
+          (a) => a.currentUser?.mayTieSlips ?? false,
+        ) &&
+        pageIsOpen(context, AppRoutes.stockHold);
     void tie() => context.pushAppRoute(AppRoutes.stockHold);
     final loose = _looseMoney(context, stock);
     final productName = _product.isEmpty

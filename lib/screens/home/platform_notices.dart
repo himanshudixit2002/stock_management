@@ -19,8 +19,10 @@ class PlatformNotices extends StatelessWidget {
   /// So many days before a trial ends it is said.
   static const int daysBefore = 7;
 
-  /// What an owner has to know about the plan. Null when all is well.
+  /// What an owner has to know about the plan. Null when all is well, and while
+  /// everything is free for everyone: then no plan ends and none is unpaid.
   static Announcement? aboutPlan(CompanyPlan plan, {DateTime? now}) {
+    if (PlanCatalog.freeForAll) return null;
     Announcement say(
       String title,
       String text, {

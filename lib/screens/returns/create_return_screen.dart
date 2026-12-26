@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -403,7 +404,9 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
           context: context,
           title: 'Customer',
           selectedValue: _selectedPartyId,
-          addNewLabel: 'Add a customer',
+          addNewLabel: pageIsOpen(context, AppRoutes.addCustomer, listen: false)
+              ? 'Add a customer'
+              : null,
           addNewValue: _addNew,
           items: _customerChoices(customers),
         ),
@@ -479,11 +482,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                       hint: 'Type a name',
                       items: [
                         ..._customerChoices(customers),
-                        const PickerItem(
-                          value: _addNew,
-                          label: 'Add a customer',
-                          isAction: true,
-                        ),
+                        if (pageIsOpen(context, AppRoutes.addCustomer))
+                          const PickerItem(
+                            value: _addNew,
+                            label: 'Add a customer',
+                            isAction: true,
+                          ),
                       ],
                       selected: _selectedPartyId,
                       name: _selectedPartyName,

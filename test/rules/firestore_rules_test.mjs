@@ -48,6 +48,10 @@ async function seed() {
     await setDoc(doc(db,'companies/companyS/products/p1'),{name:'Frozen',quantity:1});
     await setDoc(doc(db,'users/ownerB'),{uid:'ownerB',email:'o@b.com',role:'admin',roleId:'admin',companyId:'companyB',permissions:{},companyMemberships:[{companyId:'companyB'}]});
     await setDoc(doc(db,'metadata/app'),{firstUserCreated:true});
+    // Most of this file is about a platform that takes everybody, and on which the
+    // plans count. What holds before anybody has said so is under BY INVITATION and
+    // FREE FOR EVERYONE.
+    await setDoc(doc(db,'publicConfig/platform'),{signups:{byInvitation:false},freeForAll:false});
 
     // --- The ten newer modules ---------------------------------------------
     // 'viewer' holds every canView* key for the new collections and none of
@@ -3289,7 +3293,7 @@ async function seedPlatform() {
     await setDoc(doc(db,'superAdmins/second'),{level:'full'});
     await setDoc(doc(db,'superAdmins/looker'),{level:'look'});
     await setDoc(doc(db,'plans/growth'),{label:'Growth',limits:{products:5000}});
-    await setDoc(doc(db,'publicConfig/platform'),{support:{phone:'1800'}});
+    await setDoc(doc(db,'publicConfig/platform'),{support:{phone:'1800'}},{merge:true});
     await setDoc(doc(db,'platformConfig/ai'),{on:true});
     await setDoc(doc(db,'platformNotes/companyA'),{text:'Pays on the 5th'});
     await setDoc(doc(db,'platformAuditLogs/line1'),{actorUid:'root',action:'plan.set'});
@@ -3906,7 +3910,12 @@ await check('only true is blocked', async () => {
 });
 
 console.log('\n--- WHAT A NEW COMPANY STARTS WITH ---');
-const platformSays = (says) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'publicConfig/platform'),says));
+const platformSaysOnly = (says) => env.withSecurityRulesDisabled((ctx) => {
+  const all = doc(ctx.firestore(),'publicConfig/platform');
+  return says ? setDoc(all,says) : deleteDoc(all);
+});
+// With what is no question here: everybody may sign up, and the plans count.
+const platformSays = (says) => platformSaysOnly({...says,signups:{byInvitation:false,...says.signups},freeForAll:false});
 const DAY = 24*HOUR, inDays = (n) => new Date(Date.now()+n*DAY);
 const opens = (plan, more = {}) => setDoc(doc(as('newbie'),`companies/c${Math.random().toString(36).slice(2)}`),
   {companyName:'New',phone:'',adminUid:'newbie',createdAt:new Date(),settings:{},...(plan === undefined ? {} : {plan}),...more});
@@ -3928,12 +3937,12 @@ async function signUp(uid, plan) {
   await roles.commit();
   return setDoc(doc(db,`${c}/products/p1`),{name:'First',quantity:1});
 }
-await check('where the platform says nothing, a new company starts as it always did', async () => {
+await check('where the platform says nothing about it, a new company starts as it always did', async () => {
   // The last is all that the console writes, with nothing chosen.
-  for (const says of [null,{},{signups:{},newCompany:{}},{signups:null,newCompany:null},{signups:{open:true,note:''},newCompany:{planId:'max',trialDays:0,afterPlanId:''},
+  for (const says of [{},{newCompany:{}},{newCompany:null},{signups:{open:true,note:''},newCompany:{planId:'max',trialDays:0,afterPlanId:''},
                       pause:{on:false,note:''},app:{oldestBuild:0},support:{email:'s@s.com',phone:''},updatedAt:new Date(),updatedBy:'root'}]) {
     await seed();
-    if (says) await platformSays(says);
+    await platformSays(says);
     for (const plan of [...asBefore,{planId:'max'},{planId:'max',status:'active',note:'',afterPlanId:''}]) await assertSucceeds(opens(plan));
     for (const wrong of [{planId:'pro'},{planId:'starter',status:'active'},{status:'active'},{planId:'max',status:'cancelled'},{planId:'max',status:'pastDue'},
                          {planId:'max',afterPlanId:'pro'},{planId:'max',trialEndsAt:inDays(5)},{planId:'max',limitOverrides:{products:9}},
@@ -4429,6 +4438,307 @@ await check('and with bills, notes and the khata', async () => {
   step.set(doc(db,inA('/invoices/new')),{invoiceType:'sales',status:'paid',invoiceNumber:'INV-0010',customerId:'sharma',grandTotal:500,amountPaid:500,createdBy:'root',
     payments:[paidIn('pay-1',100),paidIn('new-kept',400,'advance')],updatedAt:at});
   return assertSucceeds(step.commit());
+});
+
+console.log('\n--- BY INVITATION ---');
+// An invitation as the console writes it.
+const invitationOf = (more = {}) => ({name:'Sharma Kirana',places:1,used:0,until:inDays(30),stopped:false,createdAt:serverTimestamp(),...more});
+const invite = (code, more) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),`invitations/${code}`),{...invitationOf(more)}));
+const ownRecord = (uid, id) => ({uid,name:'N',email:'n@n.com',role:'admin',roleId:'owner',companyId:id,companyName:'New',phone:'',createdAt:new Date(),permissions:{},companyMemberships:[{companyId:id,companyName:'New',role:'admin',roleId:'owner'}]});
+// ShopOpening.open: the shop, the record of its owner and the place on the invitation, in one step.
+function opensWith(uid, code, { id = `shop_${uid}`, shop = {}, taken = {}, record = {}, noPlace = false, noShop = false, noRecord = false, names = code } = {}) {
+  const db = as(uid), step = writeBatch(db);
+  if (!noShop) step.set(doc(db,`companies/${id}`),{companyName:'New',phone:'',adminUid:uid,createdAt:new Date(),plan:asBefore[0],settings:{},...(names && {invitation:names}),...shop});
+  if (!noPlace) step.update(doc(db,`invitations/${code}`),{used:increment(1),lastCompany:id,lastUsedAt:serverTimestamp(),...taken});
+  if (!noRecord) step.set(doc(db,`users/${uid}`),{...ownRecord(uid,id),...record});
+  return step.commit();
+}
+await check('before anybody has said so, a new shop needs an invitation', async () => {
+  // Also after the console has written other things.
+  // As the console writes it: not open, but with an invitation. An older console only knew open.
+  for (const says of [null,{},{signups:{}},{signups:null},{signups:{open:true,note:''}},{signups:{open:false,byInvitation:true}},{signups:{open:true,byInvitation:true}},{support:{phone:'1800'}}]) {
+    await seed();
+    await platformSaysOnly(says);
+    for (const plan of asBefore) await assertFails(opens(plan));
+    await assertFails(signUp('newbie',asBefore[0]));
+    await invite('KX7M2QPA');
+    await assertSucceeds(opensWith('newbie','KX7M2QPA'));
+  }
+});
+await check('with an invitation the whole sign-up goes through', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA');
+  await assertSucceeds(opensWith('newbie','KX7M2QPA'));
+  const db = as('newbie'), c = 'companies/shop_newbie';
+  await runTransaction(db, async (txn) => {
+    await txn.get(doc(db,'joinCodeIndex/NEWCD7'));
+    txn.set(doc(db,'joinCodeIndex/NEWCD7'),{companyId:'shop_newbie',companyName:'New',createdAt:serverTimestamp()});
+  });
+  await assertSucceeds(updateDoc(doc(db,c),{permanentJoinCode:'NEWCD7'}));
+  await assertSucceeds(setDoc(doc(db,`${c}/members/newbie`),{uid:'newbie',role:'admin',roleId:'owner',email:'n@n.com',name:'N',joinedAt:new Date()},{merge:true}));
+  const roles = writeBatch(db);
+  for (const role of ['owner','admin','manager','staff','viewer']) roles.set(doc(db,`${c}/roles/${role}`),{name:role,permissions:{},isSystem:true});
+  await assertSucceeds(roles.commit());
+  await assertSucceeds(setDoc(doc(db,`${c}/products/p1`),{name:'First',quantity:1}));
+  const after = (await getDoc(doc(as('root'),'invitations/KX7M2QPA'))).data();
+  if (after.used !== 1 || after.lastCompany !== 'shop_newbie') throw new Error(`not counted: ${JSON.stringify(after)}`);
+  // Which one it was stays on the shop.
+  for (const change of [{invitation:'AAAA2222'},{invitation:deleteField()}]) await assertFails(updateDoc(doc(db,c),change));
+});
+await check('one place is one shop', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA');
+  await assertSucceeds(opensWith('newbie','KX7M2QPA'));
+  await assertFails(opensWith('second1','KX7M2QPA'));
+  await invite('GR9UPABC',{places:2,name:''});
+  await assertSucceeds(opensWith('third1','GR9UPABC'));
+  await assertSucceeds(opensWith('fourth1','GR9UPABC'));
+  return assertFails(opensWith('fifth1','GR9UPABC'));
+});
+await check('two who come at the same moment do not both get the last place', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA');
+  const done = await Promise.allSettled(['one1','two2','three3','four4'].map((uid) => opensWith(uid,'KX7M2QPA')));
+  const came = done.filter((d) => d.status === 'fulfilled').length;
+  if (came !== 1) throw new Error(`${came} came in`);
+});
+await check('one that is over, stopped, unknown or odd lets nobody in', async () => {
+  await platformSaysOnly(null);
+  await invite('VER2LATE',{until:inDays(-0.01)});
+  await invite('ST2PPEDA',{stopped:true});
+  await invite('ENDLESSA',{until:null});
+  for (const code of ['VER2LATE','ST2PPEDA','N2BXDYAA']) await assertFails(opensWith('newbie',code));
+  for (const odd of ['',7,null,true,['KX7M2QPA'],'../users/x','kx7m2qpa']) await assertFails(opens(asBefore[0],{invitation:odd}));
+  return assertSucceeds(opensWith('newbie','ENDLESSA'));
+});
+await check('naming an invitation is not enough, and nobody uses one up for nothing', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA',{places:5,used:1});
+  // A shop that takes no place, a place without a shop, and both that do not belong together.
+  await assertFails(opensWith('newbie','KX7M2QPA',{noPlace:true}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{noShop:true,noRecord:true}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{names:null}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{names:'GR9UPABC'}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{taken:{lastCompany:'companyA'}}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{taken:{lastCompany:'another'}}));
+  for (const taken of [{used:1},{used:3},{used:0},{used:-1},{places:900},{stopped:false,places:6},{name:'Mine'},{until:null},{lastUsedAt:new Date(1)}]) {
+    await assertFails(opensWith('newbie','KX7M2QPA',{taken}));
+  }
+  // For somebody else.
+  await assertFails(opensWith('newbie','KX7M2QPA',{shop:{adminUid:'ownerA'}}));
+  // One place for two shops.
+  const db = as('newbie'), step = writeBatch(db);
+  for (const id of ['s1','s2']) step.set(doc(db,`companies/${id}`),{companyName:'New',adminUid:'newbie',createdAt:new Date(),invitation:'KX7M2QPA'});
+  step.update(doc(db,'invitations/KX7M2QPA'),{used:increment(1),lastCompany:'s1',lastUsedAt:serverTimestamp()});
+  await assertFails(step.commit());
+  // Nobody who is signed out.
+  return assertFails(setDoc(doc(env.unauthenticatedContext().firestore(),'companies/cOut'),{companyName:'New',adminUid:'x',invitation:'KX7M2QPA'}));
+});
+await check('a shop that is there does not take a place again', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA',{places:5});
+  await assertSucceeds(opensWith('newbie','KX7M2QPA'));
+  const db = as('newbie');
+  await assertFails(updateDoc(doc(db,'invitations/KX7M2QPA'),{used:increment(1),lastCompany:'shop_newbie',lastUsedAt:serverTimestamp()}));
+  return assertFails(updateDoc(doc(as('ownerA'),'invitations/KX7M2QPA'),{used:increment(1),lastCompany:'companyA',lastUsedAt:serverTimestamp()}));
+});
+await check('whoever has a shop here opens the next one without', async () => {
+  await platformSaysOnly(null);
+  const next = (uid) => setDoc(doc(as(uid),`companies/next_${uid}`),{companyName:'Next',adminUid:uid,createdAt:new Date(),plan:asBefore[0],settings:{}});
+  await assertSucceeds(next('ownerA'));
+  // A helper has none. Nor has somebody who says so of themselves, an owner whose shop was
+  // stopped, and one who is kept out.
+  await assertFails(next('staffA'));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'users/liar'),ownRecord('liar','companyB'));
+    await setDoc(doc(db,'users/ghost'),ownRecord('ghost','companyGone'));
+    await setDoc(doc(db,'users/ownerS'),ownRecord('ownerS','companyS'));
+    await setDoc(doc(db,'users/nowhere'),{...ownRecord('nowhere',''),role:'staff',roleId:''});
+    await updateDoc(doc(db,'users/ownerB'),{blocked:true});
+  });
+  for (const uid of ['liar','ghost','ownerS','nowhere','ownerB']) await assertFails(next(uid));
+  // With an invitation a helper gets a shop of their own.
+  await invite('KX7M2QPA');
+  return assertSucceeds(opensWith('staffA','KX7M2QPA',{noRecord:true}));
+});
+await check('an invitation opens nothing while the platform takes nobody, or somebody is blocked', async () => {
+  await invite('KX7M2QPA',{places:9});
+  for (const signups of [{open:false},{open:false,byInvitation:false},{open:false,byInvitation:'yes'}]) {
+    await platformSaysOnly({signups});
+    await assertFails(opensWith('newbie','KX7M2QPA'));
+    // Nor does an owner open one more.
+    await assertFails(setDoc(doc(as('ownerA'),'companies/nextA'),{companyName:'Next',adminUid:'ownerA',createdAt:new Date()}));
+  }
+  await platformSaysOnly(null);
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'users/banned'),{...ownRecord('banned',''),blocked:true}));
+  await assertFails(opensWith('banned','KX7M2QPA',{noRecord:true}));
+  // It gives a place, and no better plan.
+  await assertFails(opensWith('newbie','KX7M2QPA',{shop:{plan:{planId:'max',limitOverrides:{products:-1}}}}));
+  return assertSucceeds(opensWith('newbie','KX7M2QPA'));
+});
+await check('one that is still about counts also when anybody may come', async () => {
+  await platformSays({signups:{open:true,byInvitation:false}});
+  await invite('KX7M2QPA');
+  await assertSucceeds(opens(asBefore[0]));
+  await assertFails(opens(asBefore[0],{invitation:'KX7M2QPA'}));
+  await assertSucceeds(opensWith('newbie','KX7M2QPA'));
+  return assertFails(opensWith('second1','KX7M2QPA'));
+});
+await check('only whoever runs the platform makes invitations and changes them', async () => {
+  await seedPlatform();
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA',{used:0,places:5});
+  const make = (uid, code, more) => setDoc(doc(as(uid),`invitations/${code}`),invitationOf(more));
+  const change = (uid, more) => updateDoc(doc(as(uid),'invitations/KX7M2QPA'),more);
+  for (const uid of ['looker','ownerA','staffA','newbie']) {
+    await assertFails(make(uid,'MADEBYME'));
+    await assertFails(change(uid,{places:50}));
+    await assertFails(change(uid,{stopped:true}));
+    await assertFails(deleteDoc(doc(as(uid),'invitations/KX7M2QPA')));
+  }
+  await assertSucceeds(make('root','AAAA2222'));
+  await assertSucceeds(make('root','AAAA3333',{until:null,places:1000,name:''}));
+  for (const odd of [{places:0},{places:-1},{places:1001},{places:'5'},{places:2.5},{used:1},{until:'never'},{stopped:null},{name:7},{name:'x'.repeat(101)},
+                     {note:'pays late'},{createdAt:new Date(1)},{lastCompany:'companyA'}]) {
+    await assertFails(make('root','AAAA4444',odd));
+  }
+  for (const code of ['SHORT2','aaaa4444','AAAA444O','AAAA44445']) await assertFails(make('root',code));
+  await assertSucceeds(change('root',{places:9,name:'The market',until:null}));
+  await assertSucceeds(change('root',{stopped:true}));
+  await assertSucceeds(change('root',{stopped:false}));
+  // How often it was used is counted, and not written.
+  for (const odd of [{used:3},{used:4,places:9},{createdAt:new Date()},{lastCompany:'x'},{places:0}]) await assertFails(change('root',odd));
+  return assertFails(deleteDoc(doc(as('root'),'invitations/KX7M2QPA')));
+});
+await check('whoever has the code may look at it before they have an account, and nobody lists them', async () => {
+  await seedPlatform();
+  await invite('KX7M2QPA');
+  const out = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(out,'invitations/KX7M2QPA')));
+  await assertSucceeds(getDoc(doc(out,'invitations/N2BXDYAA')));
+  await assertFails(getDocs(collection(out,'invitations')));
+  for (const uid of ['ownerA','newbie']) await assertFails(getDocs(collection(as(uid),'invitations')));
+  for (const uid of ['root','looker']) await assertSucceeds(getDocs(collection(as(uid),'invitations')));
+});
+await check('a record in one step with a shop is for the shop one opens, and for no other', async () => {
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA',{places:9});
+  // The shop of somebody else, a right one was not given, and another person.
+  await assertFails(opensWith('newbie','KX7M2QPA',{record:{companyId:'companyA'}}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{record:{permissions:{canManageUsers:true}}}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{record:{uid:'ownerA'}}));
+  await assertFails(opensWith('newbie','KX7M2QPA',{record:{blocked:false}}));
+  const db = as('newbie'), step = writeBatch(db);
+  step.set(doc(db,'companies/mine'),{companyName:'New',adminUid:'newbie',createdAt:new Date(),invitation:'KX7M2QPA'});
+  step.update(doc(db,'invitations/KX7M2QPA'),{used:increment(1),lastCompany:'mine',lastUsedAt:serverTimestamp()});
+  step.set(doc(db,'users/newbie'),ownRecord('newbie','companyB'));
+  return assertFails(step.commit());
+});
+
+// The database as anybody can talk to it, without the client that checks what it sends.
+async function commits(uid, writes) {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Math.floor(Date.now()/1000);
+  const pass = `${part({alg:'none',type:'JWT'})}.${part({iss:`https://securetoken.google.com/${env.projectId}`,aud:env.projectId,iat:now,exp:now+3600,auth_time:now,sub:uid,user_id:uid,firebase:{sign_in_provider:'custom',identities:{}}})}.`;
+  const said = await fetch(`http://${host}:${port}/v1/projects/${env.projectId}/databases/(default)/documents:commit`,
+    {method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${pass}`},body:JSON.stringify({writes})});
+  return said.ok ? 'ok' : (await said.json()).error.status;
+}
+await check('an invitation names a shop by its id, and by nothing else', async () => {
+  const at = `projects/${env.projectId}/databases/(default)/documents`, text = (stringValue) => ({stringValue});
+  const names = (lastCompany) => ({update:{name:`${at}/invitations/KX7M2QPA`,fields:{lastCompany}},updateMask:{fieldPaths:['lastCompany']},currentDocument:{exists:true},
+    updateTransforms:[{fieldPath:'used',increment:{integerValue:'1'}},{fieldPath:'lastUsedAt',setToServerValue:'REQUEST_TIME'}]});
+  const makes = (path) => ({update:{name:`${at}/companies/${path}`,fields:{companyName:text('N'),adminUid:text('newbie'),by:text('newbie'),invitation:text('KX7M2QPA')}},currentDocument:{exists:false}});
+  await platformSaysOnly(null);
+  await invite('KX7M2QPA',{places:9});
+  // Something in a shop they have already, which looks like a shop.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'companies/databases'),{companyName:'N',adminUid:'newbie'}));
+  const inside = 'imports/documents/parts/x1';
+  for (const odd of [{referenceValue:`projects/${env.projectId}/databases/${inside}`},{referenceValue:`${at}/companies/new1`},text(`databases/${inside}`),text(''),{nullValue:null},{integerValue:'5'}]) {
+    if (await commits('newbie',[makes(`databases/${inside}`),names(odd)]) === 'ok') throw new Error(`took a place with ${JSON.stringify(odd)}`);
+  }
+  // The same way of talking opens a shop when all is right. So it was the name.
+  const said = await commits('newbie',[makes('new1'),names(text('new1'))]);
+  if (said !== 'ok') throw new Error(`a right one was refused: ${said}`);
+});
+
+console.log('\n--- FREE FOR EVERYONE ---');
+await check('while everything is free, no plan limits anything', async () => {
+  for (const says of [null,{},{freeForAll:true},{freeForAll:null},{signups:{open:true}}]) {
+    await seed();
+    await platformSaysOnly(says);
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'plans/growth'),{label:'Growth',limits:{products:5}}));
+    for (const planId of ['starter','growth']) {
+      await seedPlanCompany({plan:{planId,status:'active'}, counts:{products:250}});
+      const db = as('ownerA'), step = writeBatch(db);
+      step.set(doc(db,`companies/companyA/products/p_${planId}`),{name:'Over',quantity:1});
+      step.update(doc(db,'companies/companyA'),{counts:{products:251}});
+      await assertSucceeds(step.commit());
+    }
+  }
+});
+await check('what was said for one company alone still limits it', async () => {
+  await platformSaysOnly(null);
+  await seedPlanCompany({plan:{planId:'max',status:'active',limitOverrides:{products:10}}, counts:{products:10}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/products/pOver'),{name:'Over',quantity:1}));
+});
+await check('the day it ends, the plan of each company counts again', async () => {
+  await platformSaysOnly({freeForAll:false});
+  await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{products:250}});
+  return assertFails(setDoc(doc(as('ownerA'),'companies/companyA/products/pOver'),{name:'Over',quantity:1}));
+});
+
+// A save may look at ten records, and support comes in last: after whose shop it is, and
+// what they may do there. So the plan has to leave them enough of the ten.
+await check('and support still adds everything through a door', async () => {
+  for (const [kind, body] of [['products',{name:'Soap',quantity:1}],['purchaseOrders',{status:'draft'}],
+                              ['salesOrders',{status:'draft'}],['invoices',{invoiceNumber:'I1',status:'sent'}]]) {
+    for (const free of [false,true]) {
+      await seed();
+      await platformSaysOnly({freeForAll:free});
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await setDoc(doc(db,'plans/max'),{label:'MAX',limits:{}});
+        // Somebody who runs the platform has a shop of their own as well.
+        await setDoc(doc(db,'users/root'),ownRecord('root','companyC'));
+        await setDoc(doc(db,'superAdmins/root'),{level:'full'});
+      });
+      await assertSucceeds(openDoor('root','companyA'));
+      await assertSucceeds(setDoc(doc(as('root'),`companies/companyA/${kind}/one`),body));
+      await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),'companies/companyA'),{counts:{[kind]:3}}));
+      const db = as('root'), step = writeBatch(db);
+      step.set(doc(db,`companies/companyA/${kind}/two`),body);
+      step.update(doc(db,'companies/companyA'),{[`counts.${kind}`]:increment(1)});
+      await assertSucceeds(step.commit());
+    }
+  }
+});
+await check('and people still join a shop that counts them', async () => {
+  await platformSaysOnly({freeForAll:false});
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'plans/max'),{label:'MAX',limits:{}});
+    await updateDoc(doc(db,'companies/companyA'),{counts:{users:2}});
+    await setDoc(doc(db,'users/known'),{...ownRecord('known',''),role:'staff',roleId:'staff',companyId:'',companyMemberships:[]});
+  });
+  return assertSucceeds(setDoc(doc(as('known'),'companies/companyA/members/known'),
+    {uid:'known',role:'staff',roleId:'staff',email:'k@k.com',name:'K',joinedAt:new Date(),joinCode:'ABC123'},{merge:true}));
+});
+await check('a shop over the limits of its plan goes on while everything is free', async () => {
+  for (const [kind, body] of [['products',{name:'Soap',quantity:1}],['invoices',{invoiceNumber:'I1',status:'sent'}]]) {
+    await seed();
+    await platformSaysOnly({freeForAll:true});
+    await seedPlanCompany({plan:{planId:'starter',status:'active'}, counts:{[kind]:900}});
+    const adds = () => {
+      const db = as('ownerA'), step = writeBatch(db);
+      step.set(doc(db,`companies/companyA/${kind}/n${Math.random().toString(36).slice(2)}`),body);
+      step.update(doc(db,'companies/companyA'),{[`counts.${kind}`]:increment(1)});
+      return step.commit();
+    };
+    await assertSucceeds(adds());
+    await platformSaysOnly({freeForAll:false});
+    await assertFails(adds());
+  }
 });
 
 await env.cleanup();

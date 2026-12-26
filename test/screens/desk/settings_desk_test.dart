@@ -187,13 +187,9 @@ void main() {
         ['About you', 'Change password', 'Delete account', 'Log out'],
       ),
       'help': (
+        // Chiku is not here. `ask_chiku_test.dart` has his part of the page.
         (_) => const HelpScreen(),
-        [
-          'Ask Chiku',
-          'What shops ask most',
-          'Contact support',
-          'Send feedback',
-        ],
+        ['Write to us', 'Contact support', 'Send feedback'],
       ),
       'about': (
         (_) => const AboutScreen(),

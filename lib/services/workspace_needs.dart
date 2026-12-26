@@ -15,10 +15,12 @@ class WorkspaceNeeds {
   final SettingsProvider settings;
   final BillingSettingsProvider billing;
 
+  /// The switches as the shop itself has set them. With what holds because of super admin
+  /// the next change of any of them would save that as the wish of the shop.
   FeatureGateState get gates => FeatureGateState(
     billing: billing.billingEnabled,
     barcode: settings.barcodeEnabled,
-    vendors: settings.vendorsEnabled,
+    vendors: settings.vendorsChosen,
     pricing: settings.pricingEnabled,
     hiddenFeatures: settings.hiddenFeatures,
   );

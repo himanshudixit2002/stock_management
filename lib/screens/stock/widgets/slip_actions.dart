@@ -49,7 +49,9 @@ void refreshGoodsOf(BuildContext context, Iterable<NameSlip> slips) =>
 /// Whether this person can turn a slip into a bill.
 bool mayBillSlips(BuildContext context) {
   final vis = FeatureVisibility.watch(context);
-  return vis.gates.billing && vis.has(AppPermissions.createInvoices);
+  return vis.gates.billing &&
+      vis.has(AppPermissions.createInvoices) &&
+      pageIsOpen(context, AppRoutes.createInvoice);
 }
 
 /// What one does with a slip most: make the bill, or put it back.

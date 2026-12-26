@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -101,10 +102,12 @@ class _SentList extends StatelessWidget {
         rights.changeOrders &&
         rights.seesCosts &&
         (user?.hasPermission(AppPermissions.createInvoices) ?? false) &&
-        context.watch<BillingSettingsProvider>().billingEnabled;
+        context.watch<BillingSettingsProvider>().billingEnabled &&
+        pageIsOpen(context, AppRoutes.createInvoice);
+    final takesIn = rights.takeIn && pageIsOpen(context, AppRoutes.goodsIn);
     final late = _waiting && AppDates.isOver(order.expectedDate);
     final twoSides = FormSides.fitsIn(context);
-    final next = _waiting && rights.takeIn
+    final next = _waiting && takesIn
         ? ShimmerButton(
             label: _someCame ? 'The rest came' : 'It came',
             icon: Icons.move_to_inbox_rounded,
@@ -113,7 +116,9 @@ class _SentList extends StatelessWidget {
         : null;
 
     final rows = <Widget>[
-      if (_cameWithDelivery && rights.takeIn)
+      if (_cameWithDelivery &&
+          rights.takeIn &&
+          pageIsOpen(context, AppRoutes.goodsCame))
         AppListRow(
           icon: Icons.local_shipping_rounded,
           accent: AppTheme.successColor,

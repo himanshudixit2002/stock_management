@@ -11,19 +11,16 @@ import 'package:stock_management/models/company_model.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/feedback_model.dart';
 import 'package:stock_management/models/platform_person_model.dart';
-import 'package:stock_management/models/promo_config_model.dart';
 import 'package:stock_management/models/user_model.dart';
 import 'package:stock_management/providers/auth_provider.dart';
 import 'package:stock_management/providers/plan_catalog_provider.dart';
 import 'package:stock_management/providers/platform_news_provider.dart';
-import 'package:stock_management/providers/promo_provider.dart';
 import 'package:stock_management/providers/super_admin_provider.dart';
 import 'package:stock_management/providers/theme_provider.dart';
 import 'package:stock_management/screens/super_admin/super_admin_shell.dart';
 import 'package:stock_management/services/plan_catalog_service.dart';
 import 'package:stock_management/services/platform_api.dart';
 import 'package:stock_management/services/platform_news_service.dart';
-import 'package:stock_management/services/promo_service.dart';
 import 'package:stock_management/services/super_admin_service.dart';
 import 'package:stock_management/utils/desk.dart';
 
@@ -313,17 +310,6 @@ class PretendService extends SuperAdminService {
   };
 }
 
-/// The offer for new shops, which can fail too.
-class PretendOffers extends PromoService {
-  PretendOffers(FirebaseFirestore db) : super(firestore: db);
-
-  Object? none;
-
-  @override
-  Future<PromoConfig?> fetch() async =>
-      none == null ? super.fetch() : throw none!;
-}
-
 /// A platform in memory: the database, the server, and whoever looks at it.
 class Platform {
   Platform({this.level = 'full'});
@@ -341,7 +327,6 @@ class Platform {
     'createdAt': Timestamp.fromDate(today),
   });
   late final service = PretendService(db);
-  late final offers = PretendOffers(db);
   late final admin = SuperAdminProvider(
     service: service,
     api: api,
@@ -361,6 +346,10 @@ class Platform {
       (await db.doc(path).get()).data() ?? const {};
 
   Future<Map<String, dynamic>> company(String id) => doc('companies/$id');
+
+  /// Everything is not free any more: the plan of each company counts.
+  Future<void> plansCount() =>
+      db.doc('publicConfig/platform').set({'freeForAll': false});
 
   /// Five companies, each with something else about it, and their people.
   Future<void> fill() async {
@@ -404,7 +393,15 @@ class Platform {
       }
     }
 
-    await shop('c1', 'Gupta General Store', 'u1', 3, products: 4, bills: 3);
+    await shop(
+      'c1',
+      'Gupta General Store',
+      'u1',
+      3,
+      products: 4,
+      bills: 3,
+      more: {'invitation': 'KX7M2QPA'},
+    );
     await shop(
       'c2',
       longCompanyName,
@@ -447,6 +444,31 @@ class Platform {
       },
     );
     await shop('c5', 'Old Shop', 'u5', 200, more: {'status': 'deleted'});
+
+    Future<void> invitation(
+      String code,
+      String name,
+      int days, {
+      int places = 1,
+      int used = 0,
+      int? left,
+      bool stopped = false,
+    }) => db.doc('invitations/$code').set({
+      'name': name,
+      'places': places,
+      'used': used,
+      'until': left == null
+          ? null
+          : Timestamp.fromDate(today.add(Duration(days: left))),
+      'stopped': stopped,
+      'createdAt': ago(days),
+    });
+
+    await invitation('KX7M2QPA', 'Asha from the market', 4, used: 1, left: 26);
+    await invitation('GR9UPABC', '', 3, places: 50, used: 12);
+    await invitation('PEN2AAAA', longCompanyName, 2, left: 5);
+    await invitation('LATE2222', 'Old friend', 90, left: -60);
+    await invitation('BACK3333', 'Wrong number', 1, left: 9, stopped: true);
 
     Future<void> person(
       String uid,
@@ -713,7 +735,6 @@ class Platform {
             PlanCatalogProvider(service: PlanCatalogService(firestore: db))
               ..start(),
       ),
-      ChangeNotifierProvider(create: (_) => PromoProvider(service: offers)),
       ChangeNotifierProvider(
         create: (_) => PlatformNewsProvider(
           service: PlatformNewsService(firestore: db),
@@ -802,6 +823,7 @@ Future<Platform> openConsole(
 }) async {
   SharedPreferences.setMockInitialValues({});
   addTearDown(PlanCatalog.resetToSeed);
+  addTearDown(() => PlanCatalog.freeForAll = true);
   screenOf(tester, size);
   final platform = Platform(level: level);
   await tester.runAsync(() async {

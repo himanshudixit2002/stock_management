@@ -269,6 +269,7 @@ class AddSupplier(_AddParty):
     name = "add_supplier"
     does = "add suppliers"
     permission = "canAddVendors"
+    feature = "suppliers"
     confirm = "Add supplier"
     example = "add supplier Metro Wholesale 98200 11111"
     noun = "supplier"
@@ -398,6 +399,7 @@ class SetSupplier(Action):
     name = "set_supplier"
     does = "edit products"
     permission = "canEditProducts"
+    feature = "suppliers"
     confirm = "Set supplier"
     example = "set supplier of Tata Salt to Metro"
 

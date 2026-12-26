@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -279,39 +278,13 @@ class _KeyPanelState extends State<KeyPanel> {
     ],
   );
 
-  /// White at night too: a camera needs it.
   Widget _code(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 10),
-    child: Align(
-      child: Semantics(
-        image: true,
-        label: 'A code with the link, for the camera of their phone',
-        child: Column(
-          children: [
-            Container(
-              width: 178,
-              height: 178,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                border: Border.all(color: AppTheme.dividerC(context)),
-              ),
-              child: CustomPaint(
-                painter: BarcodePainter(Barcode.qrCode(), '$_link'),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _them == 'them'
-                  ? 'Or they point the camera at this'
-                  : 'Or $_them points the camera at this',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
-            ),
-          ],
-        ),
-      ),
+    child: LinkCode(
+      link: '$_link',
+      line: _them == 'them'
+          ? 'Or they point the camera at this'
+          : 'Or $_them points the camera at this',
     ),
   );
 }

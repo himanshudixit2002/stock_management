@@ -249,21 +249,37 @@ service cloud.firestore {
       return value is number ? value : -1;
     }
 
-    // What was agreed with this one company comes before what its plan says.
-    function effectivePlanLimit(company, key) {
+    // Whether there is room for one more than [count]. What was agreed with this one
+    // company comes before what its plan says. And while everything is free for
+    // everyone, no plan says anything.
+    //
+    // That it is free is asked last, although it settles it: a save may look at ten
+    // records, and most plans have room. Asked first, support could add nothing to a
+    // shop any more once the plans count.
+    function hasRoomFor(company, key, count) {
       let own = company.get(['plan', 'limitOverrides', key], '');
-      return own is number ? own : catalogPlanLimit(planIdOf(company), key);
+      return own is number ? isUnderCap(count, own)
+        : (isUnderCap(count, catalogPlanLimit(planIdOf(company), key)) || isFreeForAll());
     }
 
+    // Everything is free for everyone until the platform says otherwise.
+    function isFreeForAll() {
+      return platformSays().get('freeForAll', true) != false;
+    }
+
+    // The cap is only looked up where something is counted: a save may look at ten
+    // records, and some look at nearly as many.
     function withinPlanLimit(companyId, key) {
       let company = companyData(companyId);
-      let cap = effectivePlanLimit(company, key);
       return !('counts' in company)
         || !(company.counts is map)
         || !(key in company.counts)
         || !(company.counts[key] is number)
-        || cap < 0
-        || company.counts[key] < cap;
+        || hasRoomFor(company, key, company.counts[key]);
+    }
+
+    function isUnderCap(count, cap) {
+      return cap < 0 || count < cap;
     }
 
     // Once a counter exists, a create must bump it in the same batch. Otherwise
@@ -285,7 +301,6 @@ service cloud.firestore {
     // has to rise, and may not pass the cap.
     function productCountRises(companyId) {
       let company = companyData(companyId);
-      let cap = effectivePlanLimit(company, 'products');
       return !('counts' in company)
         || !(company.counts is map)
         || !('products' in company.counts)
@@ -294,8 +309,9 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products is int
           && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products
              > company.counts.products
-          && (cap < 0
-              || getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products <= cap)
+          // For the last of them there was still room.
+          && hasRoomFor(company, 'products',
+               getAfter(/databases/$(database)/documents/companies/$(companyId)).data.counts.products - 1)
         );
     }
 
@@ -458,6 +474,17 @@ service cloud.firestore {
         !isBlocked();
     }
 
+    // The same for a shop that may open in this very step: whose it is once the step is
+    // done. Nobody can change whose a shop is, so for one that is there already both say
+    // the same.
+    function isCreatorAfter(companyId) {
+      return isAuthenticated()
+        && companyId is string && companyId != ''
+        && existsAfter(/databases/$(database)/documents/companies/$(companyId))
+        && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.adminUid == request.auth.uid
+        && !isBlocked();
+    }
+
     // Fields on a company doc that only a platform admin may write.
     //
     // Without this a company's own admin could update their doc freely, which
@@ -467,7 +494,7 @@ service cloud.firestore {
     function companyPrivilegedFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys()
         .hasAny(['status', 'statusNote', 'statusChangedAt', 'plan', 'adminUid', 'counts',
-                 'erasing', 'createdBy']);
+                 'erasing', 'createdBy', 'invitation']);
     }
 
     // Whoever writes products down may put a new maker or a new size on the two
@@ -1157,7 +1184,9 @@ service cloud.firestore {
     }
 
     // What the platform says to every app. Where nothing is written down yet, that
-    // is an empty record, and everything is as it always was.
+    // is an empty record. Then new shops come in by invitation, everything is free for
+    // everyone, and the rest is as it always was. The app (PlatformConfig) and the
+    // server (plan_limits.py) read a missing field the same way.
     function platformSays() {
       let path = /databases/$(database)/documents/publicConfig/platform;
       return exists(path) ? get(path).data : {};
@@ -1171,7 +1200,8 @@ service cloud.firestore {
       let planId = says.get(['newCompany', 'planId'], 'max');
       let trialDays = says.get(['newCompany', 'trialDays'], 0);
       let afterPlanId = says.get(['newCompany', 'afterPlanId'], '');
-      return says.get(['signups', 'open'], true) != false
+      return (says.get(['signups', 'open'], true) != false
+              || says.get(['signups', 'byInvitation'], false) == true)
         && ('plan' in company
             ? planStartsAs(company.plan, planId, trialDays, afterPlanId)
             : planId == 'max' && trialDays == 0 && afterPlanId == '');
@@ -1188,6 +1218,86 @@ service cloud.firestore {
             ? plan.trialEndsAt is timestamp
               && plan.trialEndsAt <= request.time + duration.value(trialDays + 1, 'd')
             : !('trialEndsAt' in plan));
+    }
+
+    // While new shops come in by invitation, one that opens names its invitation and
+    // takes a place of it in the same step. Whoever has a shop here was let in before,
+    // and opens another one without.
+    //
+    // It is so until `signups.byInvitation` is false. When it is true, `signups.open`
+    // is false beside it: that is for older apps, which know nothing of invitations and
+    // then say that new people should write to us.
+    function comesInvited(companyId, company) {
+      return 'invitation' in company
+        ? takesPlace(companyId, company.invitation)
+        : platformSays().get(['signups', 'byInvitation'], true) == false || hasShopHere();
+    }
+
+    // Their own shop, which is open and not stopped by the platform. On the record of
+    // the person stands only which one that is; whose it is says the shop.
+    function hasShopHere() {
+      return userDocExists()
+        && getUserData().get('companyId', '') is string
+        && getUserData().get('companyId', '') != ''
+        && companyActive(getUserData().companyId)
+        && isCompanyCreator(getUserData().companyId);
+    }
+
+    // The invitation [code] gives one place, and to this company. Whether it still has
+    // one is looked at where it is changed: /invitations.
+    function takesPlace(companyId, code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && existsAfter(/databases/$(database)/documents/invitations/$(code))
+        && getAfter(/databases/$(database)/documents/invitations/$(code)).data.get('lastCompany', '') == companyId
+        && getAfter(/databases/$(database)/documents/invitations/$(code)).data.used
+           == get(/databases/$(database)/documents/invitations/$(code)).data.used + 1;
+    }
+
+    // Invitations to open a shop here. Their codes cannot be guessed (31 signs, 8
+    // places) and not be listed. Whoever has one may look at it before they have an
+    // account, so nothing stands on it that they may not see.
+    match /invitations/{code} {
+      function isRightInvitation() {
+        let one = request.resource.data;
+        return one.keys().hasOnly(['name', 'places', 'used', 'until', 'stopped',
+                                   'createdAt', 'lastCompany', 'lastUsedAt'])
+          && one.name is string && one.name.size() <= 100
+          && one.places is int && one.places > 0 && one.places <= 1000
+          && (one.until == null || one.until is timestamp)
+          && one.stopped is bool;
+      }
+      // Takes a place that is free, for a shop of their own that opens in this step.
+      function isUsedNow() {
+        let was = resource.data;
+        let now = request.resource.data;
+        let shop = /databases/$(database)/documents/companies/$(now.lastCompany);
+        // An id and nothing else: a reference in its place would lead somewhere else.
+        return now.lastCompany is string && now.lastCompany.matches('^[A-Za-z0-9_-]{1,64}$')
+          && now.diff(was).affectedKeys().hasOnly(['used', 'lastCompany', 'lastUsedAt'])
+          && now.used is int
+          && now.used == was.used + 1
+          && was.used < was.places
+          && was.stopped == false
+          && (was.until == null || was.until > request.time)
+          && now.lastUsedAt == request.time
+          && !exists(shop)
+          && existsAfter(shop)
+          && getAfter(shop).data.adminUid == request.auth.uid
+          && getAfter(shop).data.get('invitation', '') == code;
+      }
+      allow get: if true;
+      allow list: if isSuperAdmin();
+      allow create: if mayRunPlatform() && isRightInvitation()
+        && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && request.resource.data.used == 0
+        && request.resource.data.createdAt == request.time
+        && !request.resource.data.keys().hasAny(['lastCompany', 'lastUsedAt']);
+      allow update: if isAuthenticated() && isUsedNow();
+      // It is taken back by stopping it. How often it was used nobody writes by hand,
+      // and it is not deleted: shops name it.
+      allow update: if mayRunPlatform() && isRightInvitation()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'places', 'until', 'stopped']);
     }
 
     // Super admin allowlist. Everybody may ask "am I one?"; the list itself is for
@@ -1231,9 +1341,9 @@ service cloud.firestore {
       allow write: if mayRunPlatform();
     }
 
-    // What every app has to know before anybody has signed in: the offer for the
-    // first shops, and in `platform` whether new ones may be opened, what they
-    // start with, a break for repairs and how to reach support.
+    // What every app has to know before anybody has signed in: in `platform` stands
+    // whether new shops may be opened and by whom, what they start with, whether
+    // everything is free, a break for repairs and how to reach support.
     //
     // World-readable for the same reason as /plans: the register and login
     // screens read it before anyone has authenticated, and the /metadata rule
@@ -1318,7 +1428,7 @@ service cloud.firestore {
           && request.resource.data.uid == userId
           && request.resource.data.permissions.size() == 0
           && (request.resource.data.role in ['staff', 'viewer', 'manager']
-              || isCompanyCreator(request.resource.data.companyId))
+              || isCreatorAfter(request.resource.data.companyId))
           // A self-created doc may only name a workspace the caller can prove
           // they belong to. Update already required this; create did not, and
           // self-delete is allowed — so deleting your own user doc and
@@ -1329,14 +1439,15 @@ service cloud.firestore {
           // secret; joinCodeIndex hands them to any signed-in caller.
           //
           // '' is the workspace-less state (see leaveCompany), which grants
-          // nothing. Registration writes its doc before the member doc exists,
-          // so the creator check carries that case.
+          // nothing. Registration writes its doc in one step with the shop, before
+          // the member doc exists, so the creator check carries that case.
           && (request.resource.data.companyId == ''
               || hasMemberDoc(request.resource.data.companyId)
-              || isCompanyCreator(request.resource.data.companyId))
+              || isCreatorAfter(request.resource.data.companyId))
           // The role id decides what one may do, so it is the one the workspace gave,
           // as when it is changed.
-          && selfRoleIdIsVerified(request.resource.data.companyId))
+          && (isCreatorAfter(request.resource.data.companyId)
+              || selfRoleIdIsVerified(request.resource.data.companyId)))
         // An admin provisioning a teammate may set any role. AuthService
         // signs back in as the admin before writing, so this is the branch
         // that covers staff creation.
@@ -1487,7 +1598,8 @@ service cloud.firestore {
             || request.resource.data.status == 'active')
         && !request.resource.data.keys().hasAny(['statusNote', 'statusChangedAt', 'erasing', 'createdBy'])
         && request.resource.data.get('counts', {}) is map
-        && startsAsThePlatformSays(request.resource.data);
+        && startsAsThePlatformSays(request.resource.data)
+        && comesInvited(companyId, request.resource.data);
       allow update: if usageCountUpdateAllowed(companyId) ||
         (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canManageCompanySettings')) &&
@@ -1690,13 +1802,15 @@ service cloud.firestore {
       // Products subcollection
       match /products/{productId} {
         allow read: if belongsToCompany(companyId);
+        // Whose shop it is comes before its plan, here and wherever something is
+        // counted: for support, who are let in further down, that ends it at once.
         allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           productCountRises(companyId) &&
-          (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canAddProducts') ||
            // Out of a list that was brought.
            (hasPermission(companyId, 'canImport') &&
-            request.resource.data.get('listId', '') != '')));
+            request.resource.data.get('listId', '') != ''));
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (isAdmin() || hasAnyPermission(companyId, {
@@ -1863,10 +1977,10 @@ service cloud.firestore {
       match /purchaseOrders/{orderId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           withinPlanLimit(companyId, 'purchaseOrders') &&
           usageWillIncrease(companyId, 'purchaseOrders') &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreatePurchaseOrders')));
+          (isAdmin() || hasPermission(companyId, 'canCreatePurchaseOrders'));
         allow update: if companyActive(companyId) &&
           belongsToCompany(companyId) &&
           (hasAnyPermission(companyId, {
@@ -1888,10 +2002,10 @@ service cloud.firestore {
       match /salesOrders/{orderId} {
         allow read: if belongsToCompany(companyId);
         allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           withinPlanLimit(companyId, 'salesOrders') &&
           usageWillIncrease(companyId, 'salesOrders') &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreateSalesOrders')));
+          (isAdmin() || hasPermission(companyId, 'canCreateSalesOrders'));
         allow update: if companyActive(companyId) &&
           (belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canEditSalesOrders') ||
@@ -2016,10 +2130,10 @@ service cloud.firestore {
         allow read: if belongsToCompany(companyId) &&
           (isAdmin() || hasPermission(companyId, 'canViewInvoices'));
         allow create: if companyActive(companyId) &&
+          belongsToCompany(companyId) &&
           withinPlanLimit(companyId, 'invoices') &&
           usageWillIncrease(companyId, 'invoices') &&
-          (belongsToCompany(companyId) &&
-          (isAdmin() || hasPermission(companyId, 'canCreateInvoices'))) &&
+          (isAdmin() || hasPermission(companyId, 'canCreateInvoices')) &&
           noteIsSigned(companyId, invoiceId) &&
           paidWithTheBill(companyId, request.resource.data.get('payments', []));
         allow update: if companyActive(companyId) &&

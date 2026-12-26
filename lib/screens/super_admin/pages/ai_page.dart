@@ -319,8 +319,9 @@ class _Limits extends StatelessWidget {
             title: Text(limits.on ? 'The AI is on' : 'The AI is off'),
             subtitle: Text(
               limits.on
-                  ? 'For every shop whose plan has it.'
-                  : 'For nobody, whatever their plan says.',
+                  ? 'Under Features you can switch off single parts of it: Nova, '
+                        'bills from photos, products by video.'
+                  : 'Nobody has it. The apps hide it.',
             ),
           ),
           ConsoleFact(
@@ -335,7 +336,7 @@ class _Limits extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'A single company can get a limit of its own, on its page under '
-            'Plan.',
+            'Features.',
             style: consoleQuiet(context),
           ),
         ],

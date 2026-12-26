@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -711,7 +712,7 @@ class _Recent extends StatelessWidget {
       onOpen: _seesProducts(context)
           ? (product) => _openProduct(context, product)
           : null,
-      onAll: all
+      onAll: all && pageIsOpen(context, AppRoutes.transactionHistory)
           ? () => Navigator.pushNamed(context, AppRoutes.transactionHistory)
           : null,
     );

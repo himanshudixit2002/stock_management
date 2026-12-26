@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -138,7 +139,9 @@ class _ValuationTrendsScreenState extends State<ValuationTrendsScreen> {
                 : '${sums.withoutCost} items have no buying price, so their '
                       'worth is not in this.',
             tone: PosTone.warning,
-            actionLabel: 'Add buying prices',
+            actionLabel: pageIsOpen(context, AppRoutes.productTidy)
+                ? 'Add buying prices'
+                : null,
             onAction: () => Navigator.pushNamed(context, AppRoutes.productTidy),
           )
         : null;

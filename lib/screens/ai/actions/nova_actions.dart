@@ -132,6 +132,21 @@ class NovaActionRunner {
     'start_bill': AppPermissions.createInvoices,
   };
 
+  /// The feature each one is a part of. While that is switched off in super admin,
+  /// Nova does not do it either.
+  static const Map<String, String> features = {
+    'record_payment': 'paymentsLedger',
+    'add_expense': 'expenses',
+    'add_customer': 'customers',
+    'add_supplier': 'suppliers',
+    'add_category': 'categories',
+    'set_credit': 'creditControl',
+    'set_supplier': 'suppliers',
+    'report_damage': 'damage',
+    'remind_customer': 'invoices',
+    'start_bill': 'invoices',
+  };
+
   /// Actions that end on a screen rather than a write. `NovaActionLauncher`
   /// handles these, because they need somewhere to navigate from.
   static const Set<String> opensSomething = {'remind_customer', 'start_bill'};

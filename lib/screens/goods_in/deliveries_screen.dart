@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -145,7 +146,9 @@ class _DeliveriesState extends State<_Deliveries> {
         title: 'No deliveries yet',
         // Older stock did come in, only not on this page.
         subtitle: 'New deliveries stand here. Older ones are in Stock changes.',
-        buttonText: 'Goods came in',
+        buttonText: pageIsOpen(context, AppRoutes.goodsIn)
+            ? 'Goods came in'
+            : null,
         onButtonPressed: () => Navigator.pushReplacementNamed(
           context,
           AppRoutes.goodsIn,

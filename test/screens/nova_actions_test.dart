@@ -256,6 +256,10 @@ void main() {
     expect({
       for (final a in listed) a['name']: a['permission'],
     }, NovaActionRunner.permissions);
+    expect({
+      for (final a in listed)
+        if (a['feature'] != '') a['name']: a['feature'],
+    }, NovaActionRunner.features);
     final known = AppPermissions.all.map((p) => p.key).toSet();
     for (final a in listed) {
       final name = a['name'] as String;

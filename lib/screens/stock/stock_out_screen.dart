@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../config/feature_visibility.dart';
 import '../../utils/default_location.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -74,7 +75,16 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
         goneReasons.last.toLowerCase(),
       ) &&
       context.read<SettingsProvider>().vendorsEnabled &&
+      _hasReturns &&
       context.read<VendorProvider>().activeVendors.isNotEmpty;
+
+  /// Whether there is a pile for their van. As it was when somebody came in here: what
+  /// they have begun they can finish.
+  late final bool _hasReturns = pageIsOpen(
+    context,
+    AppRoutes.returns,
+    listen: false,
+  );
 
   /// Where the last one left from, on a computer. It is chosen again when the
   /// next product is there too.
@@ -444,10 +454,13 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           p,
     ];
 
-    final mayLook = context.select<AuthProvider, bool>(
-      (a) =>
-          a.currentUser?.hasPermission(AppPermissions.viewStockHolds) ?? false,
-    );
+    final mayLook =
+        context.select<AuthProvider, bool>(
+          (a) =>
+              a.currentUser?.hasPermission(AppPermissions.viewStockHolds) ??
+              false,
+        ) &&
+        pageIsOpen(context, AppRoutes.stockHolds);
     final locationOptions = _placeOptions;
     // After each change they are loaded again, and for a moment there are none.
     final loading = allProducts.isEmpty && productProvider.isLoading;
@@ -487,7 +500,9 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           icon: Icons.inventory_2_outlined,
           title: 'Nothing is on the shelves',
           subtitle: 'Write down what came in first.',
-          buttonText: 'Goods came in',
+          buttonText: pageIsOpen(context, AppRoutes.goodsIn)
+              ? 'Goods came in'
+              : null,
           onButtonPressed: () =>
               Navigator.pushReplacementNamed(context, AppRoutes.goodsIn),
         ),
@@ -917,7 +932,7 @@ class _StockOutScreenState extends State<StockOutScreen> with StockByKeys {
           Text(
             chosen == null || chosen == goneReasons.first
                 ? 'Counts as sold in the reports.'
-                : chosen == goneReasons.last
+                : _goesBack
                 ? 'Does not count as sold. It waits for their next van.'
                 : 'Does not count as sold.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(

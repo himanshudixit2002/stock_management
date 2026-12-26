@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../models/invoice_model.dart';
@@ -61,7 +62,9 @@ class SupplierKhataScreen extends StatelessWidget {
         phone: vendor.phone,
         side: KhataSide.supplier,
       ),
-      onNewBill: user?.hasPermission(AppPermissions.createInvoices) ?? false
+      onNewBill:
+          pageIsOpen(context, AppRoutes.createInvoice) &&
+              (user?.hasPermission(AppPermissions.createInvoices) ?? false)
           ? () => context.pushAppRoute(
               AppRoutes.createInvoice,
               extra: <String, dynamic>{

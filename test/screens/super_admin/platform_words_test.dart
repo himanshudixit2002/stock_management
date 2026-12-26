@@ -20,11 +20,10 @@ void main() {
     for (final path in [
       'lib/services/super_admin_service.dart',
       'lib/services/plan_catalog_service.dart',
-      'lib/services/promo_service.dart',
     ]) {
       written.addAll(
         RegExp(
-          r"'((?:company|person|plan|catalog|offer|inspect|work|feedback|announce|platform|status)\.[a-z]+)'",
+          r"'((?:company|person|plan|catalog|invitation|inspect|work|feedback|announce|platform|status)\.[a-z]+)'",
         ).allMatches(read(path)).map((m) => m[1]!),
       );
     }
@@ -138,7 +137,7 @@ void main() {
       [for (final c in said.changes) '${c.name}: ${c.was} -> ${c.now}'],
       [
         'Note: Old friend -> none',
-        'Limit: Team members: 3 -> none',
+        'Limit: People: 3 -> none',
         'Trial until: null -> 5 Jan 2027',
       ],
     );
@@ -167,6 +166,31 @@ void main() {
       [for (final c in said.changes) '${c.name}: ${c.was} -> ${c.now}'],
       ['Price a month: 999 -> 799'],
     );
+  });
+
+  test('a change of the settings says what it was about', () {
+    String said(Map<String, Object?> after) =>
+        line({'action': 'platform.settings', 'after': after}).words;
+    expect(said({'freeForAll': false}), 'Let the plans count');
+    expect(said({'freeForAll': true}), 'Made everything free for everyone');
+    expect(
+      said({'signups.open': false, 'signups.byInvitation': true}),
+      'Changed who can open a shop',
+    );
+    expect(
+      said({'pause.on': true, 'pause.note': 'Back at 6'}),
+      'Closed the app for everybody',
+    );
+    expect(said({'pause.on': false}), 'Opened the app again');
+    expect(said({'support.phone': '1'}), 'Changed how shops reach you');
+    // Two things at once, or one a newer console knows.
+    for (final after in [
+      {'pause.on': false, 'support.phone': '1'},
+      {'moon.on': true},
+      <String, Object?>{},
+    ]) {
+      expect(said(after), 'Changed the settings of the platform');
+    }
   });
 
   test('a line without a name, and one from a newer console', () {

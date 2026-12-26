@@ -2,19 +2,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/config/plan_limits.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 
+import '../helpers/plans_count.dart';
+
 void main() {
+  plansCount();
+
+  test('limits are said in words', () {
+    expect(PlanLimitKeys.together({PlanLimitKeys.products: 1}), '1 product');
+    expect(
+      PlanLimitKeys.together({
+        PlanLimitKeys.products: 250,
+        PlanLimitKeys.users: 1,
+        PlanLimitKeys.purchaseOrders: 1,
+        PlanLimitKeys.invoices: 0,
+      }),
+      '250 products, 1 person, 1 list to a supplier and no bills',
+    );
+  });
+
   group('PlanLimits.check', () {
     const starter = CompanyPlan(planId: PlanCatalog.starterId);
     const max = CompanyPlan(planId: PlanCatalog.maxId);
 
-    test('a key the tier does not cap is always ok and reports no fraction', () {
-      final result = PlanLimits.check(max, PlanLimitKeys.products, 999999);
-      expect(result.state, PlanLimitState.ok);
-      expect(result.isCapped, isFalse);
-      expect(result.limit, isNull);
-      expect(result.fraction, isNull);
-      expect(result.usageText, '999999');
-    });
+    test(
+      'a key the tier does not cap is always ok and reports no fraction',
+      () {
+        final result = PlanLimits.check(max, PlanLimitKeys.products, 999999);
+        expect(result.state, PlanLimitState.ok);
+        expect(result.isCapped, isFalse);
+        expect(result.limit, isNull);
+        expect(result.fraction, isNull);
+        expect(result.usageText, '999999');
+      },
+    );
 
     test('usage below four fifths of the cap is ok', () {
       // Starter caps products at 250; 199 is under the 200 warning threshold.
@@ -93,8 +113,38 @@ void main() {
           isA<PlanLimitException>()
               .having((e) => e.limit, 'limit', 250)
               .having((e) => e.planLabel, 'planLabel', 'Starter')
-              .having((e) => e.message, 'message', contains('Products')),
+              .having(
+                (e) => e.message,
+                'message',
+                'Your Starter plan has room for 250 products. Ask support for '
+                    'a bigger plan.',
+              ),
         ),
+      );
+    });
+
+    test('says it without a word of a plan while none counts', () {
+      PlanCatalog.freeForAll = true;
+      String said(String key, int limit) => PlanLimitException(
+        key: key,
+        limit: limit,
+        planLabel: 'Starter',
+      ).message;
+      // The server says the same (`limit_reached_message`).
+      expect(
+        said(PlanLimitKeys.products, 3),
+        'Your shop can have 3 products, and no more. Ask support if you need '
+        'more.',
+      );
+      expect(said(PlanLimitKeys.users, 1), contains('have 1 person, and no'));
+      expect(said(PlanLimitKeys.salesOrders, 1), contains('1 customer order,'));
+      expect(
+        said(PlanLimitKeys.purchaseOrders, 1),
+        contains('1 list to a supplier,'),
+      );
+      expect(
+        said(PlanLimitKeys.invoices, 0),
+        'Your shop can have no bills. Ask support if you need more.',
       );
     });
 

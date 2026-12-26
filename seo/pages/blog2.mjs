@@ -1,5 +1,6 @@
 import { guide } from './blog.mjs';
 import { table, abcFigure } from '../blocks.mjs';
+import { freeLine } from '../program.mjs';
 
 export const abc = guide({
   slug: 'abc-analysis-inventory',
@@ -317,7 +318,7 @@ ${table(
   ]
 )}
 <p>Notice how few of these are software problems. The common thread is a process that asks people to do something inconvenient at the moment stock actually moves.</p>
-<p>If you want to see what this looks like implemented, <a href="/features">SmartShelfKart's feature list</a> maps directly onto these steps — catalogue and Excel import, stock takes, typed movements with reasons, per-product thresholds, roles, and reports derived from the movement record. It is <a href="/pricing">free on every tier</a> during the launch period.</p>`,
+<p>If you want to see what this looks like implemented, <a href="/features">SmartShelfKart's feature list</a> maps directly onto these steps — catalogue and Excel import, stock takes, typed movements with reasons, per-product thresholds, roles, and reports derived from the movement record. It is <a href="/pricing">${freeLine.toLowerCase().slice(0, -1)}</a>.</p>`,
   faqs: [
     { q: 'Where should a small business start with inventory management?', a: 'With the catalogue. One row per distinct sellable item, a stable SKU, a category and a cost. Then one honest full count, then recording movements as they happen. Reorder points come after there is data to calculate them from.' },
     { q: 'Do I need software, or is a spreadsheet fine?', a: 'A spreadsheet is genuinely fine for one person with a small stable catalogue. It stops being fine when two people need to update stock at once, when you need to know who changed something, or when returns and part-deliveries need unwinding.' },

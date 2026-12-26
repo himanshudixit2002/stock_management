@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/feature_visibility.dart';
 import '../config/theme.dart';
 import '../services/day_end.dart';
 import '../services/evening_call.dart';
@@ -13,6 +14,10 @@ import '../utils/shop_clock.dart';
 import '../providers/billing_provider.dart';
 import 'app_list_row.dart';
 import 'glass_panel.dart';
+
+/// Whether this person can have the message at all: it ends with "Close the day?".
+bool hasEveningMessage(FeatureVisibility vis) =>
+    vis.allowsId('closeDay') && vis.isOpen('eveningMessage');
 
 String _clock(int minute) =>
     AppDates.time.format(DateTime(2026, 1, 1, minute ~/ 60, minute % 60));
@@ -92,7 +97,10 @@ class EveningCallOffer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final call = EveningCall.instance;
-    if (!call.isSupported) return const SizedBox.shrink();
+    if (!call.isSupported ||
+        !hasEveningMessage(FeatureVisibility.watch(context))) {
+      return const SizedBox.shrink();
+    }
     unawaited(call.load());
     // The bills say when this shop closes.
     context.watch<BillingProvider>();

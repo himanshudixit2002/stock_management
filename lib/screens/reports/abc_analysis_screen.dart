@@ -141,7 +141,9 @@ class _AbcAnalysisScreenState extends State<AbcAnalysisScreen> {
               : '${short.length} of your stars are finished or running '
                     'low: ${short.take(3).map((p) => p.name).join(', ')}.',
           tone: PosTone.warning,
-          actionLabel: 'To buy',
+          actionLabel: pageIsOpen(context, AppRoutes.reorderSuggestions)
+              ? 'To buy'
+              : null,
           onAction: () =>
               Navigator.pushNamed(context, AppRoutes.reorderSuggestions),
         ),

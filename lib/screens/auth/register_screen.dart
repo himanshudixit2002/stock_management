@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../config/motion.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
+import '../../models/invitation_model.dart';
 import '../../models/platform_config_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
@@ -11,21 +13,29 @@ import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock_provider.dart';
 import '../../providers/vendor_provider.dart';
+import '../../services/invitation_service.dart';
+import '../../utils/person_key.dart';
 import '../../utils/signup_defaults.dart';
 import '../../utils/validators.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/neumorphic.dart';
-import '../../widgets/promo_banner.dart';
 import '../closed/closed_screen.dart' show ReachSupport;
+import 'opened_link.dart';
 import 'widgets/auth_frame.dart';
+import 'widgets/invitation_step.dart';
 import 'widgets/shop_front.dart';
 
 /// Where the website leaves the shop name somebody typed on its first page
 /// (seo/shop.mjs), so nobody is asked for it twice.
 const kPendingShopNameKey = 'pending_shop_name';
 
+/// Opens a new shop. While they come in by invitation the first step is that
+/// ([InvitationStep]), and then comes the form.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.invitations});
+
+  /// Where invitations are looked up. Tests bring their own.
+  final InvitationService? invitations;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -41,6 +51,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordFocus = FocusNode();
   bool _showPassword = false;
   bool _didAttemptSubmit = false;
+
+  /// What is typed as the invitation, and the one it turned out to be.
+  late final _invitationController = TextEditingController(
+    text: switch (OpenedLink.invitation) {
+      final code? => InvitationCode.shown(code),
+      null => '',
+    },
+  );
+  Invitation? _invitation;
+
+  /// Why the one that counted does not count any more.
+  String? _whyNoMore;
 
   @override
   void initState() {
@@ -59,6 +81,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
+    _invitationController.dispose();
     _companyNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -79,9 +102,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordController.text,
       companyName: signupCompanyName(_companyNameController.text),
       phone: '',
+      invitation: _invitation?.code ?? '',
     );
 
+    if (!success) await _lookAgain();
     if (success && mounted) {
+      OpenedLink.invitationUsed();
       SharedPreferences.getInstance().then(
         (prefs) => prefs.remove(kPendingShopNameKey),
       );
@@ -96,6 +122,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await context.read<SettingsProvider>().initialize(companyId);
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  /// The invitation counts. One for a single shop mostly has its name on it, and then
+  /// that hangs over the door already.
+  void _comesIn(Invitation found) {
+    if (found.places == 1 && _companyNameController.text.trim().isEmpty) {
+      _companyNameController.text = found.name;
+    }
+    setState(() {
+      _invitation = found;
+      _whyNoMore = null;
+    });
+  }
+
+  /// It did not work. When that is because of the invitation, somebody else had the
+  /// last place, and it takes another one.
+  Future<void> _lookAgain() async {
+    final had = _invitation;
+    if (had == null) return;
+    try {
+      final now = await (widget.invitations ?? InvitationService()).find(
+        had.code,
+      );
+      final why = now == null
+          ? 'This invitation does not count any more. Ask for a new one.'
+          : now.whyNotHere;
+      if (why == null || !mounted) return;
+      context.read<AuthProvider>().clearError();
+      setState(() {
+        _invitation = null;
+        _whyNoMore = why;
+      });
+    } catch (_) {
+      // Nobody answered. The form says what went wrong.
     }
   }
 
@@ -140,26 +201,141 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 20),
         const ReachSupport(about: 'I want to open a shop'),
         const SizedBox(height: 20),
-        AuthSwitch(
-          question: 'Already have a shop here?',
-          action: 'Sign in',
-          onPressed: _openLogin,
-        ),
-        AuthSwitch(
-          question: 'You work in a shop?',
-          action: 'Use your key',
-          onPressed: _openWithKey,
-        ),
+        ..._otherWays(),
       ],
     ),
   );
 
+  Widget _title(BuildContext context) => Semantics(
+    container: true,
+    header: true,
+    child: Text(
+      'Open your shop',
+      style: AppTheme.display(28, color: AppTheme.textPri(context)),
+    ),
+  );
+
+  List<Widget> _otherWays() => [
+    AuthSwitch(
+      question: 'Already have a shop here?',
+      action: 'Sign in',
+      onPressed: _openLogin,
+    ),
+    // Helpers opened a shop of their own here, and never got into the one they
+    // work in.
+    AuthSwitch(
+      question: 'You work in a shop?',
+      action: 'Use your key',
+      onPressed: _openWithKey,
+    ),
+  ];
+
+  /// Whoever typed the name of the shop on the website sees it here already.
+  Widget _board() => ListenableBuilder(
+    listenable: _companyNameController,
+    builder: (context, _) => ShopFront(name: _companyNameController.text),
+  );
+
+  /// A moment, until it is known whether they need an invitation.
+  Widget _waiting(BuildContext context) => AuthFrame(
+    onBack: () => Navigator.pop(context),
+    scene: _board(),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(context),
+        const SizedBox(height: 48),
+        const Center(
+          child: SizedBox.square(
+            dimension: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              semanticsLabel: 'One moment',
+            ),
+          ),
+        ),
+        const SizedBox(height: 48),
+      ],
+    ),
+  );
+
+  /// First the invitation.
+  Widget _invited(BuildContext context, PlatformConfig platform) => AuthFrame(
+    onBack: () => Navigator.pop(context),
+    scene: _board(),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(context),
+        const SizedBox(height: 4),
+        Text(
+          [
+            'New shops come in by invitation now.',
+            if (platform.freeForAll)
+              platform.hasEverything
+                  ? 'It is free for everyone, with every feature.'
+                  : 'It is free for everyone.',
+          ].join(' '),
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.4,
+            color: AppTheme.textSec(context),
+          ),
+        ),
+        SizedBox(height: AuthFrame.isShort(context) ? 12 : 20),
+        InvitationStep(
+          code: _invitationController,
+          service: widget.invitations,
+          shopName: _companyNameController,
+          why: _whyNoMore,
+          onGood: _comesIn,
+        ),
+        ..._otherWays(),
+      ],
+    ),
+  );
+
+  /// What is good to know above the form, in one tag.
+  Widget _tag(PlatformConfig platform) => switch (_invitation) {
+    final invitation? => AuthTag(
+      invitation.name.isEmpty
+          ? 'Your invitation counts'
+          : 'Invitation for ${invitation.name}',
+      icon: Icons.confirmation_number_rounded,
+    ),
+    null when platform.freeForAll => AuthTag(
+      platform.hasEverything ? 'Free, with every feature' : 'Free for everyone',
+    ),
+    null => const SizedBox.shrink(),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final platform = context.watch<PlatformNewsProvider?>()?.config;
-    if (platform != null && !platform.signupsOpen) {
-      return _closed(context, platform);
-    }
+    final news = context.watch<PlatformNewsProvider?>();
+    final platform = news?.config ?? const PlatformConfig();
+    final (step, page) = news != null && !news.isKnown && _invitation == null
+        ? ('waiting', _waiting(context))
+        : switch (platform.newShops) {
+            NewShops.nobody => ('closed', _closed(context, platform)),
+            NewShops.byInvitation when _invitation == null => (
+              'invited',
+              _invited(context, platform),
+            ),
+            NewShops.byInvitation ||
+            NewShops.anybody => ('form', _form(context, platform)),
+          };
+    // The shop on the scene stays where it is, and only the words change over.
+    return AnimatedSwitcher(
+      duration: reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      child: KeyedSubtree(key: ValueKey(step), child: page),
+    );
+  }
+
+  Widget _form(BuildContext context, PlatformConfig platform) {
     final auth = context.watch<AuthProvider>();
     final short = AuthFrame.isShort(context);
     final gap = SizedBox(height: short ? 9 : 14);
@@ -183,14 +359,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                container: true,
-                header: true,
-                child: Text(
-                  'Open your shop',
-                  style: AppTheme.display(28, color: AppTheme.textPri(context)),
-                ),
-              ),
+              _title(context),
               if (!short) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -202,7 +371,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ],
               SizedBox(height: short ? 12 : 20),
-              const PromoBanner(compact: true),
+              _tag(platform),
               AuthError(auth.errorMessage),
               NeumorphicTextField(
                 controller: _companyNameController,
@@ -274,18 +443,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 onPressed: auth.isLoading ? null : _register,
               ),
               const SizedBox(height: 10),
-              AuthSwitch(
-                question: 'Already have a shop here?',
-                action: 'Sign in',
-                onPressed: _openLogin,
-              ),
-              // Helpers opened a shop of their own here, and never got into the
-              // one they work in.
-              AuthSwitch(
-                question: 'You work in a shop?',
-                action: 'Use your key',
-                onPressed: _openWithKey,
-              ),
+              ..._otherWays(),
             ],
           ),
         ),

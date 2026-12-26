@@ -20,6 +20,7 @@ import time
 import pytest
 from conftest import saved
 
+import spending
 import voice_cloud
 import voice_sound
 import voice_text
@@ -617,6 +618,20 @@ def test_the_app_gets_piece_after_piece(api, shop, google):
 def test_the_app_is_told_why_she_is_quiet(api, shop, google, monkeypatch):
     monkeypatch.setattr(voice_cloud, "MONTHLY_CHARS", 0)
     assert rows(api.post("/api/voice", "asha", "asha_shop", lines=[{"text": "Tea is over."}]))[-1] == {"quiet": "resting"}
+
+
+@pytest.mark.parametrize("path, says", [
+    ("publicConfig/platform", {"features": {"novaVoice": False}}), ("platformConfig/ai", {"on": False}), ("companies/asha_shop", {"plan": {"featureOverrides": {"novaVoice": False}}}),
+])
+def test_she_can_be_switched_off_and_then_costs_nothing(api, shop, google, path, says):
+    """For every shop, with the whole AI, or for this one shop. An app that is there goes by it."""
+    shop.docs[path] = {**shop.docs.get(path, {}), **says}
+    spending.forget()
+    assert rows(api.post("/api/voice", "asha", "asha_shop", lines=[{"text": "Tea is over."}]))[-1] == {"quiet": "off"}
+    assert api.post("/api/speak", "asha", "asha_shop", text="Tea is over today.", lang="en-IN").status_code == 204
+    api.ask("asha", "asha_shop", "tea kitna hai", spoken=True)
+    voice_cloud.settle()
+    assert not google.asked
 
 
 def test_a_name_she_cannot_read_does_not_silence_the_question(api, shop, google):

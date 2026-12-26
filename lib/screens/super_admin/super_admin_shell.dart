@@ -20,8 +20,10 @@ import 'console_scope.dart';
 import 'console_search.dart';
 import 'pages/ai_page.dart';
 import 'pages/companies_page.dart';
+import 'pages/features_page.dart';
 import 'pages/health_page.dart';
 import 'pages/home_page.dart';
+import 'pages/invitations_page.dart';
 import 'pages/log_page.dart';
 import 'pages/messages_page.dart';
 import 'pages/people_page.dart';
@@ -68,6 +70,7 @@ class SuperAdminShellState extends State<SuperAdminShell>
   }
 
   bool _begun = false;
+  Timer? _lookAgain;
 
   /// Begins to load, once somebody may see it. That can be later than this opens:
   /// whoever owns the platform becomes a super admin on this very page.
@@ -80,9 +83,12 @@ class SuperAdminShellState extends State<SuperAdminShell>
       _admin
         ..removeListener(_onAdmin)
         ..addListener(_onAdmin)
+        ..showsConsole(true)
         ..startWatching();
       _data.people.start();
       _data.feedback.start();
+      // Somebody can leave this open for days.
+      _lookAgain ??= Timer.periodic(Asked.fresh, (_) => _data.lookAgain());
     });
   }
 
@@ -112,6 +118,8 @@ class SuperAdminShellState extends State<SuperAdminShell>
 
   @override
   void dispose() {
+    _lookAgain?.cancel();
+    _admin.showsConsole(false);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _admin.removeListener(_onAdmin);
     _data.dispose();
@@ -153,6 +161,8 @@ class SuperAdminShellState extends State<SuperAdminShell>
     ConsolePage.people => PeoplePage(
       show: ask is PeopleFilter ? ask : PeopleFilter.all,
     ),
+    ConsolePage.invitations => const InvitationsPage(),
+    ConsolePage.features => const FeaturesPage(),
     ConsolePage.plans => const PlansPage(),
     ConsolePage.messages => MessagesPage(toShops: ask == 'shops'),
     ConsolePage.ai => const AiPage(),
@@ -163,6 +173,13 @@ class SuperAdminShellState extends State<SuperAdminShell>
 
   @override
   void go(ConsolePage page, {Object? ask}) {
+    if (!page.isListed) {
+      // It lies behind the settings, and the way back leads there.
+      _pages.currentState?.push(
+        _route(ConsolePage.settings, _bodyOf(page, ask)),
+      );
+      return;
+    }
     _pages.currentState?.pushAndRemoveUntil(
       _route(page, _bodyOf(page, ask)),
       (_) => false,
@@ -178,6 +195,11 @@ class SuperAdminShellState extends State<SuperAdminShell>
   @override
   void openPerson(String uid) => _pages.currentState?.push(
     _route(ConsolePage.people, PersonPage(uid: uid)),
+  );
+
+  @override
+  void openFeature(String id) => _pages.currentState?.push(
+    _route(ConsolePage.features, FeaturePage(featureId: id)),
   );
 
   /// The button of the browser, or of the phone. Never out of the console: that
@@ -428,7 +450,13 @@ class _ConsoleMenu extends StatelessWidget {
   /// What belongs together stands together.
   static const _groups = [
     [ConsolePage.home],
-    [ConsolePage.companies, ConsolePage.people, ConsolePage.plans],
+    [
+      ConsolePage.companies,
+      ConsolePage.people,
+      ConsolePage.invitations,
+      ConsolePage.features,
+      ConsolePage.plans,
+    ],
     [ConsolePage.messages],
     [ConsolePage.ai, ConsolePage.health, ConsolePage.log, ConsolePage.settings],
   ];
@@ -438,6 +466,8 @@ class _ConsoleMenu extends StatelessWidget {
     final side = small ? 10.0 : 12.0;
     final dark = AppTheme.isDark(context);
     final user = context.watch<AuthProvider>().currentUser;
+    // The plans come into the menu once they count.
+    context.plansCount;
     final name = user?.name.trim() ?? '';
     const logo = BrandLogo(size: 32);
     return Material(
@@ -507,17 +537,18 @@ class _ConsoleMenu extends StatelessWidget {
                       for (final (i, group) in _groups.indexed) ...[
                         if (i > 0) const SizedBox(height: 12),
                         for (final page in group)
-                          MenuLine(
-                            key: ValueKey('console-${page.name}'),
-                            icon: page.icon,
-                            label: page.label,
-                            small: small,
-                            chosen: page == here,
-                            badge: page == ConsolePage.messages
-                                ? data.waiting ?? 0
-                                : 0,
-                            onTap: () => onGo(page),
-                          ),
+                          if (page.isListed)
+                            MenuLine(
+                              key: ValueKey('console-${page.name}'),
+                              icon: page.icon,
+                              label: page.label,
+                              small: small,
+                              chosen: page == here,
+                              badge: page == ConsolePage.messages
+                                  ? data.waiting ?? 0
+                                  : 0,
+                              onTap: () => onGo(page),
+                            ),
                       ],
                     ],
                   ),
@@ -716,17 +747,20 @@ class _More extends StatelessWidget {
   final ConsolePage here;
 
   static String _about(ConsolePage page) => switch (page) {
-    ConsolePage.plans => 'Prices, limits, and the offer for new shops',
+    ConsolePage.invitations => 'Codes for new shops, and who came',
+    ConsolePage.features => 'What shops can use: switch it on or off',
+    ConsolePage.plans => 'What each costs, allows and locks',
     ConsolePage.ai => 'What it costs, limits, and the switch',
     ConsolePage.health => 'Finds what does not fit together',
     ConsolePage.log => 'Who did what, and when',
-    ConsolePage.settings => 'Sign-ups, a break, support, who runs this',
+    ConsolePage.settings => 'Who may come in, what is free, a break, support',
     _ => '',
   };
 
   @override
   Widget build(BuildContext context) {
     final dark = AppTheme.isDark(context);
+    context.plansCount;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
       child: Column(
@@ -743,7 +777,7 @@ class _More extends StatelessWidget {
                 onTap: () => Navigator.pop(context, 'search'),
               ),
               for (final page in ConsolePage.values)
-                if (!ConsolePage.first.contains(page))
+                if (page.isListed && !ConsolePage.first.contains(page))
                   AppListRow(
                     icon: page.icon,
                     title: page.label,

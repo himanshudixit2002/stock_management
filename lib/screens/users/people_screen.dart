@@ -89,7 +89,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
         constrainWidth: false,
         maxWidth: FormSides.widest,
         actions: [
-          if (Desk.of(context))
+          if (Desk.of(context) && pageIsOpen(context, AppRoutes.roles))
             TextButton(
               onPressed: () => Navigator.pushNamed(context, AppRoutes.roles),
               child: const Text('What people do'),
@@ -180,7 +180,9 @@ class _PeopleScreenState extends State<PeopleScreen> {
         const _FirstHelper()
       else ...[
         const SizedBox(height: 14),
-        _JobsRow(show: !Desk.of(context)),
+        _JobsRow(
+          show: !Desk.of(context) && pageIsOpen(context, AppRoutes.roles),
+        ),
       ],
     ];
 

@@ -157,7 +157,7 @@ class SetupDoneStep extends StatelessWidget {
 
   /// Null hides the row for someone whose plan or role has no assistant.
   final VoidCallback? onScanBill;
-  final VoidCallback onImport;
+  final VoidCallback? onImport;
   final VoidCallback? onScanBarcode;
   final VoidCallback onType;
 

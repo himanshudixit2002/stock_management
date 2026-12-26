@@ -25,13 +25,38 @@ class PlanLimitKeys {
   ];
 
   static String labelOf(String key) => switch (key) {
-    users => 'Team members',
+    users => 'People',
     products => 'Products',
-    invoices => 'Invoices',
-    salesOrders => 'Sales orders',
+    invoices => 'Bills',
+    salesOrders => 'Customer orders',
     purchaseOrders => 'Lists to suppliers',
     _ => key,
   };
+
+  /// `250 products`, `1 bill`, `no people`.
+  static String inWords(String key, int count) {
+    final many = labelOf(key).toLowerCase();
+    return switch (count) {
+      0 => 'no $many',
+      1 =>
+        '1 ${switch (key) {
+          users => 'person',
+          purchaseOrders => 'list to a supplier',
+          _ => many.substring(0, many.length - 1),
+        }}',
+      _ => '$count $many',
+    };
+  }
+
+  /// `3 products, 2 people and 100 bills`.
+  static String together(Map<String, int> limits) {
+    final words = [
+      for (final MapEntry(:key, :value) in limits.entries) inWords(key, value),
+    ];
+    return words.length < 2
+        ? words.join()
+        : '${words.take(words.length - 1).join(', ')} and ${words.last}';
+  }
 }
 
 /// A plan the platform offers.
@@ -222,6 +247,27 @@ class PlanCatalog {
     maxTier,
   ];
 
+  /// Everything is free for everyone, so no plan locks or limits anything. What was
+  /// said for one company alone still counts.
+  ///
+  /// `PlatformNewsProvider` sets it, [offFeatures] and [aiOn] to what the platform
+  /// says (`PlatformConfig`). The rules and the server go by the same switch.
+  static bool freeForAll = true;
+
+  /// Features that are switched off for all shops. One shop can still have them, when
+  /// that was said for it alone. The server goes by the same list.
+  static Set<String> offFeatures = const {};
+
+  /// Whether the AI works. When it does not, nobody has what needs it, whatever was
+  /// said for one shop: the server asks nobody.
+  static bool aiOn = true;
+  static const Set<String> needsAi = {
+    'aiAssistant',
+    'novaVoice',
+    'billPhotos',
+    'shopScan',
+  };
+
   static List<PlanDefinition> _all = List.unmodifiable(seedDefaults);
 
   /// Every tier, in display order.
@@ -369,9 +415,12 @@ class CompanyPlan {
       trialEndsAt != null && !trialEndsAt!.isAfter(DateTime.now());
 
   /// The caps that actually apply: the tier's, with any per-company override
-  /// on top. An override of -1 removes the cap entirely.
+  /// on top. An override of -1 removes the cap entirely. While everything is free
+  /// for everyone, only the overrides are left.
   Map<String, int> get effectiveLimits {
-    final merged = <String, int>{...definition.limits};
+    final merged = <String, int>{
+      if (!PlanCatalog.freeForAll) ...definition.limits,
+    };
     limitOverrides.forEach((key, value) {
       if (value < 0) {
         merged.remove(key);
@@ -385,9 +434,21 @@ class CompanyPlan {
   /// The cap for [key], or null when nothing caps it.
   int? limitFor(String key) => effectiveLimits[key];
 
+  /// Whether whoever runs the platform has switched [featureId] off, so that no plan
+  /// would open it. What was said for this company alone goes before what was said
+  /// for all shops. Only the AI is on or off for everybody.
+  bool isSwitchedOff(String featureId) =>
+      (!PlanCatalog.aiOn && PlanCatalog.needsAi.contains(featureId)) ||
+      !(featureOverrides[featureId] ??
+          !PlanCatalog.offFeatures.contains(featureId));
+
+  /// Whether this company has [featureId]. A plan is asked last: it says nothing about
+  /// what was opened for this company alone, or while everything is free for everyone.
   bool allowsFeature(String featureId) =>
-      featureOverrides[featureId] ??
-      !definition.lockedFeatures.contains(featureId);
+      !isSwitchedOff(featureId) &&
+      (PlanCatalog.freeForAll ||
+          featureOverrides.containsKey(featureId) ||
+          !definition.lockedFeatures.contains(featureId));
 
   static PlanStatus _statusFromString(String s) => switch (s) {
     'pastDue' => PlanStatus.pastDue,

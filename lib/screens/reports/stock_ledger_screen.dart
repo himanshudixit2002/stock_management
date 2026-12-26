@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../models/stock_transaction_model.dart';
@@ -390,7 +391,9 @@ class _LedgerState extends State<_Ledger> {
                 'What came in, went out or was corrected of this product stands here.',
             // The empty state used to be a dead end, even though recording
             // stock is the only thing the user could do next.
-            buttonText: 'Goods came in',
+            buttonText: pageIsOpen(context, AppRoutes.stockIn)
+                ? 'Goods came in'
+                : null,
             onButtonPressed: () => Navigator.pushNamed(
               context,
               AppRoutes.stockIn,

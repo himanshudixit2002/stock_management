@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
+import '../../../config/routes.dart';
 import '../../../config/theme.dart';
 import '../../../models/goods_draft.dart';
 import '../../../models/product_model.dart';
@@ -584,6 +586,10 @@ class ListNotes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final same = sameBill;
+    final looks =
+        same != null &&
+        same.id.isNotEmpty &&
+        pageIsOpen(context, AppRoutes.goodsCame);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -596,8 +602,8 @@ class ListNotes extends StatelessWidget {
               '${same.by.isEmpty ? 'It went in' : '${same.by} put it in'} on '
               '${AppDates.day.format(same.day)}.',
               tone: PosTone.danger,
-              actionLabel: same.id.isEmpty ? 'It is another one' : 'Look at it',
-              onAction: same.id.isEmpty ? onForgetSame : onSeeSame,
+              actionLabel: looks ? 'Look at it' : 'It is another one',
+              onAction: looks ? onSeeSame : onForgetSame,
             ),
           ),
         if (open > 0)

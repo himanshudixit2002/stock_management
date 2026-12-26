@@ -420,7 +420,9 @@ class SoldCard extends StatelessWidget {
     final range = book.report.range;
     final sell = vis.allowsId('fastPos')
         ? AppRoutes.fastPos
-        : vis.has(AppPermissions.createInvoices) && vis.gates.billing
+        : vis.has(AppPermissions.createInvoices) &&
+              vis.gates.billing &&
+              vis.isOpen('invoices')
         ? AppRoutes.createInvoice
         : null;
     return ReportCard(
@@ -486,11 +488,13 @@ class _Tiles extends StatelessWidget {
           hint: report.bills == 0
               ? null
               : 'About ${reportMoney(symbol, report.averageBill)} each',
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.salesBy,
-            arguments: 'bills',
-          ),
+          onTap: vis.isOpen('salesBy')
+              ? () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.salesBy,
+                  arguments: 'bills',
+                )
+              : null,
         ),
         FigureTile(
           icon: Icons.payments_rounded,
@@ -546,14 +550,16 @@ class _Notes extends StatelessWidget {
     void open(String route, [Object? arguments]) =>
         Navigator.pushNamed(context, route, arguments: arguments);
     VoidCallback? actionFor(ReportNote note) => switch (note.kind) {
-      ReportNoteKind.loss => () => open(AppRoutes.salesBy, 'loss'),
+      ReportNoteKind.loss =>
+        vis.isOpen('salesBy') ? () => open(AppRoutes.salesBy, 'loss') : null,
       ReportNoteKind.credit =>
         vis.allowsId('aging') ? () => open(AppRoutes.aging) : null,
       ReportNoteKind.damage =>
         vis.allowsId('damageHistory')
             ? () => open(AppRoutes.damageHistory)
             : null,
-      ReportNoteKind.clock => () => open(AppRoutes.salesBy, 'hours'),
+      ReportNoteKind.clock =>
+        vis.isOpen('salesBy') ? () => open(AppRoutes.salesBy, 'hours') : null,
       ReportNoteKind.up || ReportNoteKind.down =>
         byId[note.productId] == null
             ? null
@@ -617,7 +623,9 @@ class _Notes extends StatelessWidget {
           ].join(' and ').replaceFirst('are finished', 'items are finished'),
           onTap: vis.allowsId('reorder')
               ? () => open(AppRoutes.reorderSuggestions)
-              : () => open(AppRoutes.lowStock),
+              : vis.isOpen('lowStock')
+              ? () => open(AppRoutes.lowStock)
+              : null,
         ),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -723,14 +731,16 @@ class _BestSellersState extends State<_BestSellers> {
     };
     return ReportCard(
       title: 'What sells the most',
-      trailing: TextButton(
-        onPressed: () => Navigator.pushNamed(
-          context,
-          AppRoutes.salesBy,
-          arguments: 'products',
-        ),
-        child: const Text('See all'),
-      ),
+      trailing: !pageIsOpen(context, AppRoutes.salesBy)
+          ? null
+          : TextButton(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.salesBy,
+                arguments: 'products',
+              ),
+              child: const Text('See all'),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -3,6 +3,7 @@ import {
   rupees, allFree, listPriceRange, listLabel, shortLabel, aiTiers, nonAiTiers,
 } from '../plans.mjs';
 import { faqLd } from '../layout.mjs';
+import { FREE_FOR_ALL, IF_IT_CHANGES, inEveryPlan, invitePlain } from '../program.mjs';
 import {
   section, wrap, cards, faqBlock, cta, related, table, toc, articleLd,
 } from '../blocks.mjs';
@@ -18,7 +19,7 @@ const starterUsers = plans[0].limits['Team members'];
 /** "3 people", "any number of people": who may sign in on the smallest plan. */
 const starterPeople = starterUsers === 'Unlimited' ? 'any number of people' : `${starterUsers} people`;
 
-const priceCell = FREE ? `${rupees(0)} while we are launching. Later ${RANGE}` : `List prices ${RANGE}`;
+const priceCell = FREE_FOR_ALL ? 'Free for everyone' : FREE ? `${rupees(0)} while we are launching. Later ${RANGE}` : `List prices ${RANGE}`;
 
 /* The names stay in one piece. A line may end after a hyphen, and a narrow cell
    would show "GSTR-" with "3B" under it. */
@@ -28,7 +29,7 @@ const gstReturn = `Makes ${whole('GSTR-1')}, ${whole('GSTR-3B')} and ${whole('e-
 const switchCta = () =>
   cta({
     title: 'Bring your list from Excel',
-    body: 'Open your shop and add the Excel list you already have. You can take it out again on any day, in every plan.',
+    body: 'Open your shop and add the Excel list you already have. You can take it out again on any day.',
     link: { href: '/pricing', label: 'See the price' },
   });
 
@@ -76,7 +77,7 @@ const otherComparisons = (except) =>
     { href: '/compare/smartshelfkart-vs-mybillbook', label: 'SmartShelfKart vs myBillBook' },
     { href: '/compare/smartshelfkart-vs-khatabook', label: 'SmartShelfKart vs Khatabook' },
     { href: '/compare/inventory-management-software-vs-excel', label: 'Inventory software vs Excel' },
-    { href: '/pricing', label: 'Price and limits of each plan' },
+    { href: '/pricing', label: 'What SmartShelfKart costs' },
     { href: '/features', label: 'Everything SmartShelfKart does' },
   ].filter((l) => l.href !== except);
 
@@ -90,8 +91,8 @@ const vyaparFaqs = [
     a: 'Yes, if you want GST bills and stock in one app. It does not file the GST return for you.',
   },
   {
-    q: 'Are batch and expiry in every plan?',
-    a: `Yes.${NO_AI ? ` But Nova, the AI assistant, is not. It comes with ${AI}, not with ${NO_AI}.` : ''}`,
+    q: FREE_FOR_ALL ? 'Do batch and expiry cost extra?' : 'Are batch and expiry in every plan?',
+    a: FREE_FOR_ALL ? 'No. Every feature is free for everyone.' : `Yes.${NO_AI ? ` But Nova, the AI assistant, is not. It comes with ${AI}, not with ${NO_AI}.` : ''}`,
   },
   {
     q: 'Does SmartShelfKart replace Vyapar accounting?',
@@ -149,13 +150,13 @@ const vsVyapar = {
     [
       ['Made for', 'GST bills and accounts', 'GST bills and stock'],
       ['Works on', 'Computer and phone. Check the plan', 'Browser and Android app'],
-      ['Several people', 'Depends on the plan and extras', `Yes, each with a role. ${shortLabel(plans[0])} is for ${starterPeople}`],
+      ['Several people', 'Depends on the plan and extras', `Yes, each with a role. ${FREE_FOR_ALL ? 'As many as you like' : `${shortLabel(plans[0])} is for ${starterPeople}`}`],
       ['Fee for each device', 'Check their site', 'None'],
       ['Stock', 'Depends on the plan', 'Stock in and out, transfers, counting, reorder'],
-      ['Batch and expiry', 'Check the plan', 'In every plan. The app warns you before the date'],
+      ['Batch and expiry', 'Check the plan', `Yes, ${inEveryPlan}. The app warns you before the date`],
       ['GST bill', 'Its main strength', 'GSTIN, HSN, tax on each line, CGST/SGST or IGST'],
       ['GST return', 'Check their site', gstReturn],
-      ['Excel in and out', 'Check the plan', 'In every plan'],
+      ['Excel in and out', 'Check the plan', `Yes, ${inEveryPlan}`],
       ['Price today', 'Check their site', priceCell],
     ]
   )}
@@ -192,14 +193,16 @@ const billFaqs = [
   },
   {
     q: 'Is SmartShelfKart free to start?',
-    a: FREE
+    a: FREE_FOR_ALL
+      ? `Yes. Every feature is free for everyone, and you need no card. ${IF_IT_CHANGES}${invitePlain ? ` ${invitePlain}` : ''}`
+      : FREE
       ? `Yes. Every plan is ${rupees(0)} while we are launching, the biggest one too. You need no card. Later the plans cost ${RANGE}. We tell you before that starts.`
       : `Today's prices are on our price page. The list prices are ${RANGE}.`,
   },
-  {
+  ...(FREE_FOR_ALL ? [] : [{
     q: 'What do I get in a bigger plan?',
     a: `Room for more people, products, bills and orders. The <a href="/pricing">price page</a> shows the limits. Nova, the AI assistant, comes with ${AI}${NO_AI ? `, not with ${NO_AI}` : ''}. Stock, Fast POS, GST bills, batch and expiry, and Excel export are in every plan and cost nothing extra.`,
-  },
+  }]),
 ];
 
 const vsMyBillBook = {
@@ -229,8 +232,8 @@ const vsMyBillBook = {
   body: `
 <section class="hero" style="padding-bottom:30px">${wrap(`
   <h1 style="max-width:22ch">SmartShelfKart vs myBillBook</h1>
-  <p class="hero__lead">Many Indian shops use myBillBook for GST bills. SmartShelfKart has GST bills, stock, counter sales, batch and expiry in every plan. ${
-    FREE ? `All plans are ${rupees(0)} while we are launching.` : `The list prices are ${RANGE}.`
+  <p class="hero__lead">Many Indian shops use myBillBook for GST bills. SmartShelfKart has GST bills, stock, counter sales, batch and expiry${FREE_FOR_ALL ? '' : ' in every plan'}. ${
+    FREE_FOR_ALL ? 'It is free for everyone.' : FREE ? `All plans are ${rupees(0)} while we are launching.` : `The list prices are ${RANGE}.`
   }</p>
   ${switchHeroCtas}
 `)}</section>
@@ -252,17 +255,17 @@ const vsMyBillBook = {
     ['', 'myBillBook', 'SmartShelfKart'],
     [
       ['Made for', 'GST bills for small businesses', 'GST bills and stock'],
-      ['Price today', 'Check their site', FREE ? `${rupees(0)} in every plan` : 'See our price page'],
-      [
+      ['Price today', 'Check their site', FREE_FOR_ALL ? 'Free for everyone' : FREE ? `${rupees(0)} in every plan` : 'See our price page'],
+      ...(FREE_FOR_ALL ? [] : [[
         FREE ? 'Price later' : 'List price',
         'Check their site, also for renewal',
         `${plans.map((p) => `${shortLabel(p)}&nbsp;${listLabel(p).replace('/mo', '')}`).join(', ')} a&nbsp;month`,
-      ],
-      ['To start', 'Check for a free plan or trial', 'Your email address, no card'],
+      ]]),
+      ['To start', 'Check for a free plan or trial', `${invitePlain ? 'An invitation, your' : 'Your'} email address, no card`],
       ['Stock', 'Check the plan', 'Stock in and out, orders, counting, reorder, stock value'],
-      ['Counter sales', 'Check the plan', 'Fast POS in every plan'],
-      ['Batch and expiry', 'Check the plan', 'In every plan'],
-      ['Excel export', 'Check the plan', 'In every plan'],
+      ['Counter sales', 'Check the plan', `Fast POS, ${inEveryPlan}`],
+      ['Batch and expiry', 'Check the plan', `Yes, ${inEveryPlan}`],
+      ['Excel export', 'Check the plan', `Yes, ${inEveryPlan}`],
       ['GST return', 'Check their site', gstReturn],
     ]
   )}
@@ -357,10 +360,10 @@ const vsKhatabook = {
       ['Udhaar', 'Its main strength', 'Bills, payments and a statement for each customer'],
       ['Stock', 'Not its first job. Check their site', 'How many are left, after every stock in and stock out'],
       ['GST bill', 'Check the plan', 'GSTIN, HSN, tax on each line, CGST/SGST or IGST'],
-      ['Batch and expiry', 'Check their site', 'In every plan'],
+      ['Batch and expiry', 'Check their site', `Yes, ${inEveryPlan}`],
       ['WhatsApp reminders', 'Often used for this. Check their site', 'Yes, you send them. No extra cost'],
       ['Sales calls', 'Ask them', 'None. We help by <a href="/contact">email or in the app</a>'],
-      ['Excel export', 'Check the plan', 'Products and reports, in every plan, at no extra cost'],
+      ['Excel export', 'Check the plan', `Products and reports, ${inEveryPlan}, at no extra cost`],
       ['Price today', 'Check their site', priceCell],
     ]
   )}

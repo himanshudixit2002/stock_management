@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_visibility.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
 import '../../../config/theme.dart';
@@ -54,10 +55,12 @@ class OpenWithSupplier extends StatelessWidget {
     final pile = returns?.pileOf(vendor.id) ?? const <ReturnItem>[];
     final owed = returns?.notSettled(supplierId: vendor.id) ?? const [];
     final sees = seesLists(context);
+    final buys = pageIsOpen(context, AppRoutes.buySlip);
+    final givesBack = pageIsOpen(context, AppRoutes.returns);
     final many = list?.lines.length ?? 0;
 
     final rows = [
-      if (sees && (many > 0 || rights.write))
+      if (sees && buys && (many > 0 || rights.write))
         AppListRow(
           icon: Icons.shopping_cart_rounded,
           title: many == 0
@@ -85,6 +88,7 @@ class OpenWithSupplier extends StatelessWidget {
               subtitle: sentenceOf('${whenOf(order)}, ${dueIn(order)}'),
               onTap: () => open(AppRoutes.purchaseOrderDetail, order.id),
             ),
+      // What lies there can go back, also while nothing new is laid there.
       if (pile.isNotEmpty)
         AppListRow(
           icon: Icons.assignment_return_rounded,
@@ -113,7 +117,7 @@ class OpenWithSupplier extends StatelessWidget {
               'They still owe you for it',
           onTap: () => openPile(context, vendor.id),
         ),
-      if (pile.isEmpty && owed.isEmpty && back.lay)
+      if (pile.isEmpty && owed.isEmpty && back.lay && givesBack)
         AppListRow(
           icon: Icons.assignment_return_rounded,
           title: 'Nothing to give back',
@@ -260,10 +264,14 @@ class _Van extends StatelessWidget {
       type: MaterialType.transparency,
       child: InkWell(
         borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-        onTap: () => Navigator.of(context).pushNamed(
-          order != null ? AppRoutes.purchaseOrderDetail : AppRoutes.goodsCame,
-          arguments: order?.id ?? delivery!.id,
-        ),
+        onTap: order == null && !pageIsOpen(context, AppRoutes.goodsCame)
+            ? null
+            : () => Navigator.of(context).pushNamed(
+                order != null
+                    ? AppRoutes.purchaseOrderDetail
+                    : AppRoutes.goodsCame,
+                arguments: order?.id ?? delivery!.id,
+              ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(

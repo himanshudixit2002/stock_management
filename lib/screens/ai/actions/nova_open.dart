@@ -347,10 +347,17 @@ class NovaOpen {
   static String _closed(NovaScreen screen) =>
       'You may not open **${screen.label}**. Ask the owner if you need it.';
 
+  static String _switchedOff(NovaScreen screen) =>
+      '**${screen.label}** is switched off for now. Ask support if you need it.';
+
   /// Why [screen] cannot be opened by this person, or null when it can.
   static String? blocked(NovaScreen screen, FeatureVisibility who) {
     final entry = screen.entry;
     if (entry == null) {
+      if (FeatureMap.ofRoute(screen.route) case final id?
+          when !who.isOpen(id)) {
+        return _switchedOff(screen);
+      }
       final needed = screen.permission;
       return needed == null || who.has(needed) ? null : _closed(screen);
     }
@@ -364,8 +371,10 @@ class NovaOpen {
       FeatureAccess.needsPermission => _closed(screen),
       FeatureAccess.featureOff =>
         '**${screen.label}** is turned off for this business.',
+      FeatureAccess.switchedOff => _switchedOff(screen),
       FeatureAccess.needsPlan =>
-        "**${screen.label}** is not in this business's plan.",
+        '**${screen.label}** is not open for this business. Ask support if you '
+            'need it.',
     };
   }
 }

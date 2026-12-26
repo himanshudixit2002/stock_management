@@ -3,6 +3,8 @@ import 'package:stock_management/config/feature_map.dart';
 import 'package:stock_management/config/permissions.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 
+import '../helpers/plans_count.dart';
+
 void main() {
   /// The catalog is the hub every navigation surface reads: Home, the tab
   /// headers, global search, Plan & Features and the console's tier editor. A
@@ -51,6 +53,7 @@ void main() {
   });
 
   group('plan tier contract', () {
+    plansCount();
     test('every locked feature id exists in the catalog', () {
       final ids = {for (final e in FeatureMap.lockable) e.id};
       for (final plan in PlanCatalog.seedDefaults) {

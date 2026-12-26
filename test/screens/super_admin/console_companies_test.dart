@@ -199,12 +199,17 @@ void main() {
   });
 
   testWidgets('a plan, with limits and AI of its own', (tester) async {
-    final platform = await companyPage(tester, 'c1', tab: CompanyTab.plan);
+    final platform = await companyPage(
+      tester,
+      'c1',
+      tab: CompanyTab.features,
+      before: (platform) => platform.plansCount(),
+    );
     await tap(tester, find.widgetWithText(TextButton, 'Change'));
     await tap(tester, find.widgetWithText(RadioListTile<String>, 'Starter'));
     await tester.ensureVisible(field('Products'));
     await tester.enterText(field('Products'), '-1');
-    await tester.enterText(field('Team members'), '0');
+    await tester.enterText(field('People'), '0');
     await tester.ensureVisible(field('AI for this company, rupees a month'));
     await tester.enterText(field('AI for this company, rupees a month'), '250');
     await tap(tester, yes('Save plan'));
@@ -214,32 +219,78 @@ void main() {
     expect(plan['limitOverrides'], {'products': -1, 'users': 0});
     expect(plan['aiRupees'], 250);
     expect(await platform.logged(), contains('plan.set'));
-    expect(find.text('Team members no limit, Products 0'), findsNothing);
+    expect(find.text('People no limit, Products 0'), findsNothing);
     expect(find.textContaining('Products no limit'), findsOneWidget);
   });
 
+  testWidgets('limits of its own, while no plan counts', (tester) async {
+    final platform = await companyPage(
+      tester,
+      'c3',
+      tab: CompanyTab.features,
+      before: (platform) => platform.db.doc('companies/c3').update({
+        'plan.note': 'From the first days',
+      }),
+    );
+    final was = (await platform.company('c3'))['plan'] as Map;
+    final logged = (await platform.logged()).length;
+    expect(find.textContaining('None. This shop can add'), findsOneWidget);
+    await tap(tester, find.widgetWithText(TextButton, 'Change'));
+    expect(find.text('Limits of Rangoli Textiles'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    // A note was read on the page of the plan, one day it would be again.
+    expect(field('Note: why this changed'), findsNothing);
+    await tester.enterText(field('Products'), '40');
+    await tester.enterText(field('Bills'), '0');
+    await tap(tester, yes('Save'));
+    expect(find.text('Limits changed'), findsOneWidget);
+    final plan = (await platform.company('c3'))['plan'] as Map;
+    expect(plan['limitOverrides'], {'products': 40, 'invoices': 0});
+    // What it has for later is not touched, also not a trial that is over.
+    expect({...plan}..remove('limitOverrides'), was);
+    expect((await platform.logged()).skip(logged), ['company.limits']);
+    expect(find.text('At most 40'), findsOneWidget);
+    expect(find.text('None at all'), findsOneWidget);
+  });
+
+  testWidgets('while everything is free, no plan locks a feature', (
+    tester,
+  ) async {
+    await companyPage(tester, 'c2', tab: CompanyTab.features);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Off now'));
+    expect(
+      find.text('Nothing is off. This shop can use everything.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('one feature, for one company', (tester) async {
-    final platform = await companyPage(tester, 'c2', tab: CompanyTab.plan);
+    final platform = await companyPage(
+      tester,
+      'c2',
+      tab: CompanyTab.features,
+      before: (platform) => platform.plansCount(),
+    );
     await tester.enterText(
       find.widgetWithText(TextField, 'Find a feature'),
       'Nova, the',
     );
     await settle(tester);
-    expect(find.text('Locked'), findsOneWidget);
-    await tap(tester, find.text('Locked'));
-    await tap(tester, find.text('Open for them').last);
+    expect(find.text('Not in its plan'), findsOneWidget);
+    await tap(tester, find.text('Off'));
+    await tap(tester, find.text('Always on').last);
     final plan = (await platform.company('c2'))['plan'] as Map;
     expect(plan['featureOverrides'], {'aiAssistant': true});
     // The rest of the plan is as it was.
     expect(plan['planId'], 'starter');
     expect(plan['limitOverrides'], {'products': 5});
     expect(await platform.logged(), contains('company.features'));
-    expect(find.text('Open for them'), findsOneWidget);
+    expect(find.text('Always on'), findsOneWidget);
 
     // The pretend database adds to a map where the real one replaces it, so what
     // is left of the plan after this is checked against the real one
     // (`scripts/ui_harness`), and here only that it was asked for.
-    await tap(tester, find.text('All as the plan'));
+    await tap(tester, find.text('All as for all shops'));
     final lines = await platform.db
         .collection('platformAuditLogs')
         .where('action', isEqualTo: 'company.features')
@@ -247,8 +298,8 @@ void main() {
     expect(
       [for (final line in lines.docs) line.data()['after']],
       [
-        {'aiAssistant': 'open'},
-        {'aiAssistant': 'as the plan'},
+        {'aiAssistant': 'on'},
+        {'aiAssistant': 'as for all shops'},
       ],
     );
   });
@@ -322,15 +373,19 @@ void main() {
     await openConsole(
       tester,
       size: const Size(1920, 1080),
-      before: (platform) => platform.db.doc('companies/c3').update({
-        'plan.afterPlanId': FieldValue.delete(),
-      }),
+      before: (platform) async {
+        await platform.plansCount();
+        await platform.db.doc('companies/c3').update({
+          'plan.afterPlanId': FieldValue.delete(),
+        });
+      },
     );
     shell(tester).go(ConsolePage.companies);
     await settle(tester);
     for (final (chip, name) in [
       ('Trial is over', 'Rangoli Textiles'),
       ('At a limit', longCompanyName),
+      ('Own settings', longCompanyName),
       ('No owner', 'Rangoli Textiles'),
       ('Deleted', 'Old Shop'),
     ]) {
@@ -341,7 +396,11 @@ void main() {
   });
 
   testWidgets('a new company, and how its owner gets in', (tester) async {
-    final platform = await openConsole(tester, size: const Size(1440, 1400));
+    final platform = await openConsole(
+      tester,
+      size: const Size(1440, 1400),
+      before: (platform) => platform.plansCount(),
+    );
     shell(tester).go(ConsolePage.companies);
     await settle(tester);
     await tap(tester, find.text('New company'));
@@ -390,7 +449,12 @@ void main() {
   testWidgets('another plan after a trial that is over counts at once', (
     tester,
   ) async {
-    final platform = await companyPage(tester, 'c3', tab: CompanyTab.plan);
+    final platform = await companyPage(
+      tester,
+      'c3',
+      tab: CompanyTab.features,
+      before: (platform) => platform.plansCount(),
+    );
     await tap(tester, find.widgetWithText(TextButton, 'Change'));
     expect(find.textContaining('The trial of Pro ended on'), findsOneWidget);
     expect(find.textContaining('They have Starter now.'), findsOneWidget);
@@ -408,14 +472,17 @@ void main() {
     final platform = await companyPage(
       tester,
       'c1',
-      tab: CompanyTab.plan,
-      before: (platform) => platform.db.doc('companies/c1').update({
-        'plan': {
-          'planId': 'pro',
-          'status': 'cancelled',
-          'afterPlanId': 'starter',
-        },
-      }),
+      tab: CompanyTab.features,
+      before: (platform) async {
+        await platform.plansCount();
+        await platform.db.doc('companies/c1').update({
+          'plan': {
+            'planId': 'pro',
+            'status': 'cancelled',
+            'afterPlanId': 'starter',
+          },
+        });
+      },
     );
     // What it says of it, and that is not "not paid".
     shell(tester).openCompany('c1');
@@ -649,7 +716,11 @@ void main() {
   testWidgets('a new plan for many ends their trials, and says so', (
     tester,
   ) async {
-    final platform = await openConsole(tester, size: const Size(1440, 1200));
+    final platform = await openConsole(
+      tester,
+      size: const Size(1440, 1200),
+      before: (platform) => platform.plansCount(),
+    );
     shell(tester).go(ConsolePage.companies);
     await settle(tester);
     await tap(tester, find.text('Choose several'));
@@ -665,6 +736,43 @@ void main() {
     expect(plan, isNot(contains('trialEndsAt')));
     expect(platform.admin.companyById('c3')!.plan.label, 'MAX plan');
     expect((await platform.company('c1'))['plan'], isNull);
+  });
+
+  testWidgets('one feature for many, and a new company without a plan', (
+    tester,
+  ) async {
+    final platform = await openConsole(tester, size: const Size(1440, 1200));
+    shell(tester).go(ConsolePage.companies);
+    await settle(tester);
+    await tap(tester, find.text('Choose several'));
+    expect(find.text('Change plan'), findsNothing);
+    await tap(tester, find.text('Rangoli Textiles'));
+    await tap(tester, find.text('Gupta General Store'));
+    await tap(tester, find.widgetWithText(TextButton, 'A feature'));
+    await tester.enterText(find.byType(TextField).last, 'quotat');
+    await settle(tester);
+    await tap(tester, find.text('Quotations').last);
+    expect(find.text('Quotations for 2 companies'), findsOneWidget);
+    await tap(tester, find.text('Always off'));
+    await tap(tester, yes('Save'));
+    expect(
+      find.text('"Quotations" is always off for 2 companies'),
+      findsOneWidget,
+    );
+    for (final id in ['c1', 'c3']) {
+      final plan = (await platform.company(id))['plan'] as Map;
+      expect(plan['featureOverrides'], {'quotations': false}, reason: id);
+    }
+
+    await tap(tester, find.text('New company'));
+    expect(field('Trial, in days'), findsNothing);
+    await tester.enterText(field('Name of the company'), 'Nayi Dukaan');
+    await tester.enterText(field('Email of its owner'), 'new@owner.test');
+    await tap(tester, yes('Open it'));
+    // What it has on the day the plans count is what the settings say.
+    expect(platform.api.asked, [
+      'new company Nayi Dukaan for new@owner.test, max, 0 days, then the same',
+    ]);
   });
 }
 

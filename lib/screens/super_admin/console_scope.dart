@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
+import '../../models/company_plan_model.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../providers/super_admin_provider.dart';
 import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
@@ -16,6 +18,8 @@ enum ConsolePage {
   home('Home', Icons.home_rounded),
   companies('Companies', Icons.storefront_rounded),
   people('People', Icons.people_alt_rounded),
+  invitations('Invitations', Icons.confirmation_number_rounded),
+  features('Features', Icons.toggle_on_rounded),
   plans('Plans', Icons.sell_rounded),
   messages('Messages', Icons.forum_rounded),
   ai('AI', Icons.savings_rounded),
@@ -30,20 +34,28 @@ enum ConsolePage {
 
   /// The four at the bottom of a phone. The others are under "More".
   static const first = [home, companies, people, messages];
+
+  /// Whether it has a line in the menu and in the search. While everything is free for
+  /// everyone nobody needs the plans, and the only way to them is in the settings.
+  bool get isListed => this != plans || !PlanCatalog.freeForAll;
 }
 
 /// A part of the page of one company.
 enum CompanyTab {
   overview('Overview'),
   people('People'),
-  plan('Plan and features'),
+  features('Features'),
   settings('Settings'),
   records('Records'),
   log('Log');
 
-  const CompanyTab(this.label);
+  const CompanyTab(this._label);
 
-  final String label;
+  final String _label;
+
+  String get label => this == features && !PlanCatalog.freeForAll
+      ? 'Plan and features'
+      : _label;
 }
 
 /// The ways through the console. The frame around its pages goes them.
@@ -54,6 +66,9 @@ abstract interface class ConsoleNav {
   void openCompany(String id, {CompanyTab tab = CompanyTab.overview});
 
   void openPerson(String uid);
+
+  /// One feature: for all shops, and which ones have it another way.
+  void openFeature(String id);
 
   /// Finds a company, a person or a page.
   void search();
@@ -90,6 +105,11 @@ extension ConsoleContext on BuildContext {
 
   /// Whether whoever looks at this may also change things.
   bool get mayChange => select<SuperAdminProvider, bool>((a) => a.mayChange);
+
+  /// Whether each shop has a plan now. While everything is free for everyone the
+  /// console does not speak of plans either.
+  bool get plansCount =>
+      select<PlatformNewsProvider, bool>((news) => !news.config.freeForAll);
 }
 
 /// A window over the whole console: in the middle on a computer, from below on a
@@ -238,7 +258,7 @@ Future<bool> act(
   final here = context.mounted ? context : nav.inside;
   if (here == null || !here.mounted) return ok;
   if (ok) {
-    showSuccessSnackBar(here, done);
+    showSuccessSnackBar(here, done, replaces: true);
   } else {
     showProblem(
       here,

@@ -168,7 +168,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         () => actions.run(BillDo.takeMoney),
       );
     }
-    if (bill.isDraft && actions.mayMakeBills) {
+    if (bill.isDraft && actions.mayFinishBills) {
       return button(
         const Key('bill-go-on'),
         'Finish this bill',
@@ -182,7 +182,7 @@ class InvoiceDetailScreen extends StatelessWidget {
         made.isDraft
             ? 'Go on with its bill'
             : 'Open bill ${made.invoiceNumber}',
-        () => made.isDraft && actions.mayMakeBills
+        () => made.isDraft && actions.mayFinishBills
             ? write({'draftId': made.id, 'type': made.invoiceType})
             : Navigator.pushNamed(
                 context,

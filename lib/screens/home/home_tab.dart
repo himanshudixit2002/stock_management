@@ -90,7 +90,8 @@ class HomeTab extends StatelessWidget {
     const gap = 16.0;
     // Until the first bill the list of the day comes first, and "Make a bill"
     // stands in the card above it. Then the counter is what one comes back for.
-    final waits = layout.isSectionVisible(HomeSection.today);
+    final waits =
+        layout.isSectionVisible(HomeSection.today) && vis.isOpen('dayList');
     final today = ShopClock.today;
     final isMorning = !context.select<BillingProvider, bool>(
       (b) => b.invoices.any((i) => i.isSales && !i.invoiceDate.isBefore(today)),
@@ -145,8 +146,8 @@ class HomeTab extends StatelessWidget {
         (
           RecentActivity(
             showViewAll:
-                vis.allowsId('transactionHistory') ||
-                vis.has(AppPermissions.viewReports),
+                vis.has(AppPermissions.viewReports) &&
+                vis.isOpen('transactionHistory'),
           ),
           false,
         ),
@@ -245,12 +246,13 @@ class HomeTab extends StatelessWidget {
                   RecentActivity(
                     lines: 6,
                     showViewAll:
-                        vis.allowsId('transactionHistory') ||
-                        vis.has(AppPermissions.viewReports),
+                        vis.has(AppPermissions.viewReports) &&
+                        vis.isOpen('transactionHistory'),
                   ),
               ],
               waiting: [
-                if (layout.isSectionVisible(HomeSection.today))
+                if (layout.isSectionVisible(HomeSection.today) &&
+                    vis.isOpen('dayList'))
                   const DayListCard(bottomGap: 16),
                 if (actions.isNotEmpty) ...[
                   _QuickActionsSection(
@@ -450,33 +452,35 @@ class HomeTab extends StatelessWidget {
               color: AppTheme.textSec(context),
             ),
           ),
-          const SizedBox(width: 6),
-          Consumer<NotificationProvider>(
-            builder: (context, notifProvider, _) {
-              final unread = notifProvider.unreadCount;
-              return NeumorphicCircleButton(
-                size: 38,
-                tooltip: 'Alerts',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.notifications),
-                child: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(
-                    unread > 99 ? '99+' : '$unread',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+          if (FeatureVisibility.watch(context).isOpen('alerts')) ...[
+            const SizedBox(width: 6),
+            Consumer<NotificationProvider>(
+              builder: (context, notifProvider, _) {
+                final unread = notifProvider.unreadCount;
+                return NeumorphicCircleButton(
+                  size: 38,
+                  tooltip: 'Alerts',
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.notifications),
+                  child: Badge(
+                    isLabelVisible: unread > 0,
+                    label: Text(
+                      unread > 99 ? '99+' : '$unread',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.notifications_outlined,
+                      size: 20,
+                      color: AppTheme.textSec(context),
                     ),
                   ),
-                  child: Icon(
-                    Icons.notifications_outlined,
-                    size: 20,
-                    color: AppTheme.textSec(context),
-                  ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
+          ],
           const SizedBox(width: 4),
           const GuideFace(room: 0),
         ],

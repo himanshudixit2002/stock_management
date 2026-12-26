@@ -540,6 +540,7 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     required String companyName,
     required String phone,
+    String invitation = '',
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -552,6 +553,7 @@ class AuthProvider extends ChangeNotifier {
         password: password,
         companyName: companyName,
         phone: phone,
+        invitation: invitation,
       );
       _resolveUserPermissions();
       _watchUserDoc();
@@ -1044,7 +1046,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<CompanyMembership?> createNewCompany(String companyName) async {
+  Future<CompanyMembership?> createNewCompany(
+    String companyName, {
+    String invitation = '',
+  }) async {
     if (_currentUser == null) return null;
     if (_refuseWhileInspecting()) return null;
     _isLoading = true;
@@ -1055,6 +1060,7 @@ class AuthProvider extends ChangeNotifier {
       final membership = await _authService.createNewCompany(
         uid: _currentUser!.uid,
         companyName: companyName,
+        invitation: invitation,
       );
       _accessNotice = null;
       await refreshCurrentUser();

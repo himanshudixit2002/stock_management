@@ -2,9 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' hide PlatformException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/models/company_plan_model.dart';
+import 'package:stock_management/models/platform_config_model.dart';
 import 'package:stock_management/screens/super_admin/console_scope.dart';
 import 'package:stock_management/screens/super_admin/pages/people_page.dart';
 import 'package:stock_management/services/platform_api.dart';
+import 'package:stock_management/utils/date_formats.dart';
+import 'package:stock_management/utils/person_key.dart';
 import 'package:stock_management/widgets/show_sheet.dart' show SheetInMiddle;
 
 import 'console_app.dart';
@@ -98,7 +102,11 @@ void main() {
     });
 
     testWidgets('a message to shops on one plan', (tester) async {
-      final platform = await page(tester, ConsolePage.messages);
+      final platform = await page(
+        tester,
+        ConsolePage.messages,
+        before: (platform) => platform.plansCount(),
+      );
       await tap(tester, find.text('Write to shops'));
       await tap(tester, yes('Send'));
       expect(find.text('Write what it is about.'), findsOneWidget);
@@ -224,7 +232,8 @@ void main() {
     testWidgets('they are published before one can be changed', (tester) async {
       final platform = await page(tester, ConsolePage.plans, filled: false);
       expect(find.text('New plan'), findsNothing);
-      expect(find.text('Change'), findsOneWidget, reason: 'Only the offer.');
+      // Only what a new shop gets can be changed.
+      expect(find.text('Change'), findsOneWidget);
       await tap(tester, yes('Publish'));
       final plans = await platform.db.collection('plans').get();
       expect([
@@ -275,7 +284,7 @@ void main() {
       expect(await platform.doc('plans/starter'), isEmpty);
       expect(await platform.logged(), contains('catalog.delete'));
       // It goes on for them as the one that came with the app.
-      final plan = platform.admin.companyById('c3')!.plan;
+      final plan = platform.admin.companyById('c3')!.plan.definition;
       expect((plan.label, plan.limitFor('products')), ('Starter', 250));
     });
 
@@ -284,6 +293,7 @@ void main() {
         tester,
         ConsolePage.plans,
         before: (platform) async {
+          await platform.plansCount();
           final soon = Timestamp.fromDate(
             platform.today.add(const Duration(days: 9)),
           );
@@ -298,15 +308,12 @@ void main() {
               'afterPlanId': 'festival',
             },
           });
-          await platform.db.doc('publicConfig/platform').set({
+          await platform.db.doc('publicConfig/platform').update({
             'newCompany': {
               'planId': 'festival',
               'trialDays': 30,
               'afterPlanId': 'festival',
             },
-          });
-          await platform.db.doc('publicConfig/promo').set({
-            'grantPlanId': 'festival',
           });
         },
       );
@@ -317,7 +324,6 @@ void main() {
         '1 company gets it after its trial.',
         'New shops start with it.',
         'New shops get it after their trial.',
-        'The offer for new shops is for it.',
         'Without it they get MAX plan, and nobody is told.',
       ]) {
         expect(find.textContaining(words), findsOneWidget, reason: words);
@@ -330,8 +336,10 @@ void main() {
       final platform = await page(
         tester,
         ConsolePage.plans,
-        before: (platform) async =>
-            platform.service.noCompanies = Exception('No internet.'),
+        before: (platform) async {
+          await platform.plansCount();
+          platform.service.noCompanies = Exception('No internet.');
+        },
       );
       expect(find.text('Not known yet'), findsNWidgets(3));
       expect(find.byTooltip('Delete plan'), findsNothing);
@@ -343,37 +351,171 @@ void main() {
       expect(find.byTooltip('Delete plan'), findsNWidgets(2));
     });
 
-    testWidgets('the offer', (tester) async {
-      final platform = await page(tester, ConsolePage.plans);
+    testWidgets('what a new shop gets', (tester) async {
+      final platform = await page(tester, ConsolePage.plans, filled: false);
       await tap(tester, find.widgetWithText(TextButton, 'Change'));
-      await tap(tester, find.text('Show it to new people'));
-      await tap(tester, find.text('Take the number of companies'));
+      await tester.enterText(field('Trial, in days'), '30');
+      await tester.pump();
+      await tap(tester, find.byType(DropdownButtonFormField<String>).last);
+      await tap(tester, find.text('Starter').last);
       await tap(tester, yes('Save'));
-      final offer = await platform.doc('publicConfig/promo');
-      expect(offer['enabled'], isTrue);
-      expect(offer['claimedCount'], 5);
-      // The words are as they were, so they are not written.
-      expect(offer, isNot(contains('headline')));
-      expect(await platform.logged(), contains('offer.save'));
+      final config = await platform.doc('publicConfig/platform');
+      // The plan was not touched, so it is not written.
+      expect(config['newCompany'], {'trialDays': 30, 'afterPlanId': 'starter'});
+      expect(config, isNot(contains('pause')));
     });
 
-    testWidgets('an offer that did not load is not said to be off', (
-      tester,
-    ) async {
+    testWidgets('one that is deleted can still stand there', (tester) async {
       final platform = await page(
         tester,
         ConsolePage.plans,
         before: (platform) async {
-          platform.offers.none = Exception('No internet.');
-          await platform.db.doc('publicConfig/promo').set({'enabled': true});
+          await platform.db.doc('publicConfig/platform').set({
+            'newCompany': {'planId': 'growth', 'trialDays': 9},
+          });
         },
       );
-      expect(find.text('It did not load.'), findsOneWidget);
-      expect(find.text('Not shown'), findsNothing);
+      // Growth is not in the catalog. It is the one that came with the app.
+      expect(find.text('Growth'), findsOneWidget);
+      await tap(tester, find.widgetWithText(TextButton, 'Change').last);
+      expect(tester.takeException(), isNull);
+      await tester.enterText(field('Trial, in days'), '12');
+      await tap(tester, yes('Save'));
+      final config = await platform.doc('publicConfig/platform');
+      expect(config['newCompany'], {'planId': 'growth', 'trialDays': 12});
+    });
+
+    testWidgets('that they wait while everything is free is said', (
+      tester,
+    ) async {
+      final platform = await page(tester, ConsolePage.plans);
+      final waits = find.textContaining('Everything is free for everyone now');
+      expect(waits, findsOneWidget);
+      expect(find.text('Shops with an invitation'), findsOneWidget);
+      await platform.db.doc('publicConfig/platform').set({'freeForAll': false});
+      await settle(tester);
+      expect(waits, findsNothing);
+    });
+  });
+
+  group('invitations', () {
+    testWidgets('one is made, sent and used by a shop', (tester) async {
+      final platform = await page(tester, ConsolePage.invitations);
+      await tap(tester, find.text('Invite a shop'));
+      await tester.enterText(field('For whom'), 'Verma Stores');
+      await tap(tester, yes('Make it'));
+      final made = (await platform.db.collection('invitations').get()).docs
+          .firstWhere((d) => d.data()['name'] == 'Verma Stores');
+      expect(InvitationCode.read(made.id), made.id);
+      expect(made.data()['places'], 1);
+      expect(made.data()['used'], 0);
+      expect(made.data()['stopped'], isFalse);
+      final until = (made.data()['until'] as Timestamp).toDate();
+      expect(AppDates.daysUntil(until, now: DateTime.now()), 30);
+      expect(await platform.logged(), contains('invitation.new'));
+
+      // And there it is, to be sent.
+      expect(find.text(InvitationCode.shown(made.id)), findsWidgets);
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add('${(call.arguments as Map)['text']}');
+          }
+          return null;
+        },
+      );
+      await tap(tester, find.text('Copy the message'));
+      expect(copied.single, contains('invite=${made.id}'));
+      expect(copied.single, contains(InvitationCode.shown(made.id)));
+      expect(copied.single, contains('free for everyone'));
+
+      await platform.db.doc('companies/c3').update({'invitation': made.id});
+      await made.reference.update({'used': 1});
+      await settle(tester);
+      expect(find.text('Came with it'), findsOneWidget);
+      expect(find.text('Copy the message'), findsNothing);
+      await tap(tester, find.text('Rangoli Textiles').last);
+      expect(
+        find.text(
+          'Invitation ${InvitationCode.shown(made.id)}, for Verma Stores',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the list tells them apart', (tester) async {
+      await page(tester, ConsolePage.invitations);
+      for (final words in [
+        'All (5)',
+        'Open (2)',
+        'Used (1)',
+        'Over or taken back (2)',
+        'Gupta General Store',
+        '12 of 50',
+      ]) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+      await tap(tester, find.text('Used (1)'));
+      expect(find.text('Asha from the market'), findsOneWidget);
+      expect(find.text('Old friend'), findsNothing);
+    });
+
+    testWidgets('one is taken back, and counts again', (tester) async {
+      final platform = await page(tester, ConsolePage.invitations);
+      Future<Object?> stopped() async =>
+          (await platform.doc('invitations/PEN2AAAA'))['stopped'];
+      await tap(tester, find.text('PEN2 AAAA'));
+      await tap(tester, find.text('Take back'));
+      await tap(tester, sure('Take it back'));
+      expect(await stopped(), isTrue);
+      await tap(tester, find.text('Let it count again'));
+      expect(await stopped(), isFalse);
+      expect(
+        await platform.logged(),
+        containsAll(['invitation.stop', 'invitation.start']),
+      );
+    });
+
+    testWidgets('one gets more places and another day', (tester) async {
+      final platform = await page(tester, ConsolePage.invitations);
+      await tap(tester, find.text('GR9U PABC'));
+      await tap(tester, find.widgetWithText(TextButton, 'Change'));
+      await tester.enterText(field('How many shops can open with it'), '0');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(yes('Save')).onPressed, isNull);
+      await tester.enterText(field('How many shops can open with it'), '80');
+      await tap(tester, find.text('7 days'));
+      await tap(tester, yes('Save'));
+      final now = await platform.doc('invitations/GR9UPABC');
+      expect(now['places'], 80);
+      expect(now['until'], isA<Timestamp>());
+      // How often it was used is not touched.
+      expect(now['used'], 12);
+    });
+
+    testWidgets('whoever only looks makes none', (tester) async {
+      await page(tester, ConsolePage.invitations, level: 'look');
+      expect(find.text('Invite a shop'), findsNothing);
+      await tap(tester, find.text('PEN2 AAAA'));
+      expect(find.text('Take back'), findsNothing);
       expect(find.widgetWithText(TextButton, 'Change'), findsNothing);
-      platform.offers.none = null;
-      await tap(tester, find.text('Try again'));
-      expect(find.text('New people see it'), findsOneWidget);
+    });
+
+    testWidgets('where nobody needs one, that is said', (tester) async {
+      final platform = await page(
+        tester,
+        ConsolePage.invitations,
+        filled: false,
+      );
+      expect(find.text('No invitation yet'), findsOneWidget);
+      expect(find.textContaining('nobody needs an invitation'), findsNothing);
+      await platform.db.doc('publicConfig/platform').set({
+        'signups': {'byInvitation': false},
+      });
+      await settle(tester);
+      expect(find.textContaining('nobody needs an invitation'), findsOneWidget);
     });
   });
 
@@ -516,7 +658,11 @@ void main() {
     testWidgets('it says what was and what is, and what broke off', (
       tester,
     ) async {
-      await page(tester, ConsolePage.log);
+      await page(
+        tester,
+        ConsolePage.log,
+        before: (platform) => platform.plansCount(),
+      );
       expect(find.text('Plan: MAX plan → Starter'), findsOneWidget);
       expect(find.text('Did not work'), findsOneWidget);
       await tap(tester, find.widgetWithText(ChoiceChip, 'People'));
@@ -634,23 +780,82 @@ void main() {
   });
 
   group('settings', () {
-    testWidgets('sign-ups are closed with a word why, and opened again', (
+    testWidgets('who can open a shop: with an invitation, anybody, nobody', (
       tester,
     ) async {
       final platform = await page(tester, ConsolePage.settings);
-      await tap(tester, find.text('Anybody can sign up'));
+      Finder choice(String words) =>
+          find.widgetWithText(RadioListTile<NewShops>, words);
+      NewShops? now() => tester
+          .widget<RadioGroup<NewShops>>(find.byType(RadioGroup<NewShops>))
+          .groupValue;
+      Future<Object?> signups() async =>
+          (await platform.doc('publicConfig/platform'))['signups'];
+
+      // Before anybody has said anything.
+      expect(now(), NewShops.byInvitation);
+
+      // Letting everybody in asks first.
+      await tap(tester, choice('Anybody'));
+      await tap(tester, find.text('Cancel'));
+      expect(await platform.doc('publicConfig/platform'), isEmpty);
+      await tap(tester, choice('Anybody'));
+      await tap(tester, sure('Let everybody in'));
+      expect(await signups(), {'open': true, 'byInvitation': false});
+      expect(now(), NewShops.anybody);
+
+      await tap(tester, choice('Nobody'));
       await tester.enterText(field('What new people read'), 'Back in May');
       await tap(tester, yes('Close'));
-      var config = await platform.doc('publicConfig/platform');
-      expect(config['signups'], {'open': false, 'note': 'Back in May'});
-      expect(find.text('Sign-ups are closed'), findsWidgets);
+      expect(await signups(), {
+        'open': false,
+        'byInvitation': false,
+        'note': 'Back in May',
+      });
+      expect(find.text('They read: Back in May'), findsOneWidget);
+
+      await tap(tester, choice('Shops with an invitation'));
+      // An older app does not know invitations, and says that nobody can come.
+      expect(await signups(), {
+        'open': false,
+        'byInvitation': true,
+        'note': 'Back in May',
+      });
+      expect(await platform.logged(), contains('platform.settings'));
+    });
+
+    testWidgets('free for everyone ends only after a yes', (tester) async {
+      final platform = await page(tester, ConsolePage.settings);
       await tap(
         tester,
-        find.widgetWithText(SwitchListTile, 'Sign-ups are closed'),
+        find.widgetWithText(SwitchListTile, 'Free for everyone'),
       );
-      config = await platform.doc('publicConfig/platform');
-      expect((config['signups'] as Map)['open'], isTrue);
-      expect(await platform.logged(), contains('platform.settings'));
+      // Two shops are on Starter, and one of them came there by its trial.
+      expect(
+        find.textContaining('2 companies are on a plan with limits'),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('Cancel'));
+      expect(await platform.doc('publicConfig/platform'), isEmpty);
+      await tap(
+        tester,
+        find.widgetWithText(SwitchListTile, 'Free for everyone'),
+      );
+      await tap(tester, sure('Let them count'));
+      expect(
+        (await platform.doc('publicConfig/platform'))['freeForAll'],
+        isFalse,
+      );
+      expect(PlanCatalog.freeForAll, isFalse);
+      await tap(
+        tester,
+        find.widgetWithText(SwitchListTile, 'Each shop has its plan'),
+      );
+      expect(
+        (await platform.doc('publicConfig/platform'))['freeForAll'],
+        isTrue,
+      );
+      expect(PlanCatalog.freeForAll, isTrue);
     });
 
     testWidgets('the break for everybody asks first', (tester) async {
@@ -665,34 +870,41 @@ void main() {
       expect(find.text('The app is closed'), findsOneWidget);
     });
 
-    testWidgets('what a new shop gets, and support', (tester) async {
+    testWidgets('how shops reach support', (tester) async {
       final platform = await page(tester, ConsolePage.settings);
+      await platform.db.doc('publicConfig/platform').set({
+        'newCompany': {'trialDays': 30},
+      });
+      await settle(tester);
       await tap(tester, find.widgetWithText(TextButton, 'Change').at(0));
-      await tester.enterText(field('Trial, in days'), '30');
-      await tester.pump();
-      await tap(tester, find.byType(DropdownButtonFormField<String>).last);
-      await tap(tester, find.text('Starter').last);
-      await tap(tester, yes('Save'));
-      var config = await platform.doc('publicConfig/platform');
-      // The plan was not touched, so it is not written.
-      expect(config['newCompany'], {'trialDays': 30, 'afterPlanId': 'starter'});
-      expect(config, isNot(contains('pause')));
-
-      await tap(tester, find.widgetWithText(TextButton, 'Change').at(1));
       await tester.enterText(
         field('Phone, for calls and WhatsApp'),
         '+91 90000 00000',
       );
       await tap(tester, yes('Save'));
-      config = await platform.doc('publicConfig/platform');
+      final config = await platform.doc('publicConfig/platform');
       expect((config['support'] as Map)['phone'], '+91 90000 00000');
-      // What was set before is still there.
+      // What was set before is still there, and nothing else was written.
       expect((config['newCompany'] as Map)['trialDays'], 30);
+      expect(config, isNot(contains('pause')));
+      expect(config, isNot(contains('features')));
+    });
+
+    testWidgets('the way to the plans is here, also while none counts', (
+      tester,
+    ) async {
+      await page(tester, ConsolePage.settings);
+      expect(find.byKey(const ValueKey('console-plans')), findsNothing);
+      await tap(tester, find.text('Get the plans ready'));
+      expect(find.textContaining('Nobody but you sees these'), findsOneWidget);
+      // And the way back leads to the settings.
+      await goBack(tester);
+      expect(find.text('What it costs'), findsOneWidget);
     });
 
     testWidgets('the oldest app says whom it shuts out', (tester) async {
       final platform = await page(tester, ConsolePage.settings);
-      await tap(tester, find.widgetWithText(TextButton, 'Change').at(2));
+      await tap(tester, find.widgetWithText(TextButton, 'Change').at(1));
       await tester.enterText(field('Number of the version'), '53');
       await tester.pump();
       expect(find.textContaining('1 person has to update'), findsOneWidget);
@@ -747,31 +959,11 @@ void main() {
         findsOneWidget,
       );
       await tap(tester, find.text('Cancel'));
-      await tap(tester, find.widgetWithText(TextButton, 'Change').at(2));
+      await tap(tester, find.widgetWithText(TextButton, 'Change').at(1));
       expect(
         find.textContaining('older than 1.0.48 does not know this rule'),
         findsOneWidget,
       );
-    });
-
-    testWidgets('a plan that is deleted can still stand there', (tester) async {
-      final platform = await page(
-        tester,
-        ConsolePage.settings,
-        before: (platform) async {
-          await platform.db.doc('publicConfig/platform').set({
-            'newCompany': {'planId': 'growth', 'trialDays': 9},
-          });
-        },
-      );
-      // Growth is not in the catalog. It is the one that came with the app.
-      expect(find.text('Growth'), findsOneWidget);
-      await tap(tester, find.widgetWithText(TextButton, 'Change').at(0));
-      expect(tester.takeException(), isNull);
-      await tester.enterText(field('Trial, in days'), '12');
-      await tap(tester, yes('Save'));
-      final config = await platform.doc('publicConfig/platform');
-      expect(config['newCompany'], {'planId': 'growth', 'trialDays': 12});
     });
   });
 
@@ -798,9 +990,29 @@ void main() {
     testWidgets('a trial that went on by itself is no question', (
       tester,
     ) async {
-      await openConsole(tester);
+      await openConsole(tester, before: (platform) => platform.plansCount());
       expect(find.text('Trial is over'), findsNothing);
       expect(find.text('Without an owner'), findsOneWidget);
+    });
+
+    testWidgets('while everything is free, no plan is a trouble', (
+      tester,
+    ) async {
+      await openConsole(
+        tester,
+        before: (platform) async {
+          await undecided(platform);
+          await platform.db.doc('companies/c1').update({
+            'plan': {'planId': 'max', 'status': 'pastDue'},
+          });
+        },
+      );
+      expect(find.text('Plan not paid'), findsNothing);
+      expect(find.text('Trial is over'), findsNothing);
+      // What has nothing to do with a price is as it was.
+      expect(find.text('Without an owner'), findsOneWidget);
+      // So is a limit that was set for one company alone.
+      expect(find.text('At a limit'), findsOneWidget);
     });
 
     testWidgets('names every kind of trouble, but of a deleted one no more', (
@@ -810,6 +1022,7 @@ void main() {
         tester,
         size: const Size(1440, 1800),
         before: (platform) async {
+          await platform.plansCount();
           await undecided(platform);
           await platform.db.doc('companies/c1').update({
             'plan': {'planId': 'max', 'status': 'pastDue'},
@@ -821,7 +1034,7 @@ void main() {
       );
       for (final words in [
         'Waiting for an answer',
-        'At a limit of the plan',
+        'At a limit',
         'Plan not paid',
         'Without an owner',
         'Trial is over',
@@ -1007,7 +1220,13 @@ void main() {
     testWidgets('what needs somebody leads to the ones it is about', (
       tester,
     ) async {
-      await openConsole(tester, before: undecided);
+      await openConsole(
+        tester,
+        before: (platform) async {
+          await platform.plansCount();
+          await undecided(platform);
+        },
+      );
       await tap(tester, find.text('Trial is over'));
       expect(find.text('1 of 5 companies'), findsOneWidget);
       expect(find.text('Rangoli Textiles'), findsOneWidget);

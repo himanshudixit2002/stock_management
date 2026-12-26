@@ -1179,16 +1179,175 @@ class FeatureMap {
     ),
   ];
 
-  /// Everything a plan can lock, and the platform can open or lock for one
-  /// company.
-  static List<FeatureEntry> get lockable => [...all, ...parts, ...paid];
+  /// Who helps on the way. No page of the daily work, so no menu names them, and the
+  /// shop itself has no switch for them.
+  static const List<FeatureEntry> helpers = [
+    FeatureEntry(
+      id: 'novaVoice',
+      label: 'Nova\'s voice',
+      subtitle: 'She says her answers out loud',
+      icon: Icons.volume_up_rounded,
+      route: AppRoutes.home,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+    FeatureEntry(
+      id: 'guide',
+      label: 'Chiku, the guide',
+      subtitle: 'He listens, goes to the right page and shows how it works',
+      icon: Icons.pets_rounded,
+      route: AppRoutes.help,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+    FeatureEntry(
+      id: 'setupGuide',
+      label: 'Set up your shop',
+      subtitle:
+          'The talk with a new shop: one question at a time, with pictures',
+      icon: Icons.checklist_rounded,
+      route: AppRoutes.setupGuide,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+      permissionKey: AppPermissions.manageCompanySettings,
+    ),
+  ];
 
-  static FeatureEntry? getById(String id) {
-    final now = nowCalled(id);
-    for (final entry in all) {
-      if (entry.id == now) return entry;
-    }
-    return [...parts, ...paid].where((e) => e.id == now).firstOrNull;
+  /// What the menus, Home and the phone show by themselves, so that [all] has no line for
+  /// it. The owner of a shop has their own words for some of it in the settings.
+  static const List<FeatureEntry> around = [
+    FeatureEntry(
+      id: 'suppliers',
+      label: 'Suppliers',
+      subtitle: 'Who brings the goods, and what the shop owes them',
+      icon: Icons.storefront_rounded,
+      route: AppRoutes.vendors,
+      category: FeatureCategory.buy,
+      placement: FeaturePlacement.searchOnly,
+      permissionKey: AppPermissions.viewVendors,
+      featureGates: [HomeActionFeatureGate.vendors],
+    ),
+    FeatureEntry(
+      id: 'changeTogether',
+      label: 'Change together',
+      subtitle: 'One category, company, supplier or limit for many products',
+      icon: Icons.edit_note_rounded,
+      route: AppRoutes.bulkEdit,
+      category: FeatureCategory.stock,
+      placement: FeaturePlacement.searchOnly,
+      permissionKey: AppPermissions.bulkEdit,
+    ),
+    FeatureEntry(
+      id: 'reports',
+      label: 'Reports',
+      subtitle: 'The page with sales, money and stock of any days',
+      icon: Icons.analytics_rounded,
+      route: AppRoutes.reports,
+      category: FeatureCategory.reports,
+      placement: FeaturePlacement.searchOnly,
+      permissionKey: AppPermissions.viewReports,
+    ),
+    FeatureEntry(
+      id: 'alerts',
+      label: 'Alerts',
+      subtitle: 'The bell: low stock, late bills and what expires',
+      icon: Icons.notifications_rounded,
+      route: AppRoutes.notifications,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+    FeatureEntry(
+      id: 'dayList',
+      label: 'For today',
+      subtitle: 'The list on Home with what waits today',
+      icon: Icons.checklist_rtl_rounded,
+      route: AppRoutes.home,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+    FeatureEntry(
+      id: 'eveningMessage',
+      label: 'Message in the evening',
+      subtitle: 'Android: what came in today, and "Close the day?"',
+      icon: Icons.nights_stay_rounded,
+      route: AppRoutes.notificationSettings,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+    FeatureEntry(
+      id: 'todayTile',
+      label: 'Tile on the home screen',
+      subtitle: 'Android: what was sold today, and a button for a new bill',
+      icon: Icons.widgets_rounded,
+      route: AppRoutes.home,
+      category: FeatureCategory.more,
+      placement: FeaturePlacement.searchOnly,
+    ),
+  ];
+
+  /// Everything that can be switched off in super admin, for all shops or for one. A
+  /// plan can lock the same.
+  static List<FeatureEntry> get lockable => [
+    ...all,
+    ...parts,
+    ...paid,
+    ...around,
+    ...helpers,
+  ];
+
+  static final Map<String, FeatureEntry> _byId = {
+    for (final entry in lockable) entry.id: entry,
+  };
+
+  static FeatureEntry? getById(String id) => _byId[nowCalled(id)];
+
+  /// Pages of a feature whose address does not begin with the one of the feature.
+  static const Map<String, String> _alsoPagesOf = {
+    AppRoutes.stockIn: 'stockIn',
+    AppRoutes.bulkStockIn: 'stockIn',
+    AppRoutes.billReview: 'stockIn',
+    AppRoutes.createTransferOrder: 'transfer',
+    AppRoutes.bringGoods: 'transfer',
+    AppRoutes.reorderSuggestions: 'purchaseOrders',
+    AppRoutes.giveBack: 'returns',
+    AppRoutes.excelUpdate: 'excelImport',
+    AppRoutes.staffPermissions: 'userManagement',
+    AppRoutes.commissionPlans: 'commissions',
+    AppRoutes.commissionPlanEditor: 'commissions',
+    AppRoutes.setupGuide: 'setupGuide',
+    AppRoutes.setupTalk: 'setupGuide',
+  };
+
+  /// Pages that show one saved thing.
+  static const Set<String> _ofOneThing = {
+    AppRoutes.nameSlip,
+    AppRoutes.vendorKhata,
+  };
+
+  /// Features without a page of their own. Their address is the one of Home or of a page
+  /// in the settings.
+  static const Set<String> _withoutPage = {
+    'aiAssistant',
+    'dayList',
+    'eveningMessage',
+    'todayTile',
+  };
+
+  /// The feature the page at [route] belongs to, or null when it belongs to none.
+  ///
+  /// A page that shows one saved thing belongs to none: what a shop has saved it can always
+  /// look at. What it has begun it can finish, see `goesOn` in `feature_visibility.dart`.
+  static String? ofRoute(String? route) {
+    if (route == null || _ofOneThing.contains(route)) return null;
+    if (route.endsWith('/detail')) return null;
+    if (_alsoPagesOf[route] case final id?) return id;
+    final pages = [
+      ...all,
+      ...around,
+    ].where((e) => !_withoutPage.contains(e.id));
+    return (pages.where((e) => e.route == route).firstOrNull ??
+            pages.where((e) => route.startsWith('${e.route}/')).firstOrNull)
+        ?.id;
   }
 
   /// Features that became a part of another one, by the id they had. Blocks on
@@ -1209,8 +1368,44 @@ class FeatureMap {
   static bool isHidden(String id, Set<String> hiddenFeatures) =>
       partsOf(id).every(hiddenFeatures.contains);
 
-  static bool isInPlan(String id, CompanyPlan plan) =>
-      partsOf(id).any(plan.allowsFeature);
+  /// The feature that [id] cannot do without. When that one goes, [id] goes with it.
+  static String? needs(String id) => switch (id) {
+    // The same page once more, which has a line of its own only for whoever may not open
+    // the other one.
+    'activityTimeline' => 'transactionHistory',
+    'release' => 'stockHolds',
+    // What stands on the bill goes on the list of a delivery.
+    billPhotos => 'stockIn',
+    // It asks "Close the day?".
+    'eveningMessage' => 'closeDay',
+    'todayTile' => 'invoices',
+    'novaVoice' => 'aiAssistant',
+    'suppliers' => null,
+    _
+        when getById(
+              id,
+            )?.featureGates.contains(HomeActionFeatureGate.vendors) ??
+            false =>
+      'suppliers',
+    _ => null,
+  };
+
+  /// Whether a shop with [plan] has it. A plan that was saved with the old names locks it
+  /// only with all of them. What we switch off goes by the name it has now.
+  static bool isInPlan(String id, CompanyPlan plan) {
+    if (plan.isSwitchedOff(id) || !partsOf(id).any(plan.allowsFeature)) {
+      return false;
+    }
+    final base = needs(id);
+    return base == null || isInPlan(base, plan);
+  }
+
+  /// Whether we switched it off, for the company of [plan] or for all.
+  static bool isSwitchedOff(String id, CompanyPlan plan) {
+    if (plan.isSwitchedOff(id)) return true;
+    final base = needs(id);
+    return base != null && isSwitchedOff(base, plan);
+  }
 
   /// The colour of a group, on every page that shows it.
   static Color categoryColor(FeatureCategory category, BuildContext context) =>

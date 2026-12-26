@@ -1,6 +1,7 @@
 import { site, plans } from '../site.mjs';
 import { rupees, allFree, aiTiers, nonAiTiers } from '../plans.mjs';
 import { faqLd } from '../layout.mjs';
+import { FREE_FOR_ALL } from '../program.mjs';
 import { section, wrap, faqBlock, cta, related, table } from '../blocks.mjs';
 import { pictures } from '../scenes.mjs';
 
@@ -261,7 +262,7 @@ ${smallTable(
     { href: '/features/purchase-orders-and-sales-orders', label: 'Purchase orders and sales orders' },
     { href: '/features/inventory-reports-and-analytics', label: 'Reports and profit' },
     { href: '/compare/switch-from-billing-apps', label: 'Moving from another billing app' },
-    { href: '/pricing', label: 'Price and plans' },
+    { href: '/pricing', label: 'What it costs' },
     { href: '/features', label: 'Everything it does' },
   ],
 });
@@ -347,8 +348,12 @@ const ai = featurePage({
 <p>Nova uses the same bills and stock as the reports, so the numbers must match. If they do not, the mistake is ours.</p>
 <p>Nova does not make up products. If it cannot find a name on your list, it asks you.</p>
 
-<h2 id="availability">Which plans have Nova</h2>
-<p>Nova comes with <b>${AI}</b>.${NO_AI ? ` It does not come with ${NO_AI}.` : ''}${FREE ? ` Every plan costs ${rupees(0)} while we are launching, so you can try Nova now.` : ''} See <a href="/pricing">what is in each plan</a>.</p>`,
+<h2 id="availability">${FREE_FOR_ALL ? 'What Nova costs' : 'Which plans have Nova'}</h2>
+${
+      FREE_FOR_ALL
+        ? '<p>Nova is <a href="/pricing">free for everyone</a>, like the rest of the app. She has a limit for each month, because every answer costs us money.</p>'
+        : `<p>Nova comes with <b>${AI}</b>.${NO_AI ? ` It does not come with ${NO_AI}.` : ''}${FREE ? ` Every plan costs ${rupees(0)} while we are launching, so you can try Nova now.` : ''} See <a href="/pricing">what is in each plan</a>.</p>`
+    }`,
   faqs: [
     { q: 'Can I ask in Hindi or Hinglish?', a: 'Yes. Ask in English, in Hindi, or in both mixed, the way you talk in the shop.' },
     { q: 'Can I say “reorder everything that is low”?', a: 'Yes. Nova takes only products that are on your own list, and shows them to you before anything happens.' },
@@ -357,7 +362,7 @@ const ai = featurePage({
   ],
   links: [
     { href: '/features/inventory-reports-and-analytics', label: 'Reports and profit' },
-    { href: '/pricing', label: 'Price and plans' },
+    { href: '/pricing', label: 'What it costs' },
     { href: '/features', label: 'Everything it does' },
     { href: '/about', label: 'About SmartShelfKart' },
   ],

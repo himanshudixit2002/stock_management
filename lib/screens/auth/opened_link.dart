@@ -9,13 +9,14 @@ import '../../utils/dialogs.dart';
 import '../../utils/person_key.dart';
 import '../../widgets/confirm_sign_out.dart';
 
-/// What the link brought along that this visit began with: the number of a key,
-/// or the code of an invite. Each is used once.
+/// What the link brought along that this visit began with: the number of a key, the
+/// code of an invite into a shop, or an invitation to open one. Each is used once.
 class OpenedLink {
   OpenedLink._();
 
   static String? _keyNumber = _keyIn(kIsWeb ? Uri.base : null);
   static String? _joinCode = _codeIn(kIsWeb ? Uri.base : null);
+  static String? _invitation = _invitationIn(kIsWeb ? Uri.base : null);
 
   static String? _keyIn(Uri? link) =>
       PersonKey.read(link?.queryParameters['key'] ?? '');
@@ -25,10 +26,14 @@ class OpenedLink {
     return RegExp(r'^[A-Z0-9]{6,32}$').hasMatch(code) ? code : null;
   }
 
+  static String? _invitationIn(Uri? link) =>
+      InvitationCode.read(link?.queryParameters['invite'] ?? '');
+
   @visibleForTesting
   static void begin(Uri link) {
     _keyNumber = _keyIn(link);
     _joinCode = _codeIn(link);
+    _invitation = _invitationIn(link);
   }
 
   static String? takeKey() {
@@ -44,6 +49,12 @@ class OpenedLink {
   }
 
   static bool get hasJoin => _joinCode != null;
+
+  /// The code of an invitation to open a shop here. It stays until a shop is open:
+  /// whoever looks around first, and comes back to the sign-up, still has it.
+  static String? get invitation => _invitation;
+
+  static void invitationUsed() => _invitation = null;
 
   /// Somebody is signed in and opened a link. [context] is the app's own.
   static Future<void> follow(

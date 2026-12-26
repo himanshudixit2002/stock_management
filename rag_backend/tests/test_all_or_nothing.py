@@ -122,7 +122,7 @@ def test_one_row_that_cannot_go_in_keeps_the_others_out(shop, api):
 def test_a_plan_with_room_for_one_takes_neither_of_two(shop, api):
     shop.docs[f"companies/{SHOP}"]["plan"] = {"planId": "starter", "limitOverrides": {"products": 5}}
     reply = add(api, row("tea", 10), new("Soap", 24), new("Shampoo", 6))
-    assert reply.status_code == 400 and "allows 5" in message(reply) and untouched(shop)
+    assert reply.status_code == 400 and "can have 5" in message(reply) and untouched(shop)
     assert add(api, row("tea", 10), new("Soap", 24), key="bill-key-0002").status_code == 200 and left(shop, "tea") == 50
 
 

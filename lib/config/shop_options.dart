@@ -281,9 +281,7 @@ class NeedOption extends SwitchOption {
         icon: does.icon,
         why: NeedGuide.of(does.id).what,
         words: NeedGuide.of(does.id).words,
-        when: (s) => does.features.any(
-          (id) => s.visibility.plan?.allowsFeature(id) ?? true,
-        ),
+        when: (s) => does.isOpenIn(s.visibility.plan),
         get: (s) => s.hasNeed(does.id),
         set: (s, on) => s.needs.set(does.id, on),
       );

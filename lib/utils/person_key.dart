@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 
 import '../config/flavor.dart';
 
@@ -114,6 +115,77 @@ class JoinLink {
   JoinLink._();
 
   static Uri of(String code) => _app().replace(queryParameters: {'join': code});
+}
+
+/// The code of an invitation to open a shop here: "KX7M 2QPA". It has the shape
+/// of a key's number, and is as hard to guess.
+///
+/// Not to be mixed up with an invite into a shop that is there already
+/// ([JoinLink]).
+class InvitationCode {
+  InvitationCode._();
+
+  static const int length = PersonKey.length;
+
+  static String random([Random? random]) => PersonKey.newNumber(random);
+
+  static String shown(String code) => PersonKey.shown(code);
+
+  /// What somebody typed or pasted: the code, the link, or the whole message with
+  /// the link in it. Null when there is none in it.
+  static String? read(String text) {
+    final link = RegExp(r'[?&]invite=([A-Za-z0-9]+)').firstMatch(text);
+    return PersonKey.read(link?.group(1) ?? text);
+  }
+
+  /// Opens the sign-up with the code already in it.
+  static Uri linkFor(String code) =>
+      _app().replace(queryParameters: {'invite': code});
+}
+
+/// Writes the code of an invitation as it is shown, while somebody types it: "kx7m2" is
+/// "KX7M 2". Out of a link or a whole message that is pasted it takes the code.
+class InvitationCodeFormatter extends TextInputFormatter {
+  const InvitationCodeFormatter();
+
+  static final _other = RegExp('[^A-Za-z0-9]');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue old,
+    TextEditingValue now,
+  ) {
+    final text = now.text;
+    final signs = text.replaceAll(_other, '').toUpperCase();
+    if (text.length > old.text.length + 1) {
+      // Pasted. What has no code in it stays as it is, so that they see what it was.
+      return switch (InvitationCode.read(text)) {
+        final code? => TextEditingValue(
+          text: InvitationCode.shown(code),
+          selection: TextSelection.collapsed(offset: code.length + 1),
+        ),
+        null when signs.length > InvitationCode.length => now,
+        null => _written(signs, signs.length),
+      };
+    }
+    // There is no ninth sign, but one can be typed over what was pasted.
+    if (signs.length > InvitationCode.length) {
+      return text.length > old.text.length ? old : now;
+    }
+    final at = now.selection.end.clamp(0, text.length);
+    return _written(signs, text.substring(0, at).replaceAll(_other, '').length);
+  }
+
+  /// [signs] in two groups, with the cursor after [before] of them.
+  static TextEditingValue _written(String signs, int before) {
+    final cut = signs.length > 4;
+    return TextEditingValue(
+      text: cut ? '${signs.substring(0, 4)} ${signs.substring(4)}' : signs,
+      selection: TextSelection.collapsed(
+        offset: cut && before > 4 ? before + 1 : before,
+      ),
+    );
+  }
 }
 
 /// Where the app lies on the web.

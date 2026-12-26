@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -96,7 +97,10 @@ class BillActions {
   bool get _hasWorth =>
       bill.grandTotal - bill.creditedAmount + bill.letGoAmount > 0.005;
 
-  bool get takesGoodsBack => _isTheirs && _hasWorth && mayTakeBack(user);
+  bool get takesGoodsBack =>
+      _isTheirs && _hasWorth && mayTakeBack(user) && _hasReturns;
+
+  bool get _hasReturns => pageIsOpen(context, AppRoutes.returns, listen: false);
 
   /// Goods of a supplier's bill that go back wait for their next van.
   bool get sendsGoodsBack =>
@@ -104,10 +108,16 @@ class BillActions {
       !bill.isDraft &&
       !bill.isCancelled &&
       bill.vendorId.isNotEmpty &&
-      BackRights.of(context, listen: false).lay;
+      BackRights.of(context, listen: false).lay &&
+      _hasReturns;
 
   /// The one next step, for an unfinished bill and for a paper that becomes one.
-  bool get mayMakeBills => _may(AppPermissions.createInvoices);
+  bool get mayMakeBills =>
+      mayFinishBills &&
+      pageIsOpen(context, AppRoutes.createInvoice, listen: false);
+
+  /// One that was begun, also while no new ones are made.
+  bool get mayFinishBills => _may(AppPermissions.createInvoices);
 
   /// What stands behind the three dots.
   List<BillDo> get menu => [

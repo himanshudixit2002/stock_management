@@ -15,7 +15,7 @@ the successful create, so legacy workspaces keep working.
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Optional, Tuple
 
 # Keys match PlanLimitKeys in lib/models/company_plan_model.dart.
 PRODUCTS = "products"
@@ -31,12 +31,13 @@ COUNTED_COLLECTIONS = {
     PURCHASE_ORDERS: "purchaseOrders",
 }
 
-LABELS = {
-    USERS: "Team members",
-    PRODUCTS: "Products",
-    INVOICES: "Invoices",
-    SALES_ORDERS: "Sales orders",
-    PURCHASE_ORDERS: "Purchase orders",
+# One, and many, in the words of the app (``PlanLimitKeys.inWords``).
+WORDS = {
+    USERS: ("person", "people"),
+    PRODUCTS: ("product", "products"),
+    INVOICES: ("bill", "bills"),
+    SALES_ORDERS: ("customer order", "customer orders"),
+    PURCHASE_ORDERS: ("list to a supplier", "lists to suppliers"),
 }
 
 # Seed catalog, used when plans/{id} has not been published. Matches
@@ -82,20 +83,23 @@ class PlanLimitUnavailableError(Exception):
 
     def __init__(self, key: str, message: str = ""):
         self.key = key
-        self.message = message or (
-            f"Could not verify {LABELS.get(key, key)} plan usage right now. "
-            "Please retry shortly."
-        )
+        self.message = message or f"I could not count your {WORDS.get(key, (key, key))[1]} right now, so nothing was added. Try again in a minute."
         super().__init__(self.message)
 
 
+def in_words(key: str, count: int) -> str:
+    """``250 products``, ``1 bill``, ``no people``."""
+    one, many = WORDS.get(key, (key, key))
+    return f"{count or 'no'} {one if count == 1 else many}"
+
+
 def limit_reached_message(key: str, limit: int, plan_label: str) -> str:
-    label = LABELS.get(key, key)
-    return (
-        f"{label} limit reached. The {plan_label} plan allows {limit}. "
-        "Ask your platform administrator to raise the limit or move this "
-        "workspace to a higher plan."
-    )
+    """As the app says it (``PlanLimitException``). Without a plan there is only what was agreed
+    with this one shop."""
+    most = in_words(key, limit)
+    if not plan_label:
+        return f"Your shop can have {most}{', and no more' if limit else ''}. Ask support if you need more."
+    return f"Your {plan_label} plan has room for {most}. Ask support for a bigger plan."
 
 
 def _as_int(value: Any) -> Optional[int]:
@@ -160,23 +164,61 @@ def _catalog_entry(client, plan_id: str) -> Dict[str, Any]:
     return dict(SEED_PLANS[DEFAULT_PLAN_ID])
 
 
-def allows(client, company: Dict[str, Any], feature: str) -> bool:
-    """Whether this company has [feature]: what was said for it alone, else what its plan says."""
+def _platform_says(client) -> Dict[str, Any]:
+    """``publicConfig/platform``, or nothing when it cannot be read: then all is as if nobody had
+    said anything."""
+    try:
+        return client.collection("publicConfig").document("platform").get().to_dict() or {}
+    except Exception:
+        return {}
+
+
+def _is_free(said: Dict[str, Any]) -> bool:
+    return said.get("freeForAll") is not False
+
+
+def free_for_all(client) -> bool:
+    """Everything is free for everyone, so no plan locks or limits anything. It is so until the
+    platform says otherwise (``publicConfig/platform``), as in the rules (``isFreeForAll``) and
+    the app (``PlatformConfig.freeForAll``)."""
+    return _is_free(_platform_says(client))
+
+
+def _flags(raw: Any) -> Dict[str, bool]:
+    return {key: on for key, on in raw.items() if isinstance(on, bool)} if isinstance(raw, dict) else {}
+
+
+def closed(client, company: Dict[str, Any]) -> FrozenSet[str]:
+    """The features this company does not have, by the names the app uses. As
+    ``CompanyPlan.allowsFeature``: what was said for it alone goes first, then what is switched off
+    for all shops, and only then its plan, which says nothing while everything is free."""
+    said = _platform_says(client)
     plan = company.get("plan") if isinstance(company.get("plan"), dict) else {}
-    own = plan.get("featureOverrides")
-    if isinstance(own, dict) and isinstance(own.get(feature), bool):
-        return own[feature]
-    return feature not in (_catalog_entry(client, _plan_id(company)).get("locked") or [])
+    own = _flags(plan.get("featureOverrides"))
+    shut = {one for one, on in _flags(said.get("features")).items() if not on}
+    if not _is_free(said):
+        shut |= set(_catalog_entry(client, _plan_id(company)).get("locked") or [])
+    return frozenset((shut - {one for one, on in own.items() if on}) | {one for one, on in own.items() if not on})
+
+
+def allows(client, company: Dict[str, Any], feature: str) -> bool:
+    """Whether this company has [feature]."""
+    return feature not in closed(client, company)
 
 
 def effective_limit(
     client, company: Dict[str, Any], key: str
 ) -> Tuple[Optional[int], str]:
-    """Return (cap or None if unlimited, plan label). 0 is a cap like any other: none at all."""
-    plan_id = _plan_id(company)
-    entry = _catalog_entry(client, plan_id)
-    label = str(entry.get("label") or plan_id)
-    limits = dict(entry.get("limits") or {})
+    """Return (cap or None if unlimited, plan label). 0 is a cap like any other: none at all.
+
+    While everything is free for everyone there is no plan: the label is empty, and only what
+    was said for this one company caps anything."""
+    if free_for_all(client):
+        label, limits = "", {}
+    else:
+        plan_id = _plan_id(company)
+        entry = _catalog_entry(client, plan_id)
+        label, limits = str(entry.get("label") or plan_id), dict(entry.get("limits") or {})
     plan = company.get("plan") if isinstance(company.get("plan"), dict) else {}
     overrides = _limits_from(plan.get("limitOverrides") if plan else None)
     if key in overrides:

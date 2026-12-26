@@ -1,16 +1,24 @@
 import '../utils/parse_helpers.dart';
 import 'company_plan_model.dart';
 
+/// Who can open a new shop.
+enum NewShops { byInvitation, anybody, nobody }
+
 /// What the platform says to every app, signed in or not: whether new people
 /// may sign up, what they get, a break for repairs, how to reach support.
 ///
 /// It lies in `publicConfig/platform`, which anybody may read and only whoever
-/// runs the platform may write. Every field can be missing, and then the app is
-/// as it was before this existed.
+/// runs the platform may write. Every field can be missing. Then new shops come
+/// in by invitation, everything is free for everyone, and the rest is as it was
+/// before this existed. The rules (`platformSays`), the server
+/// (`plan_limits.free_for_all`) and the website (`seo/plans.mjs`) read a missing
+/// field the same way, and a test holds them together.
 class PlatformConfig {
   const PlatformConfig({
-    this.signupsOpen = true,
+    this.openSaid,
+    this.byInvitationSaid,
     this.signupsNote = '',
+    this.freeForAll = true,
     this.newPlanId = PlanCatalog.maxId,
     this.trialDays = 0,
     this.afterPlanId = '',
@@ -19,10 +27,39 @@ class PlatformConfig {
     this.oldestBuild = 0,
     this.supportEmail = usualEmail,
     this.supportPhone = '',
+    this.offFeatures = const {},
+    this.aiOn = true,
   });
 
-  /// Whether somebody new can open a company. The database holds to it as well.
-  final bool signupsOpen;
+  /// What is stored about who can open a new shop: `signups.open` is that anybody
+  /// can, and `signups.byInvitation` that somebody with an invitation can. Null
+  /// was never said. Ask [newShops], which puts the two together.
+  ///
+  /// By invitation is stored as "not open, but with an invitation". The app of
+  /// 1.0.48 knows only the first of the two. So it says that new people should
+  /// write to us, and shows no form that could not work.
+  final bool? openSaid;
+  final bool? byInvitationSaid;
+
+  /// Who can open a new shop. The database holds to it as well. Until somebody
+  /// has said it is by invitation.
+  NewShops get newShops => switch ((openSaid, byInvitationSaid)) {
+    (_, true) => NewShops.byInvitation,
+    (false, _) => NewShops.nobody,
+    (_, false) => NewShops.anybody,
+    (_, null) => NewShops.byInvitation,
+  };
+
+  /// Whether shops have everything the app can do. Only then "every feature" is said.
+  bool get hasEverything => offFeatures.isEmpty && aiOn;
+
+  /// Whether somebody new can come at all, with an invitation or without.
+  bool get signupsOpen => newShops != NewShops.nobody;
+
+  /// Everything is free for everyone: no price is shown, and no plan locks or
+  /// limits anything. What was set for one company alone still counts. Once this
+  /// is off, every company has the plan that stands on its record.
+  final bool freeForAll;
 
   /// What they read when they cannot.
   final String signupsNote;
@@ -45,6 +82,17 @@ class PlatformConfig {
 
   /// With the country code, for a call and for WhatsApp. Empty is none.
   final String supportPhone;
+
+  /// Features that are switched off for all shops, by `FeatureMap` id. What was said
+  /// for one shop alone (`CompanyPlan.featureOverrides`) goes before it.
+  ///
+  /// Stored as a map, `features: {quotations: false}`, so that two people can switch
+  /// two of them at the same moment.
+  final Set<String> offFeatures;
+
+  /// Whether the AI works at all. It is what `platformConfig/ai` says to the server
+  /// (`AiLimits.on`), told to the apps as well: they hide what would not answer.
+  final bool aiOn;
 
   static const String docId = 'platform';
   static const String usualEmail = 'support@smartshelfkart.com';
@@ -69,7 +117,9 @@ class PlatformConfig {
     final support = safeMap(map?['support']);
     final email = safeString(support['email']).trim();
     return PlatformConfig(
-      signupsOpen: signups['open'] != false,
+      openSaid: _said(signups['open']),
+      byInvitationSaid: _said(signups['byInvitation']),
+      freeForAll: map?['freeForAll'] != false,
       signupsNote: safeString(signups['note']),
       newPlanId: safeString(start['planId'], PlanCatalog.maxId),
       trialDays: safeInt(start['trialDays']).clamp(0, 3650),
@@ -79,11 +129,25 @@ class PlatformConfig {
       oldestBuild: safeInt(app['oldestBuild']),
       supportEmail: email.isEmpty ? usualEmail : email,
       supportPhone: safeString(support['phone']).trim(),
+      offFeatures: {
+        for (final MapEntry(:key, :value) in safeMap(map?['features']).entries)
+          if (value == false) key,
+      },
+      aiOn: safeMap(map?['ai'])['on'] != false,
     );
   }
 
+  static bool? _said(Object? value) => value is bool ? value : null;
+
   Map<String, dynamic> toMap() => {
-    'signups': {'open': signupsOpen, 'note': signupsNote},
+    'signups': {
+      // What was never said stays unsaid: only what is another is written, and
+      // half of it would mean something else.
+      'open': ?openSaid,
+      'byInvitation': ?byInvitationSaid,
+      'note': signupsNote,
+    },
+    'freeForAll': freeForAll,
     'newCompany': {
       'planId': newPlanId,
       'trialDays': trialDays,
@@ -92,10 +156,13 @@ class PlatformConfig {
     'pause': {'on': paused, 'note': pauseNote},
     'app': {'oldestBuild': oldestBuild},
     'support': {'email': supportEmail, 'phone': supportPhone},
+    'features': {for (final id in offFeatures) id: false},
+    'ai': {'on': aiOn},
   };
 
   PlatformConfig copyWith({
-    bool? signupsOpen,
+    NewShops? newShops,
+    bool? freeForAll,
     String? signupsNote,
     String? newPlanId,
     int? trialDays,
@@ -105,8 +172,13 @@ class PlatformConfig {
     int? oldestBuild,
     String? supportEmail,
     String? supportPhone,
+    Set<String>? offFeatures,
   }) => PlatformConfig(
-    signupsOpen: signupsOpen ?? this.signupsOpen,
+    openSaid: newShops == null ? openSaid : newShops == NewShops.anybody,
+    byInvitationSaid: newShops == null
+        ? byInvitationSaid
+        : newShops == NewShops.byInvitation,
+    freeForAll: freeForAll ?? this.freeForAll,
     signupsNote: signupsNote ?? this.signupsNote,
     newPlanId: newPlanId ?? this.newPlanId,
     trialDays: trialDays ?? this.trialDays,
@@ -116,6 +188,8 @@ class PlatformConfig {
     oldestBuild: oldestBuild ?? this.oldestBuild,
     supportEmail: supportEmail ?? this.supportEmail,
     supportPhone: supportPhone ?? this.supportPhone,
+    offFeatures: offFeatures ?? this.offFeatures,
+    aiOn: aiOn,
   );
 }
 

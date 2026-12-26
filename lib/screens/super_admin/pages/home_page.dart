@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_map.dart';
 import '../../../config/theme.dart';
 import '../../../models/company_model.dart';
 import '../../../models/company_plan_model.dart';
+import '../../../models/platform_config_model.dart';
 import '../../../providers/plan_catalog_provider.dart';
+import '../../../providers/platform_news_provider.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/desk.dart';
@@ -19,6 +22,7 @@ import '../console_data.dart';
 import '../console_parts.dart';
 import '../console_scope.dart';
 import '../console_widgets.dart';
+import '../invitation_forms.dart';
 import '../platform_claim_card.dart';
 import '../platform_log_words.dart';
 
@@ -60,10 +64,19 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final admin = context.watch<SuperAdminProvider>();
+    final invites =
+        context.watch<PlatformNewsProvider>().config.newShops ==
+        NewShops.byInvitation;
     return ConsoleFrame(
       title: 'Your platform',
       subtitle: 'Every company and every person',
       actions: [
+        if (invites && admin.mayChange)
+          ConsoleHeadButton(
+            icon: Icons.confirmation_number_rounded,
+            label: 'Invite a shop',
+            onPressed: () => showNewInvitation(context),
+          ),
         // On a computer it is in the menu beside the page.
         if (!Desk.of(context))
           ConsoleHeadButton(
@@ -123,6 +136,7 @@ class _HomePageState extends State<HomePage> {
     );
     final signups = _Signups(companies: companies);
     final shares = _Shares(companies: companies);
+    final features = _Features(companies: companies);
     final newest = _Newest(companies: companies);
     final last = _LastDone(data: _data);
     return LayoutBuilder(
@@ -134,10 +148,10 @@ class _HomePageState extends State<HomePage> {
           if (ConsolePair.fits(context, box.maxWidth))
             ConsolePair(
               first: _Column([hero, signups, newest]),
-              second: _Column([attention, shares, last]),
+              second: _Column([attention, shares, features, last]),
             )
           else
-            _Column([hero, attention, signups, shares, newest, last]),
+            _Column([hero, attention, signups, shares, features, newest, last]),
         ],
       ),
     );
@@ -302,6 +316,8 @@ class _StartHere extends StatelessWidget {
     final published = catalog.isPublished;
     final nav = context.consoleNav;
     final mayChange = context.mayChange;
+    final config = context.watch<PlatformNewsProvider>().config;
+    final invites = config.newShops == NewShops.byInvitation;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -313,34 +329,55 @@ class _StartHere extends StatelessWidget {
         ),
         RowPanel(
           children: [
-            ConsoleRow(
-              leading: ToyBlock(
-                icon: published ? Icons.check_rounded : Icons.sell_rounded,
-                color: published
-                    ? AppTheme.successColor
-                    : AppTheme.primaryColor,
+            if (!config.freeForAll)
+              ConsoleRow(
+                leading: ToyBlock(
+                  icon: published ? Icons.check_rounded : Icons.sell_rounded,
+                  color: published
+                      ? AppTheme.successColor
+                      : AppTheme.primaryColor,
+                ),
+                title: 'Look at the plans',
+                detail: !mayChange || !catalog.loaded
+                    ? 'What each costs, allows and locks.'
+                    : published
+                    ? 'They are published, so you can change them.'
+                    : 'Publish them first. Then you can change prices and '
+                          'limits.',
+                onTap: () => nav.go(ConsolePage.plans),
               ),
-              title: 'Look at the plans',
-              detail: !mayChange || !catalog.loaded
-                  ? 'What each costs, allows and locks.'
-                  : published
-                  ? 'They are published, so you can change them.'
-                  : 'Publish them first. Then you can change prices and limits.',
-              onTap: () => nav.go(ConsolePage.plans),
-            ),
             ConsoleRow(
               leading: const ToyBlock(
                 icon: Icons.tune_rounded,
                 color: AppTheme.primaryColor,
               ),
-              title: mayChange
-                  ? 'Say what a new company gets'
-                  : 'What a new company gets',
-              detail:
-                  'The plan, a trial, who may sign up, and how people reach '
-                  'you.',
+              title: mayChange ? 'Look at the settings' : 'The settings',
+              detail: 'Who may come in, what it costs, how people reach you.',
               onTap: () => nav.go(ConsolePage.settings),
             ),
+            ConsoleRow(
+              leading: const ToyBlock(
+                icon: Icons.toggle_on_rounded,
+                color: AppTheme.primaryColor,
+              ),
+              title: mayChange
+                  ? 'Say what shops can use'
+                  : 'What shops can use',
+              detail: 'Every feature has a switch for all shops.',
+              onTap: () => nav.go(ConsolePage.features),
+            ),
+            if (mayChange && invites)
+              ConsoleRow(
+                leading: const ToyBlock(
+                  icon: Icons.confirmation_number_rounded,
+                  color: AppTheme.primaryColor,
+                ),
+                title: 'Invite the first shop',
+                detail:
+                    'Make a code and send it on WhatsApp. They open their shop '
+                    'with it.',
+                onTap: () => showNewInvitation(context),
+              ),
             if (mayChange)
               ConsoleRow(
                 leading: const ToyBlock(
@@ -348,9 +385,10 @@ class _StartHere extends StatelessWidget {
                   color: AppTheme.primaryColor,
                 ),
                 title: 'Open the first company',
-                detail:
-                    'Here, for somebody. Or let them sign up in the app: they '
-                    'show up by themselves.',
+                detail: invites
+                    ? 'Here, for somebody. That needs no invitation.'
+                    : 'Here, for somebody. Or let them sign up in the app: they '
+                          'show up by themselves.',
                 onTap: () => showNewCompany(context),
               ),
           ],
@@ -379,7 +417,7 @@ class _Attention extends StatelessWidget {
     final nav = context.consoleNav;
     final waiting = data.waiting ?? 0;
     final found = [
-      for (final one in Attention.all)
+      for (final one in Attention.now)
         (one, admin.companies.where((c) => one.filter.matches(c, data)).length),
     ].where((f) => f.$2 > 0).toList();
     final unsure = whyUnsure(data);
@@ -421,8 +459,8 @@ class _Attention extends StatelessWidget {
           )
         else if (nothing)
           const ConsoleNote(
-            'Nothing needs you. Every company is active, inside its plan, and '
-            'in use.',
+            'Nothing needs you. Every company is active, inside its limits, '
+            'and in use.',
             icon: Icons.check_circle_rounded,
             color: AppTheme.successColor,
           ),
@@ -511,7 +549,58 @@ class _Signups extends StatelessWidget {
   }
 }
 
-/// How the companies are, and which plan they are on.
+/// What all shops can use, and how many have it another way.
+class _Features extends StatelessWidget {
+  const _Features({required this.companies});
+
+  final List<CompanyModel> companies;
+
+  @override
+  Widget build(BuildContext context) {
+    final config = context.watch<PlatformNewsProvider>().config;
+    final all = FeatureMap.lockable;
+    final off = [
+      for (final f in all)
+        if (config.offFeatures.contains(f.id)) f.label,
+    ];
+    final own = companies
+        .where((c) => !c.isDeleted && c.plan.featureOverrides.isNotEmpty)
+        .length;
+    return ConsoleCard(
+      title: 'What shops can use',
+      trailing: TextButton(
+        onPressed: () => context.consoleNav.go(ConsolePage.features),
+        child: const Text('To the features'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(
+            [
+              off.isEmpty
+                  ? 'Everything. All ${all.length} features are on.'
+                  : '${off.length} of ${all.length} features are switched off '
+                        'for all shops:',
+              if (!config.aiOn) 'The AI is off.',
+              if (own > 0 && off.isEmpty)
+                '${howMany(own, 'shop has', 'shops have')} some another way.',
+            ].join(' '),
+            style: consoleQuiet(context),
+          ),
+          if (off.isNotEmpty) ConsoleNames(off),
+          if (own > 0 && off.isNotEmpty)
+            Text(
+              '${howMany(own, 'shop has', 'shops have')} some another way.',
+              style: consoleQuiet(context),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How the companies are, and once the plans count which one they are on.
 class _Shares extends StatelessWidget {
   const _Shares({required this.companies});
 
@@ -558,18 +647,19 @@ class _Shares extends StatelessWidget {
             ),
           ]),
         ),
-        ConsoleCard(
-          title: 'Which plan they are on',
-          child: ConsoleShares([
-            for (final (i, plan) in plans.values.indexed)
-              if (!plan.archived || on(plan) > 0)
-                ConsoleShare(
-                  plan.label,
-                  on(plan),
-                  paint: planPaint(context, i),
-                ),
-          ]),
-        ),
+        if (context.plansCount)
+          ConsoleCard(
+            title: 'Which plan they are on',
+            child: ConsoleShares([
+              for (final (i, plan) in plans.values.indexed)
+                if (!plan.archived || on(plan) > 0)
+                  ConsoleShare(
+                    plan.label,
+                    on(plan),
+                    paint: planPaint(context, i),
+                  ),
+            ]),
+          ),
       ],
     );
   }
@@ -603,7 +693,7 @@ class _Newest extends StatelessWidget {
                 title: company.displayName,
                 detail: [
                   ?data.ownerOf(company)?.name,
-                  company.plan.label,
+                  if (!PlanCatalog.freeForAll) company.plan.label,
                   if (company.createdAt case final day?)
                     'since ${AppDates.day.format(day)}'
                   else

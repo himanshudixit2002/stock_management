@@ -9,6 +9,7 @@ import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/settings_catalog.dart';
 import '../../config/theme.dart';
+import '../../models/company_plan_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_settings_provider.dart';
@@ -148,9 +149,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openCategory(SettingsCategory category) => _open(
-    // Somebody may be allowed to change the jobs, and not to see the people.
+    // Somebody may be allowed to change the jobs, and not to see the people. And the
+    // people can be switched off in super admin.
     category.id == SettingsCategoryId.people &&
-            !FeatureVisibility.read(context).has(AppPermissions.manageUsers)
+            !FeatureVisibility.read(context).allowsId('userManagement')
         ? AppRoutes.roles
         : category.route,
     id: category.id.name,
@@ -426,6 +428,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           usable: settings.isWorkspaceUsable,
           statusNote: settings.workspaceStatusNote,
           loaded: settings.isInitialized,
+          free: PlanCatalog.freeForAll,
         );
 
       case SettingsCategoryId.help:

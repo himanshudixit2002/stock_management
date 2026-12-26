@@ -1,7 +1,7 @@
 import { esc } from './layout.mjs';
-import { allFree, rupees } from './plans.mjs';
+import { BY_INVITATION, FREE_FOR_ALL, inviteLine, invitePlain, noCard } from './program.mjs';
 import { board } from './shop.mjs';
-import { plans, site } from './site.mjs';
+import { site } from './site.mjs';
 
 export const wrap = (inner, cls = '') =>
   `<div class="wrap${cls ? ' ' + cls : ''}">${inner}</div>`;
@@ -54,13 +54,13 @@ export const faqBlock = (faqs) =>
 /** The end of a page: the board over the door, waiting for a name. A page may
     say first why now, in one line. */
 export function cta({ title, body, link } = {}) {
-  const free = allFree(plans) ? `${rupees(0)}, no card.` : 'No card to start.';
   return `<section class="scene scene--open${title ? ' scene--why' : ''}">${wrap(
     (title ? `<div class="why"><h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}</div>` : '') +
       board({
         action: site.appUrl,
         note:
-          `${free} In your browser, or <a href="${site.playStoreUrl}" rel="noopener">on Android</a>.` +
+          `${noCard} In your browser, or <a href="${site.playStoreUrl}" rel="noopener">on Android</a>.` +
+          (inviteLine ? ` ${inviteLine}` : '') +
           (link ? ` <a href="${link.href}">${esc(link.label)}</a>` : ''),
       })
   )}</section>`;
@@ -112,7 +112,7 @@ export const softwareLd = () => ({
   operatingSystem: 'Web, Android',
   url: site.origin + '/',
   downloadUrl: site.playStoreUrl,
-  softwareVersion: '1.0.49',
+  softwareVersion: '1.0.50',
   publisher: { '@id': site.origin + '/#organization' },
   featureList: [
     'Barcode inventory tracking',
@@ -135,8 +135,10 @@ export const softwareLd = () => ({
     '@type': 'Offer',
     price: '0',
     priceCurrency: 'INR',
-    availability: 'https://schema.org/InStock',
-    description: 'Free during the current launch period on every plan tier.',
+    availability: `https://schema.org/${BY_INVITATION ? 'LimitedAvailability' : 'InStock'}`,
+    description: FREE_FOR_ALL
+      ? `Free for everyone, with every feature.${invitePlain ? ` ${invitePlain}` : ''}`
+      : 'Free during the current launch period on every plan tier.',
   },
 });
 

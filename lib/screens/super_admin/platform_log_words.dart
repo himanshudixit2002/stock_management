@@ -20,6 +20,13 @@ enum LogKind {
   const LogKind(this.label);
 
   final String label;
+
+  /// The ones there is something of now. No plan is changed while everything is free
+  /// for everyone.
+  static List<LogKind> get now => [
+    for (final kind in values)
+      if (kind != plans || !PlanCatalog.freeForAll) kind,
+  ];
 }
 
 /// One thing that can be in the log: its picture, and what is said of it.
@@ -50,6 +57,30 @@ const Map<String, _Said> _said = {
     Icons.add_business_rounded,
     _good,
     'Opened *',
+  ),
+  'invitation.new': _Said(
+    LogKind.companies,
+    Icons.confirmation_number_rounded,
+    _good,
+    'Made an invitation for *',
+  ),
+  'invitation.change': _Said(
+    LogKind.companies,
+    Icons.confirmation_number_rounded,
+    _calm,
+    'Changed the invitation for *',
+  ),
+  'invitation.stop': _Said(
+    LogKind.companies,
+    Icons.confirmation_number_rounded,
+    _careful,
+    'Took back the invitation for *',
+  ),
+  'invitation.start': _Said(
+    LogKind.companies,
+    Icons.confirmation_number_rounded,
+    _good,
+    'Let the invitation for * count again',
   ),
   'company.rename': _Said(
     LogKind.companies,
@@ -86,6 +117,18 @@ const Map<String, _Said> _said = {
     Icons.tune_rounded,
     _calm,
     'Changed the settings of *',
+  ),
+  'company.features': _Said(
+    LogKind.companies,
+    Icons.toggle_on_rounded,
+    _calm,
+    'Changed what * can use',
+  ),
+  'company.limits': _Said(
+    LogKind.companies,
+    Icons.speed_rounded,
+    _calm,
+    'Changed the limits of *',
   ),
   'company.note': _Said(
     LogKind.companies,
@@ -193,12 +236,6 @@ const Map<String, _Said> _said = {
     _calm,
     'Changed the plan of *',
   ),
-  'company.features': _Said(
-    LogKind.plans,
-    Icons.toggle_on_rounded,
-    _calm,
-    'Changed what * can use',
-  ),
   'catalog.new': _Said(
     LogKind.plans,
     Icons.sell_rounded,
@@ -223,13 +260,6 @@ const Map<String, _Said> _said = {
     _good,
     'Published the plans that come with the app',
   ),
-  'offer.save': _Said(
-    LogKind.plans,
-    Icons.local_offer_rounded,
-    _calm,
-    'Changed the offer for new shops',
-  ),
-
   // Inside a company
   'inspect.enter': _Said(
     LogKind.inside,
@@ -306,6 +336,18 @@ const Map<String, _Said> _said = {
     Icons.tune_rounded,
     _careful,
     'Changed the settings of the platform',
+  ),
+  'features.off': _Said(
+    LogKind.platform,
+    Icons.toggle_off_rounded,
+    _careful,
+    'Switched off * for all shops',
+  ),
+  'features.on': _Said(
+    LogKind.platform,
+    Icons.toggle_on_rounded,
+    _good,
+    'Switched on * for all shops',
   ),
   'platform.ai': _Said(
     LogKind.platform,
@@ -396,9 +438,34 @@ class PlatformLogLine {
       (_repair == null ? Icons.history_rounded : Icons.build_rounded);
   Color get color => _line?.color ?? _quiet;
 
+  /// What it was of the settings of the platform, when it was one thing.
+  String? get _setting {
+    if (action != 'platform.settings') return null;
+    final after = _flat(safeMap(data['after']));
+    final parts = {for (final path in after.keys) path.split('.').first};
+    return parts.length != 1
+        ? null
+        : switch (parts.single) {
+            'signups' => 'Changed who can open a shop',
+            'freeForAll' =>
+              after['freeForAll'] == false
+                  ? 'Let the plans count'
+                  : 'Made everything free for everyone',
+            'newCompany' => 'Changed what a new shop gets',
+            'pause' => switch (after['pause.on']) {
+              true => 'Closed the app for everybody',
+              false => 'Opened the app again',
+              _ => 'Changed what shops read in the break',
+            },
+            'app' => 'Changed the oldest Android app that works',
+            'support' => 'Changed how shops reach you',
+            _ => null,
+          };
+  }
+
   /// "Changed the plan of Asha Stores".
   String get words {
-    if (_repair case final repair?) return repair;
+    if ((_repair ?? _setting) case final words?) return words;
     final said = _line;
     // A line from a newer version of the console.
     if (said == null) return action;
@@ -407,6 +474,7 @@ class PlatformLogLine {
         ? name
         : switch (said.kind) {
             LogKind.companies || LogKind.inside || LogKind.plans => 'a company',
+            LogKind.platform when action.startsWith('features.') => 'features',
             _ => 'somebody',
           };
     return said.words.replaceFirst('*', who);
@@ -420,8 +488,13 @@ class PlatformLogLine {
     return [
       for (final key in {...before.keys, ...after.keys})
         // A whole plan is stored on both sides. What stayed the same, or is not
-        // there on either, is no news.
-        if (!_noNews.contains(key) && '${before[key]}' != '${after[key]}')
+        // there on either, is no news. Nor is the plan a new company gets by itself
+        // while none counts.
+        if (!_noNews.contains(key) &&
+            !(PlanCatalog.freeForAll &&
+                key == 'plan' &&
+                action == 'company.create') &&
+            '${before[key]}' != '${after[key]}')
           LogChange(
             name: _nameOf(key),
             was: before[key] == null ? null : _valueOf(key, before[key]),
@@ -498,10 +571,12 @@ class PlatformLogLine {
     'lockedFeatures': 'Locked',
     'sortOrder': 'Place in the list',
     'archived': 'Archived',
-    'enabled': 'Shown',
-    'capCount': 'Places',
-    'claimedCount': 'Places taken',
-    'signups.open': 'New shops may sign up',
+    'places': 'Shops that can come',
+    'until': 'Counts until',
+    'stopped': 'Taken back',
+    'signups.open': 'Anybody may open a shop',
+    'signups.byInvitation': 'Shops with an invitation may',
+    'freeForAll': 'Free for everyone',
     'signups.note': 'What they read when not',
     'newCompany.planId': 'A new shop gets',
     'newCompany.trialDays': 'Trial, days',

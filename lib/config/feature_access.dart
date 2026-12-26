@@ -24,6 +24,10 @@ enum FeatureAccess {
   /// "switch it on for the workspace" are both wrong advice when the fix is to
   /// move to a higher tier.
   needsPlan,
+
+  /// Whoever runs the platform has switched it off, for this shop or for all. Nothing
+  /// the shop does opens it.
+  switchedOff,
 }
 
 /// The company-level feature switches, as one value.
@@ -80,7 +84,9 @@ FeatureAccess resolveFeatureAccess(
   // unlocked by a permission or a company switch, so that is the only useful
   // thing to say about it.
   if (plan != null && !FeatureMap.isInPlan(entry.id, plan)) {
-    return FeatureAccess.needsPlan;
+    return FeatureMap.isSwitchedOff(entry.id, plan)
+        ? FeatureAccess.switchedOff
+        : FeatureAccess.needsPlan;
   }
   if (FeatureMap.isHidden(entry.id, gates.hiddenFeatures) ||
       gates.blockedGatesFor(entry).isNotEmpty) {

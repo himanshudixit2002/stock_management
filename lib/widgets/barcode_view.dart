@@ -1,6 +1,7 @@
 import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart';
 
+import '../config/theme.dart';
 import '../utils/shop_barcode.dart';
 
 /// A barcode a scanner can read, with its digits underneath.
@@ -51,6 +52,45 @@ class BarcodeView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A link as a code for the camera of a phone, with a line under it that says so.
+///
+/// White at night too: a camera needs it.
+class LinkCode extends StatelessWidget {
+  const LinkCode({super.key, required this.link, required this.line});
+
+  final String link;
+  final String line;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    child: Semantics(
+      image: true,
+      label: 'A code with the link, for the camera of their phone',
+      child: Column(
+        children: [
+          Container(
+            width: 178,
+            height: 178,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              border: Border.all(color: AppTheme.dividerC(context)),
+            ),
+            child: CustomPaint(painter: BarcodePainter(Barcode.qrCode(), link)),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            line,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppTheme.textSec(context)),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class BarcodePainter extends CustomPainter {

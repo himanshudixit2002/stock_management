@@ -128,6 +128,21 @@ List<DayTask> deliveriesToDo(Iterable<GoodsToDo> waiting) => [
     ),
 ];
 
+/// Bills of the counter that the server did not take. Only this phone knows of them, and
+/// only somebody who looks can put them right.
+List<DayTask> billsNotTaken(int many) => [
+  if (many > 0)
+    DayTask(
+      id: 'bills-not-taken-$many',
+      about: DayAbout.money,
+      text: many == 1
+          ? 'A bill from the counter could not be saved'
+          : '$many bills from the counter could not be saved',
+      button: 'Look',
+      route: AppRoutes.fastPos,
+    ),
+];
+
 /// The lines of this list end without a full stop.
 String _noStop(String words) =>
     words.endsWith('.') ? words.substring(0, words.length - 1) : words;

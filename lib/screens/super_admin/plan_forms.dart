@@ -5,11 +5,11 @@ import 'package:provider/provider.dart';
 import '../../config/feature_map.dart';
 import '../../config/theme.dart';
 import '../../models/company_plan_model.dart';
-import '../../models/promo_config_model.dart';
+import '../../models/platform_config_model.dart';
 import '../../providers/plan_catalog_provider.dart';
-import '../../providers/promo_provider.dart';
 import '../../providers/super_admin_provider.dart';
 import '../../utils/responsive.dart';
+import 'company/company_forms.dart' show AfterPlanField, TrialField;
 import 'console_scope.dart';
 import 'console_widgets.dart';
 
@@ -17,9 +17,94 @@ import 'console_widgets.dart';
 Future<bool> showPlanForm(BuildContext context, {PlanDefinition? plan}) async =>
     await showConsoleForm<bool>(context, _PlanForm(plan: plan)) ?? false;
 
-/// The offer that people see before they sign up.
-Future<bool> showOfferForm(BuildContext context, PromoConfig offer) async =>
-    await showConsoleForm<bool>(context, _OfferForm(offer: offer)) ?? false;
+/// Changes which plan a new shop gets, and saves it.
+Future<void> showStartForm(BuildContext context, PlatformConfig now) async {
+  final after = await showConsoleForm<PlatformConfig>(
+    context,
+    _StartForm(config: now),
+  );
+  if (after == null || !context.mounted) return;
+  await act(
+    context,
+    (admin) => admin.change(
+      (actor) =>
+          admin.service.saveConfig(actor: actor, before: now, after: after),
+      'Could not save the settings.',
+    ),
+    done: 'Saved',
+  );
+}
+
+/// What a shop gets that signs up.
+class _StartForm extends StatefulWidget {
+  const _StartForm({required this.config});
+
+  final PlatformConfig config;
+
+  @override
+  State<_StartForm> createState() => _StartFormState();
+}
+
+class _StartFormState extends State<_StartForm> {
+  late String _planId = widget.config.newPlanId;
+  late String _afterPlanId = widget.config.afterPlanId;
+  late final _days = TextEditingController(
+    text: widget.config.trialDays == 0 ? '' : '${widget.config.trialDays}',
+  );
+
+  @override
+  void dispose() {
+    _days.dispose();
+    super.dispose();
+  }
+
+  int get _trial => int.tryParse(_days.text.trim()) ?? 0;
+
+  @override
+  Widget build(BuildContext context) => ConsoleEditor(
+    title: 'What a new shop gets',
+    saveLabel: 'Save',
+    changed:
+        _planId != widget.config.newPlanId ||
+        _afterPlanId != widget.config.afterPlanId,
+    onSave: () => Navigator.pop(
+      context,
+      widget.config.copyWith(
+        newPlanId: _planId,
+        trialDays: _trial,
+        afterPlanId: _trial > 0 ? _afterPlanId : '',
+      ),
+    ),
+    children: [
+      Text(
+        'For every shop that signs up from now on. The ones that are there '
+        'keep what they have. An Android app older than 1.0.48 only knows '
+        '${PlanCatalog.maxTier.label} without a trial: with anything else, its '
+        'users have to update before they can sign up.',
+        style: consoleQuiet(context),
+      ),
+      const SizedBox(height: 18),
+      DropdownButtonFormField<String>(
+        initialValue: PlanCatalog.byId(_planId).id,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Plan'),
+        items: [
+          for (final plan in PlanCatalog.choicesWith(_planId))
+            DropdownMenuItem(value: plan.id, child: Text(plan.label)),
+        ],
+        onChanged: (id) => setState(() => _planId = id ?? _planId),
+      ),
+      const SizedBox(height: 14),
+      TrialField(_days, onChanged: (_) => setState(() {})),
+      if (_trial > 0)
+        AfterPlanField(
+          planId: _planId,
+          afterPlanId: _afterPlanId,
+          onChanged: (id) => setState(() => _afterPlanId = id),
+        ),
+    ],
+  );
+}
 
 class _PlanForm extends StatefulWidget {
   const _PlanForm({required this.plan});
@@ -287,136 +372,4 @@ class _PlanFormState extends State<_PlanForm> {
       onSelected: _saving ? null : (lock) => _lock(feature.id, lock),
     );
   }
-}
-
-class _OfferForm extends StatefulWidget {
-  const _OfferForm({required this.offer});
-
-  final PromoConfig offer;
-
-  @override
-  State<_OfferForm> createState() => _OfferFormState();
-}
-
-class _OfferFormState extends State<_OfferForm> {
-  late bool _shown = widget.offer.enabled;
-  late final _headline = TextEditingController(text: widget.offer.headline);
-  late final _text = TextEditingController(text: widget.offer.subtext);
-  late final _fullHeadline = TextEditingController(
-    text: widget.offer.fullHeadline,
-  );
-  late final _fullText = TextEditingController(text: widget.offer.fullSubtext);
-  late final _places = TextEditingController(text: '${widget.offer.capCount}');
-  late final _taken = TextEditingController(
-    text: '${widget.offer.claimedCount}',
-  );
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    for (final field in [
-      _headline,
-      _text,
-      _fullHeadline,
-      _fullText,
-      _places,
-      _taken,
-    ]) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final offer = widget.offer.copyWith(
-      enabled: _shown,
-      headline: _headline.text.trim(),
-      subtext: _text.text.trim(),
-      fullHeadline: _fullHeadline.text.trim(),
-      fullSubtext: _fullText.text.trim(),
-      capCount: int.tryParse(_places.text.trim()) ?? widget.offer.capCount,
-      claimedCount: int.tryParse(_taken.text.trim()) ?? 0,
-    );
-    final admin = context.read<SuperAdminProvider>();
-    final offers = context.read<PromoProvider>();
-    final ok = await admin.change(
-      (actor) => offers.save(offer, before: widget.offer, actor: actor),
-      'Could not save the offer.',
-    );
-    if (!mounted) return;
-    if (ok) {
-      Navigator.pop(context, true);
-    } else {
-      setState(() {
-        _saving = false;
-        _error = whyNot(admin);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ConsoleEditor(
-    title: 'Offer for new shops',
-    saveLabel: 'Save',
-    onSave: _save,
-    saving: _saving,
-    error: _error,
-    changed: _shown != widget.offer.enabled,
-    children: [
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: _shown,
-        onChanged: _saving ? null : (on) => setState(() => _shown = on),
-        title: const Text('Show it to new people'),
-        subtitle: const Text('On the pages to sign up and to sign in.'),
-      ),
-      const SizedBox(height: 12),
-      ConsoleField(_headline, label: 'Headline', enabled: !_saving),
-      ConsoleField(_text, label: 'Text', enabled: !_saving, lines: 2),
-      const ConsoleEditorPart('When all places are taken'),
-      ConsoleField(_fullHeadline, label: 'Headline then', enabled: !_saving),
-      ConsoleField(_fullText, label: 'Text then', enabled: !_saving, lines: 2),
-      const ConsoleEditorPart(
-        'Places',
-        hint:
-            'Only a guide. When all places are taken the words change, and not '
-            'what people get. What a new shop gets is under Settings.',
-      ),
-      ResponsiveFormRow(
-        stackedSpacing: 0,
-        children: [
-          ConsoleField(
-            _places,
-            label: 'All places',
-            enabled: !_saving,
-            keyboard: TextInputType.number,
-            only: ConsoleField.digits,
-          ),
-          ConsoleField(
-            _taken,
-            label: 'Taken',
-            enabled: !_saving,
-            keyboard: TextInputType.number,
-            only: ConsoleField.digits,
-          ),
-        ],
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: _saving
-              ? null
-              : () => _taken.text =
-                    '${context.read<SuperAdminProvider>().companies.length}',
-          icon: const Icon(Icons.sync_rounded, size: 20),
-          label: const Text('Take the number of companies'),
-        ),
-      ),
-    ],
-  );
 }

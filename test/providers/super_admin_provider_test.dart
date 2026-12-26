@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -593,6 +596,48 @@ void main() {
       expect(service.calls['a'], 2);
     });
 
+    test('a company that made something is counted again, once', () {
+      fakeAsync((time) {
+        final service = _CountingStatsService();
+        final provider = SuperAdminProvider(service: service)
+          ..showsConsole(true);
+        CompanyModel shop(String id, int bills) => CompanyModel.fromMap({
+          'counts': {'invoices': bills},
+        }, id);
+        provider.resolveSuperAdmin('root');
+        time.flushMicrotasks();
+        provider.startWatching();
+        service.companies.add([shop('a', 1), shop('b', 1)]);
+        time.flushMicrotasks();
+        provider
+          ..loadStats('a')
+          ..loadStats('b');
+        time.flushMicrotasks();
+        expect(service.calls, {'a': 1, 'b': 1});
+
+        // Three bills in a row at one counter.
+        for (var bills = 2; bills < 5; bills++) {
+          service.companies.add([shop('a', bills), shop('b', 1)]);
+          time.elapse(const Duration(seconds: 2));
+        }
+        expect(service.calls, {'a': 1, 'b': 1}, reason: 'not at each of them');
+        time.elapse(SuperAdminProvider.countPause);
+        expect(service.calls, {'a': 2, 'b': 1});
+        time.elapse(const Duration(hours: 1));
+        expect(service.calls, {'a': 2, 'b': 1});
+
+        // Behind the shop somebody looks into, nobody reads these numbers.
+        provider.showsConsole(false);
+        service.companies.add([shop('a', 9), shop('b', 1)]);
+        time.elapse(const Duration(hours: 1));
+        expect(service.calls, {'a': 2, 'b': 1});
+        provider.showsConsole(true);
+        time.elapse(SuperAdminProvider.countPause);
+        expect(service.calls, {'a': 3, 'b': 1});
+        provider.dispose();
+      });
+    });
+
     test('a failed count is reported as unknown, not as zero', () async {
       // Storing CompanyStats.empty made an unreadable workspace look like an
       // empty one — the same class of bug as the denied user count reading 0.
@@ -613,6 +658,13 @@ void main() {
 /// Counts how many times each company's stats were fetched.
 class _CountingStatsService extends SuperAdminService {
   final Map<String, int> calls = {};
+  final companies = StreamController<List<CompanyModel>>();
+
+  @override
+  Stream<String?> watchLevel(String uid) => const Stream.empty();
+
+  @override
+  Stream<List<CompanyModel>> watchCompanies() => companies.stream;
 
   @override
   Future<String?> levelOf(String uid) async => 'full';

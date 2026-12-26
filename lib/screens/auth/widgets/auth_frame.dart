@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -149,10 +151,14 @@ class AuthFrame extends StatelessWidget {
                               ),
                               Expanded(
                                 child: Container(
+                                  // On a tablet the room beside the form is
+                                  // padding. The page asks how high it will be,
+                                  // and a line that breaks only in the narrower
+                                  // form was not counted.
                                   padding: EdgeInsets.fromLTRB(
-                                    22,
+                                    math.max(22, (box.maxWidth - 400) / 2),
                                     short ? 18 : 26,
-                                    22,
+                                    math.max(22, (box.maxWidth - 400) / 2),
                                     16 + MediaQuery.paddingOf(context).bottom,
                                   ),
                                   decoration: BoxDecoration(
@@ -214,6 +220,52 @@ class AuthError extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Something good to know above a form, like a small tag on a shelf.
+class AuthTag extends StatelessWidget {
+  const AuthTag(this.words, {super.key, this.icon = Icons.sell_rounded});
+
+  final String words;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(10, 6, 13, 6),
+      decoration: BoxDecoration(
+        color: AppTheme.marigold.withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 17,
+            color: AppTheme.isDark(context)
+                ? AppTheme.marigold
+                : AppTheme.warning(context),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              words,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: AppTheme.textPri(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Shows or hides a password.

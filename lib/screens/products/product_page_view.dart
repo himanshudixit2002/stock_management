@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_navigation.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -317,8 +318,7 @@ class _StockCard extends StatelessWidget {
       p.company,
       p.size,
     ].where((s) => s.trim().isNotEmpty).join(' · ');
-    final user = context.watch<AuthProvider>().currentUser;
-    final modes = QuickStockMode.allowed(user);
+    final modes = QuickStockMode.allowed(context);
     final avatar = ProductAvatar.of(p, size: 56);
     return GlassSectionCard(
       child: Column(
@@ -400,6 +400,7 @@ class _StockCard extends StatelessWidget {
             ),
           ),
           if (BuyRights.of(context).write &&
+              pageIsOpen(context, AppRoutes.purchaseOrders) &&
               (plan.demand.buyNow || !p.isInStock || p.isLowStock))
             Align(
               alignment: Alignment.centerLeft,
@@ -422,27 +423,30 @@ class _StockCard extends StatelessWidget {
 
   Widget _actions(BuildContext context, List<QuickStockMode> modes) {
     final user = context.read<AuthProvider>().currentUser;
-    bool can(String key) => user?.hasPermission(key) ?? false;
+    bool can(String key, [String? route]) =>
+        (user?.hasPermission(key) ?? false) &&
+        (route == null || pageIsOpen(context, route));
     final more = [
-      if (can(AppPermissions.adjustStock))
+      if (modes.contains(QuickStockMode.counted))
         (
           Icons.fact_check_rounded,
           'Count and correct',
           () => showQuickStock(context, product, mode: QuickStockMode.counted),
         ),
-      if (can(AppPermissions.transfer))
+      if (can(AppPermissions.transfer, AppRoutes.stockTransfer))
         (
           Icons.outbox_rounded,
           'Send to another place',
           _go(context, AppRoutes.stockTransfer),
         ),
-      if (can(AppPermissions.damage))
+      if (can(AppPermissions.damage, AppRoutes.damageReport))
         (
           Icons.broken_image_rounded,
           'Damaged or lost',
           _go(context, AppRoutes.damageReport),
         ),
       if (BackRights.of(context).lay &&
+          pageIsOpen(context, AppRoutes.returns) &&
           product.sellableQuantity > 0 &&
           context.watch<SettingsProvider>().vendorsEnabled)
         (
@@ -455,13 +459,14 @@ class _StockCard extends StatelessWidget {
             }
           },
         ),
-      if (can(AppPermissions.holdStock))
+      if (can(AppPermissions.holdStock, AppRoutes.stockHold))
         (
           Icons.loyalty_rounded,
           'Keep for someone',
           _go(context, AppRoutes.stockHold),
         ),
-      if (can(AppPermissions.viewStockHolds) && product.heldQuantity > 0)
+      if (can(AppPermissions.viewStockHolds, AppRoutes.stockHolds) &&
+          product.heldQuantity > 0)
         (
           Icons.sell_rounded,
           'See for whom some is kept',

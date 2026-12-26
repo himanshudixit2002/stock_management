@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/feature_map.dart';
 import '../../../config/feature_visibility.dart';
 import '../../../config/permissions.dart';
 import '../../../config/routes.dart';
@@ -43,6 +44,20 @@ Future<NovaOutcome> carryOutNovaAction(
     return NovaOutcome.failed(
       'You may not do that. ${context.read<AuthProvider>().askOwner} if you '
       'need it.',
+    );
+  }
+
+  // The card can be from before it was switched off.
+  if ((NovaActionRunner.features[tool], who.plan) case (
+    final feature?,
+    final plan?,
+  ) when !FeatureMap.isInPlan(feature, plan)) {
+    return const NovaOutcome.failed(
+      'This is switched off for now, so I cannot do it. Ask support if you '
+      'need it.',
+      hinglish:
+          'Yeh abhi band hai, isliye main yeh nahi kar sakti. Zaroorat ho to '
+          'support se poochiye.',
     );
   }
 

@@ -151,10 +151,10 @@ class _PeoplePageState extends State<PeoplePage> {
               ),
           ],
           button: mayChange
-              ? FloatingActionButton(
-                  tooltip: 'New person',
+              ? FloatingActionButton.extended(
                   onPressed: () => showNewPerson(context),
-                  child: const Icon(Icons.person_add_rounded),
+                  icon: const Icon(Icons.person_add_rounded),
+                  label: const Text('New person'),
                 )
               : null,
           body: Column(

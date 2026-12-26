@@ -8,6 +8,7 @@ import '../../../providers/plan_catalog_provider.dart';
 import '../../../providers/super_admin_provider.dart';
 import '../../../utils/date_formats.dart';
 import '../../../utils/desk.dart';
+import '../../../utils/person_key.dart';
 import '../../../utils/responsive.dart';
 import '../../../widgets/admin_search_bar.dart';
 import '../../../widgets/brand/toy_block.dart';
@@ -118,6 +119,10 @@ class _CompaniesPageState extends State<CompaniesPage> {
       company.companyName,
       company.id,
       company.permanentJoinCode,
+      // The invitation it came with, as it is sent and as it is stored.
+      company.invitation,
+      if (company.invitation.isNotEmpty)
+        InvitationCode.shown(company.invitation),
       // The list shows who owns it, so that is found as well.
       owner?.name ?? '',
       owner?.email ?? '',
@@ -149,6 +154,7 @@ class _CompaniesPageState extends State<CompaniesPage> {
     final admin = context.watch<SuperAdminProvider>();
     // A plan can get another name.
     context.watch<PlanCatalogProvider>();
+    final plansCount = context.plansCount;
     final mayChange = admin.mayChange;
     return ListenableBuilder(
       listenable: _data.people,
@@ -181,15 +187,15 @@ class _CompaniesPageState extends State<CompaniesPage> {
               ),
           ],
           button: mayChange
-              ? FloatingActionButton(
-                  tooltip: 'New company',
+              ? FloatingActionButton.extended(
                   onPressed: () => showNewCompany(context),
-                  child: const Icon(Icons.add_rounded),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('New company'),
                 )
               : null,
           body: Column(
             children: [
-              _tools(context, admin),
+              _tools(context, admin, plansCount),
               if (_chosen != null)
                 _ChosenBar(
                   count: _chosenOf(shown).length,
@@ -200,7 +206,8 @@ class _CompaniesPageState extends State<CompaniesPage> {
                         ),
                   onStop: () => _toChosen(stopCompanies),
                   onStart: () => _toChosen(startCompanies),
-                  onPlan: () => _toChosen(changePlans),
+                  onFeature: () => _toChosen(changeFeatures),
+                  onPlan: plansCount ? () => _toChosen(changePlans) : null,
                 ),
               Expanded(
                 child: ConsoleListState(
@@ -213,11 +220,11 @@ class _CompaniesPageState extends State<CompaniesPage> {
                       : Icons.search_off_rounded,
                   emptyTitle: all == 0 ? 'No companies yet' : 'Nothing found',
                   emptySubtitle: all == 0
-                      ? 'Open one for somebody, or let them sign up in the app.'
+                      ? 'Open one for somebody, or invite a shop.'
                       : _query.isNotEmpty
                       ? 'Try fewer letters, an email or a shop code.'
                       : 'No company is like that.',
-                  child: _list(context, shown),
+                  child: _list(context, shown, plansCount),
                 ),
               ),
             ],
@@ -227,7 +234,11 @@ class _CompaniesPageState extends State<CompaniesPage> {
     );
   }
 
-  Widget _tools(BuildContext context, SuperAdminProvider admin) {
+  Widget _tools(
+    BuildContext context,
+    SuperAdminProvider admin,
+    bool plansCount,
+  ) {
     final desk = Desk.of(context);
     return ListTools(
       search: AdminSearchBar<void, _Order>(
@@ -242,7 +253,7 @@ class _CompaniesPageState extends State<CompaniesPage> {
         onSortChanged: (o) => setState(() => _order = o),
       ),
       chips: [
-        for (final filter in CompanyFilter.values)
+        for (final filter in CompanyFilter.now)
           // Only what there is to find, and the one that is chosen.
           if (filter.index < 2 ||
               filter == _show ||
@@ -255,23 +266,32 @@ class _CompaniesPageState extends State<CompaniesPage> {
               ),
             ),
       ],
-      end: PopupMenuButton<String>(
-        tooltip: 'Which plan',
-        onSelected: (id) => setState(() => _planId = id.isEmpty ? null : id),
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: '', child: Text('Every plan')),
-          for (final plan in PlanCatalog.all)
-            PopupMenuItem(value: plan.id, child: Text(plan.label)),
-        ],
-        child: MenuChoice(
-          _planId == null ? 'Every plan' : PlanCatalog.byId(_planId!).label,
-          icon: Icons.sell_rounded,
-        ),
-      ),
+      end: !plansCount
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'Which plan',
+              onSelected: (id) =>
+                  setState(() => _planId = id.isEmpty ? null : id),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: '', child: Text('Every plan')),
+                for (final plan in PlanCatalog.all)
+                  PopupMenuItem(value: plan.id, child: Text(plan.label)),
+              ],
+              child: MenuChoice(
+                _planId == null
+                    ? 'Every plan'
+                    : PlanCatalog.byId(_planId!).label,
+                icon: Icons.sell_rounded,
+              ),
+            ),
     );
   }
 
-  Widget _list(BuildContext context, List<CompanyModel> shown) {
+  Widget _list(
+    BuildContext context,
+    List<CompanyModel> shown,
+    bool plansCount,
+  ) {
     final chosen = _chosen;
     return Records<CompanyModel>(
       records: shown,
@@ -304,12 +324,13 @@ class _CompaniesPageState extends State<CompaniesPage> {
             );
           },
         ),
-        RecordColumn(
-          'Plan',
-          width: 104,
-          by: (c) => c.plan.label,
-          cell: (_, c) => TextCell(c.plan.label),
-        ),
+        if (plansCount)
+          RecordColumn(
+            'Plan',
+            width: 104,
+            by: (c) => c.plan.label,
+            cell: (_, c) => TextCell(c.plan.label),
+          ),
         RecordColumn(
           'State',
           width: 118,
@@ -368,6 +389,7 @@ class _CompaniesPageState extends State<CompaniesPage> {
     if (!company.isActive) {
       return (stateNameOf(company), statusColorOf(company.status));
     }
+    if (PlanCatalog.freeForAll) return ('Active', AppTheme.successColor);
     if (plan.status != PlanStatus.active) {
       return (planStateOf(plan), AppTheme.dangerColor);
     }
@@ -407,12 +429,12 @@ class _CompaniesPageState extends State<CompaniesPage> {
 
   Future<void> _copy(List<CompanyModel> companies) => copyRowsAsTsv(
     context,
-    headers: const [
+    headers: [
       'Company',
       'Owner',
       'Email',
       'Phone',
-      'Plan',
+      if (!PlanCatalog.freeForAll) 'Plan',
       'State',
       'People',
       'Products',
@@ -429,7 +451,7 @@ class _CompaniesPageState extends State<CompaniesPage> {
           _data.ownerOf(c)?.name ?? '',
           _data.ownerOf(c)?.email ?? '',
           _data.ownerOf(c)?.phone ?? '',
-          c.plan.label,
+          if (!PlanCatalog.freeForAll) c.plan.label,
           _stateOf(c).$1,
           for (final of in [
             _users,
@@ -456,6 +478,7 @@ class _ChosenBar extends StatelessWidget {
     required this.onAll,
     required this.onStop,
     required this.onStart,
+    required this.onFeature,
     required this.onPlan,
   });
 
@@ -465,7 +488,10 @@ class _ChosenBar extends StatelessWidget {
   final VoidCallback? onAll;
   final VoidCallback onStop;
   final VoidCallback onStart;
-  final VoidCallback onPlan;
+  final VoidCallback onFeature;
+
+  /// Null while no plan counts.
+  final VoidCallback? onPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -498,10 +524,16 @@ class _ChosenBar extends StatelessWidget {
                 child: const Text('All in this list'),
               ),
               TextButton.icon(
-                onPressed: any ? onPlan : null,
-                icon: const Icon(Icons.sell_rounded, size: 20),
-                label: const Text('Change plan'),
+                onPressed: any ? onFeature : null,
+                icon: const Icon(Icons.toggle_on_rounded, size: 20),
+                label: const Text('A feature'),
               ),
+              if (onPlan case final onPlan?)
+                TextButton.icon(
+                  onPressed: any ? onPlan : null,
+                  icon: const Icon(Icons.sell_rounded, size: 20),
+                  label: const Text('Change plan'),
+                ),
               TextButton.icon(
                 onPressed: any ? onStop : null,
                 icon: const Icon(Icons.pause_rounded, size: 20),

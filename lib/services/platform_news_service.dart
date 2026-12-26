@@ -22,15 +22,11 @@ class PlatformNewsService {
   Stream<PlatformConfig> watchConfig() =>
       _config.snapshots().map((snap) => PlatformConfig.fromMap(snap.data()));
 
-  /// What holds right now, for a sign-up. Without an answer it is as usual: the
-  /// database decides in the end.
+  /// What holds right now, for a sign-up. Throws when nobody answers: whoever has
+  /// no internet should not read that they need an invitation.
   Future<PlatformConfig> fetchConfig() async {
-    try {
-      final snap = await _config.get().timeout(const Duration(seconds: 6));
-      return PlatformConfig.fromMap(snap.data());
-    } catch (_) {
-      return const PlatformConfig();
-    }
+    final snap = await _config.get().timeout(const Duration(seconds: 12));
+    return PlatformConfig.fromMap(snap.data());
   }
 
   /// Messages for more than one company. Who of them is meant is worked out on

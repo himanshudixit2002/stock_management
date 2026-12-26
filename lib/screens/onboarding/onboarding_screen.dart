@@ -393,6 +393,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// stands, and from there Home. That page may be underneath already, when
   /// somebody came from it.
   void _goOn() {
+    // Without the talk the shop is ready as it is.
+    if (!FeatureVisibility.read(context).allowsId('setupGuide')) {
+      return _leave();
+    }
     final next = SetupGuide(ShopSettings.read(context)).nextPart;
     final navigator = Navigator.of(context);
     var isThere = false;
@@ -661,7 +665,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       onScanBill: vis.allowsId(FeatureMap.billPhotos)
           ? () => BillScanFlow.start(context)
           : null,
-      onImport: () => Navigator.pushNamed(context, AppRoutes.excelImport),
+      onImport: vis.isOpen('excelImport')
+          ? () => Navigator.pushNamed(context, AppRoutes.excelImport)
+          : null,
       onScanBarcode: vis.allowsId('barcodeScanner') ? _scanFirstItem : null,
       onType: () => Navigator.pushNamed(context, AppRoutes.addProduct),
       questionsLeft: SetupGuide(ShopSettings.watch(context)).progress.left,

@@ -1,39 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:stock_management/config/theme.dart';
-import 'package:stock_management/models/promo_config_model.dart';
-import 'package:stock_management/providers/promo_provider.dart';
 import 'package:stock_management/screens/landing_screen.dart';
-import 'package:stock_management/services/promo_service.dart';
 
-/// A live offer without reaching Firestore — the banner loads on mount, and the
-/// real service would sit on an uninitialised Firebase channel.
-class _FakePromoService extends PromoService {
-  @override
-  Future<PromoConfig?> fetch() async => const PromoConfig(
-    enabled: true,
-    headline: 'Founding member offer — free MAX access',
-    subtext:
-        'The first 1000 workspaces get the full MAX plan, every feature, '
-        'no limits, free.',
-    capCount: 1000,
-    claimedCount: 250,
-  );
-}
-
-Widget _wrap(Widget child, {required Brightness brightness}) => MultiProvider(
-  providers: [
-    ChangeNotifierProvider<PromoProvider>(
-      create: (_) => PromoProvider(service: _FakePromoService()),
-    ),
-  ],
-  child: MaterialApp(
-    theme: brightness == Brightness.dark
-        ? AppTheme.darkTheme
-        : AppTheme.lightTheme,
-    home: child,
-  ),
+Widget _wrap(Widget child, {required Brightness brightness}) => MaterialApp(
+  theme: brightness == Brightness.dark
+      ? AppTheme.darkTheme
+      : AppTheme.lightTheme,
+  home: child,
 );
 
 void main() {
@@ -61,6 +35,10 @@ void main() {
       testWidgets('in ${brightness.name} mode', (tester) async {
         await pumpAt(tester, const LandingScreen(), brightness: brightness);
         expect(tester.takeException(), isNull);
+        expect(
+          find.text('Free for everyone, with every feature'),
+          findsOneWidget,
+        );
       });
     }
   });
@@ -77,18 +55,11 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<PromoProvider>(
-            create: (_) => PromoProvider(service: _FakePromoService()),
-          ),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
-            child: const LandingScreen(),
-          ),
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+          child: const LandingScreen(),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/product_model.dart';
 import 'package:stock_management/models/sales_order_model.dart';
 import 'package:stock_management/models/stock_transaction_model.dart';
@@ -261,6 +262,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(app.stock.calls.last, '4 of s:1 on the shelf again');
     await later(tester);
+  });
+
+  testWidgets('without returns nobody is promised a van', (tester) async {
+    addTearDown(() => PlanCatalog.offFeatures = const {});
+    PlanCatalog.offFeatures = {'returns'};
+    final app = shop(items: [tea])..stock.holds = [];
+    await open(tester, app, StockOutScreen(product: tea));
+    await press(tester, 'Back to the supplier');
+    expect(find.text('Does not count as sold.'), findsOneWidget);
+    expect(find.textContaining('their next van'), findsNothing);
+    expect(find.text('What is wrong with it?'), findsNothing);
+    // Switched on again in the meantime: it stays as they began it.
+    PlanCatalog.offFeatures = const {};
+    await type(tester, '4');
+    await tester.pump();
+    expect(find.textContaining('their next van'), findsNothing);
   });
 
   testWidgets('Damage: after the number comes what happened', (tester) async {

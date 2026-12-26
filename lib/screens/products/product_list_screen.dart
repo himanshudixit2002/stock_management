@@ -14,7 +14,6 @@ import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -473,7 +472,7 @@ class _ProductListScreenState extends State<ProductListScreen>
   List<PickAction> _actions(BuildContext context) => PickAction.allowed(
     context,
     ProductRights.watch(context),
-    QuickStockMode.allowed(context.watch<AuthProvider>().currentUser),
+    QuickStockMode.allowed(context),
   );
 
   Widget _list(
@@ -489,9 +488,7 @@ class _ProductListScreenState extends State<ProductListScreen>
         : layout == ProductListLayout.rows
         ? 16.0
         : 24.0;
-    final modes = QuickStockMode.allowed(
-      context.watch<AuthProvider>().currentUser,
-    );
+    final modes = QuickStockMode.allowed(context);
     // Gone from the list means gone from the selection.
     if (_picked.isNotEmpty && products.isFullCatalogLoaded) {
       _picked.removeWhere((id) => products.productById(id) == null);
@@ -607,13 +604,14 @@ class _ProductListScreenState extends State<ProductListScreen>
       actions: _picking
           ? null
           : [
-              IconButton(
-                key: const Key('open-shelves'),
-                tooltip: 'Your shelves',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.categories),
-                icon: const Icon(Icons.shelves),
-              ),
+              if (pageIsOpen(context, AppRoutes.categories))
+                IconButton(
+                  key: const Key('open-shelves'),
+                  tooltip: 'Your shelves',
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.categories),
+                  icon: const Icon(Icons.shelves),
+                ),
               if (rights.add)
                 wide
                     ? Padding(
@@ -655,7 +653,12 @@ class _ProductListScreenState extends State<ProductListScreen>
                       entry.label,
                       () => Navigator.pushNamed(this.context, entry.route),
                     ),
-                  if (rights.edit || rights.bulk)
+                  if ((rights.edit || rights.bulk) &&
+                      pageIsOpen(
+                        this.context,
+                        AppRoutes.priceHistory,
+                        listen: false,
+                      ))
                     _menuLine(
                       Icons.history_rounded,
                       'What was changed',
@@ -804,7 +807,11 @@ class _ProductListScreenState extends State<ProductListScreen>
     double pad,
   ) {
     final rows = layout == ProductListLayout.rows;
-    final tidy = !_tidyHidden && rights.edit && !products.isLoading
+    final tidy =
+        !_tidyHidden &&
+            rights.edit &&
+            !products.isLoading &&
+            pageIsOpen(context, AppRoutes.productTidy)
         ? ProductTidy.of(
             products.analyticsProducts,
             pricing: rights.prices,

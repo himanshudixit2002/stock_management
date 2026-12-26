@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/theme.dart';
-import '../../../models/company_plan_model.dart';
 import '../../../models/platform_config_model.dart';
 import '../../../providers/platform_news_provider.dart';
 import '../../../providers/super_admin_provider.dart';
@@ -12,7 +13,6 @@ import '../../../utils/parse_helpers.dart';
 import '../../../widgets/app_list_row.dart';
 import '../../../widgets/brand/toy_block.dart';
 import '../../../widgets/record_card.dart';
-import '../company/company_forms.dart' show AfterPlanField, TrialField;
 import '../console_data.dart';
 import '../console_scope.dart';
 import '../console_widgets.dart';
@@ -55,34 +55,89 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
     if (after != null && mounted) await _save(now, after, 'Saved');
   }
 
-  Future<void> _signups(PlatformConfig now, bool open) async {
-    if (open) {
-      await _save(
-        now,
-        now.copyWith(signupsOpen: true),
-        'New shops can sign up',
-      );
-      return;
+  /// Another answer to who can open a shop.
+  Future<void> _newShopsFor(PlatformConfig now, NewShops who) async {
+    if (who == now.newShops) return;
+    switch (who) {
+      case NewShops.byInvitation:
+        await _save(
+          now,
+          now.copyWith(newShops: who),
+          'New shops need an invitation',
+        );
+      case NewShops.anybody:
+        final sure = await showConfirmDialog(
+          context,
+          title: 'Let everybody in?',
+          message:
+              'Anybody can open a shop in the app, at once, and nobody is asked '
+              'for an invitation any more. The website goes on speaking of '
+              'invitations until it is put online anew.',
+          confirmLabel: 'Let everybody in',
+          icon: Icons.storefront_rounded,
+          iconColor: AppTheme.primary(context),
+        );
+        if (!sure || !mounted) return;
+        await _save(now, now.copyWith(newShops: who), 'Anybody can sign up');
+      case NewShops.nobody:
+        final note = await showConsoleForm<String>(
+          context,
+          _Words(
+            title: 'Close sign-ups?',
+            about:
+                'Nobody can open a new shop, also not a second one, and not with '
+                'an invitation. Everybody works as before, and shops can still '
+                'give keys to helpers. You can open a company for somebody here.',
+            label: 'What new people read',
+            hint: 'We take no new shops now. Write to us.',
+            text: now.signupsNote,
+            yes: 'Close',
+          ),
+        );
+        if (note == null || !mounted) return;
+        await _save(
+          now,
+          now.copyWith(newShops: who, signupsNote: note),
+          'Sign-ups are closed',
+        );
     }
-    final note = await showConsoleForm<String>(
-      context,
-      _Words(
-        title: 'Close sign-ups?',
-        about:
-            'Nobody can open a new shop, also not a second one. Everybody works '
-            'as before, and shops can still give keys to helpers. You can open '
-            'a company for somebody here.',
-        label: 'What new people read',
-        hint: 'We take no new shops now. Write to us.',
-        text: now.signupsNote,
-        yes: 'Close',
-      ),
-    );
-    if (note == null || !mounted) return;
+  }
+
+  /// How many shops lose something on the day the plans count.
+  int _losing() => context
+      .read<SuperAdminProvider>()
+      .companies
+      .where(
+        (c) =>
+            !c.isDeleted &&
+            (c.plan.definition.limits.isNotEmpty ||
+                c.plan.definition.lockedFeatures.isNotEmpty),
+      )
+      .length;
+
+  Future<void> _free(PlatformConfig now, bool free) async {
+    if (!free) {
+      final losing = _losing();
+      final sure = await showConfirmDialog(
+        context,
+        title: 'Let the plans count?',
+        message: [
+          'Shops see the price of their plan, at once, and what it does not '
+              'have is locked.',
+          losing == 0
+              ? 'No shop is on a plan with limits now.'
+              : '${companiesInWords(losing)} ${losing == 1 ? 'is' : 'are'} on a '
+                    'plan with limits or locked features. Tell them before.',
+          'The app sends no bill and takes no money.',
+        ].join(' '),
+        confirmLabel: 'Let them count',
+      );
+      if (!sure || !mounted) return;
+    }
     await _save(
       now,
-      now.copyWith(signupsOpen: false, signupsNote: note),
-      'Sign-ups are closed',
+      now.copyWith(freeForAll: free),
+      free ? 'Everything is free for everyone' : 'The plans count now',
     );
   }
 
@@ -132,7 +187,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                 spacing: 12,
                 children: [
                   _newShops(context, config, mayChange),
-                  _break(context, config, mayChange),
+                  _price(context, config, mayChange),
                 ],
               ),
               second: Column(
@@ -140,6 +195,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                 spacing: 12,
                 children: [
                   _support(context, config, mayChange),
+                  _break(context, config, mayChange),
                   _versions(context, config, mayChange),
                 ],
               ),
@@ -159,45 +215,99 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
         )
       : const SizedBox(height: 40);
 
-  Widget _newShops(BuildContext context, PlatformConfig now, bool may) =>
-      ConsoleCard(
-        title: 'New shops',
-        trailing: _edit(may, () => _change(now, _StartForm(config: now))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: now.signupsOpen,
-              onChanged: may ? (open) => _signups(now, open) : null,
-              title: Text(
-                now.signupsOpen ? 'Anybody can sign up' : 'Sign-ups are closed',
-              ),
-              subtitle: Text(
-                now.signupsOpen
-                    ? 'In the app and on the website.'
-                    : now.signupsNote.isEmpty
-                    ? 'New people are asked to write to you.'
-                    : 'They read: ${now.signupsNote}',
+  Widget _newShops(BuildContext context, PlatformConfig now, bool may) {
+    Widget choice(NewShops who, String title, String about) =>
+        RadioListTile<NewShops>(
+          value: who,
+          enabled: may,
+          contentPadding: EdgeInsets.zero,
+          title: Text(title),
+          subtitle: Text(about),
+        );
+    return ConsoleCard(
+      title: 'Who can open a shop',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RadioGroup<NewShops>(
+            groupValue: now.newShops,
+            onChanged: (who) {
+              if (who != null) unawaited(_newShopsFor(now, who));
+            },
+            child: Column(
+              children: [
+                choice(
+                  NewShops.byInvitation,
+                  'Shops with an invitation',
+                  'They need a code from you. Whoever has a shop here opens the '
+                      'next one without. In an Android app older than 1.0.50 '
+                      'nobody new can come in.',
+                ),
+                choice(
+                  NewShops.anybody,
+                  'Anybody',
+                  'In the app and on the website.',
+                ),
+                choice(
+                  NewShops.nobody,
+                  'Nobody',
+                  now.newShops != NewShops.nobody
+                      ? 'New people read what you write.'
+                      : now.signupsNote.isEmpty
+                      ? 'New people are asked to write to you.'
+                      : 'They read: ${now.signupsNote}',
+                ),
+              ],
+            ),
+          ),
+          if (now.newShops == NewShops.byInvitation)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => context.consoleNav.go(ConsolePage.invitations),
+                icon: const Icon(Icons.confirmation_number_rounded, size: 20),
+                label: const Text('To the invitations'),
               ),
             ),
-            ConsoleFact('They get', PlanCatalog.byId(now.newPlanId).label),
-            ConsoleFact(
-              'Trial',
-              now.trialDays == 0
-                  ? 'None'
-                  : howMany(now.trialDays, 'day', 'days'),
-            ),
-            if (now.trialDays > 0)
-              ConsoleFact(
-                'After that',
-                now.afterPlanId.isEmpty
-                    ? 'They keep ${PlanCatalog.byId(now.newPlanId).label}'
-                    : PlanCatalog.byId(now.afterPlanId).label,
-              ),
-          ],
+        ],
+      ),
+    );
+  }
+
+  /// The only place that speaks of plans while everything is free for everyone.
+  Widget _price(
+    BuildContext context,
+    PlatformConfig now,
+    bool may,
+  ) => ConsoleCard(
+    title: 'What it costs',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: now.freeForAll,
+          onChanged: may ? (free) => _free(now, free) : null,
+          title: Text(
+            now.freeForAll ? 'Free for everyone' : 'Each shop has its plan',
+          ),
+          subtitle: Text(
+            now.freeForAll
+                ? 'Nobody sees a price or a plan, and there is no limit but '
+                      'the ones you set yourself. Switch it off on the day '
+                      'you want to take money.'
+                : 'Shops see their price, and what a plan locks is locked. '
+                      'Switch it on, and all of that is gone.',
+          ),
         ),
-      );
+        TextButton.icon(
+          onPressed: () => context.consoleNav.go(ConsolePage.plans),
+          icon: const Icon(Icons.sell_rounded, size: 20),
+          label: Text(now.freeForAll ? 'Get the plans ready' : 'To the plans'),
+        ),
+      ],
+    ),
+  );
 
   Widget _break(BuildContext context, PlatformConfig now, bool may) =>
       ConsoleCard(
@@ -218,27 +328,36 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
         ),
       );
 
-  Widget _support(BuildContext context, PlatformConfig now, bool may) =>
-      ConsoleCard(
-        title: 'How shops reach you',
-        trailing: _edit(may, () => _change(now, _SupportForm(config: now))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ConsoleFact('Email', now.supportEmail, copyAs: 'Email'),
-            ConsoleFact(
-              'Phone',
-              now.supportPhone.isEmpty ? 'None yet' : now.supportPhone,
-              copyAs: now.supportPhone.isEmpty ? null : 'Phone',
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'On the Help page, and wherever the app says "Ask support".',
-              style: consoleQuiet(context),
-            ),
-          ],
+  Widget _support(
+    BuildContext context,
+    PlatformConfig now,
+    bool may,
+  ) => ConsoleCard(
+    title: 'How shops reach you',
+    trailing: _edit(may, () => _change(now, _SupportForm(config: now))),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConsoleFact('Email', now.supportEmail, copyAs: 'Email'),
+        ConsoleFact(
+          'Phone',
+          now.supportPhone.isEmpty ? 'None yet' : now.supportPhone,
+          copyAs: now.supportPhone.isEmpty ? null : 'Phone',
         ),
-      );
+        const SizedBox(height: 6),
+        Text(
+          [
+            'On the Help page, and wherever the app says "Ask support".',
+            if (now.supportPhone.isEmpty &&
+                now.newShops == NewShops.byInvitation)
+              'With a phone number, people can ask you for an invitation on '
+                  'WhatsApp.',
+          ].join(' '),
+          style: consoleQuiet(context),
+        ),
+      ],
+    ),
+  );
 
   /// How many people use which version, the newest first.
   List<(int build, String words, int people)> _used() {
@@ -342,77 +461,6 @@ class _WordsState extends State<_Words> {
         lines: 2,
         autofocus: true,
       ),
-    ],
-  );
-}
-
-/// What a shop gets that signs up.
-class _StartForm extends StatefulWidget {
-  const _StartForm({required this.config});
-
-  final PlatformConfig config;
-
-  @override
-  State<_StartForm> createState() => _StartFormState();
-}
-
-class _StartFormState extends State<_StartForm> {
-  late String _planId = widget.config.newPlanId;
-  late String _afterPlanId = widget.config.afterPlanId;
-  late final _days = TextEditingController(
-    text: widget.config.trialDays == 0 ? '' : '${widget.config.trialDays}',
-  );
-
-  @override
-  void dispose() {
-    _days.dispose();
-    super.dispose();
-  }
-
-  int get _trial => int.tryParse(_days.text.trim()) ?? 0;
-
-  @override
-  Widget build(BuildContext context) => ConsoleEditor(
-    title: 'What a new shop gets',
-    saveLabel: 'Save',
-    changed:
-        _planId != widget.config.newPlanId ||
-        _afterPlanId != widget.config.afterPlanId,
-    onSave: () => Navigator.pop(
-      context,
-      widget.config.copyWith(
-        newPlanId: _planId,
-        trialDays: _trial,
-        afterPlanId: _trial > 0 ? _afterPlanId : '',
-      ),
-    ),
-    children: [
-      Text(
-        'For every shop that signs up from now on. The ones that are there '
-        'keep what they have. An Android app older than 1.0.48 only knows '
-        '${PlanCatalog.maxTier.label} without a trial: with anything else, its '
-        'users have to update before they can sign up.',
-        style: consoleQuiet(context),
-      ),
-      const SizedBox(height: 18),
-      DropdownButtonFormField<String>(
-        initialValue: PlanCatalog.byId(_planId).id,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Plan'),
-        items: [
-          for (final plan in PlanCatalog.choicesWith(_planId))
-            DropdownMenuItem(value: plan.id, child: Text(plan.label)),
-        ],
-        onChanged: (id) => setState(() => _planId = id ?? _planId),
-      ),
-      const SizedBox(height: 14),
-      TrialField(_days, onChanged: (_) => setState(() {})),
-      if (_trial > 0)
-        AfterPlanField(
-          planId: _planId,
-          afterPlanId: _afterPlanId,
-          onChanged: (id) => setState(() => _afterPlanId = id),
-        ),
     ],
   );
 }

@@ -19,6 +19,7 @@ import '../widgets/desk/desk_nav.dart';
 import '../widgets/desk/record_pane.dart';
 import '../widgets/desk/search_window.dart';
 import '../widgets/desk/typed_guard.dart';
+import '../widgets/feature_door.dart';
 import '../widgets/permission_gate.dart';
 import '../screens/products/add_edit_product_screen.dart';
 import '../screens/products/product_detail_screen.dart';
@@ -252,9 +253,12 @@ PageRouteBuilder _slideRoute(RouteSettings settings, Widget page) {
   return PageRouteBuilder(
     settings: settings,
     pageBuilder: (context, animation, secondaryAnimation) => withPane(
-      _asksBeforeLeaving.contains(settings.name)
-          ? TypedGuard(child: page)
-          : page,
+      FeatureDoor.before(
+        settings,
+        _asksBeforeLeaving.contains(settings.name)
+            ? TypedGuard(child: page)
+            : page,
+      ),
     ),
     transitionDuration: kSlideTransitionDuration,
     reverseTransitionDuration: const Duration(milliseconds: 190),

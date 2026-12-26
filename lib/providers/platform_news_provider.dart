@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/announcement_model.dart';
+import '../models/company_plan_model.dart';
 import '../models/feedback_model.dart';
 import '../models/platform_config_model.dart';
 import '../services/platform_news_service.dart';
@@ -43,6 +44,23 @@ class PlatformNewsProvider extends ChangeNotifier {
 
   PlatformConfig get config => _config;
 
+  bool _known = false;
+  Timer? _patience;
+
+  /// So long a page waits for the first answer.
+  static const Duration patience = Duration(seconds: 4);
+
+  /// Whether the platform has answered, or had its time to. Until then [config] is
+  /// only what holds when nobody has said anything. A page for somebody new waits
+  /// for this, or it would say one thing and a moment later another.
+  bool get isKnown => _known;
+
+  void _answered() {
+    _patience?.cancel();
+    _patience = null;
+    _known = true;
+  }
+
   /// Whether this app is older than the oldest that still works. Only Android:
   /// a web page brings its new version by itself.
   bool get isTooOld => _buildNumber > 0 && _buildNumber < _config.oldestBuild;
@@ -57,10 +75,21 @@ class PlatformNewsProvider extends ChangeNotifier {
   /// signed out: it says whether they may sign up. Can be called again.
   void start() {
     if (_configSub != null) return;
+    if (!_known) {
+      _patience ??= Timer(patience, () {
+        _answered();
+        notifyListeners();
+      });
+    }
     try {
       _configSub = _service.watchConfig().listen(
         (config) {
+          _answered();
           _config = config;
+          // What a shop can use is read all over the app without waiting for anything.
+          PlanCatalog.freeForAll = config.freeForAll;
+          PlanCatalog.offFeatures = config.offFeatures;
+          PlanCatalog.aiOn = config.aiOn;
           notifyListeners();
         },
         onError: (Object _) {
@@ -87,6 +116,8 @@ class PlatformNewsProvider extends ChangeNotifier {
   /// Listens to the messages for [companyId], and to the answers to what [uid]
   /// wrote from there. Empty stops it.
   void openShop(String companyId, {String uid = ''}) {
+    // Its line can have broken off since the app was opened.
+    if (companyId.isNotEmpty) start();
     if (companyId == _companyId) return;
     _companyId = companyId;
     for (final sub in _shopSubs) {
@@ -182,6 +213,7 @@ class PlatformNewsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _patience?.cancel();
     _configSub?.cancel();
     for (final sub in _shopSubs) {
       sub.cancel();

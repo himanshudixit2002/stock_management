@@ -1,4 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +13,7 @@ import '../config/feature_map.dart';
 import '../config/feature_visibility.dart';
 import '../config/permissions.dart';
 import '../config/router.dart' show withPane;
+import '../config/routes.dart';
 import '../config/theme.dart';
 import '../config/motion.dart';
 import '../models/user_model.dart';
@@ -132,6 +135,22 @@ class HomeScreenState extends State<HomeScreen>
       _currentPermissions,
     ).indexWhere((t) => t.kind == kind);
     if (index >= 0) switchToTab(index);
+  }
+
+  /// The tabs of the last time, to see that one has come or gone.
+  List<FloatingNavTabKind> _kinds = const [];
+
+  /// A tab can go while the app is open, and those behind it move up. Who stood on one of
+  /// them stays there, and who stood on the one that went is on Home.
+  void _keepTab(List<_ShellTab> tabs) {
+    final kinds = [for (final tab in tabs) tab.kind];
+    if (listEquals(kinds, _kinds)) return;
+    if (_kinds.isNotEmpty) {
+      final was = _kinds[_currentIndex.clamp(0, _kinds.length - 1)];
+      _currentIndex = math.max(0, kinds.indexOf(was));
+      _tabHistory.clear();
+    }
+    _kinds = kinds;
   }
 
   /// Handles browser/system back when the app shell is the top route (no pushed
@@ -287,6 +306,7 @@ class HomeScreenState extends State<HomeScreen>
         vis.allowsId('aiAssistant') && vis.has(AppPermissions.viewReports);
 
     final tabs = _visibleTabs(perms);
+    _keepTab(tabs);
 
     final safeIndex = _currentIndex.clamp(0, tabs.length - 1);
     // Mount the active tab on demand (idempotent); previously visited tabs stay
@@ -320,7 +340,11 @@ class HomeScreenState extends State<HomeScreen>
                     index: safeIndex,
                     children: [
                       for (final (i, body) in _buildTabBodies(tabs).indexed)
-                        TickerMode(enabled: i == safeIndex, child: body),
+                        TickerMode(
+                          key: ValueKey(tabs[i].kind),
+                          enabled: i == safeIndex,
+                          child: body,
+                        ),
                     ],
                   ),
                 ),
@@ -344,7 +368,11 @@ class HomeScreenState extends State<HomeScreen>
                     index: safeIndex,
                     children: [
                       for (final (i, body) in _buildTabBodies(tabs).indexed)
-                        TickerMode(enabled: i == safeIndex, child: body),
+                        TickerMode(
+                          key: ValueKey(tabs[i].kind),
+                          enabled: i == safeIndex,
+                          child: body,
+                        ),
                     ],
                   ),
                 ),
@@ -441,7 +469,8 @@ class HomeScreenState extends State<HomeScreen>
         FloatingNavTabKind.products,
         (_) => const ProductListScreen(),
       ),
-    if (perms['canViewReports'] == true)
+    if (perms['canViewReports'] == true &&
+        pageIsOpen(context, AppRoutes.reports, listen: false))
       _ShellTab(
         Icons.analytics_rounded,
         Icons.analytics_outlined,

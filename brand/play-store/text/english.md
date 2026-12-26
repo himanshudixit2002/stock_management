@@ -7,6 +7,8 @@ GST bills, stock and khata for your shop. Ask in Hindi or English.
 # Full
 SmartShelfKart helps you run your shop from your phone. Make GST bills, keep your stock right, see who has to pay you, and know your real profit. It is made for shops in India: kirana, medical, hardware, general stores and wholesalers.
 
+New shops come in by invitation now. No invitation yet? Write to support@smartshelfkart.com and tell us about your shop. Helpers need none: the owner gives them a key.
+
 MAKE BILLS FAST
 • Tap or scan products, then take payment in cash, UPI or card
 • GST bills with CGST and SGST, or IGST, worked out for you
@@ -67,7 +69,7 @@ ONE SHOP OR MANY
 
 GOOD TO KNOW
 • The app needs internet to work fully
-• Some features depend on your plan
+• Every feature is open to every shop, and there is nothing to pay. If that changes one day, we tell you before
 • The app gets your GST reports ready. It does not file your return
 
 Need help? Open Help inside the app, or visit smartshelfkart.com

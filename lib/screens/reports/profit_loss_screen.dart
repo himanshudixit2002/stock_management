@@ -65,7 +65,9 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
           'has no buying price saved, so your real profit is lower than '
           'this.',
           tone: PosTone.warning,
-          actionLabel: 'Add buying prices',
+          actionLabel: pageIsOpen(context, AppRoutes.productTidy)
+              ? 'Add buying prices'
+              : null,
           onAction: () => Navigator.pushNamed(context, AppRoutes.productTidy),
         ),
       if (report.oldLines > 0)
@@ -344,11 +346,16 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
     );
     return ReportCard(
       title: 'What earns the most',
-      trailing: TextButton(
-        onPressed: () =>
-            Navigator.pushNamed(context, AppRoutes.salesBy, arguments: 'loss'),
-        child: const Text('See all'),
-      ),
+      trailing: !pageIsOpen(context, AppRoutes.salesBy)
+          ? null
+          : TextButton(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.salesBy,
+                arguments: 'loss',
+              ),
+              child: const Text('See all'),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

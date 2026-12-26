@@ -1,11 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_management/config/plan_limits.dart';
 import 'package:stock_management/models/company_plan_model.dart';
 import 'package:stock_management/models/platform_config_model.dart';
+
+import '../helpers/plans_count.dart';
 
 // Which plan counts, what comes after it, and what was agreed with one company.
 // The rules (`planIdOf`) and the server (`_plan_id`) say the same.
 
 void main() {
+  plansCount();
   final yesterday = DateTime.now().subtract(const Duration(days: 1));
   final tomorrow = DateTime.now().add(const Duration(days: 1));
 
@@ -133,6 +137,46 @@ void main() {
       expect(ids('old'), ['max', 'old']);
       expect(ids('starter'), ['max', 'starter']);
       expect(ids('festival'), ['max']);
+    });
+  });
+
+  group('while everything is free for everyone', () {
+    setUp(() => PlanCatalog.freeForAll = true);
+
+    test('no plan locks or limits anything, whatever it says', () {
+      for (final plan in [
+        const CompanyPlan(planId: PlanCatalog.starterId),
+        const CompanyPlan(status: PlanStatus.cancelled),
+        CompanyPlan(
+          planId: PlanCatalog.maxId,
+          trialEndsAt: DateTime(2020),
+          afterPlanId: PlanCatalog.starterId,
+        ),
+      ]) {
+        expect(plan.effectiveLimits, isEmpty, reason: plan.label);
+        expect(plan.allowsFeature('aiAssistant'), isTrue, reason: plan.label);
+      }
+      // What a plan says is still there to be read, for the day it counts.
+      expect(PlanCatalog.starter.limitFor(PlanLimitKeys.products), 250);
+    });
+
+    test('what was said for one company alone holds', () {
+      const plan = CompanyPlan(
+        limitOverrides: {PlanLimitKeys.products: 7, PlanLimitKeys.users: -1},
+        featureOverrides: {'aiAssistant': false},
+      );
+      expect(plan.effectiveLimits, {PlanLimitKeys.products: 7});
+      expect(plan.allowsFeature('aiAssistant'), isFalse);
+      // And speaks of the shop, because nobody has a plan now.
+      expect(
+        () => PlanLimits.enforce(plan, PlanLimitKeys.products, 7),
+        throwsA(
+          predicate(
+            (e) =>
+                '$e'.contains('Your shop can have 7') && !'$e'.contains('plan'),
+          ),
+        ),
+      );
     });
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../widgets/permission_gate.dart';
 import '../../config/routes.dart';
@@ -259,7 +260,9 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
           context: context,
           title: 'Customer',
           selectedValue: _selectedCustomerId,
-          addNewLabel: 'Add a customer',
+          addNewLabel: pageIsOpen(context, AppRoutes.addCustomer, listen: false)
+              ? 'Add a customer'
+              : null,
           addNewValue: _addCustomer,
           items: _choices(customers),
         ),
@@ -341,11 +344,12 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
                   autofocus: true,
                   items: [
                     ..._choices(customers),
-                    const PickerItem(
-                      value: _addCustomer,
-                      label: 'Add a customer',
-                      isAction: true,
-                    ),
+                    if (pageIsOpen(context, AppRoutes.addCustomer))
+                      const PickerItem(
+                        value: _addCustomer,
+                        label: 'Add a customer',
+                        isAction: true,
+                      ),
                   ],
                   onPicked: _setCustomer,
                 ),

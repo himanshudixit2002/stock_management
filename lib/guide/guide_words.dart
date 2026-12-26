@@ -294,7 +294,10 @@ const Map<String, (String?, String)> aboutPages = {
     'Say what you sell. The app hides the rest.',
     'Bataiye kya bechte hain. App baaki chhupa dega.',
   ),
-  'plan.features': (null, 'Aapke plan mein kya hai, aur kya band hai.'),
+  'plan.features': (
+    null,
+    'Aap kya use kar sakte hain, aur kitna paisa lagta hai.',
+  ),
   'help.guides': (
     'Ask me, or write to the people behind the app.',
     'Mujhse poochhiye, ya app walon ko likhiye.',

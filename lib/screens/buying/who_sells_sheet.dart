@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -96,10 +97,11 @@ class _WhoSellsState extends State<_WhoSells> {
   Future<void> _someoneElse(List<ProductModel> things) async {
     final suppliers = context.read<VendorProvider>();
     final mayAdd =
-        context.read<AuthProvider>().currentUser?.hasPermission(
-          AppPermissions.addVendors,
-        ) ??
-        false;
+        (context.read<AuthProvider>().currentUser?.hasPermission(
+              AppPermissions.addVendors,
+            ) ??
+            false) &&
+        pageIsOpen(context, AppRoutes.addVendor, listen: false);
     var id = await showSearchablePicker(
       context: context,
       title: things.length == 1

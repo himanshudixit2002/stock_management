@@ -45,10 +45,14 @@ class GuideLayer extends StatefulWidget {
     required this.child,
     this.products,
     this.person,
+    this.lives = true,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
+
+  /// False while he is switched off in super admin. Then no page knows of him.
+  final bool lives;
 
   /// Every product with its number, for "28 is now 48".
   final Map<String, ({String name, int quantity})> Function()? products;
@@ -61,9 +65,11 @@ class GuideLayer extends StatefulWidget {
   static const door = ValueKey('chiku-door');
 
   /// The layer this page is under. Null where he does not live: on the pages before
-  /// signing in, and in a test that is about something else.
-  static GuideLayerState? of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_GuideScope>()?.layer;
+  /// signing in, while he is switched off, and in a test that is about something else.
+  static GuideLayerState? of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_GuideScope>();
+    return scope == null || !scope.lives ? null : scope.layer;
+  }
 
   /// Pages he stays away from: a camera, a counter with a customer in front of it,
   /// and the ones where Nova talks.
@@ -97,12 +103,17 @@ abstract interface class Greeting {
 }
 
 class _GuideScope extends InheritedWidget {
-  const _GuideScope({required this.layer, required super.child});
+  const _GuideScope({
+    required this.layer,
+    required this.lives,
+    required super.child,
+  });
 
   final GuideLayerState layer;
+  final bool lives;
 
   @override
-  bool updateShouldNotify(_GuideScope old) => false;
+  bool updateShouldNotify(_GuideScope old) => old.lives != lives;
 }
 
 class GuideLayerState extends State<GuideLayer>
@@ -193,6 +204,17 @@ class GuideLayerState extends State<GuideLayer>
       tongue.value = kept == 'hi' ? GuideTongue.hindi : GuideTongue.english;
     });
     tongue.addListener(_onTongue);
+  }
+
+  @override
+  void didUpdateWidget(GuideLayer old) {
+    super.didUpdateWidget(old);
+    if (old.lives == widget.lives) return;
+    // He goes at once, also in the middle of showing something.
+    _afterThis(() {
+      if (!widget.lives) runner.stop();
+      _thinkOfHello();
+    });
   }
 
   @override
@@ -655,7 +677,7 @@ class GuideLayerState extends State<GuideLayer>
 
   /// He may be called here.
   bool get isOffered =>
-      _nav.inShop && !GuideLayer.quietPages.contains(_nav.page);
+      widget.lives && _nav.inShop && !GuideLayer.quietPages.contains(_nav.page);
 
   // --------------------------------------------------------------- his one hello
 
@@ -674,6 +696,7 @@ class GuideLayerState extends State<GuideLayer>
 
   /// Home is open, nothing lies over it, and nobody is in the middle of something.
   bool get _mayGreet =>
+      widget.lives &&
       _nav.inShop &&
       _nav.page == null &&
       _nav.tab == FloatingNavTabKind.home &&
@@ -970,6 +993,7 @@ class GuideLayerState extends State<GuideLayer>
   @override
   Widget build(BuildContext context) => _GuideScope(
     layer: this,
+    lives: widget.lives,
     child: Stack(
       children: [
         KeyedSubtree(

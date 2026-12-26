@@ -66,7 +66,8 @@ Keep the first page short: what needs explaining has a page of its own.
 | File | Purpose |
 | --- | --- |
 | `site.mjs` | Brand, nav, feature catalogue, and the live bindings the plan catalogue is written into. Features mirror `lib/config/feature_map.dart`. |
-| `plans.mjs` | Reads the tier catalogue and the founding-member offer from Firestore, plus every helper that turns them into copy. |
+| `plans.mjs` | Reads the tier catalogue and the two switches of the platform from Firestore, plus every helper that turns plans into copy. |
+| `program.mjs` | What the two switches mean in words: free for everyone, and by invitation. |
 | `layout.mjs` | HTML shell, header, footer, JSON-LD graph, breadcrumbs. |
 | `blocks.mjs` | Reusable sections: cards, tables, FAQ, CTA, schema helpers. |
 | `site.css` | The whole stylesheet. The lettering is Anek, served from `/static/fonts/` and not from Google. |
@@ -97,7 +98,7 @@ to nothing, but it will not tell you about a page nothing links to.
 
 ## Pricing comes from the platform console, not from the code
 
-`plans/{id}` and `publicConfig/promo` are world-readable in `firestore.rules`
+`plans/{id}` and `publicConfig/platform` are world-readable in `firestore.rules`
 ("a price list is public information, and the signed-out register screen needs
 it"), so `seo/plans.mjs` reads them over plain REST with the web API key — no
 service account.
@@ -115,8 +116,7 @@ so does this build.
 
 So: **no page writes a price, a tier name, or which tiers include a feature by
 hand.** Everything routes through the helpers in `plans.mjs` —
-`priceLabel`, `listLabel`, `listPriceRange`, `aiTiers`, `nonAiTiers`,
-`featuredId`. Change a tier in the console, rebuild, and every sentence follows.
+`priceLabel`, `listLabel`, `listPriceRange`, `aiTiers`, `nonAiTiers`. Change a tier in the console, rebuild, and every sentence follows.
 
 Resolution order is Firestore → `seo/assets/plans.json` (the last successful
 fetch, committed) → the compiled seeds. **The seed path fails the build**, because
@@ -127,10 +127,30 @@ override with `ALLOW_SEED_PRICES=1` only if you mean it.
 catalogue resolves — pages read `plans` at module scope, and a static import
 would be hoisted above the fetch and capture the seeds.
 
-The founding-member offer's `claimedCount` is **advisory** (`PromoConfig` says
-so outright: nothing counts signups atomically). The site renders the headline
-and subtext the console owns and never presents the count as a live countdown
-or promises the offer ends at the cap.
+### Free for everyone, and by invitation
+
+Two switches in super admin (Settings) decide what the pages say, and
+`program.mjs` puts them into words:
+
+- **Free for everyone** (`freeForAll`): no page speaks of plans, limits or later
+  prices, and `/pricing` is another page altogether. Off, every sentence about
+  the plans is there again, from the live catalogue. Both ways are kept.
+- **By invitation** (`signups.byInvitation`): wherever a button leads to the
+  sign-up, it says that one needs an invitation and how to ask for one: on
+  WhatsApp when super admin has a phone number under "How shops reach you", and
+  else by email.
+
+A field that is missing counts as "yes" for both, as in the app and in
+`firestore.rules`; `test/config/program_test.dart` holds them together. When the
+switches cannot be read, the build says so and takes the ones in the committed
+snapshot.
+
+The pages are made when the site is built. **After one of the switches is turned
+in super admin the app follows at once, and the website with the next build.**
+
+"Free" is only written while nobody pays anything, and never "for ever": nobody
+has promised that. In India the consumer authority also asks for it (Guidelines
+for Prevention of Misleading Advertisements, 2022, on free claims).
 
 ## Rules for content here
 
