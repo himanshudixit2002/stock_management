@@ -31,6 +31,7 @@ import '../../widgets/ai/autonomous_dashboard_widget.dart';
 import 'day_list_card.dart';
 import 'desk_home.dart';
 import 'home_sections.dart';
+import 'platform_notices.dart';
 import 'today_card.dart';
 
 /// The Home tab body, built from [HomeSection]s the user can switch on and off
@@ -176,6 +177,7 @@ class HomeTab extends StatelessWidget {
                 _buildTopBar(context, user.name, initials, user),
                 _buildUpdatedLabel(context),
                 const SizedBox(height: 10),
+                const PlatformNotices(),
                 // One gap between sections, whichever are switched on. Fixed
                 // spacers around each block left double gaps where a block was
                 // hidden or rendered nothing.
@@ -215,6 +217,7 @@ class HomeTab extends StatelessWidget {
             _buildHello(context, user),
             _buildUpdatedLabel(context),
             gap,
+            const PlatformNotices(),
             DeskHome(
               day: [
                 if (layout.isSectionVisible(HomeSection.today) &&

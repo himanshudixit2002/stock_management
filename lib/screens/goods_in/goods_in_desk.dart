@@ -379,7 +379,8 @@ class _GoodsInDeskState extends State<GoodsInDesk> {
   );
 
   List<Widget> _actions(BuildContext context) => [
-    TextButton(onPressed: page.readBill, child: const Text('Read a bill')),
+    if (page.readsBills)
+      TextButton(onPressed: page.readBill, child: const Text('Read a bill')),
     TextButton(onPressed: _paste, child: const Text('Paste a list')),
     if (page.user.hasPermission(AppPermissions.useFastPos))
       TextButton(

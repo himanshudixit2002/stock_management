@@ -65,6 +65,15 @@ class SettingsProvider extends ChangeNotifier {
   /// first load completes.
   CompanyModel? _company;
 
+  /// Hears when the platform changes something about this company. See
+  /// [_watchCompany].
+  StreamSubscription<DocumentSnapshot<Object?>>? _companySub;
+  DateTime? _changedByPlatformAt;
+
+  /// Hears the shop's settings after the platform changed one. The billing
+  /// settings are kept by a provider of their own.
+  void Function(Map<String, dynamic> settings)? onChangedByPlatform;
+
   /// The raw `settings` sub-map from the company doc, kept so other providers
   /// can reuse this read instead of fetching `companies/{id}` again. Null until
   /// the doc has been read successfully.
@@ -230,6 +239,7 @@ class SettingsProvider extends ChangeNotifier {
   String get companyId => _companyId;
 
   void reset() {
+    _stopWatchingCompany();
     _company = null;
     _rawSettings = null;
     _companyId = '';
@@ -268,7 +278,71 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Listens to the company's own document, for what the people who run the
+  /// platform change there: its state, its plan, a setting.
+  ///
+  /// It was read once, when the app opened. A shop that was stopped at noon went
+  /// on typing until the evening, and got an error at every save.
+  void _watchCompany() {
+    _stopWatchingCompany();
+    final companyId = _companyId;
+    if (companyId.isEmpty) return;
+    _companySub = _companyDoc.snapshots().listen(
+      (snap) {
+        if (companyId != _companyId || !_initialized) return;
+        // What this device knows already, or has only just written itself.
+        if (snap.metadata.isFromCache || snap.metadata.hasPendingWrites) return;
+        final data = snap.data() as Map<String, dynamic>?;
+        if (data != null) _hearFromPlatform(data);
+      },
+      // Out of the shop, most likely. The session finds that out by itself.
+      onError: (Object _) => _stopWatchingCompany(),
+    );
+  }
+
+  void _stopWatchingCompany() {
+    _companySub?.cancel();
+    _companySub = null;
+  }
+
+  void _hearFromPlatform(Map<String, dynamic> data) {
+    final before = _company;
+    final after = CompanyModel.fromMap(data, _companyId);
+    // Every bill moves a counter on this document. Only what is meant for the
+    // whole app is news.
+    final isNews =
+        before == null ||
+        before.status != after.status ||
+        before.statusNote != after.statusNote ||
+        !_samePlan(before.plan, after.plan);
+    _company = after;
+    if (isNews) {
+      DatabaseService().setPlan(after.plan);
+      notifyListeners();
+    }
+    final changed = data['settingsChangedAt'];
+    final at = changed is Timestamp ? changed.toDate() : null;
+    if (at != null && at != _changedByPlatformAt) {
+      _changedByPlatformAt = at;
+      unawaited(
+        refresh().then((fresh) {
+          if (fresh != null) onChangedByPlatform?.call(fresh);
+        }),
+      );
+    }
+  }
+
+  static bool _samePlan(CompanyPlan a, CompanyPlan b) =>
+      '${a.toMap()}' == '${b.toMap()}';
+
+  @override
+  void dispose() {
+    _stopWatchingCompany();
+    super.dispose();
+  }
+
   Future<void> initialize(String companyId) async {
+    _stopWatchingCompany();
     _companyId = companyId;
     _askedFor.clear();
     PlaceNames.onLearned = _learned;
@@ -316,6 +390,10 @@ class SettingsProvider extends ChangeNotifier {
         // The company doc is already being read here, so pick up its lifecycle
         // status too rather than paying for a second read elsewhere.
         _company = CompanyModel.fromMap(data ?? const {}, doc.id);
+        _changedByPlatformAt = switch (data?['settingsChangedAt']) {
+          final Timestamp at => at.toDate(),
+          _ => null,
+        };
         // The write path enforces the plan's caps, and this is the only place
         // the plan is read. Without this hand-off DatabaseService would keep
         // the uncapped default and every limit would be decorative.
@@ -338,6 +416,7 @@ class SettingsProvider extends ChangeNotifier {
       _errorMessage = friendlyError(e, fallback: 'Could not load settings.');
     }
     _initialized = true;
+    _watchCompany();
     notifyListeners();
 
     // Persist authoritative toggles for the next cold start. Fire-and-forget.

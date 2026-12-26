@@ -18,7 +18,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             subtitle: 'SmartShelfKart App',
             meta: const [
               'Effective Date: February 19, 2026',
-              'Last Updated: December 25, 2026',
+              'Last Updated: December 26, 2026',
             ],
           ),
         ),
@@ -59,6 +59,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   'Device type, browser, and operating system',
                   'Basic server request logs and operational error/performance telemetry when enabled',
                   'An ID of your device for this app, sent when you use AI features. It is used only to count how much AI one device uses in a month',
+                  'Which version of the app you use, and when you last opened it',
                 ]),
                 legalSubSection(context, 'Optional AI Feature Inputs'),
                 legalBulletList(context, const [
@@ -105,6 +106,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   'business, and the cloud infrastructure and AI sub-processors listed '
                   'above strictly as needed to operate SmartShelfKart and features you '
                   'choose to use.',
+                ),
+                legalBody(
+                  context,
+                  'Our support team can open your business in the app, to help you or '
+                  'to keep the service running. Every visit is written down. What they '
+                  'change for you carries the name "SmartShelfKart support". The log of '
+                  'it keeps your name and email, also after your account is deleted, so '
+                  'that we can show who changed what.',
                 ),
                 const SizedBox(height: 20),
                 legalSection('6. Your Rights'),

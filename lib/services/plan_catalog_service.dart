@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/company_plan_model.dart';
+import 'platform_log.dart';
 
 /// Reads and writes the platform's tier catalog.
 ///
@@ -58,30 +59,73 @@ class PlanCatalogService {
     return out;
   }
 
-  /// Creates or updates one tier.
-  Future<void> savePlan(PlanDefinition plan) {
-    return _plans.doc(plan.id).set(plan.toMap());
-  }
+  /// Writes [change] and its line in the platform's log as one step.
+  Future<void> _logged(
+    PlatformActor actor,
+    void Function(WriteBatch batch) change, {
+    required String action,
+    required String planId,
+    String name = '',
+    PlanDefinition? before,
+    PlanDefinition? after,
+  }) => PlatformLog(actor, firestore: _firestore).write(
+    change,
+    action: action,
+    targetType: 'plan',
+    targetId: planId,
+    targetName: name,
+    before: before?.toMap(),
+    after: after?.toMap(),
+  );
+
+  /// Creates or updates one tier. [before] is what it was, for the log.
+  Future<void> savePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+    PlanDefinition? before,
+  }) => _logged(
+    actor,
+    (batch) => batch.set(_plans.doc(plan.id), plan.toMap()),
+    action: before == null ? 'catalog.new' : 'catalog.save',
+    planId: plan.id,
+    name: plan.label,
+    before: before,
+    after: plan,
+  );
 
   /// Removes a tier outright.
   ///
-  /// Prefer archiving: [PlanCatalog.byId] falls back to MAX for an unknown id,
-  /// so deleting a tier that workspaces are still on quietly promotes them.
-  Future<void> deletePlan(String planId) => _plans.doc(planId).delete();
+  /// Prefer archiving: companies that are still on it get the one of that id
+  /// that comes with the app, or MAX ([PlanCatalog.byId]).
+  Future<void> deletePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+  }) => _logged(
+    actor,
+    (batch) => batch.delete(_plans.doc(plan.id)),
+    action: 'catalog.delete',
+    planId: plan.id,
+    name: plan.label,
+    before: plan,
+  );
 
   /// Writes the compiled tiers if the collection is empty.
   ///
   /// Idempotent, and never overwrites an edited catalog — it only fills in a
   /// database that has never had one.
-  Future<bool> seedIfEmpty() async {
+  Future<bool> seedIfEmpty({required PlatformActor actor}) async {
     final snap = await _plans.limit(1).get();
     if (snap.docs.isNotEmpty) return false;
-    final batch = _firestore.batch();
-    for (var i = 0; i < PlanCatalog.seedDefaults.length; i++) {
-      final plan = PlanCatalog.seedDefaults[i];
-      batch.set(_plans.doc(plan.id), plan.copyWith(sortOrder: i).toMap());
-    }
-    await batch.commit();
+    await _logged(
+      actor,
+      (batch) {
+        for (final (i, plan) in PlanCatalog.seedDefaults.indexed) {
+          batch.set(_plans.doc(plan.id), plan.copyWith(sortOrder: i).toMap());
+        }
+      },
+      action: 'catalog.publish',
+      planId: 'all',
+    );
     return true;
   }
 }

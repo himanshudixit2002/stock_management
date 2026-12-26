@@ -7,6 +7,7 @@ import '../../config/theme.dart';
 import '../../models/role_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../providers/role_provider.dart';
 import '../../utils/responsive.dart';
 import '../../utils/dialogs.dart';
@@ -21,6 +22,7 @@ import '../../widgets/glass_panel.dart';
 import '../../widgets/record_card.dart';
 import '../../widgets/success_overlay.dart';
 import '../settings/settings_page_shell.dart';
+import '../super_admin/platform_claim_card.dart';
 import 'invite_code_dialog.dart';
 import 'unsent_bills.dart';
 
@@ -246,6 +248,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final signups =
+        context.watch<PlatformNewsProvider?>()?.config.signupsOpen ?? true;
     final user = auth.currentUser;
     final activeId = user?.companyId ?? '';
     final companyName = user?.companyName ?? 'Your shop';
@@ -272,6 +276,8 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
           auth,
           hasOtherWorkspaces: memberships.isNotEmpty,
         ),
+      // Who runs the platform is in no shop, and has nowhere else to say so.
+      if (activeId.isEmpty && user != null) const PlatformClaimCard(),
       if (!_unsent.isEmpty) UnsentBillsPanel(_unsent),
       if (activeId.isNotEmpty || memberships.isNotEmpty) ...[
         SectionHeader(
@@ -349,7 +355,10 @@ class _CompanySwitcherScreenState extends State<CompanySwitcherScreen> {
             icon: Icons.add_business_rounded,
             accent: AppTheme.successColor,
             title: 'Open one more shop',
-            subtitle: 'It gets its own stock, bills and people',
+            subtitle: signups
+                ? 'It gets its own stock, bills and people'
+                : 'No new shops are taken now. Ask support.',
+            enabled: signups,
             onTap: () => _showCreateCompanyDialog(context),
           ),
           AppListRow(

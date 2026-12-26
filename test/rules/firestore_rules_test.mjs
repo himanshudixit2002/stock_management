@@ -5,7 +5,7 @@ import {
 import {
   doc, setDoc, updateDoc, getDoc, collection, getDocs, deleteDoc, writeBatch, serverTimestamp,
   runTransaction, increment, deleteField, arrayUnion, arrayRemove, query, where,
-  orderBy,
+  orderBy, collectionGroup,
 } from 'firebase/firestore';
 
 const RULES = new URL('../../firestore.rules', import.meta.url).pathname;
@@ -103,7 +103,13 @@ async function check(name, fn) {
   try { await fn(); console.log(`  PASS  ${name}`); pass++; }
   catch (e) { console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n')[0]}`); fail++; }
 }
-const as = (uid) => env.authenticatedContext(uid).firestore();
+const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+// The door through which somebody from the platform works inside one company, as
+// they open it for themselves in the app.
+const doorTo = (companyId, { hours = 8, ...more } = {}) => ({
+  companyId, companyName:'The shop', openedAt:serverTimestamp(), until:new Date(Date.now()+hours*3600*1000), ...more,
+});
+const openDoor = (uid, companyId, more) => setDoc(doc(as(uid),`platformDoors/${uid}`), doorTo(companyId, more));
 
 console.log('\n--- ESCALATION MUST FAIL ---');
 await check('staff cannot make themselves admin', () =>
@@ -259,15 +265,22 @@ await check('super admin lists every company', () =>
   assertSucceeds(getDocs(collection(as('root'),'companies'))));
 await check('super admin reads inside any company', () =>
   assertSucceeds(getDoc(doc(as('root'),'companies/companyB/products/p9'))));
-// The platform admin's write powers are lifecycle only (plan and status on the
-// company doc). The catch-all grants read and delete, never create/update —
-// that is what makes the read-only workspace inspector a server-enforced
-// control rather than a UI convention. This test used to assert the opposite
-// and had been failing ever since the inspector was tightened.
-await check('super admin cannot write inside a company', () =>
-  assertFails(setDoc(doc(as('root'),'companies/companyB/products/pNew'),{name:'X',quantity:1})));
-await check('super admin can delete inside any company (purge)', () =>
-  assertSucceeds(deleteDoc(doc(as('root'),'companies/companyB/products/p9'))));
+// Looking inside a company is read-only, and the server says so, not the screen.
+// Changing something there takes a door to that company, which one opens for
+// oneself and which closes by itself. A company is erased by the server, so
+// deleting takes the door as well. More about doors further down.
+await check('without a door a super admin writes nothing inside a company', async () => {
+  await assertFails(setDoc(doc(as('root'),'companies/companyB/products/pNew'),{name:'X',quantity:1}));
+  return assertFails(updateDoc(doc(as('root'),'companies/companyB/products/p9'),{quantity:1}));
+});
+await check('nor deletes anything there', () =>
+  assertFails(deleteDoc(doc(as('root'),'companies/companyB/products/p9'))));
+await check('through a door to it they do both', async () => {
+  await assertSucceeds(openDoor('root','companyB'));
+  await assertSucceeds(setDoc(doc(as('root'),'companies/companyB/products/pNew'),{name:'X',quantity:1}));
+  await assertSucceeds(updateDoc(doc(as('root'),'companies/companyB/products/p9'),{quantity:1}));
+  return assertSucceeds(deleteDoc(doc(as('root'),'companies/companyB/products/p9')));
+});
 await check('super admin changes a companys plan', () =>
   assertSucceeds(updateDoc(doc(as('root'),'companies/companyA'),{plan:{planId:'free',status:'active'}})));
 await check('super admin suspends a company', () =>
@@ -333,9 +346,13 @@ await check('a half-finished signup can delete its own empty company', async () 
   // If the user doc write fails, belongsToCompany() is false because the doc
   // is what it reads. Without a creator branch the company is undeletable and
   // the account is stranded: unusable, and the email cannot be reused.
-  await env.withSecurityRulesDisabled(async (ctx) =>
-    setDoc(doc(ctx.firestore(),'companies/companyOrphan'),{companyName:'Half',adminUid:'halfUser'}));
-  return assertSucceeds(deleteDoc(doc(as('halfUser'),'companies/companyOrphan')));
+  const db = as('halfUser'), shop = doc(db,'companies/companyOrphan');
+  await assertSucceeds(setDoc(shop,{companyName:'Half',adminUid:'halfUser'}));
+  // Its role `owner` is written first. It stays when the company goes.
+  await assertFails(deleteDoc(shop));
+  await assertSucceeds(setDoc(doc(db,'companies/companyOrphan/roles/owner'),{name:'Owner',permissions:{},isSystem:true}));
+  await assertSucceeds(deleteDoc(shop));
+  return assertFails(setDoc(shop,{companyName:'Half',adminUid:'halfUser'}));
 });
 await check('you cannot delete a company you did not create', async () => {
   await env.withSecurityRulesDisabled(async (ctx) =>
@@ -615,9 +632,11 @@ await check('a super admin can read the new collections', async () => {
   return assertSucceeds(getDoc(doc(as('root'),'companies/companyA/registerSessions/d1')));
 });
 
-await check('a super admin still cannot write the new collections', async () => {
-  await assertFails(setDoc(doc(as('root'),'companies/companyA/priceLists/x'),{name:'x'}));
-  return assertFails(setDoc(doc(as('root'),'companies/companyA/budgets/x'),{name:'x'}));
+await check('a super admin writes the new collections only through a door', async () => {
+  const lists = ['priceLists','budgets'].map((c) => doc(as('root'),`companies/companyA/${c}/x`));
+  for (const list of lists) await assertFails(setDoc(list,{name:'x'}));
+  await assertSucceeds(openDoor('root','companyA'));
+  for (const list of lists) await assertSucceeds(setDoc(list,{name:'x'}));
 });
 
 console.log('\n--- MEMBER REMOVAL ---');
@@ -3196,6 +3215,1220 @@ await check('the rights that could change what is kept still can', async () => {
   }
   await seedSlip();
   return assertFails(updateDoc(doc(as('biller'),'companies/companyA/stockHolds/s1-0'),{releasedQuantity:1}));
+});
+
+console.log('\n--- A COMPANY IS OPENED ONCE ---');
+// Everything a shop needs to be deleted with, as after a sign-up.
+const seedOwnerRole = (c = 'companyA') => env.withSecurityRulesDisabled((ctx) =>
+  setDoc(doc(ctx.firestore(),`companies/${c}/roles/owner`),{name:'Owner',permissions:{canStockIn:true},isSystem:true}));
+await check('a company is deleted by whoever opened it, and by nobody else', async () => {
+  await seedRemoval();
+  await seedOwnerRole();
+  const shop = (uid) => doc(as(uid),'companies/companyA');
+  for (const uid of ['adminA2','userMgrA','staffA','ownerB','root']) await assertFails(deleteDoc(shop(uid)));
+  return assertSucceeds(deleteDoc(shop('ownerA')));
+});
+await check('the role of the owner stays, whatever becomes of the shop', async () => {
+  await seedRemoval();
+  await seedOwnerRole();
+  const role = (uid) => doc(as(uid),'companies/companyA/roles/owner');
+  await assertSucceeds(updateDoc(role('ownerA'),{isSystem:false}));
+  for (const uid of ['ownerA','adminA2']) await assertFails(deleteDoc(role(uid)));
+  await assertSucceeds(openDoor('root','companyA'));
+  await assertFails(deleteDoc(role('root')));
+  // One that the shop made for itself goes as always.
+  await assertSucceeds(setDoc(doc(as('ownerA'),'companies/companyA/roles/job_x'),{name:'X',permissions:{},isSystem:false}));
+  await assertSucceeds(deleteDoc(doc(as('ownerA'),'companies/companyA/roles/job_x')));
+  await assertSucceeds(deleteDoc(doc(as('ownerA'),'companies/companyA')));
+  for (const uid of ['ownerA','adminA2','root']) await assertFails(deleteDoc(role(uid)));
+});
+for (const status of ['active','suspended']) {
+  await check(`a company that is gone does not come back: it was ${status}`, async () => {
+    await seedRemoval();
+    await seedOwnerRole();
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),'companies/companyA'),{status,plan:{planId:'starter',status:'active'}}));
+    const shop = (uid) => doc(as(uid),'companies/companyA');
+    const fresh = (uid) => ({companyName:'A',adminUid:uid,createdAt:new Date()});
+    // Not in one step either.
+    const db = as('ownerA'), step = writeBatch(db);
+    step.delete(doc(db,'companies/companyA'));
+    step.set(doc(db,'companies/companyA'),fresh('ownerA'));
+    await assertFails(step.commit());
+    await assertSucceeds(deleteDoc(shop('ownerA')));
+    for (const uid of ['ownerA','adminA2','mallory','root']) await assertFails(setDoc(shop(uid),fresh(uid)));
+    await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA/products/p1'),{quantity:1}));
+    // Another one, with an id of its own.
+    return assertSucceeds(setDoc(doc(collection(as('ownerA'),'companies')),fresh('ownerA')));
+  });
+}
+await check('nor does one that the server has erased', async () => {
+  // Nothing is left of it but the line in the log.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'platformAuditLogs/purge-companyG'),{actorUid:'root',action:'company.purge',targetId:'companyG',state:'done'}));
+  for (const uid of ['mallory','root']) await assertFails(setDoc(doc(as(uid),'companies/companyG'),{companyName:'G',adminUid:uid}));
+  return assertSucceeds(setDoc(doc(as('mallory'),'companies/companyH'),{companyName:'H',adminUid:'mallory'}));
+});
+await check('a new company has a plain id, and nothing on it that is for the platform to write', async () => {
+  const open = (id, more = {}) => setDoc(doc(as('newbie'),`companies/${id}`),{companyName:'New',adminUid:'newbie',createdAt:new Date(),...more});
+  for (const id of ['x'.repeat(65),'a b','a.b','shop#1','दुकान']) await assertFails(open(id));
+  for (const more of [{erasing:true},{erasing:false},{statusNote:'x'},{statusChangedAt:new Date()},{createdBy:'platform'},{createdBy:'newbie'},
+                      {counts:'x'},{counts:7},{counts:null},{counts:['products']}]) {
+    await assertFails(open('cOdd',more));
+  }
+  await assertSucceeds(open('x'.repeat(64)));
+  await assertSucceeds(open('Shop_2-b',{status:'active',counts:{users:1},settings:{hiddenFeatures:[]}}));
+  // As the app does it: with an id the database makes up.
+  return assertSucceeds(setDoc(doc(collection(as('newbie'),'companies')),{companyName:'New',adminUid:'newbie',createdAt:new Date()}));
+});
+
+console.log('\n--- THE PLATFORM: WHO LOOKS, AND WHO CHANGES ---');
+// 'root' and 'second' run the platform. A record without a level is from before there
+// were two, and has full rights. 'looker' may look, and that is all.
+async function seedPlatform() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'superAdmins/second'),{level:'full'});
+    await setDoc(doc(db,'superAdmins/looker'),{level:'look'});
+    await setDoc(doc(db,'plans/growth'),{label:'Growth',limits:{products:5000}});
+    await setDoc(doc(db,'publicConfig/platform'),{support:{phone:'1800'}});
+    await setDoc(doc(db,'platformConfig/ai'),{on:true});
+    await setDoc(doc(db,'platformNotes/companyA'),{text:'Pays on the 5th'});
+    await setDoc(doc(db,'platformAuditLogs/line1'),{actorUid:'root',action:'plan.set'});
+    await setDoc(doc(db,'announcements/all'),{everyone:true,companyId:'',title:'New: khata',live:true});
+    await setDoc(doc(db,'companies/companyA/feedback/f1'),{userId:'staffA',message:'Where is the printer?',createdAt:new Date(1)});
+    await setDoc(doc(db,'keyTags/KX7M2QPA'),{companyId:'companyA',shop:'A',name:'Sunita'});
+  });
+}
+// What the console changes, and none of it needs a door.
+const CONSOLE = {
+  'give a company another plan': (db) => updateDoc(doc(db,'companies/companyA'),{plan:{planId:'growth',status:'active',limitOverrides:{users:0},featureOverrides:{boms:true},aiRupees:50}}),
+  'stop a company': (db) => updateDoc(doc(db,'companies/companyA'),{status:'suspended',statusNote:'Not paid',statusChangedAt:serverTimestamp()}),
+  'change the settings of a company': (db) => updateDoc(doc(db,'companies/companyA'),{'settings.pricingEnabled':false}),
+  'change a plan': (db) => updateDoc(doc(db,'plans/growth'),{'limits.products':6000}),
+  'make a plan': (db) => setDoc(doc(db,'plans/tiny'),{label:'Tiny',limits:{products:10}}),
+  'delete a plan': (db) => deleteDoc(doc(db,'plans/growth')),
+  'say something to every app': (db) => setDoc(doc(db,'publicConfig/platform'),{signups:{open:false}},{merge:true}),
+  'write app-wide metadata': (db) => updateDoc(doc(db,'metadata/app'),{firstUserCreated:false}),
+  'change what the platform goes by': (db) => setDoc(doc(db,'platformConfig/ai'),{on:false}),
+  'write a note about a company': (db) => setDoc(doc(db,'platformNotes/companyB'),{text:'Asked for a call'}),
+  'send a message': (db) => setDoc(doc(db,'announcements/one'),{everyone:false,companyId:'companyA',title:'Your trial ends on Friday'}),
+  'take a message back': (db) => deleteDoc(doc(db,'announcements/all')),
+  'answer what a shop wrote': (db) => updateDoc(doc(db,'companies/companyA/feedback/f1'),{state:'answered',reply:'Under More',repliedAt:serverTimestamp(),repliedBy:'root',repliedByName:'H'}),
+};
+// What reaches into a person's account, or takes a whole company along. The server
+// does these, and writes each into the log. An app of a super admin that asks the
+// database itself is refused, whatever rights they have.
+const BY_THE_SERVER = {
+  'delete a company': (db) => deleteDoc(doc(db,'companies/companyA')),
+  'change the record of a person': (db) => updateDoc(doc(db,'users/staffA'),{name:'Ravi',companyId:'companyB'}),
+  'block a person': (db) => updateDoc(doc(db,'users/staffA'),{blocked:true,blockedAt:serverTimestamp(),blockedBy:'root',blockedNote:'Write to us'}),
+  'delete the record of an owner': (db) => deleteDoc(doc(db,'users/ownerA')),
+  'delete the record of a person': (db) => deleteDoc(doc(db,'users/staffA')),
+  'take a code out of the index': (db) => deleteDoc(doc(db,'joinCodeIndex/ABC123')),
+  'take the tag off a key': (db) => deleteDoc(doc(db,'keyTags/KX7M2QPA')),
+};
+for (const [what, write] of Object.entries(BY_THE_SERVER)) {
+  await check(`the app of a super admin does not ${what} by itself`, async () => {
+    await seedPlatform();
+    for (const uid of ['root','looker']) await assertFails(write(as(uid)));
+  });
+}
+await check('through a door people, codes and tags of that company are looked after', async () => {
+  await seedPlatform();
+  await assertSucceeds(openDoor('root','companyB'));
+  const db = as('root');
+  const job = () => updateDoc(doc(db,'users/staffA'),{role:'manager',roleId:'manager'});
+  await assertFails(job());
+  await assertFails(deleteDoc(doc(db,'joinCodeIndex/ABC123')));
+  await assertFails(deleteDoc(doc(db,'keyTags/KX7M2QPA')));
+  await assertSucceeds(openDoor('root','companyA'));
+  await assertSucceeds(job());
+  // Never the owner, never a block, and never into a company they are not in.
+  await assertFails(updateDoc(doc(db,'users/ownerA'),{role:'staff',roleId:'staff'}));
+  await assertFails(deleteDoc(doc(db,'users/ownerA')));
+  await assertFails(updateDoc(doc(db,'users/staffA'),{blocked:true}));
+  await assertFails(updateDoc(doc(db,'users/staffA'),{companyId:'companyB'}));
+  await assertFails(deleteDoc(doc(db,'companies/companyA')));
+  await assertSucceeds(deleteDoc(doc(db,'joinCodeIndex/ABC123')));
+  await assertSucceeds(deleteDoc(doc(db,'keyTags/KX7M2QPA')));
+  return assertSucceeds(deleteDoc(doc(db,'users/staffA')));
+});
+await check('a shop does not write what the server says about it', async () => {
+  for (const said of [{erasing:true},{createdBy:'platform'},{adminUid:'staffA'}]) {
+    await assertFails(updateDoc(doc(as('ownerA'),'companies/companyA'),said));
+  }
+  return assertSucceeds(updateDoc(doc(as('ownerA'),'companies/companyA'),{'settings.units':['kg']}));
+});
+await check('whose a company is, and that it is being erased, only the server says', async () => {
+  await seedPlatform();
+  const change = (fields) => updateDoc(doc(as('root'),'companies/companyA'),fields);
+  // From the console, and through a door to it.
+  for (const inside of [false,true]) {
+    if (inside) await assertSucceeds(openDoor('root','companyA'));
+    for (const said of [{adminUid:'root'},{adminUid:'staffA',status:'active'},{adminUid:deleteField()},{erasing:true},{erasing:deleteField(),adminUid:''}]) {
+      await assertFails(change(said));
+    }
+    await assertSucceeds(change({status:'suspended',statusNote:'Not paid'}));
+    await assertSucceeds(change({status:'active',statusNote:'',plan:{planId:'growth',status:'active'},'settings.units':['kg']}));
+  }
+  // What the server wrote stays when something else changes.
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),'companies/companyA'),{erasing:true}));
+  await assertFails(change({erasing:false}));
+  return assertSucceeds(change({statusNote:'Going'}));
+});
+for (const [what, write] of Object.entries(CONSOLE)) {
+  await check(`with full rights one may ${what}`, async () => {
+    for (const uid of ['root','second']) {
+      await seed();
+      await seedPlatform();
+      await assertSucceeds(write(as(uid)));
+    }
+  });
+  await check(`who only looks may not ${what}, nor may another shop`, async () => {
+    await seedPlatform();
+    await assertFails(write(as('looker')));
+    return assertFails(write(as('ownerB')));
+  });
+}
+await check('a code and a tag of a company that is gone are for the server too', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(),'joinCodeIndex/GONE22'),{companyId:'companyGone',companyName:'Gone'});
+    await setDoc(doc(ctx.firestore(),'keyTags/KX7M2QPZ'),{companyId:'companyGone',shop:'Gone',name:'x'});
+  });
+  await assertFails(deleteDoc(doc(as('root'),'joinCodeIndex/GONE22')));
+  return assertFails(deleteDoc(doc(as('root'),'keyTags/KX7M2QPZ')));
+});
+
+const ONLY_THEIRS = ['platformConfig','platformNotes','platformAuditLogs','platformDoors','superAdmins'];
+await check('who only looks sees a company as its people do, and what the platform knows', async () => {
+  await seedPlatform();
+  await assertSucceeds(openDoor('second','companyB'));
+  for (const uid of ['looker','root']) {
+    const db = as(uid);
+    for (const all of [...ONLY_THEIRS,'companies','users','plans','publicConfig','announcements','keyTags','companies/companyA/imports/l1/parts',
+                       ...['products','members','removedMembers','roles','invoices','khata','feedback','auditLogs','budgets'].flatMap((c) => [`companies/companyA/${c}`,`companies/companyB/${c}`])]) {
+      await assertSucceeds(getDocs(collection(db,all)));
+    }
+    for (const one of ['companies/companyB','companies/companyB/products/p9','users/ownerB','users/nobody','superAdmins/second',
+                       'platformDoors/second','platformConfig/ai','platformNotes/companyA','platformAuditLogs/line1']) {
+      await assertSucceeds(getDoc(doc(db,one)));
+    }
+  }
+});
+await check('the digits of the keys are for those who may also work in a shop', async () => {
+  await giveKey('ownerA','sunita');
+  await seedPlatform();
+  const one = (uid) => getDoc(doc(as(uid),'companies/companyA/keys/sunita'));
+  const all = (uid) => getDocs(collection(as(uid),'companies/companyA/keys'));
+  for (const read of [one,all]) {
+    await assertFails(read('looker'));
+    for (const uid of ['root','second']) await assertSucceeds(read(uid));
+  }
+  // The tag with the names is no secret from them.
+  return assertSucceeds(getDocs(collection(as('looker'),'keyTags')));
+});
+// What Nova remembers and was asked to do, what the server has counted and learned,
+// the photographed bills it took in. And anything it may begin to write one day.
+const OF_THE_SERVER = ['ai_sessions','ai_pending','ai_usage','bill_commits','something_new'];
+await check('what only the server keeps under a company is seen with full rights alone, and changed by nobody', async () => {
+  await seedPlatform();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (const kind of OF_THE_SERVER) await setDoc(doc(ctx.firestore(),`companies/companyA/${kind}/one`),{by:'staffA'});
+  });
+  await assertSucceeds(openDoor('root','companyA'));
+  for (const kind of OF_THE_SERVER) {
+    const one = (uid, id = 'one') => doc(as(uid),`companies/companyA/${kind}/${id}`);
+    await assertSucceeds(getDoc(one('root')));
+    await assertSucceeds(getDocs(collection(as('root'),`companies/companyA/${kind}`)));
+    for (const uid of ['looker','ownerA','staffA']) {
+      await assertFails(getDoc(one(uid)));
+      await assertFails(getDocs(collection(as(uid),`companies/companyA/${kind}`)));
+    }
+    for (const uid of ['root','ownerA','staffA']) {
+      await assertFails(setDoc(one(uid,'two'),{by:uid}));
+      await assertFails(updateDoc(one(uid),{by:uid}));
+      await assertFails(deleteDoc(one(uid)));
+    }
+  }
+});
+await check('every collection of a shop says what support may do in it', () => {
+  // Either an admin may do everything there, then it stands in the first list and has
+  // no line for support. Or a rule binds them, then support has a line beside it. Or
+  // only the server writes it.
+  const rules = fs.readFileSync(RULES,'utf8');
+  const [shop, rest] = rules.split('match /companies/{companyId} {')[1].split('match /{kind}/{document=**} {');
+  const listed = (name) => new Set([...rest.split(`function ${name}()`)[1].split(']')[0].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+  const open = listed('isOpenToAdmins'), bound = listed('hasItsOwnLine');
+  const blocks = shop.split(/\n {6}match \//).slice(1);
+  if (blocks.length < 40) throw new Error(`only ${blocks.length} collections were found`);
+  for (const block of blocks) {
+    const kind = block.split('/')[0], hasLine = block.includes('hasDoorTo(companyId)');
+    const right = block.includes('allow read, write: if false;') ? !hasLine && !open.has(kind) && !bound.has(kind)
+      : kind === 'keys' ? hasLine && !open.has(kind) && !bound.has(kind)
+      : hasLine ? bound.has(kind) && !open.has(kind)
+      : open.has(kind) && !bound.has(kind);
+    if (!right) throw new Error(`${kind}: what may support do there?`);
+    open.delete(kind);
+    bound.delete(kind);
+  }
+  if (open.size + bound.size) throw new Error(`no rule for ${[...open,...bound]}`);
+});
+await check('and changes nothing inside a company', async () => {
+  await seedPlatform();
+  const at = (path) => doc(as('looker'),`companies/companyA/${path}`);
+  await assertFails(setDoc(at('products/pNew'),{name:'X',quantity:1}));
+  await assertFails(updateDoc(at('products/p1'),{quantity:1}));
+  await assertFails(deleteDoc(at('products/p1')));
+  await assertFails(setDoc(at('members/looker'),{uid:'looker',role:'admin',roleId:'admin'}));
+  await assertFails(openDoor('looker','companyA'));
+  return assertFails(updateDoc(at('products/p1'),{quantity:1}));
+});
+await check('what only the platform knows is for nobody else', async () => {
+  await seedPlatform();
+  await assertSucceeds(openDoor('second','companyA'));
+  const nobody = env.unauthenticatedContext().firestore();
+  for (const db of [as('ownerA'),as('x'),nobody]) {
+    for (const all of ONLY_THEIRS) await assertFails(getDocs(collection(db,all)));
+    for (const one of ['platformConfig/ai','platformNotes/companyA','platformAuditLogs/line1','platformDoors/second','superAdmins/root']) {
+      await assertFails(getDoc(doc(db,one)));
+    }
+  }
+});
+await check('no app gives or takes the right to run the platform', async () => {
+  await seedPlatform();
+  for (const uid of ['looker','root','ownerA']) {
+    await assertFails(setDoc(doc(as(uid),'superAdmins/looker'),{level:'full'}));
+    await assertFails(updateDoc(doc(as(uid),'superAdmins/looker'),{level:'full'}));
+    await assertFails(deleteDoc(doc(as(uid),'superAdmins/second')));
+  }
+});
+await check('only the word full, or no word at all, is full rights', async () => {
+  for (const level of ['look','Full','',null,true,['full']]) {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'superAdmins/root'),{level}));
+    await assertSucceeds(getDocs(collection(as('root'),'companies')));
+    await assertFails(updateDoc(doc(as('root'),'companies/companyA'),{status:'suspended'}));
+  }
+});
+// PlatformLog.addTo.
+const lineOf = (uid, action, more = {}) => ({actorUid:uid,action,targetType:'company',targetId:'companyA',targetName:'A',companyId:'companyA',timestamp:serverTimestamp(),...more});
+await check('a line in the log is in ones own name, and stays as it is', async () => {
+  await seedPlatform();
+  const line = (uid, actorUid) => setDoc(doc(as(uid),`platformAuditLogs/${uid}_${actorUid}`),{actorUid,action:'inspect.enter',timestamp:serverTimestamp()});
+  await assertSucceeds(line('root','root'));
+  // Whoever only looks writes that down as well.
+  await assertSucceeds(line('looker','looker'));
+  await assertFails(line('root','second'));
+  await assertFails(line('ownerA','ownerA'));
+  await assertFails(setDoc(doc(as('root'),'platformAuditLogs/unsigned'),{action:'plan.set',timestamp:serverTimestamp()}));
+  // Nor is a line written for another day.
+  await assertFails(setDoc(doc(as('root'),'platformAuditLogs/late'),{actorUid:'root',action:'plan.set',timestamp:new Date(1)}));
+  await assertFails(setDoc(doc(as('root'),'platformAuditLogs/never'),{actorUid:'root',action:'plan.set'}));
+  await assertFails(updateDoc(doc(as('root'),'platformAuditLogs/line1'),{action:'nothing'}));
+  return assertFails(deleteDoc(doc(as('root'),'platformAuditLogs/line1')));
+});
+await check('the email in a line is the one they signed in with, or it is left out', async () => {
+  await seedPlatform();
+  const mail = {email:'root@s.com'};
+  const line = (claims, more) => setDoc(doc(collection(as('root',claims),'platformAuditLogs')),lineOf('root','plan.set',more));
+  await assertSucceeds(line(mail,{actorEmail:'root@s.com'}));
+  await assertSucceeds(line(mail,{}));
+  await assertSucceeds(line({},{}));
+  for (const actorEmail of ['second@s.com','Root@s.com','',null]) await assertFails(line(mail,{actorEmail}));
+  return assertFails(line({},{actorEmail:'root@s.com'}));
+});
+await check('whoever only looks writes down that they went in and came out, and nothing else', async () => {
+  await seedPlatform();
+  const line = (uid, action) => setDoc(doc(collection(as(uid),'platformAuditLogs')),lineOf(uid,action));
+  for (const action of ['inspect.enter','inspect.exit']) {
+    for (const uid of ['looker','root']) await assertSucceeds(line(uid,action));
+  }
+  for (const action of ['plan.set','company.purge','company.download','person.block','work.enter','inspect.enter.x','',null]) await assertFails(line('looker',action));
+  await assertFails(setDoc(doc(collection(as('looker'),'platformAuditLogs')),{actorUid:'looker',timestamp:serverTimestamp()}));
+  for (const action of ['plan.set','company.download','work.enter']) await assertSucceeds(line('root',action));
+});
+await check('how far something came, and that a company was erased, is written by the server', async () => {
+  await seedPlatform();
+  const line = (id, more = {}, uid = 'root') => setDoc(doc(as(uid),'platformAuditLogs',id),lineOf(uid,'inspect.enter',more));
+  for (const id of ['purge-companyA','purge-','purge-x\ny']) {
+    await assertFails(line(id));
+    await assertFails(line(id,{},'looker'));
+  }
+  for (const state of ['begun','done','',null]) await assertFails(line('one',{state}));
+  await assertSucceeds(line('one'));
+  return assertSucceeds(line('my-purge-1'));
+});
+await check('a change and its line in the log are one step', async () => {
+  await seedPlatform();
+  const stop = (uid, actorUid = uid) => {
+    const db = as(uid), step = writeBatch(db);
+    step.update(doc(db,'companies/companyA'),{status:'suspended',statusNote:'Not paid'});
+    step.set(doc(db,`platformAuditLogs/stop_${uid}`),{actorUid,action:'status.suspended',targetId:'companyA',timestamp:serverTimestamp()});
+    return step.commit();
+  };
+  await assertFails(stop('root','second'));
+  await assertFails(stop('looker'));
+  return assertSucceeds(stop('root'));
+});
+
+console.log('\n--- THE PLATFORM: A DOOR INTO ONE COMPANY ---');
+// One that is there, whatever the rules would say to it.
+const seedDoor = (uid, companyId, hours = 8) => env.withSecurityRulesDisabled((ctx) =>
+  setDoc(doc(ctx.firestore(),`platformDoors/${uid}`),{companyId,companyName:'The shop',openedAt:new Date(),until:new Date(Date.now()+hours*HOUR)}));
+await check('a door names one company, and closes after twelve hours at the latest', async () => {
+  await assertSucceeds(openDoor('root','companyA'));
+  // Into another company, or for longer: it is opened anew.
+  await assertSucceeds(openDoor('root','companyB',{hours:11.9}));
+  await assertFails(updateDoc(doc(as('root'),'platformDoors/root'),{until:new Date(Date.now()+11*HOUR)}));
+  for (const hours of [12.1,24*365,0,-1]) await assertFails(openDoor('root','companyA',{hours}));
+  for (const wrong of [{until:null},{until:'tonight'},{until:Date.now()+HOUR},{openedAt:new Date()},{openedAt:new Date(Date.now()+HOUR)},
+                       {companyId:''},{companyId:null},{companyId:'gone'},{companyId:['companyA']},{companyName:7},{note:'x'}]) {
+    await assertFails(openDoor('root','companyA',wrong));
+  }
+  for (const field of ['companyId','companyName','openedAt','until']) {
+    const door = doorTo('companyA');
+    delete door[field];
+    await assertFails(setDoc(doc(as('root'),'platformDoors/root'),door));
+  }
+});
+await check('one opens and closes only ones own door, and all of them see it', async () => {
+  await seedPlatform();
+  await assertSucceeds(openDoor('second','companyB'));
+  await assertFails(setDoc(doc(as('root'),'platformDoors/second'),doorTo('companyA')));
+  await assertFails(deleteDoc(doc(as('root'),'platformDoors/second')));
+  await assertSucceeds(getDoc(doc(as('root'),'platformDoors/second')));
+  for (const uid of ['looker','ownerA','x']) await assertFails(openDoor(uid,'companyA'));
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(),'platformDoors/x'),doorTo('companyA')));
+  await assertSucceeds(deleteDoc(doc(as('second'),'platformDoors/second')));
+  return assertFails(updateDoc(doc(as('second'),'companies/companyB/products/p9'),{quantity:1}));
+});
+await check('going in and coming out are written down in the same step', async () => {
+  await seedPlatform();
+  // SuperAdminService.enterCompany and leaveCompany.
+  const go = (uid, action, door) => {
+    const email = `${uid}@s.com`, db = as(uid,{email}), step = writeBatch(db), mine = doc(db,`platformDoors/${uid}`);
+    if (door === 'opens') step.set(mine,doorTo('companyA',{hours:11.5}));
+    if (door === 'closes') step.delete(mine);
+    step.set(doc(collection(db,'platformAuditLogs')),lineOf(uid,action,{actorEmail:email}));
+    return step.commit();
+  };
+  const write = () => setDoc(doc(collection(as('root'),'companies/companyA/products')),{name:'X',quantity:1});
+  await assertSucceeds(go('looker','inspect.enter'));
+  await assertFails(go('looker','work.enter','opens'));
+  await assertSucceeds(go('root','work.enter','opens'));
+  await assertSucceeds(write());
+  await assertSucceeds(go('root','work.exit','closes'));
+  return assertFails(write());
+});
+await check('a door leads into one company and into no other', async () => {
+  await seedPlatform();
+  const writes = (c, p) => [
+    () => setDoc(doc(as('root'),`${c}/products/pNew`),{name:'X',quantity:1}),
+    () => updateDoc(doc(as('root'),`${c}/products/${p}`),{quantity:1}),
+    () => setDoc(doc(as('root'),`${c}/roles/job_x`),{name:'X',permissions:{canStockIn:true},isSystem:false}),
+    () => setDoc(doc(as('root'),`${c}/members/newbie`),{uid:'newbie',role:'manager',roleId:'manager'}),
+    () => setDoc(doc(as('root'),`${c}/imports/l1/parts/0`),{by:'root',lines:'[]'}),
+    () => deleteDoc(doc(as('root'),`${c}/products/${p}`)),
+  ];
+  await assertSucceeds(openDoor('root','companyA'));
+  for (const write of writes('companies/companyA','p1')) await assertSucceeds(write());
+  for (const write of writes('companies/companyB','p9')) await assertFails(write());
+  // Into the other one now, and with that out of the first.
+  await assertSucceeds(openDoor('root','companyB'));
+  for (const write of writes('companies/companyB','p9')) await assertSucceeds(write());
+  return assertFails(writes('companies/companyA','p1')[0]());
+});
+await check('a door that has closed leads nowhere, nor does that of somebody else', async () => {
+  await seedPlatform();
+  const write = (uid, c = 'companyA') => setDoc(doc(as(uid),`companies/${c}/products/pNew`),{name:'X',quantity:1});
+  await seedDoor('root','companyA',-0.01);
+  await assertFails(write('root'));
+  await seedDoor('second','companyA');
+  await assertFails(write('root'));
+  await assertSucceeds(write('second'));
+  // Full rights are asked for each time, and not only when it is opened.
+  await seedDoor('looker','companyA');
+  await assertFails(write('looker'));
+  await seedDoor('mallory','companyB');
+  await assertFails(write('mallory','companyB'));
+  // It is open before one goes in.
+  const db = as('root'), step = writeBatch(db);
+  step.set(doc(db,'platformDoors/root'),doorTo('companyB'));
+  step.set(doc(db,'companies/companyB/products/pNew'),{name:'X',quantity:1});
+  return assertFails(step.commit());
+});
+await check('through a door support sells, takes back and takes money, as at the counter', async () => {
+  await seedCounter(100);
+  await assertSucceeds(openDoor('root','companyA'));
+  await assertSucceeds(counterSale('root','s1',{lines:100,order:true}));
+  await assertSucceeds(counterRefund('root','r1',{order:true}));
+  await seedKhata({ bills:60 });
+  await assertSucceeds(openDoor('root','companyA'));
+  return assertSucceeds(takeMoney('root','r1',{ bills:60, letGo:50 }));
+});
+await check('and brings a whole list, and takes it back', async () => {
+  await seedLists({plan:{planId:'growth',status:'active',limitOverrides:{users:5}},counts:{users:3,products:7,invoices:900}});
+  await assertSucceeds(openDoor('root','companyA'));
+  await assertSucceeds(begin('root'));
+  await assertSucceeds(bring('root'));
+  return assertSucceeds(takeBack('root',{ids:Array.from({length:120},(_,i)=>`n0_${i}`)}));
+});
+await check('and takes on a person with a key, lets one go, and changes the code', async () => {
+  await seedRemoval();
+  await assertFails(giveKey('root','sunita'));
+  await assertFails(removeAndChangeCode('root','staffA'));
+  await assertSucceeds(openDoor('root','companyA'));
+  await assertSucceeds(giveKey('root','sunita'));
+  await assertSucceeds(getDocs(collection(as('sunita'),'companies/companyA/products')));
+  await assertSucceeds(updateDoc(doc(as('root'),`keyTags/${NUMBER}`),{shop:'A and Sons'}));
+  return assertSucceeds(removeAndChangeCode('root','staffA',{invite:'PRE001'}));
+});
+await check('a person, a code and a tag are made for the company behind the door', async () => {
+  const person = (companyId, more = {}) => setDoc(doc(as('root'),'users/newbie'),{uid:'newbie',email:'n@a.com',role:'manager',roleId:'manager',companyId,permissions:{},companyMemberships:[{companyId}],...more});
+  const code = (companyId, more = {companyName:'A'}) => setDoc(doc(as('root'),'joinCodeIndex/NEWCD7'),{companyId,...more});
+  const tag = (companyId, more = {}) => setDoc(doc(as('root'),'keyTags/KX7M2QPB'),{companyId,shop:'A',name:'x',...more});
+  for (const make of [person,code,tag]) await assertFails(make('companyA'));
+  await assertSucceeds(openDoor('root','companyB'));
+  for (const make of [person,code,tag]) await assertFails(make('companyA'));
+  await assertSucceeds(openDoor('root','companyA'));
+  // They look as they do when the shop makes them.
+  await assertFails(person('companyA',{permissions:{canStockIn:true}}));
+  await assertFails(person(''));
+  await assertFails(code('companyA',{}));
+  await assertFails(code('companyA',{companyName:5}));
+  await assertFails(tag('companyA',{digits:'471902'}));
+  await assertSucceeds(person('companyA',{permissions:{canStockIn:true},permissionsCompanyId:'companyA'}));
+  for (const make of [code,tag]) await assertSucceeds(make('companyA'));
+  // A tag stays with its shop.
+  return assertFails(tag('companyB'));
+});
+await check('a door gives support no place of its own in the shop', async () => {
+  await seedRemoval();
+  await seedPlatform();
+  await assertSucceeds(openDoor('root','companyA'));
+  const place = (uid) => doc(as('root'),`companies/companyA/members/${uid}`), person = (uid) => doc(as('root'),`users/${uid}`);
+  const record = (uid, more = {}) => ({uid,email:`${uid}@s.com`,role:'staff',roleId:'staff',companyId:'companyA',permissions:{},companyMemberships:[{companyId:'companyA'}],...more});
+  for (const job of [{role:'admin',roleId:'admin'},{role:'staff',roleId:'staff'}]) {
+    await assertFails(setDoc(place('root'),{uid:'root',...job}));
+    await assertFails(setDoc(person('root'),record('root',job)));
+  }
+  // Nor where the shop gave them one: it stays what the shop made it.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(),'companies/companyA/members/root'),{uid:'root',role:'staff',roleId:'staff'});
+    await setDoc(doc(ctx.firestore(),'users/root'),record('root'));
+  });
+  await assertFails(updateDoc(place('root'),{role:'admin',roleId:'admin'}));
+  await assertFails(updateDoc(person('root'),{role:'admin',roleId:'admin'}));
+  await assertSucceeds(updateDoc(person('root'),{name:'Me'}));
+  // The people of the shop they look after, as a second admin does.
+  await assertSucceeds(setDoc(place('newbie'),{uid:'newbie',role:'staff',roleId:'staff'}));
+  await assertSucceeds(setDoc(person('newbie'),record('newbie')));
+  await assertSucceeds(updateDoc(place('newbie'),{role:'manager',roleId:'manager'}));
+  await assertSucceeds(updateDoc(person('newbie'),{role:'manager',roleId:'manager'}));
+  await assertSucceeds(deleteDoc(place('newbie')));
+  for (const by of ['root','adminA2']) {
+    const owner = doc(as(by),'companies/companyA/members/ownerA');
+    await assertFails(updateDoc(owner,{role:'staff',roleId:'staff'}));
+    await assertFails(deleteDoc(owner));
+  }
+  return assertFails(setDoc(person('other'),record('other',{blocked:true})));
+});
+await check('a stopped company is put right through a door, but gives out no keys', async () => {
+  await assertSucceeds(openDoor('root','companyS'));
+  await assertSucceeds(updateDoc(doc(as('root'),'companies/companyS/products/p1'),{quantity:2}));
+  return assertFails(setDoc(doc(as('root'),'keyTags/KX7M2QPB'),{companyId:'companyS',shop:'S',name:'x'}));
+});
+await check('support that has a shop of its own works there as anybody does', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'companies/companyR'),{companyName:'R',adminUid:'root',counts:{products:1},plan:{planId:'growth',status:'active'},settings:{companies:['Tata']}});
+    await setDoc(doc(db,'companies/companyR/roles/owner'),{name:'Owner',permissions:{},isSystem:true});
+    await setDoc(doc(db,'users/root'),{uid:'root',email:'r@r.com',role:'admin',roleId:'owner',companyId:'companyR',permissions:{},companyMemberships:[{companyId:'companyR'}]});
+  });
+  const db = as('root'), step = writeBatch(db);
+  step.set(doc(db,'companies/companyR/products/p1'),{name:'X',quantity:1});
+  step.update(doc(db,'companies/companyR'),{counts:{products:2}});
+  await assertSucceeds(step.commit());
+  // Its plan is changed by the platform, also when that is the same person.
+  await assertSucceeds(updateDoc(doc(db,'companies/companyR'),{plan:{planId:'max',status:'active'},settings:{companies:['Tata']}}));
+  return assertFails(setDoc(doc(db,'companies/companyA/products/pNew'),{name:'X',quantity:1}));
+});
+
+console.log('\n--- PEOPLE THE PLATFORM KEEPS OUT ---');
+// PlatformNewsService asks for the messages that are sent, to all or to one shop.
+const messages = (db, ...which) => getDocs(query(collection(db,'announcements'),where('live','==',true),...which.map(([field, value]) => where(field,'==',value))));
+const keepOut = (uid) => setUser(uid,{blocked:true,blockedAt:new Date(),blockedBy:'root',blockedNote:'Write to us'});
+// Each of these steps goes through, and none does once the person is blocked.
+async function onlyUntilBlocked(uid, steps) {
+  for (const [what, step] of Object.entries(steps)) {
+    for (const blocked of [false,true]) {
+      await seed();
+      await seedRemoval();
+      await seedPlatform();
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await setDoc(doc(db,'announcements/forA'),{everyone:false,companyId:'companyA',title:'Hello',live:true});
+        await setDoc(doc(db,'companies/companyA/imports/l1'),{by:'ownerA',done:0,back:0});
+        await setDoc(doc(db,'companies/companyA/roles/owner'),{name:'Owner',permissions:{},isSystem:true});
+      });
+      if (blocked) await keepOut(uid);
+      try { await (blocked ? assertFails : assertSucceeds)(step(as(uid))); }
+      catch (e) { throw new Error(`${blocked ? 'blocked' : 'not blocked'}, ${what}: ${e.message}`); }
+    }
+  }
+}
+const inA = (path = '') => `companies/companyA${path}`;
+await check('an owner who is blocked reads nothing of their shop', () => onlyUntilBlocked('ownerA',{
+  'the shop': (db) => getDoc(doc(db,inA())),
+  'a product': (db) => getDoc(doc(db,inA('/products/p1'))),
+  'all products': (db) => getDocs(collection(db,inA('/products'))),
+  'one of the people': (db) => getDoc(doc(db,'users/staffA')),
+  'all the people': (db) => getDocs(query(collection(db,'users'),where('companyId','==','companyA'))),
+  'the members': (db) => getDocs(collection(db,inA('/members'))),
+  'a role': (db) => getDoc(doc(db,inA('/roles/viewer'))),
+  'the invites': (db) => getDocs(collection(db,inA('/invites'))),
+  'the bills': (db) => getDocs(collection(db,inA('/invoices'))),
+  'a list that was brought': (db) => getDoc(doc(db,inA('/imports/l1'))),
+  'what the shop wrote to us': (db) => getDocs(collection(db,inA('/feedback'))),
+  'what we wrote to the shop': (db) => messages(db,['companyId','companyA']),
+}));
+await check('and writes nothing in it, nor anywhere for it', () => onlyUntilBlocked('ownerA',{
+  'a new product': (db) => setDoc(doc(db,inA('/products/pNew')),{name:'X',quantity:1}),
+  'the stock': (db) => updateDoc(doc(db,inA('/products/p1')),{quantity:1}),
+  'a product away': (db) => deleteDoc(doc(db,inA('/products/p1'))),
+  'the name of the shop': (db) => updateDoc(doc(db,inA()),{companyName:'New name'}),
+  'the code of the shop': (db) => updateDoc(doc(db,inA()),{permanentJoinCode:'NEWCD7'}),
+  'the counters': (db) => updateDoc(doc(db,inA()),{counts:{products:1}}),
+  'the shop away': (db) => deleteDoc(doc(db,inA())),
+  'a role': (db) => setDoc(doc(db,inA('/roles/job_x')),{name:'X',permissions:{},isSystem:false}),
+  'an invite': (db) => setDoc(doc(db,inA('/invites/NEWCD7')),{code:'NEWCD7',companyId:'companyA',createdAt:serverTimestamp()}),
+  'a member': (db) => setDoc(doc(db,inA('/members/newbie')),{uid:'newbie',role:'staff',roleId:'staff'}),
+  'their own place': (db) => updateDoc(doc(db,inA('/members/ownerA')),{name:'Me'}),
+  'their own place away': (db) => deleteDoc(doc(db,inA('/members/ownerA'))),
+  'a list away': (db) => deleteDoc(doc(db,inA('/imports/l1'))),
+  'a line of the log': (db) => setDoc(doc(db,inA('/auditLogs/a1')),{userId:'ownerA',action:'x'}),
+  'something to us': (db) => setDoc(doc(db,inA('/feedback/f2')),{userId:'ownerA',message:'x'}),
+  'a code into the index': (db) => setDoc(doc(db,'joinCodeIndex/NEWCD7'),{companyId:'companyA',companyName:'A'}),
+  'a code out of the index': (db) => deleteDoc(doc(db,'joinCodeIndex/ABC123')),
+  'a tag for a key': (db) => setDoc(doc(db,'keyTags/KX7M2QPB'),{companyId:'companyA',shop:'A',name:'x'}),
+  'a tag away': (db) => deleteDoc(doc(db,'keyTags/KX7M2QPA')),
+  'another job for somebody': (db) => updateDoc(doc(db,'users/staffA'),{role:'manager',roleId:'manager'}),
+  'somebody new': (db) => setDoc(doc(db,'users/newbie'),{uid:'newbie',role:'staff',roleId:'staff',companyId:'companyA',permissions:{},companyMemberships:[]}),
+  'somebody away': (db) => deleteDoc(doc(db,'users/staffA')),
+  'their own name': (db) => updateDoc(doc(db,'users/ownerA'),{name:'Me'}),
+  'their own record away': (db) => deleteDoc(doc(db,'users/ownerA')),
+  'another shop': (db) => setDoc(doc(db,'companies/cNew'),{companyName:'New',adminUid:'ownerA'}),
+}));
+await check('whoever is in a shop only by their place there is kept out too', () => onlyUntilBlocked('roamer',{
+  // roamer has B open and is in A as well.
+  'the other shop': (db) => getDoc(doc(db,inA())),
+  'the shop that is open': (db) => getDoc(doc(db,'companies/companyB/products/p9')),
+  'over to the other': (db) => updateDoc(doc(db,'users/roamer'),{companyId:'companyA',companyName:'A',role:'staff',roleId:'staff'}),
+  'out of it': (db) => deleteDoc(doc(db,inA('/members/roamer'))),
+}));
+await check('whoever is blocked comes into no shop and opens none', () => onlyUntilBlocked('drifter',{
+  'in with the code': (db) => setDoc(doc(db,inA('/members/drifter')),{uid:'drifter',role:'staff',roleId:'staff',joinCode:'ABC123'}),
+  'in with an invite': (db) => setDoc(doc(db,inA('/members/drifter')),{uid:'drifter',role:'staff',roleId:'staff',joinCode:'PRE001'}),
+  'a new shop': (db) => setDoc(doc(db,'companies/cNew'),{companyName:'New',adminUid:'drifter',createdAt:new Date()}),
+}));
+await check('an owner without a place in their shop does not take it again while blocked', async () => {
+  const place = () => setDoc(doc(as('ownerA'),inA('/members/ownerA')),{uid:'ownerA',role:'admin',roleId:'owner'});
+  await keepOut('ownerA');
+  await assertFails(place());
+  await setUser('ownerA',{blocked:deleteField()});
+  return assertSucceeds(place());
+});
+for (const uid of ['staffA','ownerA']) {
+  await check(`whoever is blocked reads why, and the record stays as it is: ${uid}`, async () => {
+    await keepOut(uid);
+    const mine = doc(as(uid),`users/${uid}`);
+    const record = await assertSucceeds(getDoc(mine));
+    if (record.data().blockedNote !== 'Write to us') throw new Error('no reason to read');
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'announcements/all'),{everyone:true,companyId:'',title:'New: khata',live:true}));
+    await assertSucceeds(messages(as(uid),['everyone',true]));
+    for (const change of [{blocked:false},{blocked:deleteField()},{blockedNote:''},{blockedNote:deleteField()},{blockedAt:new Date()},{blockedBy:uid},
+                          {name:'Ravi'},{companyId:'',role:'staff',roleId:''}]) {
+      await assertFails(updateDoc(mine,change));
+    }
+    const {blocked, blockedAt, blockedBy, blockedNote, ...clean} = record.data();
+    await assertFails(setDoc(mine,clean));
+    await assertFails(deleteDoc(mine));
+    const again = writeBatch(mine.firestore);
+    again.delete(mine);
+    again.set(mine,clean);
+    await assertFails(again.commit());
+    return assertFails(getDoc(doc(as(uid),inA('/products/p1'))));
+  });
+}
+await check('nobody in a shop writes a block, takes one off or takes the record away', async () => {
+  await seedRemoval();
+  const on = (by, uid) => doc(as(by),`users/${uid}`);
+  const made = (more) => ({uid:'newbie',email:'n@a.com',role:'staff',roleId:'',companyId:'',permissions:{},companyMemberships:[],...more});
+  // Not blocked: neither about oneself nor about somebody else.
+  for (const said of [{blocked:true},{blocked:false},{blockedNote:'x'},{blockedAt:new Date()},{blockedBy:'root'}]) {
+    await assertFails(updateDoc(on('staffA','staffA'),said));
+    await assertFails(updateDoc(on('ownerA','staffA'),said));
+    await assertFails(updateDoc(on('userMgrA','staffA'),said));
+    await assertFails(updateDoc(on('ownerA','ownerA'),said));
+    await assertFails(setDoc(on('newbie','newbie'),made(said)));
+    await assertFails(setDoc(on('ownerA','newbie'),made({companyId:'companyA',roleId:'staff',...said})));
+  }
+  await assertSucceeds(setDoc(on('newbie','newbie'),made({})));
+  // Blocked: the shop may give them another job or let them go, and that is all.
+  await keepOut('staffA');
+  for (const by of ['ownerA','userMgrA']) {
+    await assertFails(updateDoc(on(by,'staffA'),{blocked:false}));
+    await assertFails(updateDoc(on(by,'staffA'),{blocked:deleteField(),blockedAt:deleteField(),blockedBy:deleteField(),blockedNote:deleteField()}));
+    await assertFails(deleteDoc(on(by,'staffA')));
+  }
+  await assertSucceeds(updateDoc(on('ownerA','staffA'),{role:'manager',roleId:'manager'}));
+  await assertSucceeds(removeFromA('ownerA','staffA'));
+  return assertFails(getDoc(doc(as('staffA'),inA('/products/p1'))));
+});
+await check('the platform blocks somebody and lets them in again, both at once', async () => {
+  await seedPlatform();
+  const product = () => getDoc(doc(as('ownerA'),inA('/products/p1')));
+  // The server says it, which these rules do not ask.
+  const say = (fields) => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),'users/ownerA'),fields));
+  const blocked = {blocked:true,blockedAt:serverTimestamp(),blockedBy:'root',blockedNote:'Write to us'};
+  await assertSucceeds(product());
+  await say(blocked);
+  await assertFails(product());
+  const free = Object.fromEntries(Object.keys(blocked).map((key) => [key,deleteField()]));
+  await say(free);
+  return assertSucceeds(product());
+});
+await check('only true is blocked', async () => {
+  for (const blocked of [false,null,'true',0]) {
+    await setUser('staffA',{blocked});
+    await assertSucceeds(getDoc(doc(as('staffA'),inA('/products/p1'))));
+  }
+  // An account without a record is not blocked either: it may ask for what is not there.
+  return assertSucceeds(deleteDoc(doc(as('x'),'users/x')));
+});
+
+console.log('\n--- WHAT A NEW COMPANY STARTS WITH ---');
+const platformSays = (says) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'publicConfig/platform'),says));
+const DAY = 24*HOUR, inDays = (n) => new Date(Date.now()+n*DAY);
+const opens = (plan, more = {}) => setDoc(doc(as('newbie'),`companies/c${Math.random().toString(36).slice(2)}`),
+  {companyName:'New',phone:'',adminUid:'newbie',createdAt:new Date(),settings:{},...(plan === undefined ? {} : {plan}),...more});
+// What the apps in people's hands write: the first at sign-up, the second for one more shop.
+const asBefore = [{planId:'max',status:'active',startedAt:new Date(),note:'One of the first 100 businesses'},undefined];
+// AuthService.register, step by step.
+async function signUp(uid, plan) {
+  const db = as(uid), id = `shop_${uid}`, c = `companies/${id}`;
+  await setDoc(doc(db,c),{companyName:'New',phone:'',adminUid:uid,createdAt:new Date(),...(plan && {plan}),settings:{billing:{enableRoundOff:true}}});
+  await runTransaction(db, async (txn) => {
+    if ((await txn.get(doc(db,'joinCodeIndex/NEWCD7'))).exists()) throw new Error('taken');
+    txn.set(doc(db,'joinCodeIndex/NEWCD7'),{companyId:id,companyName:'New',createdAt:serverTimestamp()});
+  });
+  await updateDoc(doc(db,c),{permanentJoinCode:'NEWCD7'});
+  await setDoc(doc(db,`users/${uid}`),{uid,name:'N',email:'n@n.com',role:'admin',roleId:'owner',companyId:id,companyName:'New',phone:'',createdAt:new Date(),permissions:{},companyMemberships:[{companyId:id,companyName:'New',role:'admin',roleId:'owner'}]});
+  await setDoc(doc(db,`${c}/members/${uid}`),{uid,role:'admin',roleId:'owner',email:'n@n.com',name:'N',joinedAt:new Date()},{merge:true});
+  const roles = writeBatch(db);
+  for (const role of ['owner','admin','manager','staff','viewer']) roles.set(doc(db,`${c}/roles/${role}`),{name:role,permissions:{},isSystem:true});
+  await roles.commit();
+  return setDoc(doc(db,`${c}/products/p1`),{name:'First',quantity:1});
+}
+await check('where the platform says nothing, a new company starts as it always did', async () => {
+  // The last is all that the console writes, with nothing chosen.
+  for (const says of [null,{},{signups:{},newCompany:{}},{signups:null,newCompany:null},{signups:{open:true,note:''},newCompany:{planId:'max',trialDays:0,afterPlanId:''},
+                      pause:{on:false,note:''},app:{oldestBuild:0},support:{email:'s@s.com',phone:''},updatedAt:new Date(),updatedBy:'root'}]) {
+    await seed();
+    if (says) await platformSays(says);
+    for (const plan of [...asBefore,{planId:'max'},{planId:'max',status:'active',note:'',afterPlanId:''}]) await assertSucceeds(opens(plan));
+    for (const wrong of [{planId:'pro'},{planId:'starter',status:'active'},{status:'active'},{planId:'max',status:'cancelled'},{planId:'max',status:'pastDue'},
+                         {planId:'max',afterPlanId:'pro'},{planId:'max',trialEndsAt:inDays(5)},{planId:'max',limitOverrides:{products:9}},
+                         {planId:'max',featureOverrides:{boms:true}},{planId:'max',aiRupees:-1},null,'max',['max']]) {
+      await assertFails(opens(wrong));
+    }
+  }
+});
+await check('a whole sign-up goes through, step by step', async () => {
+  await assertSucceeds(signUp('newbie',asBefore[0]));
+  await seed();
+  await platformSays({signups:{open:true},newCompany:{planId:'growth',trialDays:14,afterPlanId:'starter'}});
+  return assertSucceeds(signUp('newbie',{planId:'growth',status:'active',startedAt:new Date(),note:'',trialEndsAt:inDays(14),afterPlanId:'starter'}));
+});
+await check('no new company is opened while the platform takes none', async () => {
+  await seedRemoval();
+  await platformSays({signups:{open:false}});
+  for (const plan of asBefore) await assertFails(opens(plan));
+  // Somebody new can still come into a shop that is there.
+  await assertSucceeds(rejoinA('drifter','ABC123'));
+  await platformSays({signups:{open:false},newCompany:{planId:'growth'}});
+  await assertFails(opens({planId:'growth'}));
+  await platformSays({signups:{open:true},newCompany:{planId:'growth'}});
+  return assertSucceeds(opens({planId:'growth'}));
+});
+await check('a new company gets the plan the platform names, for that long, and the one after it', async () => {
+  await platformSays({newCompany:{planId:'growth',trialDays:14,afterPlanId:'starter'}});
+  const trial = {planId:'growth',status:'active',startedAt:new Date(),note:'',trialEndsAt:inDays(14),afterPlanId:'starter'};
+  await assertSucceeds(opens(trial));
+  // The clock of a phone is ahead, but not by days.
+  await assertSucceeds(opens({...trial,trialEndsAt:inDays(14.9)}));
+  await assertSucceeds(opens({...trial,trialEndsAt:inDays(3)}));
+  for (const wrong of [{trialEndsAt:inDays(15.1)},{trialEndsAt:inDays(400)},{trialEndsAt:null},{trialEndsAt:'never'},{planId:'max'},{planId:'starter'},
+                       {afterPlanId:''},{afterPlanId:'max'},{status:'cancelled'},{limitOverrides:{products:-1}}]) {
+    await assertFails(opens({...trial,...wrong}));
+  }
+  for (const field of ['planId','trialEndsAt','afterPlanId']) {
+    const plan = {...trial};
+    delete plan[field];
+    await assertFails(opens(plan));
+  }
+  for (const plan of asBefore) await assertFails(opens(plan));
+  // Everything else about it is as before.
+  await assertFails(opens(trial,{adminUid:'somebody'}));
+  return assertFails(opens(trial,{status:'suspended'}));
+});
+await check('a plan that is no trial has no end', async () => {
+  await platformSays({newCompany:{planId:'starter'}});
+  await assertSucceeds(opens({planId:'starter',status:'active',startedAt:new Date(),note:''}));
+  await assertFails(opens({planId:'starter',trialEndsAt:inDays(5)}));
+  await assertFails(opens({planId:'starter',afterPlanId:'max'}));
+  for (const plan of asBefore) await assertFails(opens(plan));
+});
+await check('whatever the platform chose has to stand on the new company', async () => {
+  // The biggest plan as always, but something about it was chosen.
+  for (const [chosen, plan] of [
+    [{trialDays:30,afterPlanId:'starter'},{planId:'max',trialEndsAt:inDays(30),afterPlanId:'starter'}],
+    [{trialDays:30},{planId:'max',trialEndsAt:inDays(30)}],
+    [{afterPlanId:'starter'},{planId:'max',afterPlanId:'starter'}],
+  ]) {
+    await platformSays({newCompany:chosen});
+    await assertSucceeds(opens(plan));
+    for (const before of asBefore) await assertFails(opens(before));
+  }
+});
+
+console.log('\n--- A PLAN THAT ENDS, AND A LIMIT OF NONE ---');
+// One more in a shop that has [counts] of them already, counted as the app does.
+async function oneMore(kind, plan, counts) {
+  await seedPlanCompany({...(plan !== undefined && {plan}),counts});
+  const db = as('ownerA'), step = writeBatch(db);
+  step.set(doc(collection(db,inA(`/${kind}`))),{name:'X',quantity:1,invoiceNumber:'INV-1'});
+  step.update(doc(db,inA()),{[`counts.${kind}`]:increment(1)});
+  return step.commit();
+}
+const oneMoreBill = (plan, counts = {invoices:100}) => oneMore('invoices',plan,counts);
+const oneMoreProduct = (plan, counts) => oneMore('products',plan,counts);
+await check('a trial that is over leads to the plan that was chosen for afterwards', async () => {
+  // Starter stops at 100 bills, and the shop has them.
+  const trial = (days, more = {}) => ({planId:'max',status:'active',trialEndsAt:inDays(days),afterPlanId:'starter',...more});
+  await assertSucceeds(oneMoreBill(trial(1)));
+  await assertFails(oneMoreBill(trial(-0.01)));
+  await assertSucceeds(oneMoreBill(trial(-0.01),{invoices:99}));
+  // Where none was chosen it keeps what it has.
+  await assertSucceeds(oneMoreBill(trial(-9,{afterPlanId:''})));
+  // It leads up as well as down.
+  await assertFails(oneMoreBill(trial(1,{planId:'starter',afterPlanId:'max'})));
+  await assertSucceeds(oneMoreBill(trial(-1,{planId:'starter',afterPlanId:'max'})));
+  // What was agreed with the shop itself goes on.
+  return assertSucceeds(oneMoreBill(trial(-1,{limitOverrides:{invoices:500}})));
+});
+await check('so does a plan that was cancelled, and not one that is only late', async () => {
+  await assertFails(oneMoreBill({planId:'max',status:'cancelled',afterPlanId:'starter'}));
+  await assertFails(oneMoreBill({planId:'max',status:'cancelled',afterPlanId:'starter',trialEndsAt:inDays(9)}));
+  await assertSucceeds(oneMoreBill({planId:'max',status:'cancelled'}));
+  await assertSucceeds(oneMoreBill({planId:'max',status:'pastDue',afterPlanId:'starter'}));
+  await assertSucceeds(oneMoreBill({planId:'max',status:'active',afterPlanId:'starter'}));
+  // The same for products, and with a plan from the console.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'plans/free'),{label:'Free',limits:{products:20}}));
+  await assertFails(oneMoreProduct({planId:'max',status:'cancelled',afterPlanId:'free'},{products:20}));
+  return assertSucceeds(oneMoreProduct({planId:'max',status:'cancelled',afterPlanId:'free'},{products:19}));
+});
+await check('odd words in a plan stop nobody', async () => {
+  for (const plan of [undefined,null,'max',7,[],{},{planId:null},{planId:7},{planId:''},{planId:'a plan that is gone'},
+                      {afterPlanId:7,status:'cancelled'},{afterPlanId:null,status:'cancelled'},{afterPlanId:['starter'],status:'cancelled'},
+                      {planId:'max',afterPlanId:'starter',trialEndsAt:'yesterday'},{planId:'max',afterPlanId:'starter',trialEndsAt:0},{planId:'max',afterPlanId:'starter',status:null},
+                      {planId:'max',limitOverrides:'none'},{planId:'max',limitOverrides:null},{planId:'max',limitOverrides:{invoices:'many'}}]) {
+    try { await assertSucceeds(oneMoreBill(plan)); } catch (e) { throw new Error(`${JSON.stringify(plan)}: ${e.message}`); }
+  }
+  // A word where a number belongs is no limit, on a plan too.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'plans/odd'),{label:'Odd',limits:{invoices:'100'}}));
+  await assertSucceeds(oneMoreBill({planId:'odd'}));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'plans/odd'),{label:'Odd',limits:'none'}));
+  return assertSucceeds(oneMoreBill({planId:'odd'}));
+});
+await check('a limit of 0 is none at all, and below 0 there is no limit', async () => {
+  const plan = (limits) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),'plans/own'),{label:'Own',limits}));
+  await plan({invoices:0,products:0});
+  await assertFails(oneMoreBill({planId:'own'},{invoices:0}));
+  await assertFails(oneMoreProduct({planId:'own'},{products:0}));
+  // One company alone may have more, or none where its plan has plenty.
+  await assertSucceeds(oneMoreBill({planId:'own',limitOverrides:{invoices:1}},{invoices:0}));
+  await assertSucceeds(oneMoreBill({planId:'own',limitOverrides:{invoices:-1}},{invoices:9999}));
+  await assertSucceeds(oneMoreProduct({planId:'own',limitOverrides:{products:-1}},{products:9999}));
+  await assertFails(oneMoreBill({planId:'max',limitOverrides:{invoices:0}},{invoices:0}));
+  await assertFails(oneMoreProduct({planId:'max',limitOverrides:{products:0}},{products:0}));
+  await plan({invoices:-1,products:-1});
+  await assertSucceeds(oneMoreBill({planId:'own'},{invoices:9999}));
+  await assertSucceeds(oneMoreProduct({planId:'own'},{products:9999}));
+  // Nothing written down is no limit either, on a plan and in the plans of old.
+  await plan({users:3});
+  await assertSucceeds(oneMoreBill({planId:'own'},{invoices:9999}));
+  await assertSucceeds(oneMoreProduct({planId:'own'},{products:9999}));
+  await assertSucceeds(oneMoreBill({planId:'pro'},{invoices:9999}));
+  // A shop that does not count yet is let through, as before.
+  await seedPlanCompany({plan:{planId:'max',limitOverrides:{invoices:0,products:0}}});
+  await assertSucceeds(setDoc(doc(as('ownerA'),inA('/invoices/i1')),{invoiceNumber:'INV-1'}));
+  return assertSucceeds(setDoc(doc(as('ownerA'),inA('/products/pOne')),{name:'X',quantity:1}));
+});
+await check('it is so for people, too', async () => {
+  const comes = (limit) => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),inA()),
+    {plan:{planId:'max',limitOverrides:{users:limit}},counts:{users:0}}));
+  await seedRemoval();
+  await comes(0);
+  await assertFails(rejoinA('x','ABC123'));
+  await assertFails(setDoc(doc(as('ownerA'),inA('/members/newbie')),{uid:'newbie',role:'staff',roleId:'staff'}));
+  await comes(-1);
+  await assertSucceeds(rejoinA('x','ABC123'));
+  return assertSucceeds(setDoc(doc(as('ownerA'),inA('/members/newbie')),{uid:'newbie',role:'staff',roleId:'staff'}));
+});
+await check('no shop changes what was agreed about its plan', async () => {
+  await seedPlanCompany({plan:{planId:'max',status:'active',trialEndsAt:inDays(-1),afterPlanId:'starter'},counts:{invoices:100}});
+  for (const change of [{'plan.afterPlanId':'max'},{'plan.trialEndsAt':inDays(30)},{'plan.trialEndsAt':deleteField()},{'plan.limitOverrides':{invoices:-1}},{plan:deleteField()}]) {
+    await assertFails(updateDoc(doc(as('ownerA'),inA()),change));
+  }
+});
+
+console.log('\n--- MESSAGES FROM THE PLATFORM ---');
+async function seedMessages() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,'announcements/all'),{everyone:true,companyId:'',live:true,title:'New: khata'});
+    await setDoc(doc(db,'announcements/toA'),{everyone:false,companyId:'companyA',live:true,title:'Your trial ends'});
+    // Only what they are for: the other field was left out.
+    await setDoc(doc(db,'announcements/toB'),{companyId:'companyB',live:true,title:'For B'});
+    await setDoc(doc(db,'announcements/toAll'),{everyone:true,live:true,title:'For all'});
+    await setDoc(doc(db,'announcements/toNobody'),{everyone:false,companyId:'',live:true,title:'For nobody yet'});
+    // Not sent yet, or taken back.
+    await setDoc(doc(db,'announcements/laterAll'),{everyone:true,companyId:'',live:false,title:'Prices in March'});
+    await setDoc(doc(db,'announcements/laterA'),{everyone:false,companyId:'companyA',live:false,title:'A word to A'});
+    await setDoc(doc(db,'announcements/unsaidA'),{everyone:false,companyId:'companyA',title:'Nobody said if it is sent'});
+    await setDoc(doc(db,'users/drifter'),{uid:'drifter',email:'d@x.com',role:'staff',roleId:'',companyId:'',permissions:{},companyMemberships:[]});
+  });
+}
+await check('everybody reads the messages to all, and a shop those to it', async () => {
+  await seedMessages();
+  const ids = async (read) => (await assertSucceeds(read)).docs.map((d) => d.id).sort().join();
+  for (const uid of ['ownerA','staffA','drifter','x']) {
+    if (await ids(messages(as(uid),['everyone',true])) !== 'all,toAll') throw new Error(`${uid} misses one`);
+  }
+  for (const [uid, id] of [['ownerA','companyA'],['staffA','companyA'],['ownerB','companyB']]) {
+    if (await ids(messages(as(uid),['companyId',id])) !== (id === 'companyA' ? 'toA' : 'toB')) throw new Error(`${uid} misses one`);
+  }
+  await assertSucceeds(getDoc(doc(as('staffA'),'announcements/toA')));
+  await assertSucceeds(getDoc(doc(as('ownerB'),'announcements/toB')));
+  return assertSucceeds(getDoc(doc(as('ownerB'),'announcements/toAll')));
+});
+await check('a message is read once it is sent, and the platform sees it before', async () => {
+  await seedMessages();
+  const read = (uid, id) => getDoc(doc(as(uid),`announcements/${id}`));
+  for (const id of ['laterAll','laterA','unsaidA']) {
+    for (const uid of ['ownerA','staffA']) await assertFails(read(uid,id));
+    for (const uid of ['root','looker']) { await seedPlatform(); await assertSucceeds(read(uid,id)); }
+  }
+  // An app has to ask for those that are sent. The answer would hold others too.
+  const all = collection(as('staffA'),'announcements');
+  await assertFails(getDocs(query(all,where('everyone','==',true))));
+  await assertFails(getDocs(query(all,where('companyId','==','companyA'))));
+  await assertFails(getDocs(query(all,where('everyone','==',true),where('live','==',false))));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(),'announcements/laterA'),{live:true}));
+  return assertSucceeds(read('staffA','laterA'));
+});
+await check('and none that are for another shop, or for nobody yet', async () => {
+  await seedMessages();
+  const nobody = env.unauthenticatedContext().firestore();
+  await assertFails(messages(as('staffA'),['companyId','companyB']));
+  await assertFails(messages(as('staffA'),['companyId','']));
+  await assertFails(messages(as('drifter'),['companyId','']));
+  await assertFails(messages(as('x'),['companyId','companyA']));
+  await assertFails(messages(as('staffA'),['everyone',false]));
+  await assertFails(messages(as('staffA')));
+  await assertFails(messages(nobody,['everyone',true]));
+  await assertFails(getDoc(doc(as('staffA'),'announcements/toB')));
+  await assertFails(getDoc(doc(as('ownerB'),'announcements/toA')));
+  await assertFails(getDoc(doc(as('drifter'),'announcements/toNobody')));
+  // A shop on ones own list that is not open now, or was only written there.
+  await assertFails(messages(as('mallory'),['companyId','companyB']));
+  // The platform sees all of them.
+  await assertSucceeds(getDocs(collection(as('root'),'announcements')));
+  // Nobody in a shop sends any.
+  for (const uid of ['ownerA','staffA']) {
+    await assertFails(setDoc(doc(as(uid),'announcements/mine'),{everyone:false,companyId:'companyA',live:true,title:'x'}));
+    await assertFails(updateDoc(doc(as(uid),'announcements/toA'),{title:'x'}));
+    await assertFails(deleteDoc(doc(as(uid),'announcements/toA')));
+  }
+});
+
+console.log('\n--- WHAT SHOPS WRITE TO THE PLATFORM ---');
+const wrote = (uid, more = {}) => ({message:'Where is the printer?',category:'General',userId:uid,userName:'S',userEmail:'s@a.com',createdAt:serverTimestamp(),platform:'app',...more});
+const ANSWER = {state:'answered',reply:'Under More',repliedAt:serverTimestamp(),repliedBy:'root',repliedByName:'H'};
+async function seedFeedback() {
+  await seedPlatform();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db,inA('/feedback/f2')),{userId:'viewerA',message:'Thanks',createdAt:new Date(2)});
+    await setDoc(doc(db,'companies/companyB/feedback/f3'),{userId:'ownerB',message:'More colours',createdAt:new Date(3)});
+  });
+}
+const letters = (db, ...how) => getDocs(query(collection(db,inA('/feedback')),...how));
+await check('people write to the platform in their own name, and leave the answer to it', async () => {
+  const sheet = (uid) => doc(collection(as(uid),inA('/feedback')));
+  const send = (uid, more) => setDoc(sheet(uid),wrote(uid,more));
+  for (const uid of ['ownerA','staffA','plainA']) await assertSucceeds(send(uid));
+  await assertFails(send('staffA',{userId:'ownerA'}));
+  const {userId, ...unsigned} = wrote('staffA');
+  await assertFails(setDoc(sheet('staffA'),unsigned));
+  for (const [field, value] of Object.entries(ANSWER)) await assertFails(send('staffA',{[field]:value}));
+  await assertFails(send('ownerB'));
+  return assertFails(send('x'));
+});
+await check('whoever wrote reads the answer, and admins read all of the shop', async () => {
+  await seedFeedback();
+  const mine = await assertSucceeds(letters(as('staffA'),where('userId','==','staffA')));
+  if (mine.size !== 1) throw new Error(`${mine.size} of my own`);
+  await assertSucceeds(getDoc(doc(as('staffA'),inA('/feedback/f1'))));
+  await assertFails(getDoc(doc(as('staffA'),inA('/feedback/f2'))));
+  await assertFails(letters(as('staffA'),where('userId','==','viewerA')));
+  await assertFails(letters(as('staffA')));
+  if ((await assertSucceeds(letters(as('ownerA')))).size !== 2) throw new Error('the owner misses one');
+  await assertFails(letters(as('ownerB')));
+  await assertFails(letters(as('x')));
+  // Nobody in the shop changes what was written, nor the answer.
+  for (const uid of ['staffA','ownerA']) {
+    await assertFails(updateDoc(doc(as(uid),inA('/feedback/f1')),{message:'x'}));
+    await assertFails(updateDoc(doc(as(uid),inA('/feedback/f1')),ANSWER));
+    await assertFails(deleteDoc(doc(as(uid),inA('/feedback/f1'))));
+  }
+  // Whoever is in the shop no more reads nothing of it, their own words neither.
+  await setUser('staffA',{companyId:''});
+  await assertFails(getDoc(doc(as('staffA'),inA('/feedback/f1'))));
+  return assertFails(letters(as('staffA'),where('userId','==','staffA')));
+});
+await check('the platform reads what all shops wrote, newest first, and answers', async () => {
+  await seedFeedback();
+  const all = (uid, ...how) => getDocs(query(collectionGroup(as(uid),'feedback'),...how));
+  for (const uid of ['root','looker']) {
+    const found = await assertSucceeds(all(uid,orderBy('createdAt','desc')));
+    if (found.docs.map((d) => d.id).join() !== 'f3,f2,f1') throw new Error(`${uid} reads ${found.docs.map((d) => d.id)}`);
+  }
+  await assertFails(all('ownerA'));
+  await assertFails(all('ownerA',orderBy('createdAt','desc')));
+  await assertFails(all('staffA',where('userId','==','staffA')));
+  const letter = (uid) => doc(as(uid),inA('/feedback/f1'));
+  await assertFails(updateDoc(letter('looker'),ANSWER));
+  await assertSucceeds(updateDoc(letter('root'),ANSWER));
+  if ((await getDoc(letter('staffA'))).data().reply !== 'Under More') throw new Error('the answer does not reach them');
+  await assertSucceeds(updateDoc(letter('second'),{state:'done'}));
+  // Their words stay theirs, and without a door nothing is added or taken away.
+  await assertFails(updateDoc(letter('root'),{message:'x'}));
+  await assertFails(updateDoc(letter('root'),{...ANSWER,state:'new',userId:'root'}));
+  await assertFails(deleteDoc(letter('root')));
+  return assertFails(setDoc(doc(as('root'),inA('/feedback/f9')),wrote('root')));
+});
+
+console.log('\n--- THE BOOKS, FOR THE OWNER AND THROUGH A DOOR ---');
+// Support works in a shop like its owner, and no further. So each step is made twice,
+// by the owner and by support through a door, and both get the same answer.
+async function seedBooks() {
+  await seedPlatform();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore(), put = (path, data) => setDoc(doc(db,inA(`/${path}`)),data);
+    await put('invoices/made',{invoiceType:'sales',status:'partiallyPaid',invoiceNumber:'INV-0006',customerId:'sharma',customerName:'Sharma',invoiceDate:new Date(1),
+      items:[{productId:'p1',quantity:1,unitPrice:100}],totalTax:18,grandTotal:400,amountPaid:300,amountDue:100,creditedAmount:0,payments:[{id:'kh.slip.0',amount:300,method:'cash'}],createdBy:'staffA'});
+    await put('invoices/begun',{invoiceType:'sales',status:'draft',invoiceNumber:'',customerId:'sharma',items:[],grandTotal:50,amountPaid:0,createdBy:'staffA',createdAt:new Date(1)});
+    await put('receipts/slip',{partyId:'sharma',side:'customer',kind:'taken',amount:300,ways:inCash(300),letGo:0,kept:0,state:'ok',sentBy:'staffA',date:new Date(1)});
+    await put('khata/sharma',{partyId:'sharma',side:'customer',partyName:'Sharma',old:900,oldLeft:900,kept:200,keptFor:{}});
+    await put('transactions/move',{type:'stock_out',quantity:3,productId:'p1',productName:'Widget',location:'Main',userId:'staffA',date:new Date(1)});
+    await put('billingSequences/default',{nextInvoiceNumber:7,nextPurchaseNumber:3});
+    await put('auditLogs/line',{userId:'staffA',action:'stock_out'});
+    await put('priceHistory/line',{productId:'p1',field:'sellingPrice',changedBy:'staffA'});
+    await put('imports/list',{by:'staffA',title:'Stock.xlsx',done:1,back:0});
+    await put('imports/list/parts/0',{by:'staffA',lines:'[]',done:new Date(1),was:'{}',made:2});
+    await put('transferOrders/parcel',{status:'draft',fromLocation:'Godown',toLocation:'Shop',lines:[],openings:[]});
+    await put('roles/staff',{name:'Staff',permissions:{canStockIn:true},isSystem:true});
+    await put('roles/job_x',{name:'X',permissions:{canStockIn:true},isSystem:false});
+    await put('keys/sunita',{number:'KX7M2QPA',digits:'471902',name:'Sunita'});
+  });
+}
+const by = { 'the owner':'ownerA', 'support':'root' };
+async function atTheBooks(uid) {
+  await seed();
+  await seedBooks();
+  if (uid === 'root') await assertSucceeds(openDoor('root','companyA'));
+  const db = as(uid);
+  return (path) => doc(db,inA(`/${path}`));
+}
+const now = () => ({updatedAt:new Date()});
+const BOTH_MAY = {
+  'call a bill off': (at) => updateDoc(at('invoices/made'),{status:'cancelled',...now()}),
+  'put a payment on a bill': (at) => updateDoc(at('invoices/made'),{payments:[{id:'kh.slip.0',amount:300,method:'cash'},{id:'p2',amount:100,method:'upi'}],amountPaid:400,amountDue:0,status:'paid',...now()}),
+  'write on a bill when it is due': (at) => updateDoc(at('invoices/made'),{notes:'On Friday',dueDate:new Date(),status:'overdue',...now()}),
+  'write down what the GST portal said': (at) => updateDoc(at('invoices/made'),{irn:'IRN-1',ackNumber:'A-1',signedQrCode:'QR',...now()}),
+  'finish a bill that was begun': (at) => updateDoc(at('invoices/begun'),{status:'sent',invoiceNumber:'INV-0007',items:[{productId:'p1',quantity:1}],grandTotal:80}),
+  'throw away a bill that was only begun': (at) => deleteDoc(at('invoices/begun')),
+  'write a slip and let a part go': (at, uid) => setDoc(at('receipts/new'),{partyId:'sharma',side:'customer',kind:'taken',amount:50,ways:[{method:'upi',amount:50}],letGo:40,kept:0,state:'ok',sentBy:uid,date:new Date()}),
+  // KhataService.takeBack.
+  'take money back that was written down': (at, uid) => {
+    const step = writeBatch(at('x/x').firestore);
+    step.update(at('invoices/made'),{payments:[],amountPaid:0,amountDue:400,status:'sent',...now()});
+    step.update(at('receipts/slip'),{state:'takenBack',stateAt:new Date(),stateBy:uid,stateByName:'S',why:'Wrong person'});
+    step.update(at('khata/sharma'),{oldLeft:900,kept:200,keptFor:{},...now(),updatedBy:uid});
+    step.set(at('auditLogs/new'),{action:'money_taken_back',userId:uid});
+    return step.commit();
+  },
+  // KhataService.giveBackKept.
+  'give kept money back': (at, uid) => {
+    const step = writeBatch(at('x/x').firestore);
+    step.set(at('receipts/back'),{partyId:'sharma',side:'customer',kind:'givenBack',amount:200,ways:inCash(200),letGo:0,kept:0,state:'ok',sentBy:uid,date:new Date()});
+    step.update(at('khata/sharma'),{kept:0,keptFor:{},lastReceipt:'back',...now(),updatedBy:uid});
+    return step.commit();
+  },
+  'set the old balance of a khata': (at) => setDoc(at('khata/sharma'),{old:1000,oldLeft:1000,oldNote:'x',...now()},{merge:true}),
+  'open a khata': (at) => setDoc(at('khata/gupta'),{partyId:'gupta',side:'supplier',old:500,oldLeft:500,kept:0}),
+  'write a stock move': (at, uid) => setDoc(at('transactions/new'),{type:'adjustment',quantity:2,productId:'p1',userId:uid}),
+  'put the place of a stock move right': (at) => updateDoc(at('transactions/move'),{location:'Back'}),
+  'take the next bill number': (at) => updateDoc(at('billingSequences/default'),{nextInvoiceNumber:8,nextPurchaseNumber:3,updatedAt:serverTimestamp()}),
+  'go on from a higher bill number': (at) => setDoc(at('billingSequences/default'),{nextInvoiceNumber:100,updatedAt:serverTimestamp()},{merge:true}),
+  'sign in the log of the shop': (at, uid) => setDoc(at('auditLogs/new'),{action:'x',userId:uid}),
+  'sign for a new price': (at, uid) => setDoc(at('priceHistory/new'),{productId:'p1',changedBy:uid}),
+  'bring a list': async (at, uid) => {
+    await setDoc(at('imports/new'),{by:uid,title:'x',done:0,back:0});
+    await setDoc(at('imports/new/parts/0'),{by:uid,lines:'[]'});
+    await updateDoc(at('imports/new/parts/0'),{done:new Date(),was:'{}',made:0,changed:0,same:0,gone:0});
+    return updateDoc(at('imports/new'),{done:1,doneCount:1});
+  },
+  'take a list back': (at) => updateDoc(at('imports/list/parts/0'),{back:new Date()}),
+  'send a parcel': (at) => updateDoc(at('transferOrders/parcel'),{status:'dispatched',lines:[{productId:'p1',quantity:1}]}),
+  'change a job': (at) => updateDoc(at('roles/staff'),{'permissions.canStockOut':true}),
+  'take a job away that the shop made': (at) => deleteDoc(at('roles/job_x')),
+  'write down that somebody was taken out': (at) => setDoc(at('removedMembers/staffA'),{uid:'staffA',removedAt:serverTimestamp()}),
+  'give a key and change its digits': async (at) => {
+    await setDoc(at('keys/meena'),{number:'KX7M2QPB',digits:'208331',name:'Meena'});
+    return updateDoc(at('keys/sunita'),{digits:'208331'});
+  },
+  'write to the platform': (at, uid) => setDoc(at('feedback/new'),wrote(uid)),
+};
+for (const [what, step] of Object.entries(BOTH_MAY)) {
+  await check(`the owner may ${what}, and so may support`, async () => {
+    for (const [who, uid] of Object.entries(by)) {
+      const at = await atTheBooks(uid);
+      try { await assertSucceeds(step(at,uid)); } catch (e) { throw new Error(`${who}: ${e.message}`); }
+    }
+  });
+}
+// Changes to what is there, and `gone` when it is deleted.
+const gone = 'gone';
+const STAYS = {
+  'a bill that was made': ['invoices/made',{grandTotal:1},{items:[]},{totalTax:0},{invoiceNumber:'INV-0001'},{invoiceNumber:deleteField()},{customerName:'Gupta'},{customerId:'gupta'},
+    {invoiceDate:new Date()},{createdBy:'ownerA'},{invoiceType:'proforma'},{status:'draft'},{status:'cancelled',grandTotal:0},gone],
+  'the money on a slip': ['receipts/slip',{amount:1},{letGo:5},{kept:5},{ways:[]},{partyId:'gupta'},{sentBy:'ownerA'},{state:'takenBack',stateBy:'staffA'},{state:'takenBack',amount:0},gone],
+  'what moved': ['transactions/move',{quantity:1},{productId:'p2'},{type:'stock_in'},{userId:'ownerA'},{date:new Date()},{unitCostAtSale:1},{location:'Back',quantity:1},gone],
+  'the row of bill numbers': ['billingSequences/default',{nextInvoiceNumber:6},{nextInvoiceNumber:1},{nextPurchaseNumber:deleteField()},{nextInvoiceNumber:'8'},{nextInvoiceNumber:8.5},{note:'x'},gone],
+  'a sum in a khata, as a number from nought up': ['khata/sharma',{kept:-1},{oldLeft:'5'},{oldLeft:Infinity},gone],
+  'a line in the log of the shop': ['auditLogs/line',{action:'x'},{userId:'ownerA'},{userName:'x'},gone],
+  'a line in the history of prices': ['priceHistory/line',{field:'costPrice'},{changedBy:'ownerA'},gone],
+  'what somebody wrote to the platform': ['feedback/f1',{message:'All is well'},{userId:'ownerA'},{createdAt:new Date()},gone],
+  'what a list did': ['imports/list/parts/0',{was:'{"x":1}'},{made:9},{by:'ownerA'},{lines:'[1]'}],
+  'whose list it is': ['imports/list',{by:'ownerA'},{title:'Other'}],
+  'a parcel, made of lists': ['transferOrders/parcel',{lines:'x'},{openings:5}],
+  'a role that every shop has': ['roles/staff',gone],
+};
+for (const [what, [path, ...changes]] of Object.entries(STAYS)) {
+  await check(`for the owner and for support ${what} stays`, async () => {
+    for (const [who, uid] of Object.entries(by)) {
+      const at = await atTheBooks(uid);
+      for (const change of changes) {
+        try { await assertFails(change === gone ? deleteDoc(at(path)) : updateDoc(at(path),change)); }
+        catch (e) { throw new Error(`${who}, ${JSON.stringify(change)}: ${e.message}`); }
+      }
+    }
+  });
+}
+await check('what is new in the books is right from the beginning, whoever writes it', async () => {
+  for (const [who, uid] of Object.entries(by)) {
+    const at = await atTheBooks(uid);
+    const slip = (more) => ({partyId:'sharma',side:'customer',kind:'taken',amount:50,ways:inCash(50),letGo:0,kept:0,state:'ok',sentBy:uid,date:new Date(),...more});
+    const kept = {invoiceType:'sales',status:'paid',invoiceNumber:'INV-0007',customerId:'sharma',grandTotal:100,amountPaid:100,createdBy:uid};
+    for (const [path, data] of [
+      ['receipts/new',slip({amount:-5,ways:[]})],['receipts/new',slip({ways:[]})],['receipts/new',slip({sentBy:'staffA'})],['receipts/new',slip({state:'takenBack'})],['receipts/new',slip({kind:'givenBack'})],
+      // Kept money leaves the khata in the same step, and a note is signed.
+      ['invoices/new',{...kept,payments:[{id:'p1',amount:100,method:'advance'}]}],
+      ['invoices/new',{...kept,invoiceType:'debitNote',createdBy:'staffA',payments:[{id:'p1',amount:100,method:'cash'}]}],
+      ['khata/gupta',{partyId:'gupta',side:'supplier',kept:-5}],['billingSequences/second',{nextInvoiceNumber:0}],['billingSequences/second',{nextInvoiceNumber:1,note:'x'}],
+      ['auditLogs/new',{action:'x',userId:'staffA'}],['auditLogs/new',{action:'x'}],['priceHistory/new',{productId:'p1',changedBy:'staffA'}],
+      ['imports/new',{by:'staffA',done:0,back:0}],['imports/new',{by:uid,done:3,back:0}],['imports/list/parts/1',{by:uid,lines:'[]',done:new Date()}],
+      ['transferOrders/new',{status:'draft',lines:5}],['keys/meena',{number:'KX7M2QPB',digits:'12'}],[`keys/${uid}`,{number:'KX7M2QPB',digits:'208331'}],
+      ['removedMembers/staffA',{uid:'staffA',removedAt:new Date(0)}],['removedMembers/staffA',{uid:'viewerA',removedAt:serverTimestamp()}],['removedMembers/ownerA',{uid:'ownerA',removedAt:serverTimestamp()}],
+      [`removedMembers/${uid}`,{uid,removedAt:serverTimestamp()}],
+      ['feedback/new',wrote('staffA')],['feedback/new',wrote(uid,{reply:'Yes'})],
+    ]) {
+      try { await assertFails(setDoc(at(path),data)); } catch (e) { throw new Error(`${who}, ${path} ${JSON.stringify(data)}: ${e.message}`); }
+    }
+  }
+});
+await check('a row of bill numbers goes on with all of its numbers', async () => {
+  for (const [uid, next] of [['ownerA',8],['root',8],['billerA',6]]) {
+    const at = await atTheBooks(uid);
+    if (uid === 'billerA') await seedLedger();
+    const all = {nextInvoiceNumber:next,nextPurchaseNumber:3,nextCreditNoteNumber:1};
+    const {nextPurchaseNumber, ...less} = all;
+    await assertFails(setDoc(at('billingSequences/default'),less));
+    await assertSucceeds(setDoc(at('billingSequences/default'),all));
+  }
+});
+await check('a letter to the platform stays as it was sent, also ones own', async () => {
+  for (const uid of ['ownerA','root']) {
+    const letter = (await atTheBooks(uid))('feedback/own');
+    await assertSucceeds(setDoc(letter,wrote(uid)));
+    await assertFails(updateDoc(letter,{message:'Forget it'}));
+    await assertFails(deleteDoc(letter));
+  }
+});
+await check('a list that was brought is not deleted through a door', async () => {
+  const at = await atTheBooks('root');
+  await assertFails(deleteDoc(at('imports/list/parts/0')));
+  return assertFails(deleteDoc(at('imports/list')));
+});
+await check('through a door goes everything the app does at the counter and in the store', async () => {
+  const inside = () => assertSucceeds(openDoor('root','companyA'));
+  await seedCounter(3);
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(),inA('/invoices/begun')),{invoiceType:'sales',invoiceNumber:'',status:'draft',grandTotal:100,createdBy:'ownerA',createdAt:new Date(1)}));
+  await inside();
+  await assertSucceeds(finishDraft('root','begun',{lines:3}));
+  await seedDelivery(3);
+  await inside();
+  await assertSucceeds(delivery('root','goods_1',{lines:3,order:true,bill:true}));
+  await assertSucceeds(takeGoodsBack('root','goods_1',{lines:3}));
+  await seedParcel({canStockIn:true});
+  await inside();
+  await assertSucceeds(parcelStep('root','parcel','received'));
+  await assertSucceeds(parcelStep('root','new1','dispatched'));
+  await seedSlip();
+  await inside();
+  return assertSucceeds(slipBill({uid:'root'}));
+});
+await check('and with bills, notes and the khata', async () => {
+  const inside = () => assertSucceeds(openDoor('root','companyA'));
+  await seedKhata();
+  await inside();
+  await assertSucceeds(creditBill('root','cn1'));
+  await assertSucceeds(updateDoc(billOf('root','cn1'),{status:'cancelled',updatedAt:new Date()}));
+  await seedGoodsBack({letGo:20});
+  await inside();
+  await assertSucceeds(goodsBack('root','n1',{letGo:20,letGoBack:20,noteMoney:220,keep:220,broken:true,asked:true}));
+  await seedPile();
+  await inside();
+  await assertSucceeds(theyGave('root'));
+  // Money that was kept pays for a new bill, together with cash.
+  await seedKhata({khata:{side:'customer',old:0,oldLeft:0,kept:500}});
+  await inside();
+  const db = as('root'), step = writeBatch(db), at = new Date();
+  step.update(doc(db,inA('/khata/sharma')),{kept:100,lastBill:'new',updatedAt:at,updatedBy:'root'});
+  step.set(doc(db,inA('/invoices/new')),{invoiceType:'sales',status:'paid',invoiceNumber:'INV-0010',customerId:'sharma',grandTotal:500,amountPaid:500,createdBy:'root',
+    payments:[paidIn('pay-1',100),paidIn('new-kept',400,'advance')],updatedAt:at});
+  return assertSucceeds(step.commit());
 });
 
 await env.cleanup();

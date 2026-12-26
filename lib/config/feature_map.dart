@@ -1184,12 +1184,36 @@ class FeatureMap {
     ),
   ];
 
+  static const String billPhotos = 'billPhotos';
+
+  /// What costs the platform money each time it is used, so that a plan decides
+  /// about it and not the shop: there is no switch for it in the shop's own
+  /// settings, and it is no page.
+  static const List<FeatureEntry> paid = [
+    // On "Goods came in" and wherever products are added.
+    FeatureEntry(
+      id: billPhotos,
+      label: 'Bills from photos',
+      subtitle: 'A photo of a supplier\'s bill fills in the goods',
+      icon: Icons.document_scanner_rounded,
+      route: AppRoutes.goodsIn,
+      category: FeatureCategory.inventory,
+      placement: FeaturePlacement.homeSecondary,
+      permissionKey: AppPermissions.stockIn,
+      orPermissions: goodsInRights,
+    ),
+  ];
+
+  /// Everything a plan can lock, and the platform can open or lock for one
+  /// company.
+  static List<FeatureEntry> get lockable => [...all, ...parts, ...paid];
+
   static FeatureEntry? getById(String id) {
     final now = nowCalled(id);
     for (final entry in all) {
       if (entry.id == now) return entry;
     }
-    return parts.where((e) => e.id == now).firstOrNull;
+    return [...parts, ...paid].where((e) => e.id == now).firstOrNull;
   }
 
   /// Features that became a part of another one, by the id they had. Blocks on

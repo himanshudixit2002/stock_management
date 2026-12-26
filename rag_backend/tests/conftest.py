@@ -23,11 +23,13 @@ import itertools
 import json
 import re
 import socket
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import pytest
 
+import accounts
 import auth
 import db
 import facts as fact_layer
@@ -44,7 +46,7 @@ import spending
 import testkit
 import voice_cloud
 import workspace_setup
-from cloud import Cloud
+from cloud import Accounts, Cloud
 from evals import exam, kirana
 from evals import medical as medical_shop
 from facts import fact_store
@@ -75,7 +77,7 @@ def clean_slate(monkeypatch):
     local_shop._shops.clear()
     for kept in (fact_store._cache, fact_store._versions, fact_store._gates, fact_store._began, fact_store._past,
                  pending_actions._store, pending_actions._done, auth._hits, auth._member_cache, auth._permission_cache,
-                 auth._company_status_cache, voice_cloud._takes, voice_cloud._used, voice_cloud._people, model._async_clients):
+                 auth._company_status_cache, auth._blocked_cache, auth._door_cache, voice_cloud._takes, voice_cloud._used, voice_cloud._people, model._async_clients):
         kept.clear()
     memory.forget()
     phrases.forget()
@@ -277,7 +279,7 @@ class Api:
 
         import main
 
-        self.cloud, self.app = cloud, main.app
+        self.cloud, self.app, self.accounts = cloud, main.app, Accounts()
         self.client = TestClient(main.app, raise_server_exceptions=False)
 
     def headers(self, who: str, shop: str, device: str = "") -> Dict[str, str]:
@@ -301,11 +303,16 @@ class Api:
 def api(cloud, monkeypatch) -> Api:
     monkeypatch.setattr(auth, "_OFFLINE", False)
 
-    def verify(token: str) -> str:
+    def claims(token: str) -> Dict[str, Any]:
+        """A pass says who it is, and "ravi@60" that it was given out, for a password, 60 seconds ago."""
         if token.startswith("forged"):
             raise auth.HTTPException(status_code=401, detail={"error": "invalid_token"})
-        return token
+        uid, _, seconds = token.partition("@")
+        since = int(time.time()) + 1 - int(seconds or 0)
+        return {"uid": uid, "iat": since, "auth_time": since}
 
-    monkeypatch.setattr(auth, "_verify", verify)
-    return Api(cloud)
+    monkeypatch.setattr(auth, "_claims", claims)
+    made = Api(cloud)
+    monkeypatch.setattr(accounts, "_auth", lambda: made.accounts)
+    return made
 

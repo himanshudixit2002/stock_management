@@ -87,7 +87,7 @@ class NovaSettings {
       return null;
     }
     if (!shop.settings.isInitialized ||
-        shop.auth.isInspecting ||
+        shop.auth.isOnlyLooking ||
         !shop.visibility.has(AppPermissions.manageCompanySettings)) {
       return null;
     }

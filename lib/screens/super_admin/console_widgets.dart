@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,17 +9,17 @@ import '../../config/plan_limits.dart';
 import '../../config/theme.dart';
 import '../../models/company_model.dart';
 import '../../models/company_plan_model.dart';
-import '../../providers/super_admin_provider.dart';
 import '../../utils/currency.dart';
+import '../../utils/date_formats.dart';
+import '../../utils/desk.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
-import '../../widgets/admin_search_bar.dart';
-import '../../widgets/document_sheet.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/glass_panel.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/record_card.dart';
-import '../../widgets/record_list.dart';
 import '../../widgets/shimmer_loading.dart';
+import 'console_data.dart';
 
 // What the pages of the platform console are put together from.
 
@@ -71,6 +72,10 @@ String plainWords(String stored) {
 String statusNameOf(CompanyStatus status) =>
     CompanyModel(id: '', status: status).statusLabel;
 
+/// The same for one company, which can also be half gone.
+String stateNameOf(CompanyModel company) =>
+    company.erasing ? 'Half deleted' : company.statusLabel;
+
 Color statusColorOf(CompanyStatus status) => switch (status) {
   CompanyStatus.active => AppTheme.successColor,
   CompanyStatus.suspended => AppTheme.warningColor,
@@ -90,6 +95,16 @@ String? priceInWords(PlanDefinition plan) {
   };
 }
 
+/// `₹999 a month, free now`, what it is, and its limits. A line each.
+String planInWords(PlanDefinition plan) => [
+  ?priceInWords(plan),
+  if (plan.description.isNotEmpty) plan.description,
+  if (plan.limits.isEmpty)
+    'No limits'
+  else
+    'Limits: ${[for (final MapEntry(:key, :value) in plan.limits.entries) '${PlanLimitKeys.labelOf(key)} ${consoleNumber(value)}'].join(', ')}',
+].join('\n');
+
 /// Per-company counts, keyed the way [PlanLimitKeys] expects, so plan caps can
 /// be measured against the same numbers the console already displays.
 Map<String, int> planUsageOf(CompanyStats stats) => {
@@ -100,55 +115,80 @@ Map<String, int> planUsageOf(CompanyStats stats) => {
   PlanLimitKeys.purchaseOrders: stats.purchaseOrders,
 };
 
-/// The name of a user, or the mail when nobody typed a name.
-String? personNameOf(Map<String, dynamic>? user) {
-  for (final key in const ['name', 'email']) {
-    final said = (user?[key]?.toString() ?? '').trim();
-    if (said.isNotEmpty) return said;
-  }
-  return null;
-}
-
 /// The plan of a company, and before it whatever is not as it should be.
 List<Widget> companyBadges(CompanyModel company) => [
   if (!company.isActive)
-    StatusBadge(company.statusLabel, color: statusColorOf(company.status)),
+    StatusBadge(stateNameOf(company), color: statusColorOf(company.status)),
   ...planBadges(company.plan),
 ];
 
-/// Which plan it is, and whether it is paid and on trial.
+/// "Plan cancelled". The word alone reads as if the company was.
+String planStateOf(CompanyPlan plan) =>
+    'Plan ${CompanyPlan.statusLabel(plan.status).toLowerCase()}';
+
+/// Which plan counts, and whether it is paid and on trial.
 List<Widget> planBadges(CompanyPlan plan) => [
   StatusBadge(plan.label, color: AppTheme.primaryColor),
-  // "Cancelled" alone reads as if the company was.
   if (plan.status != PlanStatus.active)
-    StatusBadge(
-      'Plan ${CompanyPlan.statusLabel(plan.status).toLowerCase()}',
-      color: AppTheme.dangerColor,
-    ),
+    StatusBadge(planStateOf(plan), color: AppTheme.dangerColor),
   if (plan.isOnTrial)
     const StatusBadge('On trial', color: AppTheme.violetColor),
-  if (plan.trialExpired)
+  if (plan.isUndecided)
     const StatusBadge('Trial is over', color: AppTheme.warningColor),
 ];
 
-/// Why finding nothing wrong does not mean that all is well: a count that is
-/// missing can hide a full plan. Null when every company was counted.
-String? whyUnsure(SuperAdminProvider provider) {
-  final companies = provider.companies;
-  if (provider.statsLoadedCount < companies.length) {
-    return 'Nothing found so far. Some companies are still being counted.';
-  }
-  if (companies.any((c) => provider.statsFailedFor(c.id))) {
-    return 'Nothing found, but some companies could not be counted.';
-  }
-  return null;
+/// Why it is not known that nothing is wrong: what is missing can hide a full
+/// plan, or somebody who waits. Null when everything is there. What [failed] does
+/// not come by itself.
+({String words, bool failed})? whyUnsure(ConsoleData data) {
+  final admin = data.admin;
+  final failed = admin.companies.any((c) => admin.statsFailedFor(c.id))
+      ? 'Some companies could not be counted.'
+      : data.feedback.error != null
+      ? 'The messages of the shops did not load.'
+      : data.records.error != null || data.accounts.error != null
+      ? 'It is not known who used the app.'
+      : null;
+  if (failed != null) return (words: failed, failed: true);
+  return admin.companies.every((c) => admin.statsFor(c.id) != null) &&
+          data.waiting != null &&
+          data.people.isKnown
+      ? null
+      : (words: 'Some of it is still on its way.', failed: false);
 }
 
-/// Asks for the list of companies once more, after it did not load.
-void loadCompaniesAgain(SuperAdminProvider provider) {
-  provider.clearError();
-  provider.startWatching();
+/// `₹1,234.50`, for what the AI cost.
+String rupees(num value) => Money.withSymbol(
+  AppTheme.currencySymbol,
+  value,
+  // Paise matter while it is a handful of rupees.
+  decimals: value != 0 && value.abs() < 100 ? 2 : 0,
+);
+
+/// `Today`, `Yesterday`, `5 days ago`, `12 Mar 2026`. The sign-in service knows
+/// it to within an hour.
+String agoInWords(DateTime? at) {
+  if (at == null) return 'Never';
+  final past = DateTime.now().difference(at);
+  if (past.inMinutes < 70) return 'Within the hour';
+  final days = -AppDates.daysUntil(at, now: DateTime.now());
+  return switch (days) {
+    <= 0 => 'Today',
+    1 => 'Yesterday',
+    < 30 => '$days days ago',
+    _ => AppDates.day.format(at),
+  };
 }
+
+/// When somebody of a company last had the app open, or that it is not known.
+String lastUsedInWords(ConsoleData data, CompanyModel company) =>
+    switch (data.people.lastUsed(company)) {
+      (isKnown: false, at: null) => notKnown,
+      (isKnown: _, :final at) => agoInWords(at),
+    };
+
+/// For what did not load, or not yet. It is no zero, no "never" and no "nobody".
+const String notKnown = 'Not known yet';
 
 /// Reading text beside the main words.
 TextStyle consoleQuiet(BuildContext context) =>
@@ -173,13 +213,151 @@ Color planBlockPaint(int index) =>
 // Pages and their parts
 // -----------------------------------------------------------------------------
 
+/// How wide a page of the console is at most, with the room at its sides.
+const double consoleWidth = 1400;
+
+/// A page of the console: its name, its buttons, and what is on it.
+class ConsoleFrame extends StatelessWidget {
+  const ConsoleFrame({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions = const [],
+    this.button,
+    this.bottom,
+    required this.body,
+  });
+
+  final String title;
+
+  /// A line under the title: words, or a widget for one that changes.
+  final Object? subtitle;
+  final List<Widget> actions;
+
+  /// The one next thing to do: round on a phone, in the head on a computer.
+  final FloatingActionButton? button;
+
+  /// Tabs.
+  final PreferredSizeWidget? bottom;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    maxWidth: consoleWidth,
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      title: _FrameTitle(title, subtitle),
+      actions: actions,
+      bottom: bottom,
+    ),
+    floatingActionButton: button,
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: consoleWidth),
+        child: body,
+      ),
+    ),
+  );
+}
+
+/// The name of a page, and close under it what it is about.
+class _FrameTitle extends StatelessWidget {
+  const _FrameTitle(this.title, this.line);
+
+  final String title;
+  final Object? line;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = Semantics(
+      header: true,
+      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    final line = switch (this.line) {
+      final Widget one => one,
+      final String words when words.isNotEmpty => Text(words),
+      _ => null,
+    };
+    if (line == null) return name;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 3,
+      children: [
+        name,
+        DefaultTextStyle(
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            fontSize: 12.5,
+            height: 1.25,
+            letterSpacing: 0,
+            fontWeight: FontWeight.w400,
+            color: AppTheme.textSec(context),
+          ),
+          child: line,
+        ),
+      ],
+    );
+  }
+}
+
+/// A button in the head of a page: with its words on a computer, and only its
+/// picture where there is less room.
+class ConsoleHeadButton extends StatelessWidget {
+  const ConsoleHeadButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = busy
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(icon, size: 20);
+    final width = MediaQuery.sizeOf(context).width;
+    // Big letters need more of it, and a page has only so much.
+    final hasRoom =
+        width >= Desk.menuFrom &&
+        math.min(width, consoleWidth) >=
+            MediaQuery.textScalerOf(context).scale(800);
+    return hasRoom
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : onPressed,
+              icon: picture,
+              label: Text(label),
+            ),
+          )
+        : IconButton(
+            tooltip: label,
+            onPressed: busy ? null : onPressed,
+            icon: picture,
+          );
+  }
+}
+
 /// A page of the console that scrolls. On a wide screen what is on it keeps to
 /// the middle, while the wheel still works at the edges.
 class ConsolePageList extends StatelessWidget {
   const ConsolePageList({
     super.key,
     required this.children,
-    this.maxWidth = 1100,
+    this.maxWidth = consoleWidth,
   });
 
   final List<Widget> children;
@@ -194,7 +372,13 @@ class ConsolePageList extends StatelessWidget {
     builder: (context, box) {
       final side = sideOf(context, box.maxWidth, maxWidth);
       return ListView(
-        padding: EdgeInsets.fromLTRB(side, 12, side, 32),
+        // Room for the round button of a phone.
+        padding: EdgeInsets.fromLTRB(
+          side,
+          12,
+          side,
+          Desk.of(context) ? 32 : 96,
+        ),
         children: children,
       );
     },
@@ -209,10 +393,13 @@ class ConsolePair extends StatelessWidget {
   final Widget first;
   final Widget second;
 
+  /// Whether [width] is enough for two.
+  static bool fits(BuildContext context, double width) =>
+      width >= MediaQuery.textScalerOf(context).scale(720);
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        box.maxWidth < MediaQuery.textScalerOf(context).scale(720)
+    builder: (context, box) => !fits(context, box.maxWidth)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
@@ -252,25 +439,11 @@ class ConsoleSectionTitle extends StatelessWidget {
     // headings side by side still stand on one line.
     padding: trailing == null
         ? const EdgeInsets.only(top: 24, bottom: 10)
-        : const EdgeInsets.only(top: 9),
+        : EdgeInsets.only(top: 9, bottom: hint == null ? 0 : 10),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                container: true,
-                header: true,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            ?trailing,
-          ],
-        ),
+        _TitleLine(title, trailing),
         if (hint case final hint?)
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -279,6 +452,42 @@ class ConsoleSectionTitle extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A heading with a button at its end, or under it where the two do not fit.
+class _TitleLine extends StatelessWidget {
+  const _TitleLine(this.title, this.button);
+
+  final String title;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Semantics(
+      container: true,
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    );
+    final button = this.button;
+    if (button == null) return words;
+    return LayoutBuilder(
+      builder: (context, box) =>
+          box.maxWidth < MediaQuery.textScalerOf(context).scale(290)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 10), child: words),
+                button,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: words),
+                button,
+              ],
+            ),
+    );
+  }
 }
 
 /// A white card: a heading, and close under it what belongs to it.
@@ -307,21 +516,7 @@ class ConsoleCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title case final title?) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    container: true,
-                    header: true,
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-                ?trailing,
-              ],
-            ),
+            _TitleLine(title, trailing),
             SizedBox(height: trailing == null ? 12 : 2),
           ],
           Padding(
@@ -343,6 +538,7 @@ class ConsoleNote extends StatelessWidget {
     required this.icon,
     required this.color,
     this.action,
+    this.besideFrom = 300,
   });
 
   final String words;
@@ -351,6 +547,9 @@ class ConsoleNote extends StatelessWidget {
   /// May be a fixed one: at night it is lifted.
   final Color color;
   final Widget? action;
+
+  /// From this width the button stands beside the words, and else under them.
+  final double besideFrom;
 
   @override
   Widget build(BuildContext context) {
@@ -375,7 +574,7 @@ class ConsoleNote extends StatelessWidget {
       child: LayoutBuilder(
         // Beside a button there would be two words to a line.
         builder: (context, box) =>
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(300)
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(besideFrom)
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -468,7 +667,8 @@ class _ConsoleRowState extends State<ConsoleRow> {
                             widget.title,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          if (widget.detail case final detail?)
+                          if (widget.detail case final detail?
+                              when detail.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(detail, style: consoleQuiet(context)),
@@ -690,8 +890,9 @@ class _Figure extends StatelessWidget {
 
   final String name;
 
-  /// Null could not be read. That is not a zero.
-  final int? count;
+  /// A count, or an amount already written out. Null could not be read. That is
+  /// not a zero.
+  final Object? count;
   final double size;
   final Color? ink;
   final Color? nameInk;
@@ -709,7 +910,7 @@ class _Figure extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            count == null ? '?' : consoleNumber(count!),
+            _written(count),
             semanticsLabel: count == null ? 'not known' : null,
             style: AppTheme.display(
               size,
@@ -754,6 +955,12 @@ class _Figure extends StatelessWidget {
   );
 }
 
+String _written(Object? count) => switch (count) {
+  null => '?',
+  final int n => consoleNumber(n),
+  _ => '$count',
+};
+
 /// Numbers with their names below them, the ones of each column under each
 /// other.
 class ConsoleFigures extends StatelessWidget {
@@ -765,8 +972,9 @@ class ConsoleFigures extends StatelessWidget {
     this.onScene = false,
   });
 
-  /// A count of null could not be read, and says so.
-  final List<(String name, int? count)> figures;
+  /// A count, or an amount already written out. Null could not be read, and says
+  /// so.
+  final List<(String name, Object? count)> figures;
   final double size;
   final double least;
 
@@ -779,8 +987,7 @@ class ConsoleFigures extends StatelessWidget {
     // be drawn smaller than the ones beside it.
     least: [
       least,
-      for (final (_, count) in figures)
-        consoleNumber(count ?? 0).length * size * .6,
+      for (final (_, count) in figures) _written(count).length * size * .6,
     ].reduce(math.max),
     children: [
       for (final (name, count) in figures)
@@ -1017,91 +1224,6 @@ class ConsoleLimits extends StatelessWidget {
 // Lists
 // -----------------------------------------------------------------------------
 
-/// The top of a list: the search field, and under it the chips. They can be
-/// pushed sideways as far as the edge of the screen.
-class ConsoleSearch<S> extends StatelessWidget {
-  const ConsoleSearch({
-    super.key,
-    required this.hint,
-    required this.onChanged,
-    this.wideHint,
-    this.sorts = const [],
-    this.sort,
-    this.onSort,
-    this.trailing,
-    this.chips = const [],
-    this.maxWidth = double.infinity,
-  });
-
-  /// `Search companies`.
-  final String hint;
-
-  /// What can be searched, for a field that has room to say so.
-  final String? wideHint;
-  final ValueChanged<String> onChanged;
-  final List<AdminFilter<S>> sorts;
-  final S? sort;
-  final ValueChanged<S>? onSort;
-  final List<Widget>? trailing;
-
-  /// Every list in it is a question of its own: which state, which plan.
-  final List<List<Widget>> chips;
-
-  /// As wide as the list under it.
-  final double maxWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = chips.where((row) => row.isNotEmpty).toList();
-    return LayoutBuilder(
-      builder: (context, box) {
-        final side = ConsolePageList.sideOf(context, box.maxWidth, maxWidth);
-
-        Widget line(List<Widget> chips) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: side),
-          child: Row(spacing: 8, children: chips),
-        );
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(side, 8, side, 6),
-              child: AdminSearchBar<void, S>(
-                hintText: box.maxWidth >= 700
-                    ? wideHint ?? hint
-                    // Half a hint is worse than a short one.
-                    : box.maxWidth < MediaQuery.textScalerOf(context).scale(370)
-                    ? 'Search'
-                    : hint,
-                onChanged: onChanged,
-                sorts: sorts,
-                selectedSort: sort,
-                onSortChanged: onSort,
-                trailing: trailing,
-              ),
-            ),
-            if (box.maxWidth < 900)
-              for (final row in rows) line(row)
-            else if (rows.isNotEmpty)
-              line([
-                for (final (i, row) in rows.indexed) ...[
-                  if (i > 0)
-                    const SizedBox(
-                      height: 24,
-                      child: VerticalDivider(width: 9),
-                    ),
-                  ...row,
-                ],
-              ]),
-          ],
-        );
-      },
-    );
-  }
-}
-
 /// Renders the loading / error / empty / content states of a console list.
 ///
 /// Every list in the console needs all four, and the one that skipped them —
@@ -1117,6 +1239,7 @@ class ConsoleListState extends StatelessWidget {
     required this.emptyIcon,
     required this.emptyTitle,
     this.emptySubtitle,
+    this.emptyButton,
     required this.child,
     this.onRetry,
   });
@@ -1127,6 +1250,9 @@ class ConsoleListState extends StatelessWidget {
   final IconData emptyIcon;
   final String emptyTitle;
   final String? emptySubtitle;
+
+  /// Somewhere else to look.
+  final (String label, VoidCallback onPressed)? emptyButton;
   final Widget child;
   final VoidCallback? onRetry;
 
@@ -1147,80 +1273,12 @@ class ConsoleListState extends StatelessWidget {
         icon: emptyIcon,
         title: emptyTitle,
         subtitle: emptySubtitle,
+        buttonText: emptyButton?.$1,
+        onButtonPressed: emptyButton?.$2,
       );
     }
     return child;
   }
-}
-
-/// The records of a console list, and over them how many there are.
-class ConsoleRecords extends StatelessWidget {
-  const ConsoleRecords({
-    super.key,
-    required this.said,
-    required this.count,
-    required this.card,
-  });
-
-  /// `8 companies, newest first`.
-  final String said;
-  final int count;
-  final Widget Function(BuildContext context, int index) card;
-
-  @override
-  Widget build(BuildContext context) => RecordList(
-    head: Text(said, style: consoleQuiet(context)),
-    count: count,
-    card: card,
-    top: 10,
-    // No round button to make room for.
-    bottom: 32,
-  );
-}
-
-/// A record that opens the document behind it.
-class ConsoleDocTile extends StatelessWidget {
-  const ConsoleDocTile({
-    super.key,
-    required this.data,
-    required this.leading,
-    required this.title,
-    this.subtitle,
-    this.badges = const [],
-    this.amount,
-    this.note,
-    this.below = '',
-    this.sheetTitle,
-  });
-
-  final Map<String, dynamic> data;
-  final Widget leading;
-  final String title;
-  final String? subtitle;
-  final List<Widget> badges;
-  final String? amount;
-  final String? note;
-
-  /// As wide as the card, and never cut: what a long [subtitle] would push out.
-  final String below;
-  final String? sheetTitle;
-
-  @override
-  Widget build(BuildContext context) => RecordCard(
-    leading: leading,
-    title: title,
-    subtitle: subtitle,
-    badges: badges,
-    amount: amount,
-    note: note,
-    footer: below.isEmpty ? null : Text(below, style: consoleQuiet(context)),
-    onTap: () => showDocumentSheet(
-      context,
-      title: sheetTitle ?? title,
-      subtitle: data['id']?.toString(),
-      data: data,
-    ),
-  );
 }
 
 /// Copies [rows] to the clipboard as tab-separated values.
@@ -1247,153 +1305,325 @@ Future<void> copyRowsAsTsv(
   }
 }
 
-/// The button that copies what a list shows.
-class ConsoleCopyButton extends StatelessWidget {
-  const ConsoleCopyButton({super.key, required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  static const _words = 'Copy this list';
-
-  @override
-  Widget build(BuildContext context) => Responsive.isDesktop(context)
-      ? TextButton.icon(
-          onPressed: onPressed,
-          icon: const Icon(Icons.copy_all_rounded, size: 20),
-          label: const Text(_words),
-        )
-      : IconButton(
-          tooltip: _words,
-          icon: const Icon(Icons.copy_all_rounded),
-          onPressed: onPressed,
-        );
-}
-
 // -----------------------------------------------------------------------------
 // Editors
 // -----------------------------------------------------------------------------
 
-/// The frame of the three editors: what is being changed, its short parts, and
-/// under them, always in sight, what went wrong and the two buttons.
-class ConsoleEditor extends StatelessWidget {
+/// The frame of a form: what is being changed, its short parts, and under them,
+/// always in sight, what went wrong and the two buttons.
+///
+/// Going back never throws away what somebody wrote without a question, and
+/// while it is being saved it waits: the work would go on, and nobody would hear
+/// how it went.
+class ConsoleEditor extends StatefulWidget {
   const ConsoleEditor({
     super.key,
     required this.title,
     required this.children,
     required this.saveLabel,
     required this.onSave,
-    required this.saving,
-    required this.error,
+    this.saving = false,
+    this.error,
+    this.takesAway = false,
+    this.changed = false,
   });
 
   final String title;
   final List<Widget> children;
-  final String saveLabel;
-  final VoidCallback onSave;
+
+  /// Null for somebody who may only look: then there is only a way out.
+  final String? saveLabel;
+
+  /// Null while something is missing that has to be there.
+  final VoidCallback? onSave;
+
+  /// What it does cannot be undone, or somebody loses something: the button is
+  /// red.
+  final bool takesAway;
   final bool saving;
 
   /// Said inside the dialog. A message at the bottom of the page would be
   /// behind it, so the one that is needed is the one nobody can read.
   final String? error;
 
+  /// Something was chosen here that is not saved yet. What is typed it sees by
+  /// itself.
+  final bool changed;
+
+  @override
+  State<ConsoleEditor> createState() => _ConsoleEditorState();
+}
+
+/// Somebody typed in a [ConsoleField].
+class _Typed extends Notification {
+  const _Typed();
+}
+
+class _ConsoleEditorState extends State<ConsoleEditor> {
+  bool _typed = false;
+
+  bool get _hasWork => _typed || widget.changed;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  /// Escape goes back, wherever in the form somebody is. Not under a list or a
+  /// question that is open over it: there it closes that.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    unawaited(Navigator.maybePop(context));
+    return true;
+  }
+
+  bool _onTyped(_Typed _) {
+    if (!_typed) setState(() => _typed = true);
+    return true;
+  }
+
+  Future<void> _back() async {
+    if (widget.saving) return;
+    final leave = await confirmDiscardChanges(context, hasChanges: true);
+    if (leave && mounted && !widget.saving) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final narrow = Responsive.isMobile(context);
     final side = narrow ? 18.0 : 24.0;
-    return Dialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: narrow ? 12 : 40,
-        vertical: 24,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: title,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: Responsive.dialogMaxWidth(context),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(side, 22, side, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+    final saving = widget.saving;
+    return PopScope(
+      canPop: !saving && !_hasWork,
+      onPopInvokedWithResult: (gone, _) {
+        if (!gone) unawaited(_back());
+      },
+      child: Dialog(
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: narrow ? 12 : 40,
+          vertical: 24,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: widget.title,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.dialogMaxWidth(context),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(side, 22, side, 12),
+                    child: NotificationListener<_Typed>(
+                      onNotification: _onTyped,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            widget.title,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 14),
+                          ...widget.children,
+                        ],
                       ),
-                      const SizedBox(height: 14),
-                      ...children,
+                    ),
+                  ),
+                ),
+                const Divider(),
+                if (widget.error case final error?)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(side, 12, side, 0),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 20,
+                            color: AppTheme.danger(context),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              error,
+                              style: consoleQuiet(context).copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.danger(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(side, 12, side, 14),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    overflowSpacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: saving ? null : () => Navigator.pop(context),
+                        child: Text(
+                          widget.saveLabel == null ? 'Close' : 'Cancel',
+                        ),
+                      ),
+                      if (widget.saveLabel case final label?)
+                        FilledButton(
+                          style: widget.takesAway
+                              ? FilledButton.styleFrom(
+                                  backgroundColor: AppTheme.dangerColor,
+                                  foregroundColor: Colors.white,
+                                )
+                              : null,
+                          onPressed: saving ? null : widget.onSave,
+                          child: saving
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(label),
+                        ),
                     ],
                   ),
                 ),
-              ),
-              const Divider(),
-              if (error case final error?)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(side, 12, side, 0),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 20,
-                          color: AppTheme.danger(context),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            error,
-                            style: consoleQuiet(context).copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.danger(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, 12, side, 14),
-                child: OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  overflowAlignment: OverflowBarAlignment.end,
-                  spacing: 8,
-                  overflowSpacing: 4,
-                  children: [
-                    TextButton(
-                      onPressed: saving
-                          ? null
-                          : () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: saving ? null : onSave,
-                      child: saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(saveLabel),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// One thing to type in a [ConsoleEditor].
+class ConsoleField extends StatelessWidget {
+  const ConsoleField(
+    this.controller, {
+    super.key,
+    required this.label,
+    this.hint,
+    this.helper,
+    this.enabled = true,
+    this.lines = 1,
+    this.keyboard,
+    this.only,
+    this.most,
+    this.upTo,
+    this.autofocus = false,
+    this.onChanged,
+    this.onDone,
+  });
+
+  final TextEditingController controller;
+  final String label;
+
+  /// An example, or what holds while it is empty.
+  final String? hint;
+  final String? helper;
+  final bool enabled;
+  final int lines;
+  final TextInputType? keyboard;
+
+  /// The only signs that can be typed.
+  final RegExp? only;
+
+  /// How many signs are taken. See `PlatformLengths`.
+  final int? most;
+
+  /// The highest number that is taken.
+  final int? upTo;
+  final bool autofocus;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onDone;
+
+  static final digits = RegExp(r'\d');
+
+  /// A whole number, with a minus for "no limit".
+  static final wholeNumber = RegExp(r'^-?\d*');
+
+  /// Counted as the server counts. Flutter takes a letter of Hindi and what
+  /// hangs on it for one sign, the server for two or three.
+  static TextInputFormatter _atMost(int most) =>
+      TextInputFormatter.withFunction((was, now) {
+        final signs = now.text.runes;
+        if (signs.length <= most) return now;
+        if (was.text.runes.length == most) return was;
+        final cut = String.fromCharCodes(signs.take(most));
+        return TextEditingValue(
+          text: cut,
+          selection: TextSelection.collapsed(offset: cut.length),
+        );
+      });
+
+  /// Said when there is not much room left.
+  String? get _room {
+    final most = this.most, used = controller.text.runes.length;
+    return most == null || used < most * .9 ? null : '$used of $most';
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => TextField(
+        controller: controller,
+        enabled: enabled,
+        autofocus: autofocus,
+        minLines: lines,
+        maxLines: lines == 1 ? 1 : lines + 4,
+        keyboardType: keyboard,
+        inputFormatters: [
+          if (only case final only?) FilteringTextInputFormatter.allow(only),
+          if (most case final most?) _atMost(most),
+          if (upTo case final upTo?)
+            TextInputFormatter.withFunction(
+              (was, now) => (int.tryParse(now.text) ?? 0) > upTo ? was : now,
+            ),
+        ],
+        onChanged: (words) {
+          const _Typed().dispatch(context);
+          onChanged?.call(words);
+        },
+        onSubmitted: onDone == null || lines > 1 ? null : (_) => onDone!(),
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          helperText: helper,
+          helperMaxLines: 4,
+          counterText: _room,
+          // What holds while it is empty is there to see without a tap.
+          floatingLabelBehavior: hint == null
+              ? null
+              : FloatingLabelBehavior.always,
+        ),
+      ),
+    ),
+  );
 }
 
 /// The heading over a part of a [ConsoleEditor].

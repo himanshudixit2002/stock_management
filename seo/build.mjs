@@ -41,9 +41,9 @@ if (catalog.source === 'firestore' || catalog.source === 'cache-offline') {
 } else if (catalog.source === 'cache') {
   uhoh(`plans: ${catalog.note}`);
 } else {
-  /* The compiled seeds are known to be an order of magnitude above what the
-     console actually charges. Publishing them would put wrong prices in front
-     of every visitor, which is worse than not publishing at all. */
+  /* The compiled seeds may be older than what the console charges now.
+     Publishing them would put wrong prices in front of every visitor, which is
+     worse than not publishing at all. */
   console.error(`\nplans: ${catalog.note}`);
   console.error('Refusing to build with the compiled seed prices.');
   console.error('Fix the network, or set ALLOW_SEED_PRICES=1 if you really mean it.\n');

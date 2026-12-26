@@ -53,6 +53,16 @@ class UserModel {
   /// single workspace. Mirrors overridesApplyTo in firestore.rules.
   final String permissionsCompanyId;
 
+  /// The platform keeps this person out. The database refuses them everything
+  /// from then on, so the app says so and signs out.
+  final bool blocked;
+
+  /// Why, in the words of whoever did it.
+  final String blockedNote;
+
+  /// When support signed them out everywhere. Null when it never did.
+  final DateTime? signedOutAt;
+
   /// Resolved permissions from the role + per-user overrides.
   /// Set externally by AuthProvider after loading the role.
   Map<String, bool>? _resolvedPermissions;
@@ -126,6 +136,9 @@ class UserModel {
     Map<String, bool>? permissions,
     List<CompanyMembership>? companyMemberships,
     this.permissionsCompanyId = '',
+    this.blocked = false,
+    this.blockedNote = '',
+    this.signedOutAt,
   }) : permissions = permissions ?? defaultPermissions,
        companyMemberships = companyMemberships ?? const [];
 
@@ -216,6 +229,11 @@ class UserModel {
       permissions: perms,
       companyMemberships: memberships,
       permissionsCompanyId: safeString(map['permissionsCompanyId']),
+      blocked: map['blocked'] == true,
+      blockedNote: safeString(map['blockedNote']),
+      signedOutAt: map['signedOutAt'] is Timestamp
+          ? (map['signedOutAt'] as Timestamp).toDate()
+          : null,
     );
   }
 
@@ -264,6 +282,9 @@ class UserModel {
       permissions: permissions ?? this.permissions,
       companyMemberships: companyMemberships ?? this.companyMemberships,
       permissionsCompanyId: permissionsCompanyId ?? this.permissionsCompanyId,
+      blocked: blocked,
+      blockedNote: blockedNote,
+      signedOutAt: signedOutAt,
     );
   }
 }

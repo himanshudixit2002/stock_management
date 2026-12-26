@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../config/routes.dart';
 import '../../guide/guide_book.dart';
+import '../../models/platform_config_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/platform_news_provider.dart';
 import '../../services/feedback_service.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/responsive.dart';
@@ -17,6 +19,7 @@ import '../../widgets/page_scaffold.dart';
 import '../../widgets/show_sheet.dart';
 import '../../config/app_navigation.dart';
 import '../settings/settings_page_shell.dart';
+import 'your_letters.dart';
 
 /// Chiku on top, who knows the app, and the people behind it below.
 ///
@@ -49,6 +52,7 @@ class HelpScreen extends StatelessWidget {
       const SectionHeader(title: 'Still stuck?'),
       const SizedBox(height: 4),
       _buildContactSection(context),
+      const YourLetters(),
     ];
 
     return PageScaffold(
@@ -212,18 +216,18 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
         userEmail: user?.email ?? '',
       );
       if (!mounted) return;
-      showSuccessSnackBar(context, 'Thanks! Your feedback was sent.');
+      showSuccessSnackBar(context, 'Thanks! The answer comes to this page.');
       Navigator.pop(context);
     } catch (_) {
       if (!mounted) return;
       // Firestore unavailable (e.g. offline / rules not deployed): fall back to
       // email so the feedback still reaches the team.
+      final to =
+          context.read<PlatformNewsProvider?>()?.config.supportEmail ??
+          PlatformConfig.usualEmail;
       final subject = Uri.encodeComponent('App feedback ($_category)');
       final body = Uri.encodeComponent(message);
-      await openUrl(
-        context,
-        'mailto:support@smartshelfkart.com?subject=$subject&body=$body',
-      );
+      await openUrl(context, 'mailto:$to?subject=$subject&body=$body');
       if (mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _submitting = false);

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/promo_config_model.dart';
+import 'platform_log.dart';
 
 /// Reads and writes `publicConfig/promo`.
 ///
@@ -20,28 +21,35 @@ class PromoService {
   DocumentReference<Map<String, dynamic>> get _doc =>
       _firestore.collection('publicConfig').doc(docId);
 
-  /// The current offer, or null if there is none configured or it cannot be
-  /// read.
-  ///
-  /// Never throws: a promotion is decoration, and a config problem must not
-  /// stop anyone signing up.
+  /// The current offer, or null if there is none configured. Throws when it cannot
+  /// be read: whoever asks decides whether that matters.
   Future<PromoConfig?> fetch() async {
-    try {
-      final snap = await _doc.get();
-      if (!snap.exists) return null;
-      return PromoConfig.fromMap(snap.data());
-    } catch (_) {
-      return null;
-    }
+    final snap = await _doc.get();
+    return snap.exists ? PromoConfig.fromMap(snap.data()) : null;
   }
 
-  Stream<PromoConfig?> watch() {
-    return _doc
-        .snapshots()
-        .map((snap) => snap.exists ? PromoConfig.fromMap(snap.data()) : null)
-        .handleError((_) {});
+  /// Platform admin only, per the security rules. Writes what is another than
+  /// [before], with its line in the platform's log.
+  Future<void> save(
+    PromoConfig config, {
+    required PromoConfig before,
+    required PlatformActor actor,
+  }) async {
+    final was = before.toMap()..remove('updatedAt');
+    final now = config.toMap()..remove('updatedAt');
+    final changed = changesBetween(was, now);
+    if (changed.isEmpty) return;
+    await PlatformLog(actor, firestore: _firestore).write(
+      (batch) => batch.set(_doc, {
+        ...changed,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+      action: 'offer.save',
+      targetType: 'platform',
+      targetId: docId,
+      targetName: config.headline,
+      before: changesBetween(now, was),
+      after: changed,
+    );
   }
-
-  /// Platform admin only, per the security rules.
-  Future<void> save(PromoConfig config) => _doc.set(config.toMap());
 }

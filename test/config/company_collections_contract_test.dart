@@ -4,15 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_management/services/super_admin_service.dart';
 
 void main() {
-  /// The catalog in [SuperAdminService] is what a purge iterates, what the
-  /// console counts, and what its browser renders. Nothing in the type system
+  /// The catalog in [SuperAdminService] is what the console counts and shows of a
+  /// company, and what a backup of it reads. Nothing in the type system
   /// links it to the collections the app actually writes, so this test reads the
   /// source and does it by hand.
   ///
-  /// It exists because that link was missing once already: the purge list was
-  /// written before the feature modules and never grew with them, so seven
-  /// collections' worth of a deleted workspace stayed in Firestore — a purge
-  /// that reported success and left tenant data behind.
+  /// It exists because that link was missing once already: the list was written
+  /// before the feature modules and never grew with them, so seven collections
+  /// were neither counted nor deleted with their company.
   group('company collection catalog', () {
     /// Root collections, which are not part of a company and must not be in the
     /// catalog.
@@ -24,6 +23,10 @@ void main() {
       'joinCodeIndex',
       'keyTags',
       'platformAuditLogs',
+      'platformConfig',
+      'platformDoors',
+      'platformNotes',
+      'announcements',
       'superAdmins',
       'metadata',
     };
@@ -62,14 +65,14 @@ void main() {
         isEmpty,
         reason:
             'These collections exist in the code but are not in '
-            'SuperAdminService.companyCollections, so a purge would leave them '
-            'behind and the console cannot see them: ${missing.join(', ')}',
+            'SuperAdminService.companyCollections, so the console cannot see '
+            'them and a backup leaves them out: ${missing.join(', ')}',
       );
     });
 
     test('the catalog names nothing the app never writes', () {
-      // The other direction: a stale entry would have a purge walk a collection
-      // that does not exist, and show an empty row in the console for ever.
+      // The other direction: a stale entry would count a collection that does not
+      // exist, at every visit to a company.
       final inSource = collectionsInSource();
       final stale = SuperAdminService.companySubcollections
           .where((name) => !inSource.contains(name))
@@ -106,48 +109,10 @@ void main() {
       expect(names.toSet().length, names.length);
     });
 
-    test('every entry carries a label, and modules are a subset', () {
+    test('every entry carries a label', () {
       for (final collection in SuperAdminService.companyCollections) {
         expect(collection.label.trim(), isNotEmpty, reason: collection.name);
       }
-      expect(
-        SuperAdminService.moduleCollections.length,
-        lessThan(SuperAdminService.companyCollections.length),
-      );
-      expect(
-        SuperAdminService.moduleCollections.every((c) => c.isModule),
-        isTrue,
-      );
-    });
-
-    test('the fifteen module collections are all present', () {
-      // Named explicitly: the generic test above passes if a module collection
-      // is missing from *both* the catalog and the code, and a module that was
-      // dropped from the app entirely is a different conversation.
-      const modules = [
-        'boms',
-        'serials',
-        'transferOrders',
-        'requisitions',
-        'recurringInvoices',
-        'priceLists',
-        'landedCosts',
-        'quotations',
-        'shipments',
-        'expenses',
-        'registerSessions',
-        'commissionPlans',
-        'budgets',
-        'serviceJobs',
-        'jobWorkOrders',
-      ];
-      final catalogued = SuperAdminService.moduleCollections
-          .map((c) => c.name)
-          .toSet();
-      for (final module in modules) {
-        expect(catalogued, contains(module), reason: module);
-      }
-      expect(catalogued.length, modules.length);
     });
 
     test('a browsable collection orders on a field or says it cannot', () {

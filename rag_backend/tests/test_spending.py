@@ -232,7 +232,7 @@ def test_the_sums_are_not_done_where_everybody_waits(cloud, google, monkeypatch)
     google(says("{}"))
     where = []
     monkeypatch.setattr(spending, "count", lambda *_: where.append(threading.current_thread()))
-    monkeypatch.setattr(spending, "used_up", lambda: where.append(threading.current_thread()))
+    monkeypatch.setattr(spending, "stopped", lambda _: where.append(threading.current_thread()))
     WAYS["ask_async"]()
     assert len(where) == 2 and threading.current_thread() not in where
 

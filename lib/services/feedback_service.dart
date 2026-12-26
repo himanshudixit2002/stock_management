@@ -3,10 +3,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Writes in-app feedback to `companies/{companyId}/feedback`.
 ///
 /// This is intentionally minimal: one append-only document per submission,
-/// company-scoped like every other tenant collection. A matching rule is in
-/// `firestore.rules` (members may create; admins may read). If the deployed
-/// rules predate that addition the write will fail and the caller falls back
-/// to an email link.
+/// company-scoped like every other tenant collection. The people who run the
+/// platform read them in their console and answer there; the answer lands on the
+/// same document, and the Help page shows it. When a write fails the caller falls
+/// back to an email link.
 class FeedbackService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 

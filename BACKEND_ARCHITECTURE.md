@@ -1,8 +1,10 @@
 # The assistant's server (`rag_backend/`)
 
 A small FastAPI service on Cloud Run in Mumbai. It answers the questions people ask
-Nova, reads photos of bills and shelves, and listens in the setup talk. The rest of the
-app talks to Firestore by itself and keeps working when this server does not.
+Nova, reads photos of bills and shelves, and listens in the setup talk. It also does what
+super admin asks for and an app may not do by itself, such as making an account for
+somebody. The rest of the app talks to Firestore by itself and keeps working when this
+server does not.
 
 How Nova understands and answers is in [docs/NOVA_ASSISTANT.md](docs/NOVA_ASSISTANT.md).
 This page is about what is around that.
@@ -42,6 +44,52 @@ on granting what was just taken away.
 
 A talk belongs to whoever is signed in: its key is made from the uid, so nobody can name
 somebody else's.
+
+Somebody the platform blocked gets 403 `blocked` within a minute, whatever pass they hold.
+Whoever runs the platform and works inside a shop has every permission there for as long as
+their door is open, as in the rules.
+
+## The control room (`platform_*.py`)
+
+Super admin in the app writes plans, states, switches and messages itself, under
+`firestore.rules`. What needs a sign-in account, or touches many records at once, it asks
+this server for, under `/api/platform/`.
+
+| File | |
+| :--- | :--- |
+| `platform_admin.py` | who runs the platform, and the log of what they do |
+| `platform_people.py` | make an account, edit, block, sign out, new password, put into a company, change the job, make the owner, delete |
+| `platform_companies.py` | open one for somebody, rename, shop code, repair, delete forever |
+| `platform_checks.py` | what does not fit together, and the button that repairs it |
+| `platform_api.py` | the doors: what each takes and gives back |
+| `accounts.py` | the sign-in accounts of Firebase, in few words |
+
+- **Who may.** Looking needs a record in `superAdmins/{uid}`, changing needs the level
+  `full` in it. No app can write that record.
+- **The owner can never be locked out.** Whom `PLATFORM_OWNERS` names, by email or by the
+  uid of their account, may claim full rights by themselves (`/claim`). By email only once
+  Firebase has seen that the mailbox is theirs. It works on an empty database too, and nobody
+  else can block or delete them or take their rights away. Without that setting nobody can
+  claim anything.
+- **An email proves nothing.** Anybody can sign up with any. So somebody new who is to run the
+  platform has to have proved the mailbox, and an account that is in no shop and was never
+  proved gets another password before it is given one: whoever opens the link comes in.
+- **Who is in a shop says its member document.** What somebody wrote on their own record, or a
+  shop about somebody else, is never the reason that an account is deleted or gets a job.
+- **The log and the change are one step.** Where both lie in the database they are one
+  transaction, and two who change the same thing at once come one after the other. An account
+  lies elsewhere: then the log first says `begun`, and afterwards `done` or `failed`. A line
+  that stays at `begun` is a server that went down half-way, and asking again finishes it.
+- **What takes long goes in rounds** of up to 25 seconds: deleting a company, and the repairs
+  of the Health page. The answer says what is left, and the app asks again. The company itself
+  goes last, so that one that was cut short is still in the list.
+- **An owner who deletes their account** takes the shop along (`/leave`): the one door here
+  that is not for super admins. The rules let an app delete only a part of a shop. It is for
+  their own shop, while nobody else is in it, and within a quarter of an hour of giving
+  their password.
+- An error is `{"detail": {"error": code, "message": words}}`, and the app shows the words
+  as they are. A fault nobody foresaw says "not possible right now" and goes into the log
+  of the server.
 
 ## Reading the shop (`facts.py`)
 
@@ -128,6 +176,11 @@ model, and bills and shelves say when it starts again.
   With `AI_RUPEES_PER_DEVICE=1` it can be tried out there, on practice answers.
 - Platform admins (`superAdmins/{uid}`) have no limit, to try the live server with the real
   model.
+- **Super admin can change it without a new server** (`platformConfig/ai`): other limits, one
+  for a whole company, and a switch that stops every model at once. One company can have a
+  limit of its own (`plan.aiRupees`), and a feature of its plan can be closed: then no model
+  is asked for it. Below nought is no limit, nought is no AI. A change is known here within
+  a minute. What was counted for a company is `{month}_company_{…}`.
 - The call that crosses the line is still finished, so it can end a few rupees above.
 - A call that was given up on is counted by estimate, because Google is paid for it too.
 - A PDF of more than about 35 pages is refused. One of a thousand would cost over 100
@@ -167,6 +220,7 @@ Photos are held in memory for the length of the request. They are not stored or 
 | `AI_RUPEES_PER_PERSON` | three times that | the same for one person over all their devices; 0 is no limit |
 | `RUPEES_PER_DOLLAR` | 110 | about 93, and 18% GST |
 | `SHOP_SCAN_MONTHLY_PHOTOS` | 300 | photos of shelves for each shop and month |
+| `PLATFORM_OWNERS` | none | whoever may always become super admin: emails or uids, with commas between |
 | `AI_REAL` | off | `1` lets a server run by hand ask Google, which costs money |
 | `OFFLINE_MODE` | off | made-up shops, no database, no Google. **Every permission is granted then: never set it for a whole test run** |
 

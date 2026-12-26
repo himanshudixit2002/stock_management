@@ -303,6 +303,8 @@ _FAILED: Dict[str, Tuple[str, str, int]] = {
 
 
 def _failed(exc: model.ModelError) -> BillError:
+    if exc.code == "off":
+        return BillError("used_up", "Reading bills from photos is switched off for now. You can still add the stock by hand.", 429)
     if exc.code == "used_up":
         return BillError("used_up", f"This month's AI is used up. It starts again on {spending.starts_again()}. You can still add the stock by hand.", 429)
     return BillError(*_FAILED.get(exc.code, ("model_unavailable", "Reading bills is not possible right now. Please try again soon.", 503)))

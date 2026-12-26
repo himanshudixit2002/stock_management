@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/feature_map.dart';
+import '../../config/feature_visibility.dart';
 import '../../config/permissions.dart';
 import '../../config/routes.dart';
 import '../../config/theme.dart';
@@ -565,6 +567,10 @@ class GoodsInPageState extends State<_GoodsInPage> {
     c.change(next);
     return next;
   }
+
+  /// Whether this shop's plan reads bills from photos.
+  bool get readsBills =>
+      FeatureVisibility.read(context).allowsId(FeatureMap.billPhotos);
 
   /// Reads a photo of their bill. It opens as a list of its own on top of this
   /// page, so an empty one makes room for it.

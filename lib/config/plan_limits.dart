@@ -35,7 +35,9 @@ class PlanLimitResult {
   /// workspace does not overflow a progress bar.
   double? get fraction {
     final cap = limit;
-    if (cap == null || cap <= 0) return null;
+    if (cap == null) return null;
+    // None can be made: that is as full as it gets.
+    if (cap <= 0) return 1;
     final value = current / cap;
     return value < 0 ? 0 : (value > 1 ? 1 : value);
   }
@@ -80,8 +82,9 @@ class PlanLimits {
 
   /// Where [current] usage of [key] stands against [plan]'s caps.
   static PlanLimitResult check(CompanyPlan plan, String key, int current) {
+    // 0 is a limit like any other: none can be made.
     final limit = plan.limitFor(key);
-    if (limit == null || limit <= 0) {
+    if (limit == null) {
       return PlanLimitResult(
         key: key,
         current: current,

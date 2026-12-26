@@ -550,6 +550,8 @@ def scan(company_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         raw = _read("shop_scan", system, parts, listening, MODEL, TIMEOUT_SECONDS)
     except Exception as exc:                      # whatever it was, nothing was read
         _give_back(company_id, charge)
+        if getattr(exc, "code", "") == "off":
+            raise ShopScanError("monthly_limit", "Reading photos is switched off for now. You can still add products by barcode or by typing.", 429) from exc
         if getattr(exc, "code", "") == "used_up":
             # The code apps know already: they stop, and do not offer to try again.
             raise ShopScanError("monthly_limit", f"This month's AI is used up. It starts again on {spending.starts_again()}. "

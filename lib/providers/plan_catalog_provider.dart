@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/company_plan_model.dart';
 import '../services/plan_catalog_service.dart';
+import '../services/platform_log.dart';
 
 /// The live tier catalog.
 ///
@@ -36,6 +37,11 @@ class PlanCatalogProvider extends ChangeNotifier {
   /// True once a snapshot has arrived. Until then the compiled seed is showing.
   bool get loaded => _loaded;
 
+  /// Whether any tier was published. Until then the ones built into the app are
+  /// showing, and nobody can change them.
+  bool get isPublished => _published;
+  bool _published = false;
+
   /// Why the catalog could not be read, or null. Never blocks the UI: the
   /// compiled tiers stay in place.
   String? get error => _error;
@@ -50,6 +56,7 @@ class PlanCatalogProvider extends ChangeNotifier {
       _subscription = _service.watchPlans().listen(
         (published) {
           PlanCatalog.hydrate(published);
+          _published = published.isNotEmpty;
           _loaded = true;
           _error = null;
           notifyListeners();
@@ -70,42 +77,34 @@ class PlanCatalogProvider extends ChangeNotifier {
     _subscription?.cancel();
     _subscription = null;
     _loaded = false;
+    _published = false;
     _error = null;
   }
 
-  Future<bool> savePlan(PlanDefinition plan) =>
-      _run(() => _service.savePlan(plan));
+  /// These throw when they did not work, so that whoever asks can say why.
+  Future<void> savePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+    PlanDefinition? before,
+  }) => _run(() => _service.savePlan(plan, actor: actor, before: before));
 
-  Future<bool> deletePlan(String planId) =>
-      _run(() => _service.deletePlan(planId));
+  Future<void> deletePlan(
+    PlanDefinition plan, {
+    required PlatformActor actor,
+  }) => _run(() => _service.deletePlan(plan, actor: actor));
 
-  /// Publishes the compiled tiers if nothing has been published yet.
-  ///
-  /// Returns null on failure so the caller can tell "wrote nothing because the
-  /// catalog already exists" from "could not write".
-  Future<bool?> seedIfEmpty() async {
+  /// Publishes the compiled tiers if nothing has been published yet. False when
+  /// they were there already.
+  Future<bool> seedIfEmpty({required PlatformActor actor}) =>
+      _run(() => _service.seedIfEmpty(actor: actor));
+
+  Future<T> _run<T>(Future<T> Function() action) async {
     _busy = true;
     notifyListeners();
     try {
-      return await _service.seedIfEmpty();
-    } catch (_) {
-      return null;
-    } finally {
-      _busy = false;
-      notifyListeners();
-    }
-  }
-
-  Future<bool> _run(Future<void> Function() action) async {
-    _busy = true;
-    notifyListeners();
-    try {
-      await action();
       // The snapshot listener delivers the new catalog, including the local
       // pending write, so no manual refresh is needed here.
-      return true;
-    } catch (_) {
-      return false;
+      return await action();
     } finally {
       _busy = false;
       notifyListeners();
