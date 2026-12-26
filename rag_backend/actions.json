@@ -23,7 +23,7 @@
   {
     "name": "add_supplier",
     "permission": "canAddVendors",
-    "feature": "",
+    "feature": "suppliers",
     "confirm": "Add supplier",
     "example": "add supplier Metro Wholesale 98200 11111"
   },
@@ -72,7 +72,7 @@
   {
     "name": "set_supplier",
     "permission": "canEditProducts",
-    "feature": "",
+    "feature": "suppliers",
     "confirm": "Set supplier",
     "example": "set supplier of Tata Salt to Metro"
   },

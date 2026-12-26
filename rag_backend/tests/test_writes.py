@@ -337,10 +337,28 @@ def test_a_full_plan_is_full_for_nova_too(shop):
     """She writes past the security rules, so she has to look herself."""
     shop.docs[f"companies/{SHOP}"]["plan"] = {"planId": "starter", "limitOverrides": {"products": 3, "purchaseOrders": 0}}
     reply = add_biscuit(Talk())
-    assert "Products limit reached. The Starter plan allows 3." in reply["answer"] and len(shop.rows(SHOP, "products")) == 3 and written(shop) == []
+    assert "Your shop can have 3 products, and no more." in reply["answer"], "no word of a plan while everything is free"
+    shop.docs["publicConfig/platform"] = {"freeForAll": False}
+    reply = add_biscuit(Talk())
+    assert "Your Starter plan has room for 3 products." in reply["answer"] and len(shop.rows(SHOP, "products")) == 3 and written(shop) == []
     shop.docs[f"companies/{SHOP}"]["plan"]["limitOverrides"]["products"] = 4
     add_biscuit(Talk())
     assert len(shop.rows(SHOP, "products")) == 4 and shop.docs[f"companies/{SHOP}"]["counts"]["products"] == 4
+
+
+def test_what_is_switched_off_nova_does_not_do_either(shop):
+    came, went, spent = ("20 eggs tray aa gaye", {}), ("sold 5 eggs tray", {}), ("spent 200 on tea", {"read": {"do": "expense", "amount": 200, "words": "tea"}})
+    assert all(Talk()(line, **how)["pending_action"] for line, how in (came, went, spent))
+    shop.docs["publicConfig/platform"] = {"features": {"stockIn": False, "expenses": False, "suppliers": False}}
+    fact_store.bump(SHOP)
+    new = ("add supplier Metro Wholesale", {"read": {"do": "new_supplier", "name": "Metro Wholesale"}})
+    for line, how in (came, spent, new):
+        reply = Talk()(line, **how)
+        assert reply["pending_action"] is None and ("switched off" in reply["answer"] or "band hai" in reply["answer"]), reply["answer"]
+    assert Talk()(went[0])["pending_action"], "only what was switched off"
+    shop.docs[f"companies/{SHOP}"]["plan"] = {"featureOverrides": {"stockIn": True}}
+    fact_store.bump(SHOP)
+    assert Talk()(came[0])["pending_action"], "this shop alone still has it"
 
 
 def test_when_nobody_can_count_nothing_is_made(shop, monkeypatch):
@@ -350,15 +368,16 @@ def test_when_nobody_can_count_nothing_is_made(shop, monkeypatch):
 
     monkeypatch.setattr(plan_limits, "collection_count", away)
     reply = add_biscuit(Talk())
-    assert len(shop.rows(SHOP, "products")) == 3 and "Please retry" in reply["answer"]
+    assert len(shop.rows(SHOP, "products")) == 3 and "Try again in a minute" in reply["answer"]
 
 
 def test_a_full_plan_takes_no_more_orders(shop):
+    shop.docs["publicConfig/platform"] = {"freeForAll": False}
     shop.docs[f"companies/{SHOP}"]["plan"] = {"planId": "starter"}
     shop.put(SHOP, "purchaseOrders", *[{"id": f"o{n}", "status": "received"} for n in range(100)])
     talk = Talk()
     talk("30 soap mangwa do")
-    assert "Purchase orders limit reached" in talk("haan")["answer"] and len(shop.rows(SHOP, "purchaseOrders")) == 100
+    assert "has room for 100 lists to suppliers" in talk("haan")["answer"] and len(shop.rows(SHOP, "purchaseOrders")) == 100
 
 
 @pytest.mark.parametrize("company, there, allowed", [
@@ -367,6 +386,7 @@ def test_a_full_plan_takes_no_more_orders(shop):
     ({"plan": {"planId": "starter", "limitOverrides": {"products": 400}}}, 250, True), ({"plan": {"planId": "starter", "limitOverrides": {"products": -1}}}, 9000, True), ({"plan": {"planId": "growth"}}, 1999, True), ({"plan": {"planId": "growth"}}, 2000, False),
 ], ids=["no plan written", "max", "unknown plan", "one left", "full", "a counter that says too little", "a counter that says more", "raised by hand", "no limit by hand", "growth", "growth, full"])
 def test_how_many_products_a_plan_allows(cloud, monkeypatch, company, there, allowed):
+    cloud.docs["publicConfig/platform"] = {"freeForAll": False}
     cloud.open(SHOP, company=company)
     monkeypatch.setattr(plan_limits, "collection_count", lambda *_: there)
     counter, why_not = plan_limits.room_for(cloud, SHOP, company, plan_limits.PRODUCTS)
@@ -374,10 +394,11 @@ def test_how_many_products_a_plan_allows(cloud, monkeypatch, company, there, all
 
 
 def test_a_plan_changed_by_the_platform_counts_at_once(cloud):
+    cloud.docs["publicConfig/platform"] = {"freeForAll": False}
     cloud.open(SHOP, *[saved(f"P{n}") for n in range(2)], company={"plan": {"planId": "starter"}})
     cloud.docs["plans/starter"] = {"label": "Starter Plus", "limits": {"products": 2}}
     counter, why_not = plan_limits.room_for(cloud, SHOP, {"plan": {"planId": "starter"}}, plan_limits.PRODUCTS)
-    assert counter is None and "The Starter Plus plan allows 2" in why_not
+    assert counter is None and "Your Starter Plus plan has room for 2 products" in why_not
 
 
 # ---------------------------------------------------------------------------

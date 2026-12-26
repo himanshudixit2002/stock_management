@@ -25,7 +25,7 @@ from collections import Counter, OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import db
@@ -34,6 +34,7 @@ import expenses
 import local_shop
 import money
 import place_names
+import plan_limits
 import units
 import who
 
@@ -369,6 +370,8 @@ class InventoryFacts:
     bills_loaded: bool = False
     # False when the database did not give the products. That is not an empty shop.
     products_loaded: bool = True
+    # Features that are switched off for this shop, or for all of them.
+    closed: FrozenSet[str] = frozenset()
 
     _by_id: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
     _by_barcode: Dict[str, ProductFact] = field(default_factory=dict, repr=False)
@@ -1135,6 +1138,7 @@ class FactStore:
         bills = not any(line.startswith(("invoices:", "unpaid:", "changed:")) for line in trouble)
         facts = _with(facts_from(company_id, raw, now, version), bills, trouble)
         facts.products_loaded = not any(line.startswith("products:") for line in trouble)
+        facts.closed = plan_limits.closed(db.client(), raw.get("company") or {})
         return facts
 
     def _keep_past(self, company_id: str, raw: Dict[str, Any], now: datetime) -> None:

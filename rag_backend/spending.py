@@ -260,12 +260,11 @@ def _rules_for(company_id: str) -> Rules:
         said = client.collection("platformConfig").document("ai").get(timeout=2).to_dict() or {}
         company = (client.collection("companies").document(company_id).get(timeout=2).to_dict() or {}) if company_id else {}
         plan = company.get("plan") if isinstance(company.get("plan"), dict) else {}
-        features = [_NOVA, "billPhotos", "shopScan"] if company_id else []
         of_its_own = _limit(plan.get("aiRupees"))
         rules = Rules(
             on=said.get("on") is not False and str(company.get("status") or "active") == "active", device=_limit(said.get("deviceRupees")), person=_limit(said.get("personRupees")),
             company=of_its_own if of_its_own is not None else _limit(said.get("companyRupees")),
-            closed=frozenset(one for one in features if not plan_limits.allows(client, company, one)),
+            closed=plan_limits.closed(client, company) if company_id else frozenset(),
         )
     except Exception as exc:
         print(f"[spending] the rules could not be read: {type(exc).__name__}")
@@ -275,6 +274,13 @@ def _rules_for(company_id: str) -> Rules:
             _rules.clear()
         _rules[company_id] = (now, rules)
     return rules
+
+
+def is_closed(company_id: str, feature: str) -> bool:
+    """Whether [feature] is switched off for this company, or the AI for everybody. May look into
+    the database: not on the event loop."""
+    rules = _rules_for(company_id)
+    return not rules.on or feature in rules.closed
 
 
 def stopped(purpose: str = "") -> str:

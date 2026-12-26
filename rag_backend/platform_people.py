@@ -390,7 +390,7 @@ def _place_in(company_id: str, company: Dict[str, Any], role_id: str, step: Any 
         raise PlatformError("deleted", f"{name_of(company)} was deleted. Bring it back first.")
     limit, plan = plan_limits.effective_limit(platform.database(), company, plan_limits.USERS)
     if limit is not None and int(company_ref(company_id).collection("members").count().get(transaction=step)[0][0].value) >= limit:
-        raise PlatformError("plan_full", f"{name_of(company)} is full: {plan} has room for {limit}. Give it more room first, under Plan and features.")
+        raise PlatformError("plan_full", f"{name_of(company)} is full: {plan or 'it'} has room for {limit}. Give it more room first, on its page under Features.")
     return role
 
 

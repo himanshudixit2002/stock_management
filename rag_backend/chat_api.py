@@ -28,6 +28,7 @@ import log
 import memory
 import model
 import nova
+import spending
 import voice_cloud
 from facts import InventoryFacts, fact_store
 from names import names_for
@@ -35,6 +36,8 @@ from pending import pending_actions
 
 router = APIRouter()
 SORRY = "Something went wrong. Please try again."
+# Her voice, by the name the app has for it.
+_VOICE = "novaVoice"
 
 
 class ChatMessage(BaseModel):
@@ -92,7 +95,7 @@ async def _answered(request: QueryRequest, line: nova.Line, emit: nova.Emit) -> 
     facts = await asyncio.to_thread(fact_store.get, line.company_id)
     reply = await nova.turn(line, facts, emit)
     said = bool(reply.pop("streamed", False))
-    if request.spoken:
+    if request.spoken and not await asyncio.to_thread(spending.is_closed, line.company_id, _VOICE):
         voice_cloud.ahead(reply.get("speech"))
     return _finished(reply, began, line, before, request.spoken), said
 
@@ -238,7 +241,7 @@ async def voice(request: VoiceRequest, principal: auth.Principal = Depends(auth.
     Not counted against the questions a shop may ask: every answer is followed by one of
     these. It has limits of its own (``voice_cloud.py``).
     """
-    name = voice_cloud.voice()
+    name = "" if await asyncio.to_thread(spending.is_closed, principal.company_id, _VOICE) else voice_cloud.voice()
 
     def begin(line: VoiceLine) -> Optional[Iterator[voice_cloud.Piece]]:
         try:
@@ -251,6 +254,8 @@ async def voice(request: VoiceRequest, principal: auth.Principal = Depends(auth.
     def out() -> Iterator[Dict[str, Any]]:
         yield {"voice": voice_cloud.voice_id(name)}
         try:
+            if not name:
+                raise voice_cloud.Quiet("off")
             # All are begun at once, so that the second is there when the first has been said.
             lines = [begin(line) for line in request.lines]
             if not any(lines):
@@ -274,6 +279,8 @@ class SpeakRequest(BaseModel):
 @router.post("/api/speak", response_class=Response)
 async def speak(request: SpeakRequest, principal: auth.Principal = Depends(auth.verified_principal)) -> Response:
     """The whole line as one clip, for apps before 1.0.46, or 204: they then use the phone's own voice."""
+    if await asyncio.to_thread(spending.is_closed, principal.company_id, _VOICE):
+        return Response(status_code=204, headers={"x-nova-voice": "off"})
     clip, why = await asyncio.to_thread(voice_cloud.whole, request.text, request.lang, principal.uid)
     if clip is None:
         return Response(status_code=204, headers={"x-nova-voice": why})

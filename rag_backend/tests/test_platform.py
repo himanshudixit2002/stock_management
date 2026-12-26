@@ -772,7 +772,13 @@ def test_two_handovers_at_once_leave_one_owner(do, room):
     assert {uid: one["roleId"] for uid, one in room.rows("s1", "members").items()} == {"asha": "admin", "bala": "admin", "ravi": "owner", "kiran": "staff"}
 
 
-def test_a_full_company_and_a_deleted_one_take_nobody(do, room):
+@pytest.fixture
+def plans_count(room):
+    """The platform is not free for everyone any more."""
+    room.docs["publicConfig/platform"] = {"freeForAll": False}
+
+
+def test_a_full_company_and_a_deleted_one_take_nobody(do, room, plans_count):
     room.docs["companies/s1"]["plan"] = {"planId": "starter"}
     said = do("people/put-in", status=400, uid="bala", company_id="s1", role_id="staff")["detail"]
     assert said["error"] == "plan_full" and "Starter has room for 3" in said["message"]
@@ -996,8 +1002,42 @@ def test_which_plan_counts(plan, counts):
     assert plan_limits._plan_id({"plan": plan}) == counts
 
 
+@pytest.mark.parametrize("says, free", [
+    (None, True), ({}, True), ({"signups": {"open": True}}, True), ({"freeForAll": True}, True), ({"freeForAll": None}, True), ({"freeForAll": False}, False),
+])
+def test_free_for_everyone_puts_every_plan_away(room, paid, says, free):
+    """As the app and the rules read it, also before anybody has said anything."""
+    if says is not None:
+        room.docs["publicConfig/platform"] = says
+    company = {"plan": {"planId": "starter"}}
+    room.docs["companies/s1"]["plan"] = company["plan"]
+    assert plan_limits.free_for_all(room) is free
+    assert plan_limits.effective_limit(room, company, "products")[0] == (None if free else 250)
+    assert plan_limits.allows(room, company, "aiAssistant") is free and (paid("reader") == "") is free
+
+
+@pytest.mark.parametrize("own, for_all, free, has", [
+    ({}, {}, True, True), ({}, {"billPhotos": False}, True, False), ({"billPhotos": True}, {"billPhotos": False}, True, True), ({"billPhotos": False}, {}, True, False),
+    ({"billPhotos": False}, {"billPhotos": True}, True, False), ({}, {"billPhotos": None}, True, True), ({}, {"boms": False}, True, True),
+    # Once the plans count, the plan is asked last.
+    ({}, {}, False, False), ({"billPhotos": True}, {}, False, True), ({"billPhotos": True}, {"billPhotos": False}, False, True),
+])
+def test_switched_off_for_all_or_for_one(room, paid, own, for_all, free, has):
+    """One shop's own word first, then what holds for all, then the plan. As in the app."""
+    room.docs["publicConfig/platform"] = {"features": for_all, "freeForAll": free}
+    company = {"plan": {"planId": "starter", "featureOverrides": own}}
+    room.docs["companies/s1"]["plan"] = company["plan"]
+    assert plan_limits.allows(room, company, "billPhotos") is has and (paid("bill") == "") is has
+
+
+def test_what_was_said_for_one_company_holds_while_everything_is_free(room, paid):
+    plan = room.docs["companies/s1"]["plan"] = {"planId": "max", "limitOverrides": {"products": 7}, "featureOverrides": {"aiAssistant": False}}
+    assert plan_limits.effective_limit(room, {"plan": plan}, "products")[0] == 7
+    assert (paid("reader"), paid("bill")) == ("off", "")
+
+
 @pytest.mark.parametrize("own, cap", [({}, 250), ({"products": 0}, 0), ({"products": 7}, 7), ({"products": -1}, None)])
-def test_nought_is_none_and_below_is_no_limit(cloud, own, cap):
+def test_nought_is_none_and_below_is_no_limit(cloud, plans_count, own, cap):
     assert plan_limits.effective_limit(cloud, {"plan": {"planId": "starter", "limitOverrides": own}}, "products")[0] == cap
 
 
@@ -1056,13 +1096,13 @@ def test_the_limits_of_the_control_room(paid, room, said, used, on, why):
     assert paid(used=used, on=on) == why
 
 
-def test_a_plan_without_nova_costs_nothing_and_is_set_up_all_the_same(paid, room):
+def test_a_plan_without_nova_costs_nothing_and_is_set_up_all_the_same(paid, room, plans_count):
     room.docs["companies/s1"]["plan"]["planId"] = "starter"
     assert {one: paid(one) for one in ("reader", "help", "bill", "bill_again", "bill_names", "shop_scan", "setup")} == {
         "reader": "off", "help": "off", "bill": "off", "bill_again": "off", "bill_names": "off", "shop_scan": "", "setup": ""}
 
 
-def test_one_company_can_have_more_or_less_than_its_plan(paid, room):
+def test_one_company_can_have_more_or_less_than_its_plan(paid, room, plans_count):
     room.docs["companies/s1"]["plan"] = {"planId": "starter", "featureOverrides": {"aiAssistant": True, "shopScan": False}}
     assert (paid("reader"), paid("bill"), paid("shop_scan")) == ("", "off", "off")
     room.docs["plans/starter"] = {"label": "Starter", "limits": {}, "lockedFeatures": []}
