@@ -23,6 +23,15 @@ Covers the workspace-takeover paths these rules exist to close:
 - ledger integrity: `unitCostAtSale` and other historical transaction fields
   cannot be rewritten, ledger rows cannot be deleted, issued invoices keep
   their GST snapshot, and only draft invoices may be hard-deleted;
+- opening a shop: while new shops come in by invitation, one that opens names its
+  invitation and takes a place of it in the same batch. Neither goes alone, two
+  who come at the same moment do not both get the last place, and nobody but the
+  platform changes what an invitation says. Whoever has a shop here needs none;
+- how much a save looks at: ten other records are allowed for one, and support, who come
+  in through a door, need the most. So a new product, order or bill of theirs is tried
+  alone and with its counter, while everything is free and once the plans count. Which
+  records a batch shares changes from one load of the rules to the next, so one that is
+  near the limit fails only sometimes: the single save is the one to trust;
 - billing sequences: counters cannot roll backward; invoice allocation
   advances by one, while a settings admin may still jump a series forward.
 
