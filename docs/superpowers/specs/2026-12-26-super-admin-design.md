@@ -44,20 +44,22 @@ These are vendors writing about themselves. They agree with each other, no more.
 
 ## What it is now
 
-Nine pages. On a computer the menu stays, on a phone the four that are used most
+Eleven pages, one of them only once the plans count. On a computer the menu stays, on a phone the four that are used most
 stand at the bottom and the others under "More".
 
 | Page | What one can do |
 |---|---|
 | Home | How many, how many new, who uses it, what needs a decision, each with a way to it |
-| Companies | Find, sort, filter. Open a new one for somebody. Stop, start or change the plan of many at once |
+| Companies | Find, sort, filter. Open a new one for somebody. Stop, start or switch a feature for many at once |
 | People | Everybody who can sign in, also those without a company. Make an account, help, block, delete |
+| Invitations | Codes for new shops, whom they are for and who came. See [By invitation](2026-12-26-invite-only-design.md) |
 | Messages | What shops write, with an answer that reaches them. What the platform tells them: all, one plan, one company |
-| Plans | Prices, limits, locked features, the sign-up offer |
+| Features | Every feature with a switch for all shops, and which shops have it another way |
+| Plans | Prices, limits, locked features. Only there once each shop has its plan. Until then the way to them is in the settings, and no other page speaks of them |
 | AI | What it costs this month and whom, limits, and the switch |
 | Health | What does not fit together, with a button that repairs it |
 | Log | Who did what, to whom, when. Nobody can change it |
-| Settings | Sign-ups open or closed, what a new company gets, a break for repairs, the oldest app that still works, how to reach support, who runs the platform |
+| Settings | Who can open a shop, whether everything is free, a break for repairs, the oldest app that still works, how to reach support, who runs the platform |
 
 **A company** has its people, its plan, its features one by one, its settings, its
 records and its log. For everything else there are two doors:
@@ -104,8 +106,8 @@ made the owner, or deleted.
   from the form, so that asking twice opens one.
 - **A plan that ends** leads somewhere: `plan.afterPlanId` is the plan a company has
   once its trial is over or its plan is cancelled. Empty keeps what it has.
-- **Features of one company** are `plan.featureOverrides`: open or locked, whatever
-  the plan says. **Its AI** is `plan.aiRupees`.
+- **Features of one company** are `plan.featureOverrides`: on or off, whatever holds for
+  all shops (`publicConfig/platform.features`) and whatever the plan says. **Its AI** is `plan.aiRupees`.
 - **An open app hears it at once.** It watches its own company, its own person and
   `publicConfig/platform`. So stopping, blocking, a break or another plan is there
   within a second, and going on again too, without signing in anew.
