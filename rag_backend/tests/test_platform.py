@@ -1009,7 +1009,7 @@ def test_the_plans_that_come_with_the_server_are_the_apps(cloud):
         block = source[source.index(f"static const PlanDefinition {name} ="):]
         block = block[:block.index("\n  );")]
         limits = dict(re.findall(r"PlanLimitKeys\.(\w+): (\d+)", block))
-        locked = set(re.findall(r"'(\w+)',", block[block.index("lockedFeatures"):])) if "lockedFeatures" in block else set()
+        locked = set(re.findall(r"'(\w+)'[,}]", block[block.index("lockedFeatures"):])) if "lockedFeatures" in block else set()
         assert {key: int(value) for key, value in limits.items()} == ours["limits"], plan_id
         assert locked & {"aiAssistant", "billPhotos", "shopScan"} == set(ours.get("locked") or []), plan_id
 

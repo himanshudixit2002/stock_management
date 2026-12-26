@@ -4,3 +4,6 @@
 ios/Podfile.lock:generic-api-key:1503
 ios/Podfile.lock:generic-api-key:1506
 ios/Podfile.lock:generic-api-key:1507
+
+# A made-up password that a test reads out. Nobody has it.
+test/screens/super_admin/console_app.dart:generic-api-key:130

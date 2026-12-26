@@ -152,10 +152,6 @@ class PlanCatalog {
   static const String proId = 'pro';
   static const String maxId = 'max';
 
-  /// Every tool is in every plan. Only what costs money each time it is used
-  /// stays with the bigger ones. The website says the same.
-  static const Set<String> _notForSmallPlans = {'aiAssistant', 'billPhotos'};
-
   static const PlanDefinition starter = PlanDefinition(
     id: starterId,
     label: 'Starter',
@@ -169,7 +165,9 @@ class PlanCatalog {
       PlanLimitKeys.salesOrders: 100,
       PlanLimitKeys.purchaseOrders: 100,
     },
-    lockedFeatures: _notForSmallPlans,
+    // Every tool is in every plan. Only what costs money each time it is used
+    // stays with the bigger ones. The website and the server say the same.
+    lockedFeatures: {'aiAssistant', 'billPhotos'},
   );
 
   static const PlanDefinition growth = PlanDefinition(
@@ -186,7 +184,9 @@ class PlanCatalog {
       PlanLimitKeys.salesOrders: 1000,
       PlanLimitKeys.purchaseOrders: 1000,
     },
-    lockedFeatures: _notForSmallPlans,
+    // Every tool is in every plan. Only what costs money each time it is used
+    // stays with the bigger ones. The website and the server say the same.
+    lockedFeatures: {'aiAssistant', 'billPhotos'},
   );
 
   static const PlanDefinition pro = PlanDefinition(
