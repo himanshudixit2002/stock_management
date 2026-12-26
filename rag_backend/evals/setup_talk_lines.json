@@ -94,7 +94,7 @@
   {"line": "mujhe roz ka kharcha bhi likhna hai chai pani petrol", "want": {"expenses": "true"}},
   {"line": "ladka 10 percent se zyada chhut na de paye", "on": ["counter"], "want": {"sell.helperDiscount": "10"}},
   {"line": "customer ko screen pe munafa na dikhe", "want": {"phone.hideAmounts": "true"}, "also_fine": {"money.prices": "false"}, "never": {"phone.hideAmounts": "false"}},
-  {"line": "ye jo upar card aata hai getting started wala hata do", "want": {"home.gettingStarted": "false"}},
+  {"line": "ye jo card aata hai at a glance wala hata do", "want": {"home.stats": "false"}},
   {"line": "expiry wala rehne do barcode wala hata do", "on": ["barcode", "expiry"], "want": {"barcode": "false"}, "never": {"expiry": "false"}},
   {"line": "gst hata do but bill rehne do", "on": ["gst"], "want": {"gst": "false"}, "never": {"billing": "false"}},
   {"line": "do dukan hai ek sadar me ek civil line", "want": {"locations": "true", "stock.places": "Sadar, Civil line"}, "never": {"locations": "false"}},
