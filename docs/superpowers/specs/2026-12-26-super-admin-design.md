@@ -128,6 +128,9 @@ made the owner, or deleted.
 - What takes something away asks first and says what happens. What cannot be undone
   asks for the name.
 - A number that could not be read is "?" and never 0.
+- The plans that come with the app are the ones that were published last, as the website
+  tells them (`seo/assets/plans.json`). They count while the database has none, and
+  "Publish" writes them there. A test keeps app and website the same.
 
 ## Older apps
 

@@ -21,7 +21,7 @@ void main() {
       expect(plan(yesterday).isOver, isTrue);
       expect(plan(yesterday).currentId, PlanCatalog.starterId);
       expect(plan(yesterday).limitFor(PlanLimitKeys.products), 250);
-      expect(plan(yesterday).allowsFeature('transferOrders'), isFalse);
+      expect(plan(yesterday).allowsFeature('billPhotos'), isFalse);
     });
 
     test('also when it was cancelled', () {
@@ -107,7 +107,7 @@ void main() {
       const plan = CompanyPlan(planId: PlanCatalog.starterId);
       expect(plan.label, 'Starter');
       expect(plan.limitFor(PlanLimitKeys.products), 250);
-      expect(plan.allowsFeature('transferOrders'), isFalse);
+      expect(plan.allowsFeature('billPhotos'), isFalse);
       expect(PlanCatalog.isBuiltIn(PlanCatalog.starterId), isTrue);
 
       expect(PlanCatalog.byId('festival').id, PlanCatalog.maxId);
@@ -157,7 +157,7 @@ void main() {
     test('a feature is open or locked, whatever the plan says', () {
       expect(plan.allowsFeature('aiAssistant'), isTrue);
       expect(plan.allowsFeature('expenses'), isFalse);
-      expect(plan.allowsFeature('transferOrders'), isFalse);
+      expect(plan.allowsFeature('billPhotos'), isFalse);
       expect(plan.allowsFeature('quotations'), isTrue);
     });
 

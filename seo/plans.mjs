@@ -6,7 +6,8 @@
  * offline fallback — the live catalogue lives in the root `plans` collection
  * that the platform console edits, and it had drifted: the console had every
  * tier at a tenth of the seeded price, so the site was quoting figures ten
- * times too high.
+ * times too high. The seeds are the plans that were published last since then,
+ * and count while the collection is empty.
  *
  * `plans` and `publicConfig` are world-readable in firestore.rules ("a price
  * list is public information, and the signed-out register screen needs it"), so
@@ -155,9 +156,18 @@ export async function fetchPlanCatalog(seedPlans) {
       .filter((p) => !p.archived)
       .sort((a, b) => a.sortOrder - b.sortOrder);
 
-    if (!plans.length) throw new Error('plans collection is empty');
-
     const promo = promoDoc && promoDoc.fields ? normalisePromo(decodeFields(promoDoc.fields)) : null;
+    if (!plans.length) {
+      // Nobody has published plans, as in a database that was emptied. The app goes by the ones it
+      // comes with then, and a test keeps those the same as the snapshot.
+      const cached = loadCachedPlans();
+      return {
+        ...cached,
+        promo: promoDoc && promoDoc.fields ? promo : cached.promo,
+        source: 'cache-offline',
+        note: `none published in super admin (Plans, Publish), so the ones the app comes with, as of ${cached.fetchedAt}`,
+      };
+    }
     const payload = { plans, promo, fetchedAt: new Date().toISOString() };
 
     if (writeCache) {
@@ -209,9 +219,10 @@ export function listPriceRange(plans) {
   return lo === hi ? `${rupees(lo)} a month` : `${rupees(lo)} to ${rupees(hi)} a month`;
 }
 
-/* "MAX Tier" is the console's label; in a sentence it reads better without the
-   redundant word, but the pricing table still shows the label verbatim. */
-export const shortLabel = (p) => p.label.replace(/\s+Tier$/i, '');
+/* "MAX plan" is the console's label ("MAX Tier" before); in a sentence it reads
+   better without the redundant word, but the pricing table still shows the
+   label verbatim. */
+export const shortLabel = (p) => p.label.replace(/\s+(Tier|plan)$/i, '');
 
 export const andList = (items) =>
   items.length <= 1 ? items[0] || ''

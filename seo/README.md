@@ -108,6 +108,11 @@ tier to a tenth of them, and the site spent its first day quoting ₹999–₹9,
 against a real ₹99–₹999. The same drift had the AI assistant listed as MAX-only
 when the console had already unlocked it on Pro.
 
+Since 1.0.48 the seeds are the plans that were published last, and
+`test/config/plans_on_the_website_test.dart` keeps them the same as the
+committed snapshot. On a database with no plans in it the app goes by them, and
+so does this build.
+
 So: **no page writes a price, a tier name, or which tiers include a feature by
 hand.** Everything routes through the helpers in `plans.mjs` —
 `priceLabel`, `listLabel`, `listPriceRange`, `aiTiers`, `nonAiTiers`,
@@ -115,7 +120,7 @@ hand.** Everything routes through the helpers in `plans.mjs` —
 
 Resolution order is Firestore → `seo/assets/plans.json` (the last successful
 fetch, committed) → the compiled seeds. **The seed path fails the build**, because
-publishing prices that are ten times wrong is worse than not publishing;
+publishing old prices is worse than not publishing;
 override with `ALLOW_SEED_PRICES=1` only if you mean it.
 
 `build.mjs` therefore imports the page modules *dynamically*, after the

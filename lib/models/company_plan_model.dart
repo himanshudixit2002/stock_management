@@ -152,11 +152,15 @@ class PlanCatalog {
   static const String proId = 'pro';
   static const String maxId = 'max';
 
+  /// Every tool is in every plan. Only what costs money each time it is used
+  /// stays with the bigger ones. The website says the same.
+  static const Set<String> _notForSmallPlans = {'aiAssistant', 'billPhotos'};
+
   static const PlanDefinition starter = PlanDefinition(
     id: starterId,
     label: 'Starter',
     description: 'For a single location finding its feet. Core stock control.',
-    nominalPrice: 999,
+    nominalPrice: 99,
     promotionalPrice: 0,
     limits: {
       PlanLimitKeys.users: 3,
@@ -165,29 +169,7 @@ class PlanCatalog {
       PlanLimitKeys.salesOrders: 100,
       PlanLimitKeys.purchaseOrders: 100,
     },
-    // A single-location workspace has no use for transfers or requisitions,
-    // and the manufacturing/costing modules are what the higher tiers are for.
-    // Quotations and expenses stay open on every tier: a one-shop business
-    // quotes work and pays rent exactly like a bigger one.
-    lockedFeatures: {
-      'aiAssistant',
-      'billPhotos',
-      'boms',
-      'serials',
-      'transferOrders',
-      'requisitions',
-      'recurringInvoices',
-      'priceLists',
-      'landedCosts',
-      'shipments',
-      'registerSessions',
-      'creditControl',
-      'vendorScorecard',
-      'commissions',
-      'budgets',
-      'serviceJobs',
-      'jobWork',
-    },
+    lockedFeatures: _notForSmallPlans,
   );
 
   static const PlanDefinition growth = PlanDefinition(
@@ -195,7 +177,7 @@ class PlanCatalog {
     label: 'Growth',
     description:
         'A growing team with real order volume and multiple locations.',
-    nominalPrice: 2999,
+    nominalPrice: 299,
     promotionalPrice: 0,
     limits: {
       PlanLimitKeys.users: 10,
@@ -204,25 +186,14 @@ class PlanCatalog {
       PlanLimitKeys.salesOrders: 1000,
       PlanLimitKeys.purchaseOrders: 1000,
     },
-    // Growth gets the multi-location and billing modules; assembly, serialised
-    // units, landed costing and the finance planning modules stay with Pro.
-    lockedFeatures: {
-      'aiAssistant',
-      'billPhotos',
-      'boms',
-      'serials',
-      'landedCosts',
-      'commissions',
-      'budgets',
-      'jobWork',
-    },
+    lockedFeatures: _notForSmallPlans,
   );
 
   static const PlanDefinition pro = PlanDefinition(
     id: proId,
     label: 'Pro',
     description: 'All tools, with high limits.',
-    nominalPrice: 5999,
+    nominalPrice: 599,
     promotionalPrice: 0,
     limits: {PlanLimitKeys.users: 50, PlanLimitKeys.products: 20000},
   );
@@ -232,7 +203,7 @@ class PlanCatalog {
     label: 'MAX plan',
     description:
         'The biggest plan. You get every feature, with the AI Assistant.',
-    nominalPrice: 9999,
+    nominalPrice: 999,
     promotionalPrice: 0,
   );
 
@@ -240,7 +211,10 @@ class PlanCatalog {
   ///
   /// These are the seed for `plans/{id}` and the fallback whenever Firestore
   /// has not answered — so the app always has a usable catalog, offline or on
-  /// a first run against an empty database.
+  /// a first run against an empty database. They are the plans that were
+  /// published last, the ones the website tells of (`seo/assets/plans.json`):
+  /// after the database is emptied, nobody may read another price here than
+  /// there.
   static const List<PlanDefinition> seedDefaults = [
     starter,
     growth,

@@ -45,22 +45,24 @@ export const nav = [
  * PlanCatalog.seedDefaults holds in lib/models/company_plan_model.dart, kept
  * as a last-resort fallback for a build with no network and no cache.
  *
- * They are known to be stale: the console has every tier at a tenth of these
- * figures. Never quote them on the site without saying where they came from.
+ * They are the plans that were published last, as in seo/assets/plans.json;
+ * test/config/plans_on_the_website_test.dart keeps all three the same. The
+ * console may have moved on since, so never quote them on the site without
+ * saying where they came from.
  */
 const SEED_PLANS = [
-  { id: 'starter', label: 'Starter', nominalPrice: 999, promotionalPrice: 0, sortOrder: 0,
+  { id: 'starter', label: 'Starter', nominalPrice: 99, promotionalPrice: 0, sortOrder: 0,
     description: 'For a single location finding its feet. Core stock control.',
     lockedFeatures: ['aiAssistant'],
     limits: { users: 3, products: 250, invoices: 100, salesOrders: 100, purchaseOrders: 100 } },
-  { id: 'growth', label: 'Growth', nominalPrice: 2999, promotionalPrice: 0, sortOrder: 1,
+  { id: 'growth', label: 'Growth', nominalPrice: 299, promotionalPrice: 0, sortOrder: 1,
     description: 'A growing team with real order volume and multiple locations.',
     lockedFeatures: ['aiAssistant'],
     limits: { users: 10, products: 2000, invoices: 1000, salesOrders: 1000, purchaseOrders: 1000 } },
-  { id: 'pro', label: 'Pro', nominalPrice: 5999, promotionalPrice: 0, sortOrder: 2,
+  { id: 'pro', label: 'Pro', nominalPrice: 599, promotionalPrice: 0, sortOrder: 2,
     description: 'Full operations suite with generous headroom.',
     lockedFeatures: [], limits: { users: 50, products: 20000 } },
-  { id: 'max', label: 'MAX Tier', nominalPrice: 9999, promotionalPrice: 0, sortOrder: 3,
+  { id: 'max', label: 'MAX Tier', nominalPrice: 999, promotionalPrice: 0, sortOrder: 3,
     description: 'Ultimate business suite. Full access to every feature including AI Assistant.',
     lockedFeatures: [], limits: {} },
 ];
